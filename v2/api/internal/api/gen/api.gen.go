@@ -47,6 +47,7 @@ const (
 	AuditEntityTypeKnowledgeItem   AuditEntityType = "knowledge_item"
 	AuditEntityTypeKpi             AuditEntityType = "kpi"
 	AuditEntityTypeObjective       AuditEntityType = "objective"
+	AuditEntityTypePersonalScore   AuditEntityType = "personal_score"
 	AuditEntityTypeProject         AuditEntityType = "project"
 	AuditEntityTypeProjectTemplate AuditEntityType = "project_template"
 	AuditEntityTypeRecurringSeries AuditEntityType = "recurring_series"
@@ -69,6 +70,8 @@ func (e AuditEntityType) Valid() bool {
 	case AuditEntityTypeKpi:
 		return true
 	case AuditEntityTypeObjective:
+		return true
+	case AuditEntityTypePersonalScore:
 		return true
 	case AuditEntityTypeProject:
 		return true
@@ -401,6 +404,7 @@ const (
 	ImportEntityKpi       ImportEntity = "kpi"
 	ImportEntityMission   ImportEntity = "mission"
 	ImportEntityObjective ImportEntity = "objective"
+	ImportEntityProject   ImportEntity = "project"
 	ImportEntityTask      ImportEntity = "task"
 	ImportEntityVision    ImportEntity = "vision"
 )
@@ -416,9 +420,251 @@ func (e ImportEntity) Valid() bool {
 		return true
 	case ImportEntityObjective:
 		return true
+	case ImportEntityProject:
+		return true
 	case ImportEntityTask:
 		return true
 	case ImportEntityVision:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportIssueCode.
+const (
+	ImportIssueCodeActualDiffersFromMonths    ImportIssueCode = "actual_differs_from_months"
+	ImportIssueCodeActualNotImported          ImportIssueCode = "actual_not_imported"
+	ImportIssueCodeAggregationInvalid         ImportIssueCode = "aggregation_invalid"
+	ImportIssueCodeBaselineInDefinition       ImportIssueCode = "baseline_in_definition"
+	ImportIssueCodeBaselineNotPercent         ImportIssueCode = "baseline_not_percent"
+	ImportIssueCodeDefinitionShortened        ImportIssueCode = "definition_shortened"
+	ImportIssueCodeDefinitionTooLong          ImportIssueCode = "definition_too_long"
+	ImportIssueCodeDirectionInvalid           ImportIssueCode = "direction_invalid"
+	ImportIssueCodeDivisionMismatch           ImportIssueCode = "division_mismatch"
+	ImportIssueCodeFileTooManyRecords         ImportIssueCode = "file_too_many_records"
+	ImportIssueCodeFrequencyAsMonthly         ImportIssueCode = "frequency_as_monthly"
+	ImportIssueCodeFrequencyInvalid           ImportIssueCode = "frequency_invalid"
+	ImportIssueCodeHeaderMissing              ImportIssueCode = "header_missing"
+	ImportIssueCodeInvalidNumber              ImportIssueCode = "invalid_number"
+	ImportIssueCodeKpiDuplicate               ImportIssueCode = "kpi_duplicate"
+	ImportIssueCodeKpiEmpty                   ImportIssueCode = "kpi_empty"
+	ImportIssueCodeKpiFrequencyLocked         ImportIssueCode = "kpi_frequency_locked"
+	ImportIssueCodeKpiLimitReached            ImportIssueCode = "kpi_limit_reached"
+	ImportIssueCodeKpiMatchedByCode           ImportIssueCode = "kpi_matched_by_code"
+	ImportIssueCodeKpiMatchedByWords          ImportIssueCode = "kpi_matched_by_words"
+	ImportIssueCodeKpiNameTooLong             ImportIssueCode = "kpi_name_too_long"
+	ImportIssueCodeKpiRowDuplicate            ImportIssueCode = "kpi_row_duplicate"
+	ImportIssueCodeKpiRuleBroken              ImportIssueCode = "kpi_rule_broken"
+	ImportIssueCodeMaximumWithoutBaseline     ImportIssueCode = "maximum_without_baseline"
+	ImportIssueCodeMissionDefaulted           ImportIssueCode = "mission_defaulted"
+	ImportIssueCodeMissionEmpty               ImportIssueCode = "mission_empty"
+	ImportIssueCodeMissionLimitReached        ImportIssueCode = "mission_limit_reached"
+	ImportIssueCodeMissionMissing             ImportIssueCode = "mission_missing"
+	ImportIssueCodeMissionNumberDuplicate     ImportIssueCode = "mission_number_duplicate"
+	ImportIssueCodeMissionTooLong             ImportIssueCode = "mission_too_long"
+	ImportIssueCodeMonitoringObjectiveMissing ImportIssueCode = "monitoring_objective_missing"
+	ImportIssueCodeMonthsHeaderMissing        ImportIssueCode = "months_header_missing"
+	ImportIssueCodeNumberTooLarge             ImportIssueCode = "number_too_large"
+	ImportIssueCodeObjectiveDuplicate         ImportIssueCode = "objective_duplicate"
+	ImportIssueCodeObjectiveEmpty             ImportIssueCode = "objective_empty"
+	ImportIssueCodeObjectiveMatchedByCode     ImportIssueCode = "objective_matched_by_code"
+	ImportIssueCodeObjectiveNameTooLong       ImportIssueCode = "objective_name_too_long"
+	ImportIssueCodeObjectiveStatementTooLong  ImportIssueCode = "objective_statement_too_long"
+	ImportIssueCodePercentScaled              ImportIssueCode = "percent_scaled"
+	ImportIssueCodePeriodNotStarted           ImportIssueCode = "period_not_started"
+	ImportIssueCodePicAmbiguous               ImportIssueCode = "pic_ambiguous"
+	ImportIssueCodePicNotFound                ImportIssueCode = "pic_not_found"
+	ImportIssueCodePicNotImported             ImportIssueCode = "pic_not_imported"
+	ImportIssueCodePicTooMany                 ImportIssueCode = "pic_too_many"
+	ImportIssueCodeProjectClosed              ImportIssueCode = "project_closed"
+	ImportIssueCodeProjectDescriptionTooLong  ImportIssueCode = "project_description_too_long"
+	ImportIssueCodeProjectDuplicate           ImportIssueCode = "project_duplicate"
+	ImportIssueCodeProjectNameTooLong         ImportIssueCode = "project_name_too_long"
+	ImportIssueCodeProjectNotAllowed          ImportIssueCode = "project_not_allowed"
+	ImportIssueCodeSectionIgnored             ImportIssueCode = "section_ignored"
+	ImportIssueCodeSheetIgnored               ImportIssueCode = "sheet_ignored"
+	ImportIssueCodeSheetMissing               ImportIssueCode = "sheet_missing"
+	ImportIssueCodeSheetTooManyRows           ImportIssueCode = "sheet_too_many_rows"
+	ImportIssueCodeSheetsMissing              ImportIssueCode = "sheets_missing"
+	ImportIssueCodeSourceConflictsWithValues  ImportIssueCode = "source_conflicts_with_values"
+	ImportIssueCodeSourceInvalid              ImportIssueCode = "source_invalid"
+	ImportIssueCodeSumBaselineNotZero         ImportIssueCode = "sum_baseline_not_zero"
+	ImportIssueCodeTargetAboveBaseline        ImportIssueCode = "target_above_baseline"
+	ImportIssueCodeTargetBelowBaseline        ImportIssueCode = "target_below_baseline"
+	ImportIssueCodeTargetEqualsBaseline       ImportIssueCode = "target_equals_baseline"
+	ImportIssueCodeTargetInDefinition         ImportIssueCode = "target_in_definition"
+	ImportIssueCodeTargetNotPercent           ImportIssueCode = "target_not_percent"
+	ImportIssueCodeTaskTooLong                ImportIssueCode = "task_too_long"
+	ImportIssueCodeTooManyActivities          ImportIssueCode = "too_many_activities"
+	ImportIssueCodeTrackingOnlyInvalid        ImportIssueCode = "tracking_only_invalid"
+	ImportIssueCodeUnitFromPercent            ImportIssueCode = "unit_from_percent"
+	ImportIssueCodeUnitTooLong                ImportIssueCode = "unit_too_long"
+	ImportIssueCodeUnknownKpi                 ImportIssueCode = "unknown_kpi"
+	ImportIssueCodeUnknownMission             ImportIssueCode = "unknown_mission"
+	ImportIssueCodeUnknownObjective           ImportIssueCode = "unknown_objective"
+	ImportIssueCodeValueOutsidePeriodStart    ImportIssueCode = "value_outside_period_start"
+	ImportIssueCodeVisionTooLong              ImportIssueCode = "vision_too_long"
+	ImportIssueCodeWeightInvalid              ImportIssueCode = "weight_invalid"
+	ImportIssueCodeWeightsIgnored             ImportIssueCode = "weights_ignored"
+	ImportIssueCodeWeightsNot100              ImportIssueCode = "weights_not_100"
+	ImportIssueCodeYearMismatch               ImportIssueCode = "year_mismatch"
+)
+
+// Valid indicates whether the value is a known member of the ImportIssueCode enum.
+func (e ImportIssueCode) Valid() bool {
+	switch e {
+	case ImportIssueCodeActualDiffersFromMonths:
+		return true
+	case ImportIssueCodeActualNotImported:
+		return true
+	case ImportIssueCodeAggregationInvalid:
+		return true
+	case ImportIssueCodeBaselineInDefinition:
+		return true
+	case ImportIssueCodeBaselineNotPercent:
+		return true
+	case ImportIssueCodeDefinitionShortened:
+		return true
+	case ImportIssueCodeDefinitionTooLong:
+		return true
+	case ImportIssueCodeDirectionInvalid:
+		return true
+	case ImportIssueCodeDivisionMismatch:
+		return true
+	case ImportIssueCodeFileTooManyRecords:
+		return true
+	case ImportIssueCodeFrequencyAsMonthly:
+		return true
+	case ImportIssueCodeFrequencyInvalid:
+		return true
+	case ImportIssueCodeHeaderMissing:
+		return true
+	case ImportIssueCodeInvalidNumber:
+		return true
+	case ImportIssueCodeKpiDuplicate:
+		return true
+	case ImportIssueCodeKpiEmpty:
+		return true
+	case ImportIssueCodeKpiFrequencyLocked:
+		return true
+	case ImportIssueCodeKpiLimitReached:
+		return true
+	case ImportIssueCodeKpiMatchedByCode:
+		return true
+	case ImportIssueCodeKpiMatchedByWords:
+		return true
+	case ImportIssueCodeKpiNameTooLong:
+		return true
+	case ImportIssueCodeKpiRowDuplicate:
+		return true
+	case ImportIssueCodeKpiRuleBroken:
+		return true
+	case ImportIssueCodeMaximumWithoutBaseline:
+		return true
+	case ImportIssueCodeMissionDefaulted:
+		return true
+	case ImportIssueCodeMissionEmpty:
+		return true
+	case ImportIssueCodeMissionLimitReached:
+		return true
+	case ImportIssueCodeMissionMissing:
+		return true
+	case ImportIssueCodeMissionNumberDuplicate:
+		return true
+	case ImportIssueCodeMissionTooLong:
+		return true
+	case ImportIssueCodeMonitoringObjectiveMissing:
+		return true
+	case ImportIssueCodeMonthsHeaderMissing:
+		return true
+	case ImportIssueCodeNumberTooLarge:
+		return true
+	case ImportIssueCodeObjectiveDuplicate:
+		return true
+	case ImportIssueCodeObjectiveEmpty:
+		return true
+	case ImportIssueCodeObjectiveMatchedByCode:
+		return true
+	case ImportIssueCodeObjectiveNameTooLong:
+		return true
+	case ImportIssueCodeObjectiveStatementTooLong:
+		return true
+	case ImportIssueCodePercentScaled:
+		return true
+	case ImportIssueCodePeriodNotStarted:
+		return true
+	case ImportIssueCodePicAmbiguous:
+		return true
+	case ImportIssueCodePicNotFound:
+		return true
+	case ImportIssueCodePicNotImported:
+		return true
+	case ImportIssueCodePicTooMany:
+		return true
+	case ImportIssueCodeProjectClosed:
+		return true
+	case ImportIssueCodeProjectDescriptionTooLong:
+		return true
+	case ImportIssueCodeProjectDuplicate:
+		return true
+	case ImportIssueCodeProjectNameTooLong:
+		return true
+	case ImportIssueCodeProjectNotAllowed:
+		return true
+	case ImportIssueCodeSectionIgnored:
+		return true
+	case ImportIssueCodeSheetIgnored:
+		return true
+	case ImportIssueCodeSheetMissing:
+		return true
+	case ImportIssueCodeSheetTooManyRows:
+		return true
+	case ImportIssueCodeSheetsMissing:
+		return true
+	case ImportIssueCodeSourceConflictsWithValues:
+		return true
+	case ImportIssueCodeSourceInvalid:
+		return true
+	case ImportIssueCodeSumBaselineNotZero:
+		return true
+	case ImportIssueCodeTargetAboveBaseline:
+		return true
+	case ImportIssueCodeTargetBelowBaseline:
+		return true
+	case ImportIssueCodeTargetEqualsBaseline:
+		return true
+	case ImportIssueCodeTargetInDefinition:
+		return true
+	case ImportIssueCodeTargetNotPercent:
+		return true
+	case ImportIssueCodeTaskTooLong:
+		return true
+	case ImportIssueCodeTooManyActivities:
+		return true
+	case ImportIssueCodeTrackingOnlyInvalid:
+		return true
+	case ImportIssueCodeUnitFromPercent:
+		return true
+	case ImportIssueCodeUnitTooLong:
+		return true
+	case ImportIssueCodeUnknownKpi:
+		return true
+	case ImportIssueCodeUnknownMission:
+		return true
+	case ImportIssueCodeUnknownObjective:
+		return true
+	case ImportIssueCodeValueOutsidePeriodStart:
+		return true
+	case ImportIssueCodeVisionTooLong:
+		return true
+	case ImportIssueCodeWeightInvalid:
+		return true
+	case ImportIssueCodeWeightsIgnored:
+		return true
+	case ImportIssueCodeWeightsNot100:
+		return true
+	case ImportIssueCodeYearMismatch:
 		return true
 	default:
 		return false
@@ -447,6 +693,7 @@ func (e ImportIssueSeverity) Valid() bool {
 const (
 	ImportRowStatusCreate    ImportRowStatus = "create"
 	ImportRowStatusError     ImportRowStatus = "error"
+	ImportRowStatusSkipped   ImportRowStatus = "skipped"
 	ImportRowStatusUnchanged ImportRowStatus = "unchanged"
 	ImportRowStatusUpdate    ImportRowStatus = "update"
 )
@@ -457,6 +704,8 @@ func (e ImportRowStatus) Valid() bool {
 	case ImportRowStatusCreate:
 		return true
 	case ImportRowStatusError:
+		return true
+	case ImportRowStatusSkipped:
 		return true
 	case ImportRowStatusUnchanged:
 		return true
@@ -1237,25 +1486,25 @@ func (e RecurrenceFrequency) Valid() bool {
 
 // Defines values for RecurringSeriesEndReason.
 const (
-	DivisionArchived RecurringSeriesEndReason = "division_archived"
-	EndDate          RecurringSeriesEndReason = "end_date"
-	ParentRemoved    RecurringSeriesEndReason = "parent_removed"
-	ProjectClosed    RecurringSeriesEndReason = "project_closed"
-	Stopped          RecurringSeriesEndReason = "stopped"
+	RecurringSeriesEndReasonDivisionArchived RecurringSeriesEndReason = "division_archived"
+	RecurringSeriesEndReasonEndDate          RecurringSeriesEndReason = "end_date"
+	RecurringSeriesEndReasonParentRemoved    RecurringSeriesEndReason = "parent_removed"
+	RecurringSeriesEndReasonProjectClosed    RecurringSeriesEndReason = "project_closed"
+	RecurringSeriesEndReasonStopped          RecurringSeriesEndReason = "stopped"
 )
 
 // Valid indicates whether the value is a known member of the RecurringSeriesEndReason enum.
 func (e RecurringSeriesEndReason) Valid() bool {
 	switch e {
-	case DivisionArchived:
+	case RecurringSeriesEndReasonDivisionArchived:
 		return true
-	case EndDate:
+	case RecurringSeriesEndReasonEndDate:
 		return true
-	case ParentRemoved:
+	case RecurringSeriesEndReasonParentRemoved:
 		return true
-	case ProjectClosed:
+	case RecurringSeriesEndReasonProjectClosed:
 		return true
-	case Stopped:
+	case RecurringSeriesEndReasonStopped:
 		return true
 	default:
 		return false
@@ -1510,16 +1759,16 @@ func (e TaskCreateStatus) Valid() bool {
 
 // Defines values for TaskFeedItemKind.
 const (
-	Activity TaskFeedItemKind = "activity"
-	Comment  TaskFeedItemKind = "comment"
+	TaskFeedItemKindActivity TaskFeedItemKind = "activity"
+	TaskFeedItemKindComment  TaskFeedItemKind = "comment"
 )
 
 // Valid indicates whether the value is a known member of the TaskFeedItemKind enum.
 func (e TaskFeedItemKind) Valid() bool {
 	switch e {
-	case Activity:
+	case TaskFeedItemKindActivity:
 		return true
-	case Comment:
+	case TaskFeedItemKindComment:
 		return true
 	default:
 		return false
@@ -1727,6 +1976,24 @@ func (e UserStatus) Valid() bool {
 	}
 }
 
+// Defines values for FeedKind.
+const (
+	FeedKindActivity FeedKind = "activity"
+	FeedKindComment  FeedKind = "comment"
+)
+
+// Valid indicates whether the value is a known member of the FeedKind enum.
+func (e FeedKind) Valid() bool {
+	switch e {
+	case FeedKindActivity:
+		return true
+	case FeedKindComment:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProjectFields.
 const (
 	ProjectFieldsCompact ProjectFields = "compact"
@@ -1832,6 +2099,24 @@ func (e ListTasksParamsDue) Valid() bool {
 	case ListTasksParamsDueToday:
 		return true
 	case ListTasksParamsDueWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListTaskFeedParamsKind.
+const (
+	ListTaskFeedParamsKindActivity ListTaskFeedParamsKind = "activity"
+	ListTaskFeedParamsKindComment  ListTaskFeedParamsKind = "comment"
+)
+
+// Valid indicates whether the value is a known member of the ListTaskFeedParamsKind enum.
+func (e ListTaskFeedParamsKind) Valid() bool {
+	switch e {
+	case ListTaskFeedParamsKindActivity:
+		return true
+	case ListTaskFeedParamsKindComment:
 		return true
 	default:
 		return false
@@ -2087,11 +2372,17 @@ type DashboardDivision struct {
 	// KpisCheckinOverdue Of `kpis_needing_checkin`: KPIs with `checkin_overdue`.
 	KpisCheckinOverdue int32 `json:"kpis_checkin_overdue"`
 
+	// KpisCountedFromTasks Measured, scored KPIs whose actual is counted from finished tasks. They have no history, so `months` holds them from the last measured month only.
+	KpisCountedFromTasks int32 `json:"kpis_counted_from_tasks"`
+
 	// KpisNeedingCheckin KPIs of `year` with `needs_checkin` (check-in due or overdue; check-in KPIs only, monitoring KPIs included, same rule as `Kpi.needs_checkin`). The list: `GET /kpis?division_id=&year=&needs_checkin=true`.
 	KpisNeedingCheckin int32 `json:"kpis_needing_checkin"`
 
 	// MeasuredKpiCount Scored KPIs of `year` with an achievement.
 	MeasuredKpiCount int32 `json:"measured_kpi_count"`
+
+	// Months January to December. `achievement` ends at the last month with an actual, where it equals `objective_achievement`; `expected` covers the same KPIs and continues to December.
+	Months []DashboardMonth `json:"months"`
 
 	// ObjectiveAchievement Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
 	ObjectiveAchievement nullable.Nullable[AchievementPercent] `json:"objective_achievement"`
@@ -2102,22 +2393,30 @@ type DashboardDivision struct {
 	// OverdueTaskCount Open tasks (backlog, todo, in_progress, review, blocked) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.
 	OverdueTaskCount int32 `json:"overdue_task_count"`
 
+	// ProjectPoints As `DashboardDivisionSummary.project_points`.
+	ProjectPoints float64 `json:"project_points"`
+
 	// Projects Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
-	Projects RiskCounts `json:"projects"`
+	Projects        RiskCounts `json:"projects"`
+	ProjectsCounted int32      `json:"projects_counted"`
+	ProjectsOnTime  int32      `json:"projects_on_time"`
+
+	// Score As `DashboardDivisionSummary.score`.
+	Score nullable.Nullable[AchievementPercent] `json:"score"`
 
 	// ScoredKpiCount Non-monitoring KPIs of `year`.
 	ScoredKpiCount int32 `json:"scored_kpi_count"`
-
-	// TopKpis KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`.
-	TopKpis []DashboardKpiItem `json:"top_kpis"`
-
-	// TopObjectives Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`.
-	TopObjectives []DashboardObjectiveItem `json:"top_objectives"`
 
 	// TopOverdueTasks Most overdue first (oldest `due_date`).
 	TopOverdueTasks []DashboardTaskItem    `json:"top_overdue_tasks"`
 	TopProjects     []DashboardProjectItem `json:"top_projects"`
 	Year            int32                  `json:"year"`
+
+	// YearObjectives Every objective of `year` with its KPIs, in name order.
+	YearObjectives []DashboardYearObjective `json:"year_objectives"`
+
+	// YearProjects The projects behind `projects_counted`, by due date.
+	YearProjects []DashboardYearProject `json:"year_projects"`
 }
 
 // DashboardDivisionSummary defines model for DashboardDivisionSummary.
@@ -2158,29 +2457,14 @@ type DashboardDivisionSummary struct {
 	ScoredKpiCount int32 `json:"scored_kpi_count"`
 }
 
-// DashboardKpiItem defines model for DashboardKpiItem.
-type DashboardKpiItem struct {
-	// Achievement Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-	Achievement   nullable.Nullable[AchievementPercent] `json:"achievement"`
-	Id            uuid.UUID                             `json:"id"`
-	Name          string                                `json:"name"`
-	ObjectiveId   uuid.UUID                             `json:"objective_id"`
-	ObjectiveName string                                `json:"objective_name"`
-	Pic           nullable.Nullable[UserSummary]        `json:"pic"`
-
-	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
-	Risk Risk `json:"risk"`
-}
-
-// DashboardObjectiveItem defines model for DashboardObjectiveItem.
-type DashboardObjectiveItem struct {
-	// Achievement Objective achievement with each KPI capped at 120. Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
+// DashboardMonth defines model for DashboardMonth.
+type DashboardMonth struct {
+	// Achievement Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
 	Achievement nullable.Nullable[AchievementPercent] `json:"achievement"`
-	Id          uuid.UUID                             `json:"id"`
-	Name        string                                `json:"name"`
 
-	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
-	Risk Risk `json:"risk"`
+	// Expected Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	Expected nullable.Nullable[AchievementPercent] `json:"expected"`
+	Month    int32                                 `json:"month"`
 }
 
 // DashboardOverview `objective_achievement` = mean of the division's objective achievements (each the KPI-weighted average, Q8, with every KPI capped at 120), objectives without any measured KPI excluded.
@@ -2253,6 +2537,41 @@ type DashboardWorkloadPerson struct {
 
 	// User Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
 	User UserSummary `json:"user"`
+}
+
+// DashboardYearKpi defines model for DashboardYearKpi.
+type DashboardYearKpi struct {
+	// Achievement Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	Achievement nullable.Nullable[AchievementPercent] `json:"achievement"`
+
+	// Expected The achievement the KPI should have by now according to its schedule; null without an actual.
+	Expected   nullable.Nullable[AchievementPercent] `json:"expected"`
+	Id         uuid.UUID                             `json:"id"`
+	Monitoring bool                                  `json:"monitoring"`
+	Name       string                                `json:"name"`
+}
+
+// DashboardYearObjective defines model for DashboardYearObjective.
+type DashboardYearObjective struct {
+	// Achievement Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	Achievement nullable.Nullable[AchievementPercent] `json:"achievement"`
+
+	// Expected Over the same measured KPIs and weights as `achievement`.
+	Expected nullable.Nullable[AchievementPercent] `json:"expected"`
+	Id       uuid.UUID                             `json:"id"`
+	Kpis     []DashboardYearKpi                    `json:"kpis"`
+	Name     string                                `json:"name"`
+}
+
+// DashboardYearProject defines model for DashboardYearProject.
+type DashboardYearProject struct {
+	CompletedOn nullable.Nullable[openapi_types.Date] `json:"completed_on"`
+
+	// DueDate The first end date that passed, else the end date (ADR 0067).
+	DueDate openapi_types.Date `json:"due_date"`
+	Id      uuid.UUID          `json:"id"`
+	Name    string             `json:"name"`
+	OnTime  bool               `json:"on_time"`
 }
 
 // DevLoginRequest defines model for DevLoginRequest.
@@ -2548,24 +2867,25 @@ type EcopaWorkspaceCreate struct {
 // IdentityProvider How the current session was authenticated.
 type IdentityProvider string
 
-// ImportEntity Kind of record an import row maps to (`vision`: the division vision; `task`: a key activity under a KPI; `checkin`: one monthly value of a "KPI Utama" row).
+// ImportEntity Kind of record an import row maps to (`vision`: the division vision; `project`: a "KPI Detail" row without an objective; `task`: a key activity under a KPI or project; `checkin`: one monthly value of a "KPI Utama" row).
 type ImportEntity string
 
 // ImportEntityCount Counts per distinct record (natural key `ImportRow.key`), not per row: a KPI that appears in both "KPI Detail" and "KPI Utama" is one record (both rows carry the same key, status and changed fields) and is counted once.
 type ImportEntityCount struct {
 	Create int32 `json:"create"`
 
-	// Entity Kind of record an import row maps to (`vision`: the division vision; `task`: a key activity under a KPI; `checkin`: one monthly value of a "KPI Utama" row).
+	// Entity Kind of record an import row maps to (`vision`: the division vision; `project`: a "KPI Detail" row without an objective; `task`: a key activity under a KPI or project; `checkin`: one monthly value of a "KPI Utama" row).
 	Entity    ImportEntity `json:"entity"`
 	Error     int32        `json:"error"`
+	Skipped   int32        `json:"skipped"`
 	Unchanged int32        `json:"unchanged"`
 	Update    int32        `json:"update"`
 }
 
 // ImportIssue A problem found in the file. `code` is stable (web translates it); `message` is English for logs.
 type ImportIssue struct {
-	// Code e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `actual_not_imported` (warning: a monthly or quarterly KPI has a number in "Aktual" but no period values in "KPI Utama"; the number is not stored. For a yearly KPI the number is imported as the actual of the year), `actual_differs_from_months` (warning: a yearly KPI has a number in "Aktual" that differs from its value in "KPI Utama"; the value in "KPI Utama" is used), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a "KPI Utama" row matches a "KPI Detail" row that has an error), `kpi_matched_by_words` (warning: a "KPI Utama" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`.
-	Code string `json:"code"`
+	// Code One cause per code. `value` in `ImportIssue` carries the detail named below. Limits (`*_too_long`, `*_limit_reached`, `sheet_too_many_rows`, `file_too_many_records`, `too_many_activities`, `pic_too_many`): the limit. Unreadable cells (`invalid_number`, `number_too_large`, `*_invalid`): the cell text. `unknown_mission`, `unknown_objective`: the text in the file. `unknown_kpi`: the row of the "KPI Detail" sheet that has the error. `kpi_row_duplicate`: the row that already maps to the KPI. `monitoring_objective_missing`: the objective number. `target_equals_baseline`, `target_below_baseline`, `target_above_baseline`: the baseline. `sheets_missing` is an error (none of the three sheets exists); `sheet_missing` is a warning (one of them is missing). `maximum_without_baseline`: Arah is Maks and the KPI has no baseline. `kpi_rule_broken`: any other KPI rule of `createKpi`. `project_not_allowed` and `project_closed` are warnings on `skipped` rows. `division_mismatch` compares names after trimming, collapsing spaces and ignoring case, and never blocks the commit. The web has a text for every code.
+	Code ImportIssueCode `json:"code"`
 
 	// Column Excel column letter (`A`…`XFD`).
 	Column nullable.Nullable[string] `json:"column"`
@@ -2581,9 +2901,12 @@ type ImportIssue struct {
 	Severity ImportIssueSeverity       `json:"severity"`
 	Sheet    nullable.Nullable[string] `json:"sheet"`
 
-	// Value The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in "Aktual" as a plain decimal. Null for every other code.
+	// Value The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` and `pic_ambiguous` the names without exactly one match, `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in "Aktual" as a plain decimal, `kpi_matched_by_code` and `objective_matched_by_code` the matched name, `mission_defaulted` the mission used, `frequency_as_monthly` the frequency in the file, `baseline_in_definition` and `target_in_definition` the number moved, `unit_from_percent` the replaced unit, `sheet_ignored` the sheet, `section_ignored` the name of the section, `pic_not_imported` the PIC text; for the other codes see `ImportIssueCode`. Null when a code has no detail.
 	Value nullable.Nullable[string] `json:"value"`
 }
+
+// ImportIssueCode One cause per code. `value` in `ImportIssue` carries the detail named below. Limits (`*_too_long`, `*_limit_reached`, `sheet_too_many_rows`, `file_too_many_records`, `too_many_activities`, `pic_too_many`): the limit. Unreadable cells (`invalid_number`, `number_too_large`, `*_invalid`): the cell text. `unknown_mission`, `unknown_objective`: the text in the file. `unknown_kpi`: the row of the "KPI Detail" sheet that has the error. `kpi_row_duplicate`: the row that already maps to the KPI. `monitoring_objective_missing`: the objective number. `target_equals_baseline`, `target_below_baseline`, `target_above_baseline`: the baseline. `sheets_missing` is an error (none of the three sheets exists); `sheet_missing` is a warning (one of them is missing). `maximum_without_baseline`: Arah is Maks and the KPI has no baseline. `kpi_rule_broken`: any other KPI rule of `createKpi`. `project_not_allowed` and `project_closed` are warnings on `skipped` rows. `division_mismatch` compares names after trimming, collapsing spaces and ignoring case, and never blocks the commit. The web has a text for every code.
+type ImportIssueCode string
 
 // ImportIssueSeverity `error` blocks the commit; `warning` does not (e.g. `pic_not_found`, `percent_scaled`, `year_mismatch`).
 type ImportIssueSeverity string
@@ -2593,20 +2916,20 @@ type ImportRow struct {
 	// ChangedFields Contract field names that differ (status `update`); empty otherwise.
 	ChangedFields []string `json:"changed_fields"`
 
-	// Entity Kind of record an import row maps to (`vision`: the division vision; `task`: a key activity under a KPI; `checkin`: one monthly value of a "KPI Utama" row).
+	// Entity Kind of record an import row maps to (`vision`: the division vision; `project`: a "KPI Detail" row without an objective; `task`: a key activity under a KPI or project; `checkin`: one monthly value of a "KPI Utama" row).
 	Entity ImportEntity `json:"entity"`
 
 	// Id Existing record (update/unchanged); after a commit also the created record (for a `vision` row: the division). Null for create rows in a preview and for errors. A `vision` row is `create` when the division has no vision yet and `update` when the file changes a stored one.
 	Id     nullable.Nullable[uuid.UUID] `json:"id"`
 	Issues []ImportIssue                `json:"issues"`
 
-	// Key Natural key, e.g. `mission:1`, `objective:2027:<name>`, `kpi:<objective name>/<kpi name>`, `task:<objective name>/<kpi name>/<title>`, `checkin:<objective name>/<kpi name>/2027-01`. Stable between preview and commit.
+	// Key Natural key, e.g. `mission:1`, `objective:2027:<name>`, `kpi:<objective name>/<kpi name>`, `project:2027:<project name>`, `task:<objective name>/<kpi name>/<title>` or `task:<project name>/<title>`, `checkin:<objective name>/<kpi name>/2027-01`. Stable between preview and commit.
 	Key string `json:"key"`
 
 	// Name Display text (mission/objective/KPI name, task title, `2027-01 = 4` for a check-in).
 	Name string `json:"name"`
 
-	// ParentKey Natural key of the parent row (objective of a KPI, KPI of a task/check-in, mission of an objective).
+	// ParentKey Natural key of the parent row (objective of a KPI, KPI or project of a task, KPI of a check-in, mission of an objective).
 	ParentKey nullable.Nullable[string] `json:"parent_key"`
 
 	// PreviousName Current stored display text of the matched record when the file changes it (status `update` with the name/text among `changed_fields`, e.g. a mission matched by its number whose title or statement differs: the stored mission text, shown as before → `name`). Null otherwise (create, unchanged, error, or the text is unchanged).
@@ -2614,11 +2937,11 @@ type ImportRow struct {
 	Row          int32                     `json:"row"`
 	Sheet        string                    `json:"sheet"`
 
-	// Status Web labels: Baru / Diperbarui / Tidak berubah / Error.
+	// Status Web labels: Baru / Diperbarui / Tidak berubah / Error / Dilewati. `skipped`: the row is left out and does not block the commit (a new project and its tasks when the caller may not create projects in the division, or a new task of a closed project).
 	Status ImportRowStatus `json:"status"`
 }
 
-// ImportRowStatus Web labels: Baru / Diperbarui / Tidak berubah / Error.
+// ImportRowStatus Web labels: Baru / Diperbarui / Tidak berubah / Error / Dilewati. `skipped`: the row is left out and does not block the commit (a new project and its tasks when the caller may not create projects in the division, or a new task of a closed project).
 type ImportRowStatus string
 
 // ImportSummary defines model for ImportSummary.
@@ -4198,7 +4521,7 @@ type ObjectiveImport struct {
 	// MonitoringObjectiveNo The objective (file position) that received unmatched "KPI Utama" rows; null when there were none.
 	MonitoringObjectiveNo nullable.Nullable[int32] `json:"monitoring_objective_no"`
 
-	// Rows In file order: sheet "Visi Misi Objective", then "KPI Detail" (each KPI followed by its task), then "KPI Utama" (each KPI followed by its check-ins).
+	// Rows In file order: sheet "Visi Misi Objective", then "KPI Detail" or the "KPI Detail <name>" sheets (each KPI or project followed by its tasks), then "KPI Utama" (each KPI followed by its check-ins).
 	Rows    []ImportRow   `json:"rows"`
 	Summary ImportSummary `json:"summary"`
 	Year    int32         `json:"year"`
@@ -4291,6 +4614,170 @@ type PersonAssignmentInput struct {
 	IsPic  *bool      `json:"is_pic,omitempty"`
 	Role   PeopleRole `json:"role"`
 	UserId uuid.UUID  `json:"user_id"`
+}
+
+// PersonalScore defines model for PersonalScore.
+type PersonalScore struct {
+	AdjustmentReason nullable.Nullable[string] `json:"adjustment_reason"`
+	AsOf             openapi_types.Date        `json:"as_of"`
+
+	// CalculatedScore The score before an adjustment.
+	CalculatedScore nullable.Nullable[AchievementPercent] `json:"calculated_score"`
+	Checks          []PersonalScoreCheck                  `json:"checks"`
+
+	// IfSet Present when the caller may set the score now; null otherwise.
+	IfSet nullable.Nullable[PersonalScorePreview] `json:"if_set"`
+
+	// KpiAverage Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	KpiAverage     nullable.Nullable[AchievementPercent]          `json:"kpi_average"`
+	Kpis           []PersonalScoreKpi                             `json:"kpis"`
+	MissingPeriods int32                                          `json:"missing_periods"`
+	OtherDivisions nullable.Nullable[PersonalScoreOtherDivisions] `json:"other_divisions"`
+
+	// Permissions Display hints; the server re-checks.
+	Permissions PersonalScorePermissions `json:"permissions"`
+
+	// Person Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
+	Person UserSummary `json:"person"`
+
+	// ProjectPoints 5 for each project finished on time, at most 20.
+	ProjectPoints float64                `json:"project_points"`
+	Projects      []PersonalScoreProject `json:"projects"`
+
+	// Score Final score when `set_at` is set, otherwise the calculated score so far.
+	Score nullable.Nullable[AchievementPercent] `json:"score"`
+	SetAt nullable.Nullable[time.Time]          `json:"set_at"`
+	SetBy nullable.Nullable[UserSummary]        `json:"set_by"`
+	Year  int32                                 `json:"year"`
+}
+
+// PersonalScoreCheck defines model for PersonalScoreCheck.
+type PersonalScoreCheck struct {
+	CheckedAt time.Time `json:"checked_at"`
+
+	// CheckedBy Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
+	CheckedBy UserSummary               `json:"checked_by"`
+	Division  DivisionRef               `json:"division"`
+	Note      nullable.Nullable[string] `json:"note"`
+}
+
+// PersonalScoreCheckInput defines model for PersonalScoreCheckInput.
+type PersonalScoreCheckInput struct {
+	DivisionId uuid.UUID `json:"division_id"`
+
+	// Note Trimmed; blank → omitted.
+	Note *string `json:"note,omitempty"`
+	Year int32   `json:"year"`
+}
+
+// PersonalScoreKpi defines model for PersonalScoreKpi.
+type PersonalScoreKpi struct {
+	// Achievement The real achievement of the KPI, not clamped. Null without an actual.
+	Achievement nullable.Nullable[AchievementPercent] `json:"achievement"`
+
+	// Counted What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.
+	Counted        nullable.Nullable[AchievementPercent] `json:"counted"`
+	Division       DivisionRef                           `json:"division"`
+	Id             uuid.UUID                             `json:"id"`
+	MissingPeriods int32                                 `json:"missing_periods"`
+	Name           string                                `json:"name"`
+	ObjectiveName  string                                `json:"objective_name"`
+}
+
+// PersonalScoreList defines model for PersonalScoreList.
+type PersonalScoreList struct {
+	AsOf     openapi_types.Date `json:"as_of"`
+	Division DivisionRef        `json:"division"`
+	Items    []PersonalScoreRow `json:"items"`
+
+	// KpisWithoutPic Scored KPIs of the division and year without a PIC. They count toward nobody. The list: `GET /kpis?division_id=&year=&without_pic=true`.
+	KpisWithoutPic int32 `json:"kpis_without_pic"`
+	Truncated      bool  `json:"truncated"`
+	Year           int32 `json:"year"`
+}
+
+// PersonalScoreOtherDivisions Summary of the rows in divisions the caller does not supervise.
+type PersonalScoreOtherDivisions struct {
+	// KpiAverage Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	KpiAverage     nullable.Nullable[AchievementPercent] `json:"kpi_average"`
+	KpiCount       int32                                 `json:"kpi_count"`
+	MissingPeriods int32                                 `json:"missing_periods"`
+	ProjectCount   int32                                 `json:"project_count"`
+	ProjectsOnTime int32                                 `json:"projects_on_time"`
+}
+
+// PersonalScorePermissions Display hints; the server re-checks.
+type PersonalScorePermissions struct {
+	CanUnlock bool `json:"can_unlock"`
+
+	// CheckDivisions Divisions for which the caller may mark the score as checked.
+	CheckDivisions []DivisionRef `json:"check_divisions"`
+}
+
+// PersonalScorePreview The numbers a set would store now.
+type PersonalScorePreview struct {
+	// Calculation Identifies the numbers shown; send it back with `setPersonalScore`.
+	Calculation string `json:"calculation"`
+
+	// KpiAverage Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	KpiAverage nullable.Nullable[AchievementPercent] `json:"kpi_average"`
+
+	// Score Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI's own achievement is not capped. Null when nothing is measured yet.
+	Score nullable.Nullable[AchievementPercent] `json:"score"`
+
+	// UnfilledKpiCount KPIs without any actual that count as 0.
+	UnfilledKpiCount int32 `json:"unfilled_kpi_count"`
+}
+
+// PersonalScoreProject defines model for PersonalScoreProject.
+type PersonalScoreProject struct {
+	CompletedOn nullable.Nullable[openapi_types.Date] `json:"completed_on"`
+	Division    DivisionRef                           `json:"division"`
+
+	// DueDate The due date that counts (ADR 0067).
+	DueDate openapi_types.Date `json:"due_date"`
+	Id      uuid.UUID          `json:"id"`
+	Name    string             `json:"name"`
+	OnTime  bool               `json:"on_time"`
+}
+
+// PersonalScoreRow defines model for PersonalScoreRow.
+type PersonalScoreRow struct {
+	// KpiAverage Mean of the counted KPI achievements; null without a measured scored KPI.
+	KpiAverage nullable.Nullable[AchievementPercent] `json:"kpi_average"`
+
+	// MissingPeriods Periods that have ended without an actual, over all scored KPIs of the person.
+	MissingPeriods int32 `json:"missing_periods"`
+
+	// Person Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
+	Person UserSummary `json:"person"`
+
+	// ProjectPoints 5 for each project finished on time, at most 20.
+	ProjectPoints float64 `json:"project_points"`
+
+	// Score Final score when `set_at` is set, otherwise the calculated score so far. Null without a measured scored KPI.
+	Score nullable.Nullable[AchievementPercent] `json:"score"`
+
+	// SetAt When the score was set and locked; null while it is not final.
+	SetAt nullable.Nullable[time.Time] `json:"set_at"`
+}
+
+// PersonalScoreSetInput defines model for PersonalScoreSetInput.
+type PersonalScoreSetInput struct {
+	Calculation string `json:"calculation"`
+
+	// FinalScore The adjusted score, at most 1 decimal. Omit to set the calculated score.
+	FinalScore *float64 `json:"final_score,omitempty"`
+
+	// Reason Required with `final_score`, not allowed without it.
+	Reason *string `json:"reason,omitempty"`
+	Year   int32   `json:"year"`
+}
+
+// PersonalScoreUnlockInput defines model for PersonalScoreUnlockInput.
+type PersonalScoreUnlockInput struct {
+	Reason string `json:"reason"`
+	Year   int32  `json:"year"`
 }
 
 // Pin A private pin of the caller. Display fields come from the item at request time.
@@ -5774,6 +6261,9 @@ type DivisionId = uuid.UUID
 // EvidenceId defines model for EvidenceId.
 type EvidenceId = uuid.UUID
 
+// FeedKind defines model for FeedKind.
+type FeedKind string
+
 // FeedLimit defines model for FeedLimit.
 type FeedLimit = int32
 
@@ -5968,6 +6458,12 @@ type CreateEcopaWorkspaceParams struct {
 
 // GetDashboardDivisionParams defines parameters for GetDashboardDivision.
 type GetDashboardDivisionParams struct {
+	// Year Objective year (default the current year in the organization time zone).
+	Year *DashboardYear `form:"year,omitempty" json:"year,omitempty"`
+}
+
+// ListDivisionPersonalScoresParams defines parameters for ListDivisionPersonalScores.
+type ListDivisionPersonalScoresParams struct {
 	// Year Objective year (default the current year in the organization time zone).
 	Year *DashboardYear `form:"year,omitempty" json:"year,omitempty"`
 }
@@ -6285,6 +6781,9 @@ type ListKpisParams struct {
 
 	// NeedsCheckin `true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source` is `checkins` (monitoring KPIs included); task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in.
 	NeedsCheckin *bool `form:"needs_checkin,omitempty" json:"needs_checkin,omitempty"`
+
+	// WithoutPic `true`: only scored KPIs without a PIC (monitoring KPIs left out), the KPIs behind `PersonalScoreList.kpis_without_pic`. `false` or absent = no such filter.
+	WithoutPic *bool `form:"without_pic,omitempty" json:"without_pic,omitempty"`
 
 	// Q Case-insensitive substring match on the KPI name and the name of its objective (1–100 characters after trimming; 400 `invalid_parameter` otherwise). Part of the cursor filter set.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
@@ -6668,6 +7167,30 @@ type ListPeopleParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetPersonalScoreParams defines parameters for GetPersonalScore.
+type GetPersonalScoreParams struct {
+	// Year Objective year (default the current year in the organization time zone).
+	Year *DashboardYear `form:"year,omitempty" json:"year,omitempty"`
+}
+
+// CheckPersonalScoreParams defines parameters for CheckPersonalScore.
+type CheckPersonalScoreParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// SetPersonalScoreParams defines parameters for SetPersonalScore.
+type SetPersonalScoreParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// UnlockPersonalScoreParams defines parameters for UnlockPersonalScore.
+type UnlockPersonalScoreParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // RunEcopaReconcileParams defines parameters for RunEcopaReconcile.
 type RunEcopaReconcileParams struct {
 	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
@@ -6977,7 +7500,13 @@ type ListTaskFeedParams struct {
 
 	// Limit Page size of a task feed (1–50; outside → 400 `invalid_parameter`).
 	Limit *FeedLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Kind Return only comments or only activity; without it both. A cursor belongs to one `kind`: using it with another → 400 `invalid_cursor`.
+	Kind *ListTaskFeedParamsKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
+
+// ListTaskFeedParamsKind defines parameters for ListTaskFeed.
+type ListTaskFeedParamsKind string
 
 // SetTaskLabelsParams defines parameters for SetTaskLabels.
 type SetTaskLabelsParams struct {
@@ -7216,6 +7745,15 @@ type CreateKpiJSONRequestBody = KpiCreate
 // SetObjectivePeopleJSONRequestBody defines body for SetObjectivePeople for application/json ContentType.
 type SetObjectivePeopleJSONRequestBody = PeoplePut
 
+// CheckPersonalScoreJSONRequestBody defines body for CheckPersonalScore for application/json ContentType.
+type CheckPersonalScoreJSONRequestBody = PersonalScoreCheckInput
+
+// SetPersonalScoreJSONRequestBody defines body for SetPersonalScore for application/json ContentType.
+type SetPersonalScoreJSONRequestBody = PersonalScoreSetInput
+
+// UnlockPersonalScoreJSONRequestBody defines body for UnlockPersonalScore for application/json ContentType.
+type UnlockPersonalScoreJSONRequestBody = PersonalScoreUnlockInput
+
 // PutEcopaApiTokenJSONRequestBody defines body for PutEcopaApiToken for application/json ContentType.
 type PutEcopaApiTokenJSONRequestBody = EcopaApiTokenPut
 
@@ -7415,9 +7953,12 @@ type ServerInterface interface {
 	// ReportClientError Report a browser error
 	// (POST /client-errors)
 	ReportClientError(w http.ResponseWriter, r *http.Request)
-	// GetDashboardDivision One division's achievement and risk with the top items (J-V4)
+	// GetDashboardDivision One division's performance during the year and its report after it (J-V4, ADR 0077)
 	// (GET /dashboard/divisions/{division_id})
 	GetDashboardDivision(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params GetDashboardDivisionParams)
+	// ListDivisionPersonalScores Final scores of the people of a division (ADR 0075)
+	// (GET /dashboard/divisions/{division_id}/people)
+	ListDivisionPersonalScores(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ListDivisionPersonalScoresParams)
 	// GetDashboardOverview Division overview for a year (J-M1)
 	// (GET /dashboard/overview)
 	GetDashboardOverview(w http.ResponseWriter, r *http.Request, params GetDashboardOverviewParams)
@@ -7445,10 +7986,10 @@ type ServerInterface interface {
 	// ExportObjectives Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
 	// (GET /divisions/{division_id}/exports/objectives)
 	ExportObjectives(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ExportObjectivesParams)
-	// CommitObjectiveImport Import missions, objectives, KPIs, tasks and check-ins from Excel (all or nothing)
+	// CommitObjectiveImport Import missions, objectives, KPIs, projects, tasks and check-ins from Excel (all or nothing)
 	// (POST /divisions/{division_id}/imports/objectives)
 	CommitObjectiveImport(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params CommitObjectiveImportParams)
-	// PreviewObjectiveImport Dry run of an Excel import of missions, objectives, KPIs, tasks and check-ins
+	// PreviewObjectiveImport Dry run of an Excel import of missions, objectives, KPIs, projects, tasks and check-ins
 	// (POST /divisions/{division_id}/imports/objectives/preview)
 	PreviewObjectiveImport(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params PreviewObjectiveImportParams)
 	// GetObjectiveImportTemplate Download the empty Excel import template
@@ -7733,6 +8274,18 @@ type ServerInterface interface {
 	// ListPeople People for pickers (assignee, reviewer, member)
 	// (GET /people)
 	ListPeople(w http.ResponseWriter, r *http.Request, params ListPeopleParams)
+	// GetPersonalScore Final score of one person (ADR 0075)
+	// (GET /people/{user_id}/score)
+	GetPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params GetPersonalScoreParams)
+	// CheckPersonalScore Mark a score as checked
+	// (POST /people/{user_id}/score/check)
+	CheckPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params CheckPersonalScoreParams)
+	// SetPersonalScore Set and lock a score
+	// (POST /people/{user_id}/score/set)
+	SetPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params SetPersonalScoreParams)
+	// UnlockPersonalScore Unlock a set score
+	// (POST /people/{user_id}/score/unlock)
+	UnlockPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params UnlockPersonalScoreParams)
 	// GetEcopaIntegration Ecopa integration status (platform admin)
 	// (GET /platform/ecopa)
 	GetEcopaIntegration(w http.ResponseWriter, r *http.Request)
@@ -8254,6 +8807,48 @@ func (siw *ServerInterfaceWrapper) GetDashboardDivision(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDashboardDivision(w, r, divisionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDivisionPersonalScores operation middleware
+func (siw *ServerInterfaceWrapper) ListDivisionPersonalScores(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "division_id" -------------
+	var divisionId DivisionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "division_id", r.PathValue("division_id"), &divisionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "division_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDivisionPersonalScoresParams
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDivisionPersonalScores(w, r, divisionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10902,6 +11497,19 @@ func (siw *ServerInterfaceWrapper) ListKpis(w http.ResponseWriter, r *http.Reque
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "needs_checkin"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "needs_checkin", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "without_pic" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "without_pic", r.URL.Query(), &params.WithoutPic, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "without_pic"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "without_pic", Err: err})
 		}
 		return
 	}
@@ -13701,6 +14309,210 @@ func (siw *ServerInterfaceWrapper) ListPeople(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetPersonalScore operation middleware
+func (siw *ServerInterfaceWrapper) GetPersonalScore(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPersonalScoreParams
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPersonalScore(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckPersonalScore operation middleware
+func (siw *ServerInterfaceWrapper) CheckPersonalScore(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CheckPersonalScoreParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckPersonalScore(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetPersonalScore operation middleware
+func (siw *ServerInterfaceWrapper) SetPersonalScore(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetPersonalScoreParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetPersonalScore(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlockPersonalScore operation middleware
+func (siw *ServerInterfaceWrapper) UnlockPersonalScore(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnlockPersonalScoreParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlockPersonalScore(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEcopaIntegration operation middleware
 func (siw *ServerInterfaceWrapper) GetEcopaIntegration(w http.ResponseWriter, r *http.Request) {
 
@@ -15878,6 +16690,19 @@ func (siw *ServerInterfaceWrapper) ListTaskFeed(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListTaskFeed(w, r, taskId, params)
 	}))
@@ -17337,6 +18162,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/ecopa/onboarding/workspace", wrapper.CreateEcopaWorkspace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dashboard/overview", wrapper.GetDashboardOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dashboard/divisions/{division_id}", wrapper.GetDashboardDivision)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dashboard/divisions/{division_id}/people", wrapper.ListDivisionPersonalScores)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/people/{user_id}/score", wrapper.GetPersonalScore)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/people/{user_id}/score/check", wrapper.CheckPersonalScore)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/people/{user_id}/score/set", wrapper.SetPersonalScore)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/people/{user_id}/score/unlock", wrapper.UnlockPersonalScore)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dashboard/workload", wrapper.GetDashboardWorkload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/platform/ecopa", wrapper.GetEcopaIntegration)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/platform/ecopa/api-token", wrapper.DeleteEcopaApiToken)
@@ -20038,6 +20868,254 @@ type GetDashboardDivision503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetDashboardDivision503ApplicationProblemPlusJSONResponse) VisitGetDashboardDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScoresRequestObject struct {
+	DivisionId DivisionId `json:"division_id"`
+	Params     ListDivisionPersonalScoresParams
+}
+
+type ListDivisionPersonalScoresResponseObject interface {
+	VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error
+}
+
+type ListDivisionPersonalScores200ResponseHeaders struct {
+	XRequestId string
+}
+
+type ListDivisionPersonalScores200JSONResponse struct {
+	Body    PersonalScoreList
+	Headers ListDivisionPersonalScores200ResponseHeaders
+}
+
+func (response ListDivisionPersonalScores200JSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores400ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores401ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores403ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores404ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores429ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores500ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDivisionPersonalScores503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response ListDivisionPersonalScores503ApplicationProblemPlusJSONResponse) VisitListDivisionPersonalScoresResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -51657,6 +52735,1254 @@ func (response ListPeople503ApplicationProblemPlusJSONResponse) VisitListPeopleR
 	return err
 }
 
+type GetPersonalScoreRequestObject struct {
+	UserId UserId `json:"user_id"`
+	Params GetPersonalScoreParams
+}
+
+type GetPersonalScoreResponseObject interface {
+	VisitGetPersonalScoreResponse(w http.ResponseWriter) error
+}
+
+type GetPersonalScore200ResponseHeaders struct {
+	XRequestId string
+}
+
+type GetPersonalScore200JSONResponse struct {
+	Body    PersonalScore
+	Headers GetPersonalScore200ResponseHeaders
+}
+
+func (response GetPersonalScore200JSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalScore400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response GetPersonalScore400ApplicationProblemPlusJSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalScore401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetPersonalScore401ApplicationProblemPlusJSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalScore404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetPersonalScore404ApplicationProblemPlusJSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalScore429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetPersonalScore429ApplicationProblemPlusJSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalScore500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetPersonalScore500ApplicationProblemPlusJSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPersonalScore503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response GetPersonalScore503ApplicationProblemPlusJSONResponse) VisitGetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScoreRequestObject struct {
+	UserId UserId `json:"user_id"`
+	Params CheckPersonalScoreParams
+	Body   *CheckPersonalScoreJSONRequestBody
+}
+
+type CheckPersonalScoreResponseObject interface {
+	VisitCheckPersonalScoreResponse(w http.ResponseWriter) error
+}
+
+type CheckPersonalScore200ResponseHeaders struct {
+	XRequestId string
+}
+
+type CheckPersonalScore200JSONResponse struct {
+	Body    PersonalScore
+	Headers CheckPersonalScore200ResponseHeaders
+}
+
+func (response CheckPersonalScore200JSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore400ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore401ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore403ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore404ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore409ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore413ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore415ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore422ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore429ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore500ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckPersonalScore503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response CheckPersonalScore503ApplicationProblemPlusJSONResponse) VisitCheckPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScoreRequestObject struct {
+	UserId UserId `json:"user_id"`
+	Params SetPersonalScoreParams
+	Body   *SetPersonalScoreJSONRequestBody
+}
+
+type SetPersonalScoreResponseObject interface {
+	VisitSetPersonalScoreResponse(w http.ResponseWriter) error
+}
+
+type SetPersonalScore200ResponseHeaders struct {
+	XRequestId string
+}
+
+type SetPersonalScore200JSONResponse struct {
+	Body    PersonalScore
+	Headers SetPersonalScore200ResponseHeaders
+}
+
+func (response SetPersonalScore200JSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore400ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore401ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore403ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore404ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore409ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore413ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore415ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore422ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore429ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore500ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPersonalScore503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response SetPersonalScore503ApplicationProblemPlusJSONResponse) VisitSetPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScoreRequestObject struct {
+	UserId UserId `json:"user_id"`
+	Params UnlockPersonalScoreParams
+	Body   *UnlockPersonalScoreJSONRequestBody
+}
+
+type UnlockPersonalScoreResponseObject interface {
+	VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error
+}
+
+type UnlockPersonalScore200ResponseHeaders struct {
+	XRequestId string
+}
+
+type UnlockPersonalScore200JSONResponse struct {
+	Body    PersonalScore
+	Headers UnlockPersonalScore200ResponseHeaders
+}
+
+func (response UnlockPersonalScore200JSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore400ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore401ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore403ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore404ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore409ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore413ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore415ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore422ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore429ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore500ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockPersonalScore503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response UnlockPersonalScore503ApplicationProblemPlusJSONResponse) VisitUnlockPersonalScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEcopaIntegrationRequestObject struct {
 }
 
@@ -70737,9 +73063,12 @@ type StrictServerInterface interface {
 	// ReportClientError Report a browser error
 	// (POST /client-errors)
 	ReportClientError(ctx context.Context, request ReportClientErrorRequestObject) (ReportClientErrorResponseObject, error)
-	// GetDashboardDivision One division's achievement and risk with the top items (J-V4)
+	// GetDashboardDivision One division's performance during the year and its report after it (J-V4, ADR 0077)
 	// (GET /dashboard/divisions/{division_id})
 	GetDashboardDivision(ctx context.Context, request GetDashboardDivisionRequestObject) (GetDashboardDivisionResponseObject, error)
+	// ListDivisionPersonalScores Final scores of the people of a division (ADR 0075)
+	// (GET /dashboard/divisions/{division_id}/people)
+	ListDivisionPersonalScores(ctx context.Context, request ListDivisionPersonalScoresRequestObject) (ListDivisionPersonalScoresResponseObject, error)
 	// GetDashboardOverview Division overview for a year (J-M1)
 	// (GET /dashboard/overview)
 	GetDashboardOverview(ctx context.Context, request GetDashboardOverviewRequestObject) (GetDashboardOverviewResponseObject, error)
@@ -70767,10 +73096,10 @@ type StrictServerInterface interface {
 	// ExportObjectives Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
 	// (GET /divisions/{division_id}/exports/objectives)
 	ExportObjectives(ctx context.Context, request ExportObjectivesRequestObject) (ExportObjectivesResponseObject, error)
-	// CommitObjectiveImport Import missions, objectives, KPIs, tasks and check-ins from Excel (all or nothing)
+	// CommitObjectiveImport Import missions, objectives, KPIs, projects, tasks and check-ins from Excel (all or nothing)
 	// (POST /divisions/{division_id}/imports/objectives)
 	CommitObjectiveImport(ctx context.Context, request CommitObjectiveImportRequestObject) (CommitObjectiveImportResponseObject, error)
-	// PreviewObjectiveImport Dry run of an Excel import of missions, objectives, KPIs, tasks and check-ins
+	// PreviewObjectiveImport Dry run of an Excel import of missions, objectives, KPIs, projects, tasks and check-ins
 	// (POST /divisions/{division_id}/imports/objectives/preview)
 	PreviewObjectiveImport(ctx context.Context, request PreviewObjectiveImportRequestObject) (PreviewObjectiveImportResponseObject, error)
 	// GetObjectiveImportTemplate Download the empty Excel import template
@@ -71055,6 +73384,18 @@ type StrictServerInterface interface {
 	// ListPeople People for pickers (assignee, reviewer, member)
 	// (GET /people)
 	ListPeople(ctx context.Context, request ListPeopleRequestObject) (ListPeopleResponseObject, error)
+	// GetPersonalScore Final score of one person (ADR 0075)
+	// (GET /people/{user_id}/score)
+	GetPersonalScore(ctx context.Context, request GetPersonalScoreRequestObject) (GetPersonalScoreResponseObject, error)
+	// CheckPersonalScore Mark a score as checked
+	// (POST /people/{user_id}/score/check)
+	CheckPersonalScore(ctx context.Context, request CheckPersonalScoreRequestObject) (CheckPersonalScoreResponseObject, error)
+	// SetPersonalScore Set and lock a score
+	// (POST /people/{user_id}/score/set)
+	SetPersonalScore(ctx context.Context, request SetPersonalScoreRequestObject) (SetPersonalScoreResponseObject, error)
+	// UnlockPersonalScore Unlock a set score
+	// (POST /people/{user_id}/score/unlock)
+	UnlockPersonalScore(ctx context.Context, request UnlockPersonalScoreRequestObject) (UnlockPersonalScoreResponseObject, error)
 	// GetEcopaIntegration Ecopa integration status (platform admin)
 	// (GET /platform/ecopa)
 	GetEcopaIntegration(ctx context.Context, request GetEcopaIntegrationRequestObject) (GetEcopaIntegrationResponseObject, error)
@@ -71560,6 +73901,33 @@ func (sh *strictHandler) GetDashboardDivision(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDashboardDivisionResponseObject); ok {
 		if err := validResponse.VisitGetDashboardDivisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDivisionPersonalScores operation middleware
+func (sh *strictHandler) ListDivisionPersonalScores(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ListDivisionPersonalScoresParams) {
+	var request ListDivisionPersonalScoresRequestObject
+
+	request.DivisionId = divisionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDivisionPersonalScores(ctx, request.(ListDivisionPersonalScoresRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDivisionPersonalScores")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDivisionPersonalScoresResponseObject); ok {
+		if err := validResponse.VisitListDivisionPersonalScoresResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -74606,6 +76974,135 @@ func (sh *strictHandler) ListPeople(w http.ResponseWriter, r *http.Request, para
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPeopleResponseObject); ok {
 		if err := validResponse.VisitListPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPersonalScore operation middleware
+func (sh *strictHandler) GetPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params GetPersonalScoreParams) {
+	var request GetPersonalScoreRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPersonalScore(ctx, request.(GetPersonalScoreRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPersonalScore")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPersonalScoreResponseObject); ok {
+		if err := validResponse.VisitGetPersonalScoreResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckPersonalScore operation middleware
+func (sh *strictHandler) CheckPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params CheckPersonalScoreParams) {
+	var request CheckPersonalScoreRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	var body CheckPersonalScoreJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckPersonalScore(ctx, request.(CheckPersonalScoreRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckPersonalScore")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckPersonalScoreResponseObject); ok {
+		if err := validResponse.VisitCheckPersonalScoreResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetPersonalScore operation middleware
+func (sh *strictHandler) SetPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params SetPersonalScoreParams) {
+	var request SetPersonalScoreRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	var body SetPersonalScoreJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetPersonalScore(ctx, request.(SetPersonalScoreRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetPersonalScore")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetPersonalScoreResponseObject); ok {
+		if err := validResponse.VisitSetPersonalScoreResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlockPersonalScore operation middleware
+func (sh *strictHandler) UnlockPersonalScore(w http.ResponseWriter, r *http.Request, userId UserId, params UnlockPersonalScoreParams) {
+	var request UnlockPersonalScoreRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	var body UnlockPersonalScoreJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlockPersonalScore(ctx, request.(UnlockPersonalScoreRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlockPersonalScore")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlockPersonalScoreResponseObject); ok {
+		if err := validResponse.VisitUnlockPersonalScoreResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -40,7 +40,7 @@ export function usePhoneEditing({ session, stop }: { session: Session; stop: () 
       open={asking}
       onOpenChange={setAsking}
       title={t`Leave without saving?`}
-      description={t`Latest changes aren’t saved yet.`}
+      description={t`Latest changes not saved`}
       cancelLabel={t`Keep editing`}
       confirmLabel={t`Leave`}
       destructive

@@ -108,16 +108,12 @@ interface UnavailableCopy {
 }
 
 export function DetailUnavailable({ title, list }: UnavailableCopy) {
-  const { t } = useLingui();
   const target = useReachableList(list);
   return (
     <Centered embedded icon={<CompassIcon aria-hidden="true" className="size-6" />}>
       <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="text-2xl font-bold">
         {title}
       </h1>
-      <p className="text-sm text-muted-foreground">
-        {t`It doesn’t exist, was deleted, or you don’t have access to it.`}
-      </p>
       <Link {...target.link} className={buttonVariants({ className: "mt-2 w-fit" })}>
         {target.label}
       </Link>

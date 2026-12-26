@@ -5,7 +5,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
-import { problemMessage } from "@/api/problem-messages";
 import { toast } from "@/components/ui/toast-manager";
 import type { RestoreTarget } from "@/features/knowledge/components/restore-version-dialog";
 import { saveNamedVersion } from "@/features/knowledge/editor/api";
@@ -13,6 +12,7 @@ import type { SessionControls } from "@/features/knowledge/editor/document-scree
 import type { KnowledgeChanges } from "@/features/knowledge/mutations";
 import { forgetKnowledge } from "@/features/knowledge/queries";
 import { downloadKnowledgeVersion } from "@/features/knowledge/versions";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 
 const InfoSheet = lazyWithRetry(() => import("@/features/knowledge/components/info-sheet"));
@@ -144,7 +144,7 @@ export function DocumentOverlays({
           linked
           onDownload={(version) =>
             void downloadKnowledgeVersion(item, version).catch((e: unknown) =>
-              toast.add({ type: "error", title: i18n._(problemMessage(e)) }),
+              showErrorToast(i18n, e),
             )
           }
           onRestore={onAskRestore}

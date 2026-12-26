@@ -4,11 +4,10 @@ import { useRouter } from "@tanstack/react-router";
 
 import { isUnauthenticatedError } from "@/api/client";
 import { logout, logoutAll } from "@/api/generated/endpoints/session/session";
-import { problemMessage } from "@/api/problem-messages";
 import { meQueryOptions } from "@/app/session";
 import { resetSessionCache } from "@/app/session-cache";
 import { broadcastSignedOut } from "@/app/session-sync";
-import { toast } from "@/components/ui/toast-manager";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 
 export type SignOutScope = "this_device" | "all_devices";
 
@@ -21,7 +20,7 @@ export function useSignOut() {
     mutationFn: (scope: SignOutScope) => (scope === "all_devices" ? logoutAll() : logout()),
     onSettled: async (_data, error, scope) => {
       if (error && !isUnauthenticatedError(error)) {
-        toast.add({ type: "error", title: i18n._(problemMessage(error)) });
+        showErrorToast(i18n, error);
         return;
       }
       const viaEcopa =

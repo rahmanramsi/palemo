@@ -59,7 +59,7 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
   await j.step(4, "Menu baris › Nonaktifkan user, baca dampaknya, konfirmasi", async () => {
     await rowAction("Nonaktifkan pengguna");
     const dlg = page.getByRole("alertdialog", { name: `Nonaktifkan ${name}?` });
-    await expect(dlg.getByText(`${name} akan dikeluarkan dan tidak bisa masuk sampai diaktifkan lagi.`)).toBeVisible();
+    await expect(dlg.getByText("Sesi berakhir dan akses masuk ditutup")).toBeVisible();
     await dlg.getByRole("button", { name: "Nonaktifkan pengguna" }).click();
     await expect(dlg).toBeHidden();
     await expect(userRow()).toContainText("Nonaktif");

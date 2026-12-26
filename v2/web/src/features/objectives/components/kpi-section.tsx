@@ -12,6 +12,7 @@ import {
   KpiActualCompact,
   KpiCard,
   KpiName,
+  KpiNotScored,
   KpiScore,
   KpiTargetValue,
 } from "@/features/objectives/components/kpi-cells";
@@ -135,14 +136,7 @@ export function KpiSection({
           header: t`KPI`,
           rowHeader: true,
           minWidth: "14rem",
-          cell: (k) => (
-            <KpiName
-              kpi={k}
-              withMeta={editing !== null}
-              plain={editing === null}
-              weightSlot={editing && !k.monitoring ? editing.input(k, "row") : undefined}
-            />
-          ),
+          cell: (k) => <KpiName kpi={k} />,
         },
         {
           id: "target",
@@ -158,13 +152,20 @@ export function KpiSection({
           width: "10rem",
           cell: (k) => <KpiActualCompact kpi={k} />,
         },
-        {
-          id: "achievement",
-          header: t`Achievement`,
-          width: "9.5rem",
-          cell: (k) => <KpiScore kpi={k} />,
-        },
-        ...(hasActions && !editing
+        editing
+          ? {
+              id: "weight",
+              header: t`Weight`,
+              width: "9.5rem",
+              cell: (k) => (k.monitoring ? <KpiNotScored /> : editing.input(k, "row")),
+            }
+          : {
+              id: "achievement",
+              header: t`Achievement`,
+              width: "9.5rem",
+              cell: (k) => <KpiScore kpi={k} />,
+            },
+        ...(hasActions
           ? [
               {
                 id: "actions",
@@ -173,35 +174,33 @@ export function KpiSection({
                 align: "end" as const,
                 width: "3.75rem",
                 skeletonWidth: "2rem",
-                cell: actions,
+                cell: editing ? () => null : actions,
               },
             ]
           : []),
       ]}
-      renderCard={(k) =>
-        editing ? (
-          <KpiCard kpi={k} weightSlot={k.monitoring ? undefined : editing.input(k, "card")} />
-        ) : (
-          <KpiCard
-            kpi={k}
-            actions={actions(k)}
-            checkinAction={
-              canCheckin(k) ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="pointer-coarse:h-11"
-                  aria-label={checkinLabel(k.name)}
-                  onClick={() => openCheckin(k)}
-                >
-                  <ClipboardCheckIcon aria-hidden="true" data-icon="inline-start" />
-                  {t`Record actual`}
-                </Button>
-              ) : null
-            }
-          />
-        )
-      }
+      renderCard={(k) => (
+        <KpiCard
+          kpi={k}
+          actions={actions(k)}
+          weightSlot={editing && !k.monitoring ? editing.input(k, "card") : undefined}
+          editingWeights={editing !== null}
+          checkinAction={
+            canCheckin(k) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="pointer-coarse:h-11"
+                aria-label={checkinLabel(k.name)}
+                onClick={() => openCheckin(k)}
+              >
+                <ClipboardCheckIcon aria-hidden="true" data-icon="inline-start" />
+                {t`Record actual`}
+              </Button>
+            ) : null
+          }
+        />
+      )}
       empty={<EmptyState kind="no-data" title={t`No KPIs yet`} action={addLink} />}
     />
   );
@@ -261,7 +260,7 @@ export function KpiSection({
             open={deleteOpen}
             onOpenChange={setDeleteOpen}
             title={t`Delete KPI “${deleteName}”?`}
-            description={t`The remaining weights are split evenly. This can’t be undone.`}
+            description={t`Weights are split evenly across the other KPIs. This can’t be undone.`}
             confirmLabel={t`Delete KPI`}
             onConfirm={async () => {
               await del.remove(toDelete.kpi);

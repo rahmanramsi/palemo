@@ -29,7 +29,7 @@ export function validateAuditFilters(v: AuditFilterValues): AuditFilterIssues {
   if (id && !UUID_PATTERN.test(id)) {
     issues.entity_id = msg`Enter a full ID of 36 characters, like 0190f5c2-…`;
   } else if (id && !type) {
-    issues.entity_id = msg`Choose an entity type first`;
+    issues.entity_id = msg`Choose an entity type`;
   }
   const from = ISO_DATE_PATTERN.test(v.from) ? v.from : "";
   const to = ISO_DATE_PATTERN.test(v.to) ? v.to : "";

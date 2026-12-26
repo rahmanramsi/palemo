@@ -25,19 +25,35 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
+
+import type {
+  BadRequestResponse
+} from '../../model/badRequestResponse.ts';
+
+import type {
+  CheckPersonalScoreHeaders
+} from '../../model/checkPersonalScoreHeaders.ts';
+
+import type {
+  ConflictResponse
+} from '../../model/conflictResponse.ts';
 
 import type {
   DashboardDivision
@@ -68,6 +84,10 @@ import type {
 } from '../../model/getDashboardWorkloadParams.ts';
 
 import type {
+  GetPersonalScoreParams
+} from '../../model/getPersonalScoreParams.ts';
+
+import type {
   InternalErrorResponse
 } from '../../model/internalErrorResponse.ts';
 
@@ -76,8 +96,40 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
+  ListDivisionPersonalScoresParams
+} from '../../model/listDivisionPersonalScoresParams.ts';
+
+import type {
   NotFoundResponse
 } from '../../model/notFoundResponse.ts';
+
+import type {
+  PayloadTooLargeResponse
+} from '../../model/payloadTooLargeResponse.ts';
+
+import type {
+  PersonalScore
+} from '../../model/personalScore.ts';
+
+import type {
+  PersonalScoreCheckInput
+} from '../../model/personalScoreCheckInput.ts';
+
+import type {
+  PersonalScoreList
+} from '../../model/personalScoreList.ts';
+
+import type {
+  PersonalScoreSetInput
+} from '../../model/personalScoreSetInput.ts';
+
+import type {
+  PersonalScoreUnlockInput
+} from '../../model/personalScoreUnlockInput.ts';
+
+import type {
+  SetPersonalScoreHeaders
+} from '../../model/setPersonalScoreHeaders.ts';
 
 import type {
   TimeoutResponse
@@ -91,12 +143,44 @@ import type {
   UnauthorizedResponse
 } from '../../model/unauthorizedResponse.ts';
 
+import type {
+  UnlockPersonalScoreHeaders
+} from '../../model/unlockPersonalScoreHeaders.ts';
+
+import type {
+  UnprocessableEntityResponse
+} from '../../model/unprocessableEntityResponse.ts';
+
+import type {
+  UnsupportedMediaTypeResponse
+} from '../../model/unsupportedMediaTypeResponse.ts';
+
 import { apiFetch } from '../../../client.ts';
-import type { ErrorType } from '../../../client.ts';
+import type { ErrorType , BodyType } from '../../../client.ts';
 
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -266,10 +350,10 @@ export const getGetDashboardDivisionUrl = (divisionId: string,
 }
 
 /**
- * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
- * @summary One division's achievement and risk with the top items (J-V4)
+ * @summary One division's performance during the year and its report after it (J-V4, ADR 0077)
  */
 export const getDashboardDivision = async (divisionId: string,
     params?: GetDashboardDivisionParams, options?: Parameters<typeof apiFetch>[1]): Promise<DashboardDivision> => {
@@ -319,10 +403,10 @@ export type GetDashboardDivisionQueryError = ErrorType<InvalidCursorResponse | U
 
 
 /**
- * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
- * @summary One division's achievement and risk with the top items (J-V4)
+ * @summary One division's performance during the year and its report after it (J-V4, ADR 0077)
  */
 export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDashboardDivision>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  divisionId: string,
@@ -336,10 +420,10 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
- * @summary One division's achievement and risk with the top items (J-V4)
+ * @summary One division's performance during the year and its report after it (J-V4, ADR 0077)
  */
 export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDashboardDivision>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  divisionId: string,
@@ -353,10 +437,10 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
- * @summary One division's achievement and risk with the top items (J-V4)
+ * @summary One division's performance during the year and its report after it (J-V4, ADR 0077)
  */
 export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDashboardDivision>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  divisionId: string,
@@ -364,10 +448,10 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
- * @summary One division's achievement and risk with the top items (J-V4)
+ * @summary One division's performance during the year and its report after it (J-V4, ADR 0077)
  */
 export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDashboardDivision>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  divisionId: string,
@@ -387,7 +471,522 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
 
 
 
-export const getGetDashboardWorkloadUrl = (params: GetDashboardWorkloadParams,) => {
+export const getListDivisionPersonalScoresUrl = (divisionId: string,
+    params?: ListDivisionPersonalScoresParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/dashboard/divisions/${divisionId}/people?${stringifiedParams}` : `/api/v1/dashboard/divisions/${divisionId}/people`
+}
+
+/**
+ * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Rate limited in the `expensive` class.
+ * @summary Final scores of the people of a division (ADR 0075)
+ */
+export const listDivisionPersonalScores = async (divisionId: string,
+    params?: ListDivisionPersonalScoresParams, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalScoreList> => {
+
+  return apiFetch<PersonalScoreList>(getListDivisionPersonalScoresUrl(divisionId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDivisionPersonalScoresQueryKey = (divisionId: string,
+    params?: ListDivisionPersonalScoresParams,) => {
+    return [
+    `/api/v1/dashboard/divisions/${divisionId}/people`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListDivisionPersonalScoresQueryOptions = <TData = Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(divisionId: string,
+    params?: ListDivisionPersonalScoresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDivisionPersonalScoresQueryKey(divisionId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDivisionPersonalScores>>> = ({ signal }) => listDivisionPersonalScores(divisionId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: divisionId !== null && divisionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDivisionPersonalScoresQueryResult = NonNullable<Awaited<ReturnType<typeof listDivisionPersonalScores>>>
+export type ListDivisionPersonalScoresQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Rate limited in the `expensive` class.
+ * @summary Final scores of the people of a division (ADR 0075)
+ */
+export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params: undefined |  ListDivisionPersonalScoresParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDivisionPersonalScores>>,
+          TError,
+          Awaited<ReturnType<typeof listDivisionPersonalScores>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Rate limited in the `expensive` class.
+ * @summary Final scores of the people of a division (ADR 0075)
+ */
+export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params?: ListDivisionPersonalScoresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDivisionPersonalScores>>,
+          TError,
+          Awaited<ReturnType<typeof listDivisionPersonalScores>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Rate limited in the `expensive` class.
+ * @summary Final scores of the people of a division (ADR 0075)
+ */
+export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params?: ListDivisionPersonalScoresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Rate limited in the `expensive` class.
+ * @summary Final scores of the people of a division (ADR 0075)
+ */
+export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params?: ListDivisionPersonalScoresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionPersonalScores>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDivisionPersonalScoresQueryOptions(divisionId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetPersonalScoreUrl = (userId: string,
+    params?: GetPersonalScoreParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/people/${userId}/score?${stringifiedParams}` : `/api/v1/people/${userId}/score`
+}
+
+/**
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * @summary Final score of one person (ADR 0075)
+ */
+export const getPersonalScore = async (userId: string,
+    params?: GetPersonalScoreParams, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalScore> => {
+
+  return apiFetch<PersonalScore>(getGetPersonalScoreUrl(userId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPersonalScoreQueryKey = (userId: string,
+    params?: GetPersonalScoreParams,) => {
+    return [
+    `/api/v1/people/${userId}/score`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPersonalScoreQueryOptions = <TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(userId: string,
+    params?: GetPersonalScoreParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonalScore>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPersonalScoreQueryKey(userId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPersonalScore>>> = ({ signal }) => getPersonalScore(userId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: userId !== null && userId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPersonalScore>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPersonalScoreQueryResult = NonNullable<Awaited<ReturnType<typeof getPersonalScore>>>
+export type GetPersonalScoreQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * @summary Final score of one person (ADR 0075)
+ */
+export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ userId: string,
+    params: undefined |  GetPersonalScoreParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonalScore>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPersonalScore>>,
+          TError,
+          Awaited<ReturnType<typeof getPersonalScore>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * @summary Final score of one person (ADR 0075)
+ */
+export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ userId: string,
+    params?: GetPersonalScoreParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonalScore>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPersonalScore>>,
+          TError,
+          Awaited<ReturnType<typeof getPersonalScore>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * @summary Final score of one person (ADR 0075)
+ */
+export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ userId: string,
+    params?: GetPersonalScoreParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonalScore>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * @summary Final score of one person (ADR 0075)
+ */
+export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ userId: string,
+    params?: GetPersonalScoreParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonalScore>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPersonalScoreQueryOptions(userId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCheckPersonalScoreUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/people/${userId}/score/check`
+}
+
+/**
+ * A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+ * Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
+ * @summary Mark a score as checked
+ */
+export const checkPersonalScore = async (userId: string,
+    personalScoreCheckInput: PersonalScoreCheckInput,
+    headers: CheckPersonalScoreHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalScore> => {
+
+  return apiFetch<PersonalScore>(getCheckPersonalScoreUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(personalScoreCheckInput)
+  }
+);}
+
+
+
+
+
+export const getCheckPersonalScoreMutationKey = () => ['checkPersonalScore'] as const;
+
+export const getCheckPersonalScoreMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkPersonalScore>>, TError,CheckPersonalScoreMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkPersonalScore>>, TError,CheckPersonalScoreMutationVariables, TContext> => {
+
+const mutationKey = getCheckPersonalScoreMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkPersonalScore>>, CheckPersonalScoreMutationVariables> = (props) => {
+          const {userId,data,headers} = props ?? {};
+
+          return  checkPersonalScore(userId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckPersonalScoreMutationResult = NonNullable<Awaited<ReturnType<typeof checkPersonalScore>>>
+    export type CheckPersonalScoreMutationBody = BodyType<PersonalScoreCheckInput>
+    export type CheckPersonalScoreMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CheckPersonalScoreMutationVariables = {userId: string;data: BodyType<PersonalScoreCheckInput>;headers: CheckPersonalScoreHeaders}
+
+    /**
+ * A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+ * Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
+ * @summary Mark a score as checked
+ */
+export const useCheckPersonalScore = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkPersonalScore>>, TError,CheckPersonalScoreMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof checkPersonalScore>>,
+        TError,
+        CheckPersonalScoreMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCheckPersonalScoreMutationOptions(options), queryClient);
+    }
+    export const getSetPersonalScoreUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/people/${userId}/score/set`
+}
+
+/**
+ * Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+ * `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
+ * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+ * @summary Set and lock a score
+ */
+export const setPersonalScore = async (userId: string,
+    personalScoreSetInput: PersonalScoreSetInput,
+    headers: SetPersonalScoreHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalScore> => {
+
+  return apiFetch<PersonalScore>(getSetPersonalScoreUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(personalScoreSetInput)
+  }
+);}
+
+
+
+
+
+export const getSetPersonalScoreMutationKey = () => ['setPersonalScore'] as const;
+
+export const getSetPersonalScoreMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPersonalScore>>, TError,SetPersonalScoreMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setPersonalScore>>, TError,SetPersonalScoreMutationVariables, TContext> => {
+
+const mutationKey = getSetPersonalScoreMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setPersonalScore>>, SetPersonalScoreMutationVariables> = (props) => {
+          const {userId,data,headers} = props ?? {};
+
+          return  setPersonalScore(userId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetPersonalScoreMutationResult = NonNullable<Awaited<ReturnType<typeof setPersonalScore>>>
+    export type SetPersonalScoreMutationBody = BodyType<PersonalScoreSetInput>
+    export type SetPersonalScoreMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type SetPersonalScoreMutationVariables = {userId: string;data: BodyType<PersonalScoreSetInput>;headers: SetPersonalScoreHeaders}
+
+    /**
+ * Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+ * `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
+ * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+ * @summary Set and lock a score
+ */
+export const useSetPersonalScore = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPersonalScore>>, TError,SetPersonalScoreMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setPersonalScore>>,
+        TError,
+        SetPersonalScoreMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetPersonalScoreMutationOptions(options), queryClient);
+    }
+    export const getUnlockPersonalScoreUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/people/${userId}/score/unlock`
+}
+
+/**
+ * Manager or admin, never the own score (403 `own_score_forbidden`). Needs a `reason`. The stored copy is kept; the score is calculated again until it is set. 409 `personal_score_not_set` when nothing is set.
+ * Requires `Idempotency-Key`. Audited as `personal_score.unlock` with the reason.
+ * @summary Unlock a set score
+ */
+export const unlockPersonalScore = async (userId: string,
+    personalScoreUnlockInput: PersonalScoreUnlockInput,
+    headers: UnlockPersonalScoreHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalScore> => {
+
+  return apiFetch<PersonalScore>(getUnlockPersonalScoreUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(personalScoreUnlockInput)
+  }
+);}
+
+
+
+
+
+export const getUnlockPersonalScoreMutationKey = () => ['unlockPersonalScore'] as const;
+
+export const getUnlockPersonalScoreMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlockPersonalScore>>, TError,UnlockPersonalScoreMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unlockPersonalScore>>, TError,UnlockPersonalScoreMutationVariables, TContext> => {
+
+const mutationKey = getUnlockPersonalScoreMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unlockPersonalScore>>, UnlockPersonalScoreMutationVariables> = (props) => {
+          const {userId,data,headers} = props ?? {};
+
+          return  unlockPersonalScore(userId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnlockPersonalScoreMutationResult = NonNullable<Awaited<ReturnType<typeof unlockPersonalScore>>>
+    export type UnlockPersonalScoreMutationBody = BodyType<PersonalScoreUnlockInput>
+    export type UnlockPersonalScoreMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UnlockPersonalScoreMutationVariables = {userId: string;data: BodyType<PersonalScoreUnlockInput>;headers: UnlockPersonalScoreHeaders}
+
+    /**
+ * Manager or admin, never the own score (403 `own_score_forbidden`). Needs a `reason`. The stored copy is kept; the score is calculated again until it is set. 409 `personal_score_not_set` when nothing is set.
+ * Requires `Idempotency-Key`. Audited as `personal_score.unlock` with the reason.
+ * @summary Unlock a set score
+ */
+export const useUnlockPersonalScore = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlockPersonalScore>>, TError,UnlockPersonalScoreMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unlockPersonalScore>>,
+        TError,
+        UnlockPersonalScoreMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnlockPersonalScoreMutationOptions(options), queryClient);
+    }
+    export const getGetDashboardWorkloadUrl = (params: GetDashboardWorkloadParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {

@@ -426,6 +426,100 @@ func (q *Queries) ImportListObjectives(ctx context.Context, arg ImportListObject
 	return items, nil
 }
 
+const importListProjectTasks = `-- name: ImportListProjectTasks :many
+SELECT id, project_id, title, position
+FROM tasks
+WHERE tenant_id = $1 AND division_id = $2 AND project_id = ANY($3::uuid[])
+  AND deleted_at IS NULL AND parent_task_id IS NULL
+ORDER BY project_id, position, id
+LIMIT 50001
+`
+
+type ImportListProjectTasksParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	ProjectIds []uuid.UUID
+}
+
+type ImportListProjectTasksRow struct {
+	ID        uuid.UUID
+	ProjectID *uuid.UUID
+	Title     string
+	Position  int32
+}
+
+func (q *Queries) ImportListProjectTasks(ctx context.Context, arg ImportListProjectTasksParams) ([]ImportListProjectTasksRow, error) {
+	rows, err := q.db.Query(ctx, importListProjectTasks, arg.TenantID, arg.DivisionID, arg.ProjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportListProjectTasksRow{}
+	for rows.Next() {
+		var i ImportListProjectTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importListProjects = `-- name: ImportListProjects :many
+SELECT id, name, status
+FROM projects
+WHERE tenant_id = $1 AND division_id = $2 AND deleted_at IS NULL
+  AND start_date <= $3::date AND finish_date >= $4::date
+ORDER BY created_at, id
+LIMIT 5001
+`
+
+type ImportListProjectsParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	YearEnd    pgtype.Date
+	YearStart  pgtype.Date
+}
+
+type ImportListProjectsRow struct {
+	ID     uuid.UUID
+	Name   string
+	Status string
+}
+
+func (q *Queries) ImportListProjects(ctx context.Context, arg ImportListProjectsParams) ([]ImportListProjectsRow, error) {
+	rows, err := q.db.Query(ctx, importListProjects,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.YearEnd,
+		arg.YearStart,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportListProjectsRow{}
+	for rows.Next() {
+		var i ImportListProjectsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importListTasks = `-- name: ImportListTasks :many
 SELECT id, kpi_id, title, position
 FROM tasks
@@ -557,6 +651,45 @@ func (q *Queries) ImportSetDivisionVision(ctx context.Context, arg ImportSetDivi
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const importShareProjects = `-- name: ImportShareProjects :many
+SELECT id, status
+FROM projects
+WHERE tenant_id = $1 AND division_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+ORDER BY id
+FOR SHARE
+`
+
+type ImportShareProjectsParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Ids        []uuid.UUID
+}
+
+type ImportShareProjectsRow struct {
+	ID     uuid.UUID
+	Status string
+}
+
+func (q *Queries) ImportShareProjects(ctx context.Context, arg ImportShareProjectsParams) ([]ImportShareProjectsRow, error) {
+	rows, err := q.db.Query(ctx, importShareProjects, arg.TenantID, arg.DivisionID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportShareProjectsRow{}
+	for rows.Next() {
+		var i ImportShareProjectsRow
+		if err := rows.Scan(&i.ID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importUpdateKpi = `-- name: ImportUpdateKpi :execrows

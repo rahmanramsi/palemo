@@ -106,8 +106,8 @@
   6. Keluar.
   7. Staff: panel Work › Inbox (di ponsel lewat "Open navigation") › buka baris KPI.
   8. Di riwayat periode tekan "1 feedback note".
-- **Kriteria berhasil:** judul "Evidence" bertanda wajib; simpan tanpa bukti ditolak dengan "Add at
-  least one evidence item." dan dialog tetap terbuka; simpan dengan tautan berhasil dengan toast
+- **Kriteria berhasil:** judul "Evidence" bertanda wajib; simpan tanpa bukti ditolak dengan "At least
+  1 evidence item" dan dialog tetap terbuka; simpan dengan tautan berhasil dengan toast
   "Actual for ‹periode› saved"; setelah umpan balik periode itu menampilkan "1 feedback note"; halaman
   Inbox staff menampilkan baris KPI dengan "KPI feedback" dan "Dev Supervisor" yang membuka Detail KPI;
   daftar umpan balik memuat "Evidence missing", catatan, dan pemberinya.
@@ -153,8 +153,8 @@
   4. Muat ulang task dan baca Activity.
   5. Buka lagi Workload minggu depan, muat ulang.
   6. Keluar; masuk sebagai W2 Smoke Staff, Tasks › View "Assigned to me", cari judul task.
-- **Kriteria berhasil:** rail supervisor memuat Workload; Activity task mencatat "Dev Supervisor changed
-  PIC from Dev Staff to W2 Smoke Staff"; setelah muat ulang angka Dev Staff berkurang 1,
+- **Kriteria berhasil:** rail supervisor memuat Workload; Activity task (menu ⋯) mencatat perubahan
+  PIC dari Dev Staff ke W2 Smoke Staff oleh Dev Supervisor; setelah muat ulang angka Dev Staff berkurang 1,
   angka W2 Smoke Staff bertambah 1, dan total tetap; di view "Assigned to me" kartu task tampil di papan
   Tasks penerima, tidak di kolom Done, dengan tenggat yang sama.
 - **Data:** task JRN baru di Operations; minggu depan dipakai agar angka tidak terganggu task tenggat

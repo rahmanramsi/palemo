@@ -42,7 +42,7 @@ export interface ImportRow {
   entity: ImportEntity;
   status: ImportRowStatus;
   /**
-     * Natural key, e.g. `mission:1`, `objective:2027:<name>`, `kpi:<objective name>/<kpi name>`, `task:<objective name>/<kpi name>/<title>`, `checkin:<objective name>/<kpi name>/2027-01`. Stable between preview and commit.
+     * Natural key, e.g. `mission:1`, `objective:2027:<name>`, `kpi:<objective name>/<kpi name>`, `project:2027:<project name>`, `task:<objective name>/<kpi name>/<title>` or `task:<project name>/<title>`, `checkin:<objective name>/<kpi name>/2027-01`. Stable between preview and commit.
      * @maxLength 1000
      */
   key: string;
@@ -57,7 +57,7 @@ export interface ImportRow {
      */
   id: string | null;
   /**
-     * Natural key of the parent row (objective of a KPI, KPI of a task/check-in, mission of an objective).
+     * Natural key of the parent row (objective of a KPI, KPI or project of a task, KPI of a check-in, mission of an objective).
      * @maxLength 1000
      * @nullable
      */

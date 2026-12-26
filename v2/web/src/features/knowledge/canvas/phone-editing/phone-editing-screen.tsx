@@ -378,7 +378,7 @@ export default function PhoneEditingScreen({
       ? [
           {
             id: "own-text",
-            label: t`Download your text`,
+            label: t`Download unsaved text`,
             icon: DownloadIcon,
             onSelect: downloadText,
           },

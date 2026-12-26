@@ -30,7 +30,7 @@ export default function DeleteTaskDialog({
         onOpenChange(next);
       }}
       title={t`Delete task “${title}”?`}
-      description={t`This can’t be undone.`}
+      description={t`Can’t be undone`}
       confirmLabel={t`Delete task`}
       destructive
       pending={isPending}

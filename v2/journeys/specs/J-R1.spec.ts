@@ -1,5 +1,5 @@
-import { taskActivity } from "../lib/detail";
-import { expect, test } from "../lib/journey";
+import { openTaskActivity } from "../lib/detail";
+import { closeActivity, expect, test } from "../lib/journey";
 import { picSummary } from "../lib/people";
 import { chooseDueDate, choosePic, clearDueDate } from "../lib/task-fields";
 import { chooseDue, expectBoardLoaded, expectTasksPage, findMyTask, laneCard, openTasks, tasksBoard } from "../lib/tasks";
@@ -124,10 +124,11 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expectRescheduled();
-    const activity = taskActivity(main);
+    const activity = await openTaskActivity(main);
     const byManager = activity.getByRole("listitem").filter({ hasText: "Dev Manager" });
-    await expect(byManager.filter({ hasText: /due date/ }).first()).toBeVisible();
+    await expect(byManager.filter({ hasText: /due date/i }).first()).toBeVisible();
     await expect(byManager.filter({ hasText: /PIC/ }).filter({ hasText: "Dev Supervisor" }).first()).toBeVisible();
+    await closeActivity(page);
   });
 
   await j.step(8, "Kembali ke Overdue tasks: task tidak ada lagi", async () => {

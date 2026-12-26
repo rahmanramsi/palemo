@@ -182,7 +182,6 @@ export function UsersPage() {
             <EmptyState
               kind="no-data"
               title={t`No users yet`}
-              description={t`Add the people who will use Palemo and choose their role.`}
               action={
                 <Button
                   variant="outline"

@@ -49,11 +49,13 @@ Work (**Tugas**, **Kotak masuk**, dan **Proyek**).
 |---|---|---|
 | Staff | **Tugas**, **KPI saya**, **Pengetahuan** | **Divisi saya** |
 | Supervisor | **Tugas**, **Antrean review**, **KPI saya**, **Divisi saya** | **Kinerja**, **Beban kerja**, **Pengetahuan** |
-| Manager | **Antrean review**, **Tugas**, **KPI saya**, Organisasi | **Pengetahuan** |
-| Admin anggota divisi aktif | **Tugas**, **KPI saya**, Organisasi, **Antrean review** | **Pengetahuan** |
+| Manager | Organisasi, **Antrean review**, **Tugas**, **KPI saya** | **Pengetahuan** |
+| Admin anggota divisi aktif | Organisasi, **Antrean review**, **Tugas**, **KPI saya** | **Pengetahuan** |
 | Admin bukan anggota divisi aktif | Organisasi, **Kotak masuk**, **Antrean review** | **Pengetahuan** |
 | Tanpa divisi | **Pengetahuan** | — |
 
+- Organisasi ada di urutan pertama bagi manager dan admin, karena halaman pertama mereka ada di ruang
+  itu ([0076](../decisions/0076-organisasi-di-urutan-pertama.md)).
 - **Kotak masuk** di rail hanya untuk admin yang bukan anggota divisi aktif, dengan badge angka belum
   dibaca. User lain membuka **Kotak masuk** lewat panel Work.
 - Shell tidak punya lonceng. Notifikasi hanya dibuka lewat **Kotak masuk**.

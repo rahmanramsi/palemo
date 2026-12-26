@@ -15,8 +15,8 @@ const lockLabels: Record<TaskLockReason, MessageDescriptor> = {
   done: taskStatusLabels.done,
   rejected: taskStatusLabels.rejected,
   project_closed: msg`Project closed`,
-  subtask: msg`A sub-task always has the KPI and project of its parent.`,
-  year_closed: msg`This year is closed. Its objectives and KPIs can only be changed by an admin.`,
+  subtask: msg`KPI and project follow the parent task`,
+  year_closed: msg`Year closed · Admins only`,
 };
 
 export function InlineTrigger({

@@ -24,6 +24,7 @@ const (
 	MaxDivisions = 500
 	TopN         = 10
 	MaxPeople    = 500
+	MaxYearRows  = 5000
 	MinYear      = 2000
 	MaxYear      = 2100
 )
@@ -73,21 +74,26 @@ type Person struct {
 	Name string
 }
 
-type ObjectiveItem struct {
-	ID          uuid.UUID
-	Name        string
-	Achievement *float64
-	Risk        progress.Risk
+type YearObjective struct {
+	ID                    uuid.UUID
+	Name                  string
+	Achievement, Expected *float64
+	KPIs                  []YearKPI
 }
 
-type KPIItem struct {
-	ID            uuid.UUID
-	Name          string
-	ObjectiveID   uuid.UUID
-	ObjectiveName string
-	Achievement   *float64
-	Risk          progress.Risk
-	PIC           *Person
+type YearKPI struct {
+	ID                    uuid.UUID
+	Name                  string
+	Monitoring            bool
+	Achievement, Expected *float64
+}
+
+type YearProject struct {
+	ID          uuid.UUID
+	Name        string
+	DueDate     time.Time
+	CompletedOn *time.Time
+	OnTime      bool
 }
 
 type ProjectItem struct {
@@ -112,8 +118,10 @@ type Division struct {
 	Year             int
 	AsOf             time.Time
 	OverdueTaskCount int
-	TopObjectives    []ObjectiveItem
-	TopKPIs          []KPIItem
+	Months           []MonthPoint
+	KPIsFromTasks    int
+	YearObjectives   []YearObjective
+	YearProjects     []YearProject
 	TopProjects      []ProjectItem
 	TopOverdueTasks  []TaskItem
 }
@@ -270,7 +278,7 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 		return Division{}, err
 	}
 	out := Division{Year: y, AsOf: ci.today,
-		TopObjectives: []ObjectiveItem{}, TopKPIs: []KPIItem{}, TopProjects: []ProjectItem{},
+		YearObjectives: []YearObjective{}, YearProjects: []YearProject{}, TopProjects: []ProjectItem{},
 		TopOverdueTasks: []TaskItem{}}
 	today := pgDate(ci.today)
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
@@ -286,29 +294,8 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 		}
 		out.Summary = summaryOf(sum[0])
 
-		objs, err := qs.DashboardTopObjectives(ctx, q.DashboardTopObjectivesParams{
-			TenantID: ci.p.TenantID, DivisionID: divisionID, Year: year16(y), Today: today, RowLimit: TopN,
-			AchievementCap: progress.AchievementCapPercent})
-		if err != nil {
+		if err := loadYear(ctx, qs, ci, divisionID, &out); err != nil {
 			return err
-		}
-		for _, r := range objs {
-			out.TopObjectives = append(out.TopObjectives, ObjectiveItem{ID: r.ID, Name: r.Name,
-				Achievement: measured(r.Measured, r.Achievement), Risk: progress.Risk(r.Risk)})
-		}
-
-		kpis, err := qs.DashboardTopKpis(ctx, q.DashboardTopKpisParams{
-			TenantID: ci.p.TenantID, DivisionID: divisionID, Year: year16(y), Today: today, RowLimit: TopN})
-		if err != nil {
-			return err
-		}
-		for _, r := range kpis {
-			it := KPIItem{ID: r.ID, Name: r.Name, ObjectiveID: r.ObjectiveID, ObjectiveName: r.ObjectiveName,
-				Achievement: measured(r.Measured, r.Achievement), Risk: progress.Risk(r.Risk)}
-			if r.PicID != nil && r.PicName.Valid {
-				it.PIC = &Person{ID: *r.PicID, Name: r.PicName.String}
-			}
-			out.TopKPIs = append(out.TopKPIs, it)
 		}
 
 		prjs, err := qs.DashboardTopProjects(ctx, q.DashboardTopProjectsParams{

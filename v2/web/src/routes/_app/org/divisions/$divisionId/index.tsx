@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { DivisionPage } from "@/features/org/components/division-page";
+import { carryChosenYear } from "@/shared/lib/chosen-year";
 import {
   type InferSearch,
   listSearchMiddlewares,
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/_app/org/divisions/$divisionId/")({
   search: {
     middlewares: [
       ...listSearchMiddlewares<InferSearch<typeof searchSchema>>(),
+      carryChosenYear<InferSearch<typeof searchSchema>>(),
       keepNavigationOrigin<InferSearch<typeof searchSchema>>(),
     ],
   },

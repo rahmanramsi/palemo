@@ -26,8 +26,8 @@ export default function DocumentConflictDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t`This document was changed by someone else`}
-      description={<Trans>Your version is not saved yet.</Trans>}
-      confirmLabel={<Trans>Save your version</Trans>}
+      description={<Trans>My version is not saved</Trans>}
+      confirmLabel={<Trans>Save my version</Trans>}
       onConfirm={onOverwrite}
       pending={pending}
       secondaryAction={

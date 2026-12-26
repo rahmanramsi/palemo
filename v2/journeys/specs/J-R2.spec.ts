@@ -37,7 +37,7 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
   await j.step(1, "Performance › Operations › KPIs needing actuals: pilih KPI yang belum diisi dengan penanggung jawab", async () => {
     await main.getByRole("region", { name: /^Divisions/ }).getByRole("link", { name: "Operations", exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
-    await main.getByText("KPIs needing actuals", { exact: true }).first().locator("xpath=../..").getByRole("link").click();
+    await main.getByText(/^KPIs needing actuals\s*\d+$/).getByRole("link").click();
     await expect(main.getByRole("heading", { level: 1, name: "Operations", exact: true })).toBeVisible();
     const rows = main.getByRole("table", { name: /^KPIs \d{4}$/ }).getByRole("rowgroup").nth(1).getByRole("row");
     const candidate = rows.filter({ hasText: /Actual (overdue|due)/ }).filter({ hasNotText: "JRN" }).filter({ has: page.getByText(/^PIC: Dev (Staff|Supervisor)$/) }).first();

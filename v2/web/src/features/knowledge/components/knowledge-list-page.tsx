@@ -201,7 +201,7 @@ export function KnowledgeListPage() {
       onClearFilters={() => list.clearFilters(knowledgeFilterKeys)}
     />
   ) : search.source === "shared" ? (
-    <EmptyState kind="no-data" title={t`Nothing shared with you`} />
+    <EmptyState kind="no-data" title={t`No shared documents yet`} />
   ) : search.kind || search.comments || (drafts && !access.canWrite) ? (
     <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(knowledgeFilterKeys)} />
   ) : drafts ? (

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { originSearchParam } from "@/app/navigation-origin";
 import { DivisionPage } from "@/features/objectives/components/division-page";
+import { carryChosenYear } from "@/shared/lib/chosen-year";
 import {
   type InferSearch,
   listSearchMiddlewares,
@@ -32,7 +33,12 @@ const searchSchema = listSearchSchema({
 
 export const Route = createFileRoute("/_app/division/")({
   validateSearch: searchSchema,
-  search: { middlewares: listSearchMiddlewares<InferSearch<typeof searchSchema>>() },
+  search: {
+    middlewares: [
+      ...listSearchMiddlewares<InferSearch<typeof searchSchema>>(),
+      carryChosenYear<InferSearch<typeof searchSchema>>(),
+    ],
+  },
   staticData: { title, allDivisionsTitle },
   component: DivisionPage,
 });

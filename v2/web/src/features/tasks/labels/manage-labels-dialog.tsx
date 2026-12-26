@@ -11,7 +11,6 @@ import type { LabelUpdate } from "@/api/generated/model/labelUpdate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label as FieldLabel } from "@/components/ui/label";
-import { toast } from "@/components/ui/toast-manager";
 import { LabelColorSwatches } from "@/features/tasks/labels/label-color-swatches";
 import {
   LABEL_NAME_MAX,
@@ -25,6 +24,7 @@ import {
   useDivisionLabels,
   useUpdateLabelAction,
 } from "@/features/tasks/labels/queries";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { LoadingStatus } from "@/shared/async/skeletons";
 import { cn } from "@/shared/lib/utils";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
@@ -119,7 +119,7 @@ function AddLabelForm({ divisionId, full }: { divisionId: string; full: boolean 
         onName={setName}
         onColor={setColor}
         disabled={full}
-        error={full ? t`This division has 30 labels.` : error}
+        error={full ? t`Limit of 30 labels per division reached` : error}
       />
       <Button
         type="submit"
@@ -173,7 +173,7 @@ function EditLabelRow({
     } catch (err) {
       setError(
         isVersionMismatchError(err)
-          ? t`This label changed. Check it and save again.`
+          ? t`Someone else changed this label`
           : i18n._(problemMessage(err)),
       );
     }
@@ -239,7 +239,7 @@ export function ManageLabelsDialog({
       setDeleting(null);
     } catch (err) {
       setDeleting(null);
-      toast.add({ type: "error", title: i18n._(problemMessage(err)) });
+      showErrorToast(i18n, err);
     }
   };
   const deletingName = deleting?.name ?? "";
@@ -335,7 +335,7 @@ export function ManageLabelsDialog({
           if (!next) setDeleting(null);
         }}
         title={t`Delete label ${deletingName}?`}
-        description={t`It is removed from all tasks.`}
+        description={t`Removed from all tasks`}
         confirmLabel={t`Delete label`}
         destructive
         pending={removing}

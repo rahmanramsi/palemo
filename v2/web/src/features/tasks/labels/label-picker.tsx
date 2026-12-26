@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { toast } from "@/components/ui/toast-manager";
 import { usePickerStart } from "@/features/tasks/detail/picker-start";
 import {
   MAX_LABELS_PER_TASK,
@@ -22,6 +21,7 @@ import {
 } from "@/features/tasks/labels/label-model";
 import { useDivisionLabels, useSetTaskLabelsAction } from "@/features/tasks/labels/queries";
 import { updateCachedTask } from "@/features/tasks/queries";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { cn } from "@/shared/lib/utils";
 
@@ -78,7 +78,7 @@ export function LabelPicker({
       onChanged?.(updated);
     } catch (e) {
       updateCachedTask(queryClient, task.id, (prev) => ({ ...prev, labels: previous }));
-      toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+      showErrorToast(i18n, e);
     }
   };
 
@@ -165,7 +165,7 @@ export function LabelPicker({
               return (
                 <li key={label.id}>
                   <label
-                    title={disabled ? t`A task can have up to 10 labels.` : undefined}
+                    title={disabled ? t`Max 10 labels per task` : undefined}
                     className={cn(
                       "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 hover:bg-accent pointer-coarse:min-h-11",
                       disabled && "cursor-not-allowed opacity-50 hover:bg-transparent",

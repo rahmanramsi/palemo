@@ -97,8 +97,9 @@ export interface DetailPageProps {
   overflowActions?: readonly DetailAction[];
   banner?: ReactNode;
   facts?: readonly DetailFactEntry[];
+  description?: string | null;
   board?: ReactNode;
-  main: ReactNode;
+  main?: ReactNode;
   childList?: ReactNode;
   people?: DetailPeople | undefined;
   info?: DetailInfoProps | undefined;
@@ -120,6 +121,7 @@ export function DetailPage({
   overflowActions = [],
   banner,
   facts = [],
+  description,
   board,
   main,
   childList,
@@ -178,6 +180,11 @@ export function DetailPage({
             {status}
             {meta}
           </div>
+        ) : null}
+        {description ? (
+          <p className="max-w-[65ch] text-sm [overflow-wrap:anywhere] whitespace-pre-line">
+            {description}
+          </p>
         ) : null}
         {banner}
         {panel.fits ? null : <DetailFacts facts={facts} className="mt-2 border-y py-4" />}

@@ -2,8 +2,8 @@ import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useEffect, useId, useState } from "react";
 
 import { problemMessage } from "@/api/problem-messages";
-import { toast } from "@/components/ui/toast-manager";
 import { EvidenceKnowledgeSelect } from "@/features/objectives/components/evidence-knowledge-select";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { useRemoteSearch } from "@/shared/pickers/remote-select";
 
 export default function EvidenceKnowledgePopup({
@@ -39,7 +39,7 @@ export default function EvidenceKnowledgePopup({
           if (!drawer) onClose();
         },
         (e: unknown) => {
-          if (drawer) toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+          if (drawer) showErrorToast(i18n, e);
           else setError(e);
         },
       )

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
@@ -20,9 +21,10 @@ const (
 	maxActiveMissions    = 100
 	maxKPIsLoaded        = 25000
 	maxCheckinsLoaded    = 300000
+	maxProjectsLoaded    = 5000
 )
 
-var errTooMuchData = apperr.New(apperr.ErrValidation, CodeImportFileInvalid,
+var errTooMuchData = apperr.New(apperr.ErrValidation, CodeImportDataTooBig,
 	"The division has too many records for one import or export.")
 
 type missionState struct {
@@ -72,6 +74,13 @@ type checkinState struct {
 	note  *string
 }
 
+type projectState struct {
+	id     uuid.UUID
+	name   string
+	closed bool
+	tasks  []taskState
+}
+
 type kpiState struct {
 	id       uuid.UUID
 	obj      *objState
@@ -96,6 +105,7 @@ type state struct {
 	missions   []missionState
 	objectives []*objState
 	people     []person
+	projects   map[string]*projectState
 }
 
 func numPtr(n pgtype.Numeric) *float64 {
@@ -257,4 +267,64 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 		st.people = append(st.people, person{id: r.ID, email: r.Email, name: r.DisplayName})
 	}
 	return st, nil
+}
+
+func projectYear(year int) (start, finish time.Time) {
+	return kpiperiod.Date(year, time.January, 1), kpiperiod.Date(year, time.December, 31)
+}
+
+func pgDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
+
+func loadProjects(ctx context.Context, qq *q.Queries, st *state, year int, names map[string]bool, lock bool) error {
+	start, finish := projectYear(year)
+	rows, err := qq.ImportListProjects(ctx, q.ImportListProjectsParams{
+		TenantID: st.tenantID, DivisionID: st.divisionID, YearEnd: pgDate(finish), YearStart: pgDate(start)})
+	if err != nil {
+		return err
+	}
+	if len(rows) > maxProjectsLoaded {
+		return errTooMuchData
+	}
+	st.projects = map[string]*projectState{}
+	byID := map[uuid.UUID]*projectState{}
+	ids := []uuid.UUID{}
+	for _, r := range rows {
+		key := norm(r.Name)
+		if !names[key] || st.projects[key] != nil {
+			continue
+		}
+		pr := &projectState{id: r.ID, name: r.Name, closed: authz.ProjectStatusClosed(r.Status)}
+		st.projects[key], byID[r.ID] = pr, pr
+		ids = append(ids, r.ID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if lock {
+		held, err := qq.ImportShareProjects(ctx, q.ImportShareProjectsParams{TenantID: st.tenantID, DivisionID: st.divisionID, Ids: ids})
+		if err != nil {
+			return err
+		}
+		if len(held) != len(ids) {
+			return errStale
+		}
+		for _, r := range held {
+			byID[r.ID].closed = authz.ProjectStatusClosed(r.Status)
+		}
+	}
+	ts, err := qq.ImportListProjectTasks(ctx, q.ImportListProjectTasksParams{TenantID: st.tenantID, DivisionID: st.divisionID, ProjectIds: ids})
+	if err != nil {
+		return err
+	}
+	if len(ts) > maxTasksLoaded {
+		return errTooMuchData
+	}
+	for _, r := range ts {
+		if r.ProjectID == nil || byID[*r.ProjectID] == nil {
+			continue
+		}
+		pr := byID[*r.ProjectID]
+		pr.tasks = append(pr.tasks, taskState{id: r.ID, title: r.Title, position: r.Position})
+	}
+	return nil
 }

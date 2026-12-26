@@ -157,6 +157,36 @@ func TestTaskFeedPagesMatchTheSeparateLists(t *testing.T) {
 	next := decodeJSON[feedPage](t, do(h, req(http.MethodGet, feedPath(e.task)+"?limit=4", e.aCookie, "")), http.StatusOK).NextCursor
 	second := e.standaloneTask(t, e.divA, nil)
 	problemOf(t, do(h, req(http.MethodGet, feedPath(second)+"?cursor="+*next, e.aCookie, "")), http.StatusBadRequest, httpx.CodeInvalidCursor)
+	for _, kind := range []string{"comment", "activity"} {
+		path := feedPath(e.task) + "?limit=3&kind=" + kind
+		seen := 0
+		for next := path; next != ""; {
+			page := decodeJSON[feedPage](t, do(h, req(http.MethodGet, next, e.aCookie, "")), http.StatusOK)
+			next = ""
+			for _, it := range page.Items {
+				seen++
+				if it.Kind != kind {
+					t.Errorf("kind %s returned a %s", kind, it.Kind)
+				}
+			}
+			if !page.CanComment {
+				t.Errorf("kind %s hides can_comment", kind)
+			}
+			if page.NextCursor != nil {
+				next = path + "&cursor=" + *page.NextCursor
+			}
+			if seen > len(want) {
+				t.Fatalf("kind %s does not end", kind)
+			}
+		}
+		if total := map[string]int{"comment": 7, "activity": 14}[kind]; seen != total {
+			t.Errorf("kind %s returned %d items, want %d", kind, seen, total)
+		}
+	}
+	problemOf(t, do(h, req(http.MethodGet, feedPath(e.task)+"?kind=comment&cursor="+*next, e.aCookie, "")), http.StatusBadRequest, httpx.CodeInvalidCursor)
+	if w := do(h, req(http.MethodGet, feedPath(e.task)+"?kind=other", e.aCookie, "")); w.Code != http.StatusBadRequest {
+		t.Errorf("unknown kind = %d", w.Code)
+	}
 	for _, limit := range []string{"0", "51"} {
 		if w := do(h, req(http.MethodGet, feedPath(e.task)+"?limit="+limit, e.aCookie, "")); w.Code != http.StatusBadRequest {
 			t.Errorf("limit %s = %d", limit, w.Code)

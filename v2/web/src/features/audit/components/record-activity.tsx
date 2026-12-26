@@ -22,10 +22,7 @@ import {
   getListProjectActivityQueryKey,
   listProjectActivity,
 } from "@/api/generated/endpoints/projects/projects";
-import {
-  getListTaskActivityQueryKey,
-  listTaskActivity,
-} from "@/api/generated/endpoints/tasks/tasks";
+import { getListTaskFeedQueryKey, listTaskFeed } from "@/api/generated/endpoints/tasks/tasks";
 import type { ActivityChange } from "@/api/generated/model/activityChange";
 import type { ActivityCheckin } from "@/api/generated/model/activityCheckin";
 import type { ActivityEntry } from "@/api/generated/model/activityEntry";
@@ -57,11 +54,27 @@ type Fetcher = (
   options: { signal: AbortSignal },
 ) => Promise<ActivityList>;
 
+const activityOnly = { kind: "activity" } as const;
+
+const listTaskEvents: Fetcher = async (id, params, options) => {
+  const page = await listTaskFeed(id, { ...params, ...activityOnly }, options);
+  return {
+    items: page.items.flatMap(({ activity, count }) =>
+      activity ? Array.from({ length: count }, () => activity) : [],
+    ),
+    next_cursor: page.next_cursor,
+    prev_cursor: null,
+  };
+};
+
 const sources: Record<
   ActivityRecordType,
   { key: (id: string, params: { limit: number }) => readonly unknown[]; fetch: Fetcher }
 > = {
-  task: { key: getListTaskActivityQueryKey, fetch: listTaskActivity },
+  task: {
+    key: (id, params) => getListTaskFeedQueryKey(id, { ...params, ...activityOnly }),
+    fetch: listTaskEvents,
+  },
   project: { key: getListProjectActivityQueryKey, fetch: listProjectActivity },
   objective: { key: getListObjectiveActivityQueryKey, fetch: listObjectiveActivity },
   kpi: { key: getListKpiActivityQueryKey, fetch: listKpiActivity },
@@ -263,7 +276,7 @@ function useValueText() {
   };
 }
 
-export function useChangeValues() {
+function useChangeValues() {
   const { t } = useLingui();
   const valueText = useValueText();
   return (entityType: string, change: ActivityChange): { before: string; after: string } | null => {
@@ -318,7 +331,7 @@ function CheckinChange({ checkin }: { checkin: ActivityCheckin }) {
   );
 }
 
-export function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: string }) {
+function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: string }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const valuesOf = useChangeValues();

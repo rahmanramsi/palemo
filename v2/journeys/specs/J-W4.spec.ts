@@ -53,7 +53,7 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
     await zone.getByRole("button", { name: "Simpan zona waktu" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Ubah zona waktu menjadi ${ZONES[id]!.title}?` });
     await expect(confirm).toBeVisible();
-    await expect(confirm.getByText("Tanggal hari ini, tenggat, tampilan mingguan, dan tanda Terlambat mengikuti zona baru untuk semua orang sampai diubah kembali.")).toBeVisible();
+    await expect(confirm.getByText("Berlaku untuk seluruh organisasi")).toBeVisible();
     await confirm.getByRole("button", { name: "Simpan zona waktu" }).click();
     await expect(confirm).toBeHidden();
   };
@@ -117,7 +117,7 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
     await saveDays(originalDays - 1);
     const confirm = page.getByRole("alertdialog", { name: `Hapus peristiwa audit yang lebih lama dari ${originalDays - 1} hari?` });
     await expect(confirm).toBeVisible();
-    await expect(confirm.getByText("Tindakan ini tidak bisa diurungkan.")).toBeVisible();
+    await expect(confirm.getByText("Tidak bisa diurungkan")).toBeVisible();
     await confirm.getByRole("button", { name: "Hapus peristiwa lama" }).click();
     await expect(confirm).toBeHidden();
     await expect(retention.getByRole("definition").first()).toHaveText(daysText(originalDays - 1));

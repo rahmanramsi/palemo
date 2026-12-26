@@ -303,12 +303,12 @@ function railGroupsByPersona(persona: ShellPersona): Omit<RailGroups, "installat
       };
     case "manager":
       return {
-        main: [item.reviews, item.tasks, item.myKpis, orgSpaceItem("/overview")],
+        main: [orgSpaceItem("/overview"), item.reviews, item.tasks, item.myKpis],
         more: [item.knowledge],
       };
     case "admin-member":
       return {
-        main: [item.tasks, item.myKpis, orgSpaceItem("/org"), item.reviews],
+        main: [orgSpaceItem("/org"), item.reviews, item.tasks, item.myKpis],
         more: [item.knowledge],
       };
     case "admin":
@@ -436,7 +436,7 @@ export function workPanelActiveOf(pathname: string): WorkPanelItemId | null {
   return pathname === "/tasks" ? "tasks" : null;
 }
 
-const pagesThatFollowTheirOrigin = ["/kpis/"] as const;
+const pagesThatFollowTheirOrigin = ["/kpis/", "/scores/"] as const;
 
 const listsThatFollowTheirLinkOrigin: ReadonlySet<string> = new Set([
   "/division",

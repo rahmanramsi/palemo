@@ -59,7 +59,7 @@ export function useUploadRuleText(rules: UploadRules | undefined): string {
     .map((ext) => ext.slice(1).toUpperCase())
     .join(", ");
   const max = size(rules.max_bytes);
-  return t`Allowed: ${types}. Max ${max} per file.`;
+  return t`${types} · Max ${max} per file`;
 }
 
 function useUploadErrorText(rules: UploadRules | undefined) {

@@ -64,7 +64,7 @@ func readImportBody(ctx context.Context, body io.Reader) ([]byte, error) {
 		return nil, &http.MaxBytesError{Limit: kpiimport.MaxFileBytes}
 	}
 	if buf.Len() == 0 {
-		return nil, apperr.New(apperr.ErrValidation, kpiimport.CodeImportFileInvalid, "The request body is empty.")
+		return nil, apperr.New(apperr.ErrValidation, kpiimport.CodeImportFileEmpty, "The request body is empty.")
 	}
 	return buf.Bytes(), nil
 }
@@ -158,7 +158,7 @@ func nullStr(s *string) nullable.Nullable[string] {
 func issuesOut(in []kpiimport.Issue) []gen.ImportIssue {
 	out := make([]gen.ImportIssue, 0, len(in))
 	for _, i := range in {
-		g := gen.ImportIssue{Severity: gen.ImportIssueSeverity(i.Severity), Code: i.Code, Message: i.Message,
+		g := gen.ImportIssue{Severity: gen.ImportIssueSeverity(i.Severity), Code: gen.ImportIssueCode(i.Code), Message: i.Message,
 			Sheet: nullStr(i.Sheet), Column: nullStr(i.Column), Field: nullStr(i.Field), Value: nullStr(i.Value), Row: nullable.NewNullNullable[int32]()}
 		if i.Row != nil {
 			g.Row = nullable.NewNullableWithValue(*i.Row)
@@ -184,7 +184,7 @@ func importOut(r kpiimport.Result) gen.ObjectiveImport {
 	}
 	for _, c := range r.Summary.Entities {
 		out.Summary.Entities = append(out.Summary.Entities, gen.ImportEntityCount{Entity: gen.ImportEntity(c.Entity),
-			Create: c.Create, Update: c.Update, Unchanged: c.Unchanged, Error: c.Errors})
+			Create: c.Create, Update: c.Update, Unchanged: c.Unchanged, Error: c.Errors, Skipped: c.Skipped})
 	}
 	for _, row := range r.Rows {
 		g := gen.ImportRow{Sheet: row.Sheet, Row: row.Row, Entity: gen.ImportEntity(row.Entity), Status: gen.ImportRowStatus(row.Status),

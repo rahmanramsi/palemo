@@ -28,7 +28,7 @@ export function StatTile({
         "grid min-h-[7.5rem] content-start gap-1 rounded-xl border bg-card p-4 transition-opacity",
         note === undefined
           ? "grid-rows-[minmax(1.25rem,auto)_minmax(2.5rem,auto)_minmax(1.25rem,auto)]"
-          : "grid-rows-[minmax(1.25rem,auto)_minmax(2.5rem,auto)_minmax(2rem,auto)]",
+          : "grid-rows-[minmax(1.25rem,auto)_minmax(2.5rem,auto)_minmax(2rem,auto)] pointer-coarse:grid-rows-[minmax(1.25rem,auto)_minmax(2.5rem,auto)_minmax(2.75rem,auto)]",
         busy && "opacity-60",
         compactOnPhone && "max-sm:min-h-0 max-sm:grid-rows-[auto_auto] max-sm:px-2.5 max-sm:py-3",
         className,

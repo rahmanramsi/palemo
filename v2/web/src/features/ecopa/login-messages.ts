@@ -4,9 +4,9 @@ import { msg } from "@lingui/core/macro";
 import { ecopaLoginErrorMessage } from "@/api/ecopa-login-messages";
 
 const webCodes: Record<string, MessageDescriptor> = {
-  session_expired: msg`Your session has ended. Sign in again to continue.`,
-  onboarding_expired: msg`Your organization setup link has expired. Sign in with Ecopa again to continue.`,
-  workspace_already_linked: msg`Your organization is already set up in Palemo. Sign in with Ecopa again to join it.`,
+  session_expired: msg`Session ended`,
+  onboarding_expired: msg`Link expired · Sign in with Ecopa`,
+  workspace_already_linked: msg`Organization already set up in Palemo · Sign in with Ecopa again`,
 };
 
 const retryCodes = new Set([

@@ -27,6 +27,10 @@ msgstr ", sort descending"
 msgid ".xlsx · Max 10 MB · Or drop the file here"
 msgstr ".xlsx · Max 10 MB · Or drop the file here"
 
+#: src/features/objective-import/components/import-page.tsx
+msgid ".xlsx files only"
+msgstr ".xlsx files only"
+
 #: src/features/knowledge/components/delete-knowledge-dialog.tsx
 msgid "“{name}” deleted"
 msgstr "“{name}” deleted"
@@ -34,6 +38,10 @@ msgstr "“{name}” deleted"
 #: src/features/knowledge/components/knowledge-filters.tsx
 msgid "“exact words” finds a phrase"
 msgstr "“exact words” finds a phrase"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "“Hanya dipantau” isn’t “Ya” or “Tidak”: {text}"
+msgstr "“Hanya dipantau” isn’t “Ya” or “Tidak”: {text}"
 
 #: src/features/reviews/components/review-queue-cells.tsx
 msgid "(2 days or longer)"
@@ -66,6 +74,11 @@ msgstr "{0, plural, one {# hour ago} other {# hours ago}}"
 #: src/features/dashboard/components/overview-page.tsx
 msgid "{0, plural, one {# KPI late} other {# KPIs late}}"
 msgstr "{0, plural, one {# KPI late} other {# KPIs late}}"
+
+#. placeholder {0}: row.withoutPic
+#: src/features/scores/components/people-scores.tsx
+msgid "{0, plural, one {# KPI} other {# KPIs}}"
+msgstr "{0, plural, one {# KPI} other {# KPIs}}"
 
 #. placeholder {0}: age.count
 #: src/shared/display/relative-time.tsx
@@ -178,6 +191,10 @@ msgstr "{extras} added"
 msgid "{failedCount, plural, one {# actual not saved} other {# actuals not saved}}"
 msgstr "{failedCount, plural, one {# actual not saved} other {# actuals not saved}}"
 
+#: src/features/dashboard/components/achievement-by-month.tsx
+msgid "{fromTasks, plural, one {# KPI counted from tasks · Last month only} other {# KPIs counted from tasks · Last month only}}"
+msgstr "{fromTasks, plural, one {# KPI counted from tasks · Last month only} other {# KPIs counted from tasks · Last month only}}"
+
 #: src/features/dashboard/components/division-dashboard-page.tsx
 msgid "{heading} performance"
 msgstr "{heading} performance"
@@ -190,6 +207,11 @@ msgstr "{hours} h {minutes} min"
 #: src/app/shell/user-menu.tsx
 msgid "{initials}, account menu for {name}"
 msgstr "{initials}, account menu for {name}"
+
+#: src/features/objectives/components/division-objectives.tsx
+#: src/features/objectives/components/objective-page.tsx
+msgid "{kpiCount, plural, one {Still has # KPI} other {Still has # KPIs}}"
+msgstr "{kpiCount, plural, one {Still has # KPI} other {Still has # KPIs}}"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "{label} ({n})"
@@ -223,6 +245,10 @@ msgstr "{minDays} to {maxDays} days"
 msgid "{minutes} min"
 msgstr "{minutes} min"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "{month} isn’t the first month of a KPI period"
+msgstr "{month} isn’t the first month of a KPI period"
+
 #: src/shared/tasks/recurrence.tsx
 msgid "{n, plural, one {# day later} other {# days later}}"
 msgstr "{n, plural, one {# day later} other {# days later}}"
@@ -239,10 +265,6 @@ msgstr "{name} added"
 #: src/features/org/components/archive-division-dialog.tsx
 msgid "{name} archived"
 msgstr "{name} archived"
-
-#: src/features/users/components/user-action-dialog.tsx
-msgid "{name} can sign in again."
-msgstr "{name} can sign in again."
 
 #: src/features/users/components/user-action-dialog.tsx
 msgid "{name} deactivated"
@@ -291,18 +313,6 @@ msgstr "{name} signed out of all devices"
 msgid "{name} unlinked from Ecopa"
 msgstr "{name} unlinked from Ecopa"
 
-#: src/features/users/components/user-action-dialog.tsx
-msgid "{name} will be signed out and can’t sign in until activated again."
-msgstr "{name} will be signed out and can’t sign in until activated again."
-
-#: src/features/users/components/user-action-dialog.tsx
-msgid "{name} will be signed out of all devices."
-msgstr "{name} will be signed out of all devices."
-
-#: src/features/users/components/user-action-dialog.tsx
-msgid "{name} will need to sign in again on every device."
-msgstr "{name} will need to sign in again on every device."
-
 #: src/features/objectives/components/division-members-page.tsx
 msgid "{name}: {roleName}"
 msgstr "{name}: {roleName}"
@@ -325,8 +335,8 @@ msgid "{partText} of {wholeText}"
 msgstr "{partText} of {wholeText}"
 
 #: src/features/reviews/components/decision-announcement.tsx
-msgid "{remaining} remaining."
-msgstr "{remaining} remaining."
+msgid "{remaining} remaining"
+msgstr "{remaining} remaining"
 
 #: src/features/audit/components/record-activity.tsx
 msgid "{removedCount} removed"
@@ -354,6 +364,10 @@ msgstr "{sizeText} KB"
 msgid "{text} unread"
 msgstr "{text} unread"
 
+#: src/shared/display/progress-bar.tsx
+msgid "{text}, expected {expectedText}"
+msgstr "{text}, expected {expectedText}"
+
 #: src/features/projects/components/project-cells.tsx
 msgid "{total, plural, one {{doneText} of # task done} other {{doneText} of # tasks done}}"
 msgstr "{total, plural, one {{doneText} of # task done} other {{doneText} of # tasks done}}"
@@ -361,6 +375,10 @@ msgstr "{total, plural, one {{doneText} of # task done} other {{doneText} of # t
 #: src/features/my-kpis/components/entry-save-bar.tsx
 msgid "{typedCount, plural, one {Save # actual} other {Save # actuals}}"
 msgstr "{typedCount, plural, one {Save # actual} other {Save # actuals}}"
+
+#: src/shared/uploads/upload-parts.tsx
+msgid "{types} · Max {max} per file"
+msgstr "{types} · Max {max} per file"
 
 #: src/features/projects/components/project-tasks-section.tsx
 msgid "{unassigned, plural, one {# without PIC} other {# without PIC}}"
@@ -389,6 +407,10 @@ msgstr "{warningCount, plural, one {# warning} other {# warnings}}"
 #: src/features/knowledge/canvas/bottom-bar.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, one {# word} other {# words}}"
+
+#: src/features/objectives/components/reading-guide.tsx
+msgid "+5 per project on time with a finished task of the person, at most 20"
+msgstr "+5 per project on time with a finished task of the person, at most 20"
 
 #: src/features/collaboration/snooze/labels.ts
 msgid "1 day"
@@ -423,45 +445,32 @@ msgid "A due date moved after it passed still counts as late, in the year it pas
 msgstr "A due date moved after it passed still counts as late, in the year it passed"
 
 #: src/api/problem-codes.ts
-msgid "A KPI counted as a total starts at 0. Clear the starting value or enter 0."
-msgstr "A KPI counted as a total starts at 0. Clear the starting value or enter 0."
+msgid "A note is required"
+msgstr "A note is required"
 
 #: src/api/problem-codes.ts
-msgid "A PIC can’t review their own task. Choose someone else."
-msgstr "A PIC can’t review their own task. Choose someone else."
+msgid "A PIC can’t be the reviewer"
+msgstr "A PIC can’t be the reviewer"
 
 #: src/api/problem-codes.ts
-msgid "A PIC of the task can’t unfollow it."
-msgstr "A PIC of the task can’t unfollow it."
+msgid "A PIC can’t unfollow the task"
+msgstr "A PIC can’t unfollow the task"
 
 #: src/api/problem-codes.ts
-msgid "A picture in this document is missing. Add it again, then save."
-msgstr "A picture in this document is missing. Add it again, then save."
+msgid "A picture is missing from the document · Add it again"
+msgstr "A picture is missing from the document · Add it again"
 
 #: src/api/problem-codes.ts
-#: src/features/tasks/inline/inline-trigger.tsx
-msgid "A sub-task always has the KPI and project of its parent."
-msgstr "A sub-task always has the KPI and project of its parent."
+msgid "A task can belong to a KPI or a project, not both"
+msgstr "A task can belong to a KPI or a project, not both"
 
 #: src/api/problem-codes.ts
-msgid "A task can belong to a KPI or a project, not both."
-msgstr "A task can belong to a KPI or a project, not both."
+msgid "A task can’t be its own parent"
+msgstr "A task can’t be its own parent"
 
-#: src/features/tasks/labels/label-picker.tsx
-msgid "A task can have up to 10 labels."
-msgstr "A task can have up to 10 labels."
-
-#: src/api/problem-codes.ts
-msgid "A task can’t be its own parent."
-msgstr "A task can’t be its own parent."
-
-#: src/api/problem-codes.ts
-msgid "A timer is already running. Stop it before starting another one."
-msgstr "A timer is already running. Stop it before starting another one."
-
-#: src/api/problem-codes.ts
-msgid "A user with this email already exists."
-msgstr "A user with this email already exists."
+#: src/features/objective-import/issue-texts.ts
+msgid "A Total KPI starts every year at 0"
+msgstr "A Total KPI starts every year at 0"
 
 #: src/shared/display/help-popover.tsx
 msgid "About {label}"
@@ -479,6 +488,15 @@ msgstr "About this warning"
 msgid "Access given through Ecopa"
 msgstr "Access given through Ecopa"
 
+#: src/app/access-pages.tsx
+msgid "Access is granted by an admin"
+msgstr "Access is granted by an admin"
+
+#: src/api/ecopa-login-messages.ts
+#: src/api/problem-codes.ts
+msgid "Access removed · Contact the organization owner"
+msgstr "Access removed · Contact the organization owner"
+
 #: src/features/audit/labels.ts
 msgid "Access removed during Ecopa account sync"
 msgstr "Access removed during Ecopa account sync"
@@ -495,14 +513,14 @@ msgstr "Access restored during Ecopa account sync"
 msgid "Access restored through Ecopa"
 msgstr "Access restored through Ecopa"
 
-#: src/api/ecopa-login-messages.ts
-#: src/api/problem-codes.ts
-msgid "Access to Palemo was removed in Ecopa. Contact the Ecopa organization owner."
-msgstr "Access to Palemo was removed in Ecopa. Contact the Ecopa organization owner."
-
 #: src/features/audit/labels.ts
 msgid "Account deleted through Ecopa"
 msgstr "Account deleted through Ecopa"
+
+#: src/api/ecopa-login-messages.ts
+#: src/api/problem-codes.ts
+msgid "Account disabled · Contact an admin"
+msgstr "Account disabled · Contact an admin"
 
 #: src/features/audit/labels.ts
 msgid "Account disabled through Ecopa"
@@ -522,10 +540,10 @@ msgid "Account sync runs, newest first"
 msgstr "Account sync runs, newest first"
 
 #: src/features/ecopa/components/delete-token-dialog.tsx
-msgid "Account sync with Ecopa stops until a new token is saved; sign-in with Ecopa keeps working."
-msgstr "Account sync with Ecopa stops until a new token is saved; sign-in with Ecopa keeps working."
+msgid "Account sync stops until a new token is saved · Sign-in with Ecopa keeps working"
+msgstr "Account sync stops until a new token is saved · Sign-in with Ecopa keeps working"
 
-#: src/features/dashboard/components/division-top-lists.tsx
+#: src/features/dashboard/components/achievement-by-month.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -533,10 +551,17 @@ msgstr "Account sync with Ecopa stops until a new token is saved; sign-in with E
 #: src/features/objectives/components/objective-page.tsx
 #: src/features/objectives/components/objective-table.tsx
 #: src/features/objectives/components/reading-guide.tsx
+#: src/features/scores/components/score-page.tsx
 #: src/shared/display/capped-achievement-help.tsx
 msgid "Achievement"
 msgstr "Achievement"
 
+#. placeholder {0}: k.name
+#: src/features/dashboard/components/year-objectives.tsx
+msgid "Achievement of {0}"
+msgstr "Achievement of {0}"
+
+#: src/features/dashboard/components/year-objectives.tsx
 #: src/features/objectives/components/kpi-cells.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/objective-cells.tsx
@@ -608,17 +633,15 @@ msgid "Active recurring series"
 msgstr "Active recurring series"
 
 #: src/features/audit/record-activity-sheet.tsx
-#: src/features/collaboration/components/task-feed.tsx
-#: src/features/collaboration/index.tsx
 #: src/features/knowledge/components/activity-sheet.tsx
 #: src/features/knowledge/editor/menu-actions.ts
 #: src/features/objectives/components/division-header.tsx
+#: src/features/tasks/components/task-actions.tsx
 #: src/features/users/components/user-row-actions.tsx
 msgid "Activity"
 msgstr "Activity"
 
 #: src/features/audit/components/record-activity.tsx
-#: src/features/collaboration/components/task-feed.tsx
 msgid "Activity couldn’t be loaded"
 msgstr "Activity couldn’t be loaded"
 
@@ -665,11 +688,15 @@ msgstr "Actual for {fullPeriod}, {kpiName}"
 msgid "Actual for {label} saved"
 msgstr "Actual for {label} saved"
 
-#: src/features/objective-import/components/issue-text.tsx
+#: src/features/objective-import/issue-texts.ts
 msgid "Actual not imported: {actual}"
 msgstr "Actual not imported: {actual}"
 
-#: src/features/objective-import/components/issue-text.tsx
+#: src/features/my-kpis/components/use-entry.tsx
+msgid "Actual not saved · Evidence couldn’t be uploaded"
+msgstr "Actual not saved · Evidence couldn’t be uploaded"
+
+#: src/features/objective-import/issue-texts.ts
 msgid "Actual not used: {actual}"
 msgstr "Actual not used: {actual}"
 
@@ -706,21 +733,13 @@ msgstr "Actual to date and expected value per period"
 msgid "Actual to date calculation"
 msgstr "Actual to date calculation"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Actuals come from the months in sheet “KPI Utama” or are recorded per period in Palemo"
+msgstr "Actuals come from the months in sheet “KPI Utama” or are recorded per period in Palemo"
+
 #: src/features/collaboration/components/comment-composer.tsx
 msgid "Add a comment"
 msgstr "Add a comment"
-
-#: src/api/field-messages.ts
-msgid "Add a mission to this division first"
-msgstr "Add a mission to this division first"
-
-#: src/api/problem-codes.ts
-msgid "Add a note explaining what needs to change."
-msgstr "Add a note explaining what needs to change."
-
-#: src/features/objectives/components/checkin-evidence.tsx
-msgid "Add at least one evidence item."
-msgstr "Add at least one evidence item."
 
 #: src/features/tasks/attachments/task-attachments.tsx
 msgid "Add attachment"
@@ -811,10 +830,6 @@ msgstr "Add property"
 msgid "Add sub-task"
 msgstr "Add sub-task"
 
-#: src/features/users/components/users-page.tsx
-msgid "Add the people who will use Palemo and choose their role."
-msgstr "Add the people who will use Palemo and choose their role."
-
 #: src/features/users/components/create-user-dialog.tsx
 #: src/features/users/components/users-page.tsx
 msgid "Add user"
@@ -830,14 +845,6 @@ msgstr "Add vision"
 msgid "Added"
 msgstr "Added"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "added a comment"
-msgstr "added a comment"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "added a follower"
-msgstr "added a follower"
-
 #: src/features/collaboration/labels.ts
 msgid "Added as PIC"
 msgstr "Added as PIC"
@@ -850,13 +857,17 @@ msgstr "Added as reviewer"
 msgid "Added by someone else"
 msgstr "Added by someone else"
 
-#: src/features/objectives/components/kpi-form-page.tsx
-msgid "Adding a KPI splits the weights of all KPIs in this objective evenly again."
-msgstr "Adding a KPI splits the weights of all KPIs in this objective evenly again."
-
 #: src/features/users/components/create-user-dialog.tsx
 msgid "Adding…"
 msgstr "Adding…"
+
+#: src/features/scores/components/score-page.tsx
+msgid "Adjust score"
+msgstr "Adjust score"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Adjust the score of {name}"
+msgstr "Adjust the score of {name}"
 
 #: src/app/shell/shell-model.ts
 #: src/features/users/labels.ts
@@ -879,6 +890,10 @@ msgstr "After"
 #: src/features/audit/field-labels.ts
 msgid "Aggregation"
 msgstr "Aggregation"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Agregasi isn’t “Total”, “Rata-rata” or “Terakhir”: {text}"
+msgstr "Agregasi isn’t “Total”, “Rata-rata” or “Terakhir”: {text}"
 
 #: src/features/knowledge/canvas/table-tools.tsx
 msgid "Align bottom"
@@ -991,17 +1006,13 @@ msgstr "All statuses"
 msgid "All tasks"
 msgstr "All tasks"
 
-#: src/features/projects/components/project-status-dialog.tsx
-msgid "All tasks must be done or rejected. The project becomes view only."
-msgstr "All tasks must be done or rejected. The project becomes view only."
-
 #: src/features/audit/components/audit-filters.tsx
 msgid "All types"
 msgstr "All types"
 
-#: src/shared/uploads/upload-parts.tsx
-msgid "Allowed: {types}. Max {max} per file."
-msgstr "Allowed: {types}. Max {max} per file."
+#: src/features/reviews/components/task-decision.tsx
+msgid "Already decided by someone else"
+msgstr "Already decided by someone else"
 
 #: src/features/my-kpis/components/use-entry.tsx
 msgid "Already filled in by {author}"
@@ -1012,20 +1023,16 @@ msgid "Also sign out of Ecopa"
 msgstr "Also sign out of Ecopa"
 
 #: src/api/problem-codes.ts
-msgid "An archived task can’t be a parent."
-msgstr "An archived task can’t be a parent."
-
-#: src/api/problem-codes.ts
-msgid "Another division uses this task prefix."
-msgstr "Another division uses this task prefix."
-
-#: src/api/problem-codes.ts
-msgid "Another label has this name."
-msgstr "Another label has this name."
+msgid "An archived task can’t be a parent"
+msgstr "An archived task can’t be a parent"
 
 #: src/features/ecopa/labels.ts
 msgid "Another sync was running"
 msgstr "Another sync was running"
+
+#: src/api/problem-codes.ts
+msgid "Another timer is still running"
+msgstr "Another timer is still running"
 
 #: src/features/tasks/filters/task-filter-bar.tsx
 msgid "Any due date"
@@ -1038,10 +1045,6 @@ msgstr "Any time"
 #: src/features/audit/components/audit-filters.tsx
 msgid "Anyone"
 msgstr "Anyone"
-
-#: src/features/reviews/components/review-meta.tsx
-msgid "Anyone in the queue can decide. The first decision wins and the task leaves everyone’s queue."
-msgstr "Anyone in the queue can decide. The first decision wins and the task leaves everyone’s queue."
 
 #: src/features/knowledge/labels.ts
 msgid "Anything else"
@@ -1066,8 +1069,8 @@ msgid "API token rejected by Ecopa"
 msgstr "API token rejected by Ecopa"
 
 #: src/features/ecopa/components/api-token-section.tsx
-msgid "API token saved. It can’t be shown again."
-msgstr "API token saved. It can’t be shown again."
+msgid "API token saved · Can’t be shown again"
+msgstr "API token saved · Can’t be shown again"
 
 #: src/features/audit/field-labels.ts
 msgid "App access"
@@ -1080,6 +1083,14 @@ msgstr "App name"
 #: src/features/ecopa/components/integration-status.tsx
 msgid "App slug"
 msgstr "App slug"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Applies only when every scored KPI in the objective has a Bobot and the total is 100"
+msgstr "Applies only when every scored KPI in the objective has a Bobot and the total is 100"
+
+#: src/features/org/components/time-zone-section.tsx
+msgid "Applies to the whole organization"
+msgstr "Applies to the whole organization"
 
 #: src/features/knowledge/canvas/insert-tools.tsx
 #: src/features/knowledge/canvas/layout-tools.tsx
@@ -1122,9 +1133,21 @@ msgstr "Approved “{title}”"
 msgid "Approved {when} by {who}"
 msgstr "Approved {when} by {who}"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "approved the task"
-msgstr "approved the task"
+#: src/features/objective-import/issue-texts.ts
+msgid "Arah isn’t “Min” or “Maks”: {text}"
+msgstr "Arah isn’t “Min” or “Maks”: {text}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Arah Maks without a starting value"
+msgstr "Arah Maks without a starting value"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Arah Maks, but the target is above the starting value: {baseline}"
+msgstr "Arah Maks, but the target is above the starting value: {baseline}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Arah Min, but the target is below the starting value: {baseline}"
+msgstr "Arah Min, but the target is below the starting value: {baseline}"
 
 #: src/features/collaboration/components/inbox-row.tsx
 #: src/features/tasks/components/task-actions.tsx
@@ -1192,10 +1215,6 @@ msgstr "Archived divisions"
 msgid "Archived mission"
 msgstr "Archived mission"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "archived the task"
-msgstr "archived the task"
-
 #: src/features/objectives/components/statement-mission-row.tsx
 msgid "Archived when you save"
 msgstr "Archived when you save"
@@ -1203,18 +1222,6 @@ msgstr "Archived when you save"
 #: src/features/dashboard/components/dashboard-controls.tsx
 msgid "As of {asOf}"
 msgstr "As of {asOf}"
-
-#: src/app/access-pages.tsx
-msgid "Ask an admin for access."
-msgstr "Ask an admin for access."
-
-#: src/features/projects/components/new-project-page.tsx
-msgid "Ask an admin to add you to a division"
-msgstr "Ask an admin to add you to a division"
-
-#: src/shared/tasks/create-task-fields.tsx
-msgid "Ask an admin to add you to a division or team."
-msgstr "Ask an admin to add you to a division or team."
 
 #: src/features/projects/components/project-tasks-section.tsx
 msgid "Assign"
@@ -1233,6 +1240,18 @@ msgstr "Assigned reviewers"
 msgid "Assigned to me"
 msgstr "Assigned to me"
 
+#: src/api/problem-codes.ts
+msgid "At least 1 active admin"
+msgstr "At least 1 active admin"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "At least 1 evidence item"
+msgstr "At least 1 evidence item"
+
+#: src/features/objectives/components/kpi-form.tsx
+msgid "At least 1 evidence item per period"
+msgstr "At least 1 evidence item per period"
+
 #: src/features/tasks/board/board-columns-dialog.tsx
 msgid "At most {BOARD_COLUMNS_MAX} columns"
 msgstr "At most {BOARD_COLUMNS_MAX} columns"
@@ -1248,10 +1267,6 @@ msgstr "At the start of the year"
 #: src/features/my-kpis/components/use-entry.tsx
 msgid "Attach evidence"
 msgstr "Attach evidence"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "attached a file"
-msgstr "attached a file"
 
 #: src/features/audit/labels.ts
 msgid "Attachment added"
@@ -1337,6 +1352,10 @@ msgstr "Average"
 msgid "Average of the periods, for example percentages or scores"
 msgstr "Average of the periods, for example percentages or scores"
 
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Averages and latest values: the full target"
+msgstr "Averages and latest values: the full target"
+
 #: src/features/knowledge/canvas/page/page-view-screen.tsx
 #: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
 #: src/features/knowledge/editor/editor-top-bar.tsx
@@ -1421,13 +1440,17 @@ msgstr "Board columns changed"
 msgid "Board options"
 msgstr "Board options"
 
-#: src/features/objective-import/components/issue-text.tsx
+#: src/features/objective-import/issue-texts.ts
 msgid "Bobot ignored"
 msgstr "Bobot ignored"
 
-#: src/features/objective-import/components/issue-text.tsx
-msgid "Bobot is used only when every scored KPI of the objective has one and they total 100."
-msgstr "Bobot is used only when every scored KPI of the objective has one and they total 100."
+#: src/features/objective-import/issue-texts.ts
+msgid "Bobot isn’t a whole number from 1 to 100: {text}"
+msgstr "Bobot isn’t a whole number from 1 to 100: {text}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Bobot total in this objective is {total}, not 100"
+msgstr "Bobot total in this objective is {total}, not 100"
 
 #: src/features/knowledge/canvas/insert-tools.tsx
 msgid "Body"
@@ -1474,6 +1497,12 @@ msgstr "by {by}"
 msgid "Calculated from tasks · View only"
 msgstr "Calculated from tasks · View only"
 
+#: src/features/audit/field-labels.ts
+#: src/features/scores/components/score-dialogs.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Calculated score"
+msgstr "Calculated score"
+
 #: src/shared/pickers/date-field-popup.tsx
 msgid "Calendar couldn’t be loaded · Enter the date in the field"
 msgstr "Calendar couldn’t be loaded · Enter the date in the field"
@@ -1486,18 +1515,30 @@ msgstr "Callout"
 msgid "Can be restored"
 msgstr "Can be restored"
 
-#: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "Can’t reach the server. Check your connection and try again."
-msgstr "Can’t reach the server. Check your connection and try again."
+#: src/features/tasks/board/task-board.tsx
+msgid "Can’t be moved"
+msgstr "Can’t be moved"
 
-#: src/shared/async/error-state.tsx
-msgid "Can’t reach the server. Check your connection."
-msgstr "Can’t reach the server. Check your connection."
+#: src/api/problem-codes.ts
+msgid "Can’t be saved · Unsupported content"
+msgstr "Can’t be saved · Unsupported content"
+
+#: src/features/knowledge/components/delete-knowledge-dialog.tsx
+#: src/features/objectives/components/division-objectives.tsx
+#: src/features/objectives/components/objective-page.tsx
+#: src/features/org/components/audit-retention-section.tsx
+#: src/features/projects/components/project-status-dialog.tsx
+#: src/features/tasks/components/delete-task-dialog.tsx
+msgid "Can’t be undone"
+msgstr "Can’t be undone"
 
 #: src/features/reviews/components/review-meta.tsx
 msgid "Can’t review own work"
 msgstr "Can’t review own work"
+
+#: src/api/problem-codes.ts
+msgid "Can’t review your own task"
+msgstr "Can’t review your own task"
 
 #: src/features/collaboration/components/comment-composer.tsx
 #: src/features/collaboration/snooze/snooze-date-dialog.tsx
@@ -1634,29 +1675,10 @@ msgstr "Change: {deltaFull} from {previousPeriod} ({previousValue}) to {lastPeri
 msgid "Changed"
 msgstr "Changed"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "changed {name}"
-msgstr "changed {name}"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "changed {name} from {before} to {after}"
-msgstr "changed {name} from {before} to {after}"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "changed {names}"
-msgstr "changed {names}"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "changed the labels"
-msgstr "changed the labels"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "changed the review note"
-msgstr "changed the review note"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "changed the reviewers"
-msgstr "changed the reviewers"
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "Changed by someone else · Your input is kept"
+msgstr "Changed by someone else · Your input is kept"
 
 #: src/features/audit/components/audit-event-sheet.tsx
 #: src/features/objective-import/components/import-page.tsx
@@ -1738,10 +1760,6 @@ msgstr "Choose a mission"
 msgid "Choose a period of this KPI’s year"
 msgstr "Choose a period of this KPI’s year"
 
-#: src/api/problem-codes.ts
-msgid "Choose a period of this KPI’s year."
-msgstr "Choose a period of this KPI’s year."
-
 #: src/shared/pickers/people-picker.tsx
 msgid "Choose a person"
 msgstr "Choose a person"
@@ -1763,8 +1781,8 @@ msgid "Choose an available item"
 msgstr "Choose an available item"
 
 #: src/features/audit/schemas.ts
-msgid "Choose an entity type first"
-msgstr "Choose an entity type first"
+msgid "Choose an entity type"
+msgstr "Choose an entity type"
 
 #: src/api/field-messages.ts
 msgid "Choose another {label}"
@@ -1812,10 +1830,6 @@ msgstr "Choose people"
 #: src/features/objectives/components/division-about.tsx
 msgid "Choose supervisor"
 msgstr "Choose supervisor"
-
-#: src/features/objective-import/components/import-page.tsx
-msgid "Choose the year first"
-msgstr "Choose the year first"
 
 #: src/features/objectives/components/people-sheet.tsx
 msgid "Choose up to 200 people"
@@ -1906,6 +1920,10 @@ msgstr "Collapse {title}"
 msgid "Color"
 msgstr "Color"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Column “No KPI Detail” is empty or doesn’t match"
+msgstr "Column “No KPI Detail” is empty or doesn’t match"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "Column {column}"
 msgstr "Column {column}"
@@ -1931,7 +1949,7 @@ msgid "Columns with buttons can be sorted."
 msgstr "Columns with buttons can be sorted."
 
 #: src/features/audit/labels.ts
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/canvas/comments/comment-tool.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 msgid "Comment"
@@ -1972,6 +1990,8 @@ msgstr "Comment resolved"
 msgid "Commented"
 msgstr "Commented"
 
+#: src/features/collaboration/components/task-comments.tsx
+#: src/features/collaboration/index.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 #: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
@@ -1979,6 +1999,7 @@ msgstr "Commented"
 msgid "Comments"
 msgstr "Comments"
 
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 msgid "Comments couldn’t be loaded"
 msgstr "Comments couldn’t be loaded"
@@ -2011,6 +2032,11 @@ msgstr "Configuration incomplete"
 #: src/features/ecopa/labels.ts
 msgid "Configured manually (development only)"
 msgstr "Configured manually (development only)"
+
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "Content exceeds the size limit"
+msgstr "Content exceeds the size limit"
 
 #: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
 #: src/features/knowledge/phone/contents-sheet.tsx
@@ -2048,17 +2074,21 @@ msgstr "Copy request ID"
 msgid "Copy webhook URL"
 msgstr "Copy webhook URL"
 
+#: src/api/problem-codes.ts
+msgid "Couldn’t send the file · Try again"
+msgstr "Couldn’t send the file · Try again"
+
 #: src/features/ecopa/components/login-page.tsx
 msgid "Couldn’t sign you in"
 msgstr "Couldn’t sign you in"
 
-#: src/features/objectives/components/reading-guide.tsx
-msgid "Counted: due this year, and finished or past due. Not cancelled."
-msgstr "Counted: due this year, and finished or past due. Not cancelled."
+#: src/features/scores/components/score-page.tsx
+msgid "Counted as {counted}"
+msgstr "Counted as {counted}"
 
-#: src/features/ecopa/components/onboarding-page.tsx
-msgid "Create <0>{organizationName}</0> in Palemo. You become its admin."
-msgstr "Create <0>{organizationName}</0> in Palemo. You become its admin."
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Counted: due this year, finished or past due, not cancelled"
+msgstr "Counted: due this year, finished or past due, not cancelled"
 
 #: src/features/org/components/create-division-dialog.tsx
 #: src/features/org/components/divisions-section.tsx
@@ -2103,12 +2133,8 @@ msgid "Created by"
 msgstr "Created by"
 
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
-msgid "Created tasks stay."
-msgstr "Created tasks stay."
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "created the task"
-msgstr "created the task"
+msgid "Created tasks don’t change"
+msgstr "Created tasks don’t change"
 
 #: src/features/ecopa/components/onboarding-page.tsx
 msgid "Creating organization…"
@@ -2219,10 +2245,6 @@ msgstr "Decided by {decider}"
 msgid "Decided reviews"
 msgstr "Decided reviews"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "decided the review"
-msgstr "decided the review"
-
 #: src/features/audit/field-labels.ts
 #: src/features/reviews/components/reviews-page.tsx
 #: src/features/reviews/components/task-decision.tsx
@@ -2263,8 +2285,16 @@ msgstr "Default: division supervisors"
 msgid "Definition"
 msgstr "Definition"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Definition exceeds {limit} characters"
+msgstr "Definition exceeds {limit} characters"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Definition shortened"
+msgstr "Definition shortened"
+
 #: src/features/collaboration/components/comment-item.tsx
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/canvas/comments/comment-thread.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 #: src/features/knowledge/canvas/table-tools.tsx
@@ -2311,11 +2341,6 @@ msgstr "Delete document"
 msgid "Delete document “{name}”?"
 msgstr "Delete document “{name}”?"
 
-#: src/features/objectives/components/division-objectives.tsx
-#: src/features/objectives/components/objective-page.tsx
-msgid "Delete its KPIs first."
-msgstr "Delete its KPIs first."
-
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-row-actions.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -2360,10 +2385,6 @@ msgstr "Delete objective “{name}”?"
 msgid "Delete older events"
 msgstr "Delete older events"
 
-#: src/features/objectives/components/kpi-detail-page.tsx
-msgid "Delete or move its tasks first."
-msgstr "Delete or move its tasks first."
-
 #: src/features/projects/components/project-detail-page.tsx
 #: src/features/projects/components/project-status-dialog.tsx
 msgid "Delete project"
@@ -2404,26 +2425,13 @@ msgstr "Delete the actual for {period}?"
 msgid "Delete the Ecopa API token?"
 msgstr "Delete the Ecopa API token?"
 
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 msgid "Delete this comment?"
 msgstr "Delete this comment?"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "deleted a comment"
-msgstr "deleted a comment"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "deleted an attachment"
-msgstr "deleted an attachment"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "deleted the task"
-msgstr "deleted the task"
-
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/objective-dialog.tsx
-#: src/features/objectives/components/objective-page.tsx
 #: src/features/projects/components/project-fields.tsx
 #: src/features/projects/components/project-overview.tsx
 #: src/features/tasks/components/task-details-section.tsx
@@ -2444,10 +2452,6 @@ msgstr "Description not saved"
 #: src/features/objective-import/components/import-page.tsx
 msgid "Details"
 msgstr "Details"
-
-#: src/features/reviews/components/submit-review-dialog.tsx
-msgid "Details can’t be changed while in review."
-msgstr "Details can’t be changed while in review."
 
 #: src/features/ecopa/components/login-page.tsx
 msgid "Development sign-in"
@@ -2507,6 +2511,7 @@ msgstr "Divider"
 #: src/features/org/components/division-page.tsx
 #: src/features/projects/components/new-project-fields.tsx
 #: src/features/projects/components/project-detail-page.tsx
+#: src/features/scores/components/score-dialogs.tsx
 #: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-page.tsx
 #: src/features/users/components/users-filters.tsx
@@ -2534,6 +2539,11 @@ msgstr "Division {division} + {extra}"
 msgid "Division {name} added"
 msgstr "Division {name} added"
 
+#: src/api/problem-codes.ts
+msgid "Division already active"
+msgstr "Division already active"
+
+#: src/api/problem-codes.ts
 #: src/features/audit/labels.ts
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Division archived"
@@ -2562,6 +2572,10 @@ msgstr "Division created"
 msgid "Division in file"
 msgstr "Division in file"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Division in file: {division}"
+msgstr "Division in file: {division}"
+
 #: src/features/audit/labels.ts
 msgid "Division member added"
 msgstr "Division member added"
@@ -2578,6 +2592,10 @@ msgstr "Division member removed"
 msgid "Division member role changed"
 msgstr "Division member role changed"
 
+#: src/features/projects/components/new-project-page.tsx
+msgid "Division members are managed by an admin"
+msgstr "Division members are managed by an admin"
+
 #: src/features/objectives/components/people-sheet.tsx
 #: src/features/projects/components/project-people-sheet.tsx
 #: src/shared/tasks/create-task-dialog.tsx
@@ -2590,14 +2608,11 @@ msgstr "Division members only"
 msgid "Division name"
 msgstr "Division name"
 
+#: src/features/dashboard/components/dashboard-controls.tsx
 #: src/features/objectives/components/division-page.tsx
 #: src/features/org/components/division-page.tsx
 msgid "Division not available"
 msgstr "Division not available"
-
-#: src/features/dashboard/components/dashboard-controls.tsx
-msgid "Division not found"
-msgstr "Division not found"
 
 #: src/features/knowledge/components/knowledge-cells.tsx
 msgid "Division only"
@@ -2699,6 +2714,10 @@ msgstr "Document editor not installed"
 msgid "Document text"
 msgstr "Document text"
 
+#: src/api/problem-codes.ts
+msgid "Document too large to download as Word"
+msgstr "Document too large to download as Word"
+
 #: src/shared/tasks/recurrence.tsx
 msgid "Does not repeat"
 msgstr "Does not repeat"
@@ -2758,8 +2777,8 @@ msgstr "Download template"
 
 #: src/features/knowledge/canvas/page/canvas-document-screen.tsx
 #: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
-msgid "Download your text"
-msgstr "Download your text"
+msgid "Download unsaved text"
+msgstr "Download unsaved text"
 
 #: src/features/knowledge/canvas/page/desktop-document.tsx
 #: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
@@ -2780,8 +2799,8 @@ msgid "Draft · Only you"
 msgstr "Draft · Only you"
 
 #: src/features/knowledge/components/share-dialog.tsx
-msgid "Drafts are visible only to you. Published documents are visible to the owning division and everyone it is shared with."
-msgstr "Drafts are visible only to you. Published documents are visible to the owning division and everyone it is shared with."
+msgid "Draft: only you · Published: owning division and recipients"
+msgstr "Draft: only you · Published: owning division and recipients"
 
 #: src/features/knowledge/canvas/page/conversion-losses.ts
 msgid "Drawings and charts"
@@ -2805,6 +2824,8 @@ msgid "Due {date}"
 msgstr "Due {date}"
 
 #: src/features/audit/field-labels.ts
+#: src/features/dashboard/components/year-projects.tsx
+#: src/features/scores/components/score-page.tsx
 #: src/features/tasks/filters/task-filter-bar.tsx
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/create-task-dialog.tsx
@@ -2833,6 +2854,22 @@ msgstr "Due today"
 msgid "Due tomorrow"
 msgstr "Due tomorrow"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Duplicate KPI in this objective"
+msgstr "Duplicate KPI in this objective"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Duplicate mission number: {number}"
+msgstr "Duplicate mission number: {number}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Duplicate objective"
+msgstr "Duplicate objective"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Duplicate project"
+msgstr "Duplicate project"
+
 #: src/features/audit/field-labels.ts
 msgid "Duration (days)"
 msgstr "Duration (days)"
@@ -2842,8 +2879,8 @@ msgid "Duration (seconds)"
 msgstr "Duration (seconds)"
 
 #: src/shared/display/capped-achievement-help.tsx
-msgid "Each KPI counts at most {KPI_ACHIEVEMENT_CAP}%."
-msgstr "Each KPI counts at most {KPI_ACHIEVEMENT_CAP}%."
+msgid "Each KPI counts at most {KPI_ACHIEVEMENT_CAP}%"
+msgstr "Each KPI counts at most {KPI_ACHIEVEMENT_CAP}%"
 
 #: src/features/collaboration/components/comment-item.tsx
 msgid "Earlier versions"
@@ -2852,6 +2889,10 @@ msgstr "Earlier versions"
 #: src/features/users/components/users-filters.tsx
 msgid "Ecopa account"
 msgstr "Ecopa account"
+
+#: src/api/problem-codes.ts
+msgid "Ecopa account already linked to another user"
+msgstr "Ecopa account already linked to another user"
 
 #: src/features/audit/field-labels.ts
 #: src/features/users/components/ecopa-link-dialog.tsx
@@ -2866,6 +2907,10 @@ msgstr "Ecopa account status"
 #: src/features/ecopa/components/integration-status.tsx
 msgid "Ecopa address"
 msgstr "Ecopa address"
+
+#: src/api/ecopa-login-messages.ts
+msgid "Ecopa identity not verified · Try again"
+msgstr "Ecopa identity not verified · Try again"
 
 #: src/app/shell/recent-pages/names.ts
 #: src/app/shell/shell-model.ts
@@ -2940,7 +2985,7 @@ msgstr "Edit actual for {label}"
 msgid "Edit columns"
 msgstr "Edit columns"
 
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 msgid "Edit comment"
 msgstr "Edit comment"
@@ -3010,10 +3055,6 @@ msgstr "Edit vision and missions"
 msgid "Edited"
 msgstr "Edited"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "edited a comment"
-msgstr "edited a comment"
-
 #: src/features/knowledge/canvas/editor-tabs.tsx
 msgid "Editor tools"
 msgstr "Editor tools"
@@ -3029,6 +3070,10 @@ msgstr "Edits couldn’t be loaded"
 msgid "Email"
 msgstr "Email"
 
+#: src/api/problem-codes.ts
+msgid "Email already used by another user"
+msgstr "Email already used by another user"
+
 #: src/features/users/components/user-row-actions.tsx
 msgid "Email copied"
 msgstr "Email copied"
@@ -3036,6 +3081,10 @@ msgstr "Email copied"
 #: src/features/users/components/user-row-actions.tsx
 msgid "Email not copied"
 msgstr "Email not copied"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Email or name of an active division member"
+msgstr "Email or name of an active division member"
 
 #: src/features/knowledge/canvas/page/conversion-losses.ts
 msgid "Embedded files"
@@ -3267,20 +3316,16 @@ msgid "Events about this user and events by this user"
 msgstr "Events about this user and events by this user"
 
 #: src/api/problem-codes.ts
-msgid "Every KPI of this objective needs a weight."
-msgstr "Every KPI of this objective needs a weight."
-
-#: src/features/objectives/components/kpi-form.tsx
-msgid "Every period actual needs at least one evidence item: a file, a link or a knowledge item."
-msgstr "Every period actual needs at least one evidence item: a file, a link or a knowledge item."
+msgid "Every actual needs evidence"
+msgstr "Every actual needs evidence"
 
 #: src/api/problem-codes.ts
-msgid "Every PIC must be a member of this division."
-msgstr "Every PIC must be a member of this division."
+msgid "Every KPI in the objective needs a weight"
+msgstr "Every KPI in the objective needs a weight"
 
-#: src/app/shell/sign-out-all-dialog.tsx
-msgid "Every session ends, including this one."
-msgstr "Every session ends, including this one."
+#: src/api/problem-codes.ts
+msgid "Every PIC must be a division member"
+msgstr "Every PIC must be a division member"
 
 #: src/features/tasks/filters/filter-fields.tsx
 msgid "Everyone"
@@ -3294,14 +3339,14 @@ msgstr "Everything in every division, plus organization, users and audit log"
 msgid "Evidence"
 msgstr "Evidence"
 
+#: src/api/problem-codes.ts
+msgid "Evidence already added"
+msgstr "Evidence already added"
+
 #: src/features/objectives/components/checkin-evidence.tsx
 #: src/features/objectives/components/period-evidence.tsx
 msgid "Evidence couldn’t be loaded"
 msgstr "Evidence couldn’t be loaded"
-
-#: src/features/my-kpis/components/use-entry.tsx
-msgid "Evidence couldn’t be uploaded, so the actual isn’t saved"
-msgstr "Evidence couldn’t be uploaded, so the actual isn’t saved"
 
 #: src/features/objectives/feedback.ts
 msgid "Evidence missing"
@@ -3329,8 +3374,11 @@ msgstr "Expand {name}"
 msgid "Expand {title}"
 msgstr "Expand {title}"
 
+#: src/features/dashboard/components/achievement-by-month.tsx
+#: src/features/dashboard/components/year-objectives.tsx
 #: src/features/objectives/components/kpi-chart.tsx
 #: src/features/objectives/components/kpi-periods-table.tsx
+#: src/features/objectives/components/reading-guide.tsx
 msgid "Expected"
 msgstr "Expected"
 
@@ -3351,6 +3399,10 @@ msgstr "F4 (Folio)"
 msgid "Failed"
 msgstr "Failed"
 
+#: src/api/problem-codes.ts
+msgid "Feature not available on the server"
+msgstr "Feature not available on the server"
+
 #: src/features/objectives/components/period-feedback.tsx
 msgid "Feedback"
 msgstr "Feedback"
@@ -3366,6 +3418,26 @@ msgstr "Feedback sent"
 #: src/features/objective-import/components/import-page.tsx
 msgid "File"
 msgstr "File"
+
+#: src/api/problem-codes.ts
+msgid "File can’t be read · .xlsx only"
+msgstr "File can’t be read · .xlsx only"
+
+#: src/api/problem-codes.ts
+msgid "File contents are too large"
+msgstr "File contents are too large"
+
+#: src/features/objective-import/components/import-page.tsx
+msgid "File exceeds 10 MB"
+msgstr "File exceeds 10 MB"
+
+#: src/api/problem-codes.ts
+msgid "File is empty"
+msgstr "File is empty"
+
+#: src/api/problem-codes.ts
+msgid "File is password-protected or in the old .xls format"
+msgstr "File is password-protected or in the old .xls format"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "File issues"
@@ -3387,6 +3459,10 @@ msgstr "File type"
 msgid "File type not allowed"
 msgstr "File type not allowed"
 
+#: src/api/problem-codes.ts
+msgid "File type not allowed · Only JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint or CSV"
+msgstr "File type not allowed · Only JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint or CSV"
+
 #: src/features/my-kpis/components/other-kpis.tsx
 msgid "Fill in"
 msgstr "Fill in"
@@ -3394,10 +3470,6 @@ msgstr "Fill in"
 #: src/features/my-kpis/components/other-kpis.tsx
 msgid "Fill in {period}, {name}"
 msgstr "Fill in {period}, {name}"
-
-#: src/features/objective-import/components/issue-text.tsx
-msgid "Fill in the months of the KPI in sheet “KPI Utama”, or record the actual per period in Palemo."
-msgstr "Fill in the months of the KPI in sheet “KPI Utama”, or record the actual per period in Palemo."
 
 #: src/features/tasks/board/board-menu.tsx
 #: src/shared/data-table/filter-button.tsx
@@ -3451,8 +3523,17 @@ msgstr "Filter users"
 msgid "Filter, {count} active"
 msgstr "Filter, {count} active"
 
+#: src/features/audit/field-labels.ts
+#: src/features/audit/labels.ts
+#: src/features/dashboard/components/division-dashboard-page.tsx
 #: src/features/dashboard/components/overview-page.tsx
 #: src/features/objectives/components/reading-guide.tsx
+#: src/features/scores/components/my-score.tsx
+#: src/features/scores/components/people-scores.tsx
+#: src/features/scores/components/score-dialogs.tsx
+#: src/features/scores/components/score-page.tsx
+#: src/features/scores/components/score-tiles.tsx
+#: src/routes/_app/scores/$userId.tsx
 msgid "Final score"
 msgstr "Final score"
 
@@ -3460,27 +3541,36 @@ msgstr "Final score"
 msgid "Final score {total}: KPI achievement {kpiText}, project points {points}"
 msgstr "Final score {total}: KPI achievement {kpiText}, project points {points}"
 
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Final score per person"
+msgstr "Final score per person"
+
+#: src/features/audit/labels.ts
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Final score set"
+msgstr "Final score set"
+
+#: src/features/audit/labels.ts
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Final score unlocked"
+msgstr "Final score unlocked"
+
+#: src/features/dashboard/components/year-projects.tsx
 #: src/features/ecopa/components/reconcile-section.tsx
+#: src/features/scores/components/score-page.tsx
 msgid "Finished"
 msgstr "Finished"
+
+#. placeholder {0}: format.number(data.items.length)
+#: src/features/scores/components/people-scores.tsx
+msgid "First {0}"
+msgstr "First {0}"
 
 #: src/features/knowledge/canvas/bottom-bar.tsx
 msgid "Fit width"
 msgstr "Fit width"
 
-#: src/features/objective-import/components/import-page.tsx
-msgid "Fix the errors in the file, then choose it again"
-msgstr "Fix the errors in the file, then choose it again"
-
-#: src/features/objectives/components/weight-editor.tsx
-msgid "Fix the highlighted weights"
-msgstr "Fix the highlighted weights"
-
-#: src/api/problem-codes.ts
-msgid "Fix the rows with errors in the file, then upload it again."
-msgstr "Fix the rows with errors in the file, then upload it again."
-
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 msgid "Follow"
 msgstr "Follow"
 
@@ -3533,10 +3623,6 @@ msgstr "Footnote references"
 msgid "Footnotes"
 msgstr "Footnotes"
 
-#: src/features/objective-import/components/issue-text.tsx
-msgid "For an exact match, fill in column “No KPI Detail” with the No of the KPI in sheet “KPI Detail”."
-msgstr "For an exact match, fill in column “No KPI Detail” with the No of the KPI in sheet “KPI Detail”."
-
 #: src/features/objectives/components/kpi-form.tsx
 msgid "For example “%”, “pcs” or “IDR million”"
 msgstr "For example “%”, “pcs” or “IDR million”"
@@ -3562,11 +3648,23 @@ msgstr "Format"
 msgid "Former user"
 msgstr "Former user"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Frekuensi isn’t “Bulanan”, “Kuartal” or “Tahunan”: {text}"
+msgstr "Frekuensi isn’t “Bulanan”, “Kuartal” or “Tahunan”: {text}"
+
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form.tsx
 msgid "Frequency"
 msgstr "Frequency"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Frequency locked · Actuals already recorded"
+msgstr "Frequency locked · Actuals already recorded"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "From 0 to 120, at most 1 decimal"
+msgstr "From 0 to 120, at most 1 decimal"
 
 #: src/features/objective-import/components/replaced-statements.tsx
 msgid "From file"
@@ -3709,6 +3807,10 @@ msgstr "Hide details"
 msgid "Hide panel"
 msgstr "Hide panel"
 
+#: src/features/dashboard/components/achievement-by-month.tsx
+msgid "Hide table"
+msgstr "Hide table"
+
 #: src/shared/display/task-priority.ts
 msgid "High"
 msgstr "High"
@@ -3824,6 +3926,10 @@ msgstr "In review"
 msgid "Inbox"
 msgstr "Inbox"
 
+#: src/app/shell/sign-out-all-dialog.tsx
+msgid "Including this device"
+msgstr "Including this device"
+
 #: src/features/knowledge/canvas/home-tools.tsx
 msgid "Increase indent"
 msgstr "Increase indent"
@@ -3912,34 +4018,18 @@ msgstr "Integration off"
 msgid "Invalid Ecopa configuration"
 msgstr "Invalid Ecopa configuration"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Invalid KPI data"
+msgstr "Invalid KPI data"
+
 #: src/features/ecopa/labels.ts
 msgid "Invalid response from Ecopa"
 msgstr "Invalid response from Ecopa"
-
-#: src/shared/detail/detail-states.tsx
-msgid "It doesn’t exist, was deleted, or you don’t have access to it."
-msgstr "It doesn’t exist, was deleted, or you don’t have access to it."
-
-#: src/features/tasks/labels/manage-labels-dialog.tsx
-msgid "It is removed from all tasks."
-msgstr "It is removed from all tasks."
-
-#: src/api/problem-codes.ts
-msgid "It’s too late to undo this."
-msgstr "It’s too late to undo this."
 
 #: src/features/knowledge/canvas/home-tools.tsx
 #: src/features/tasks/description/format-toolbar.tsx
 msgid "Italic"
 msgstr "Italic"
-
-#: src/features/projects/components/project-status-dialog.tsx
-msgid "Its tasks can be changed again."
-msgstr "Its tasks can be changed again."
-
-#: src/features/projects/components/project-status-dialog.tsx
-msgid "Its tasks can be worked on and changed again."
-msgstr "Its tasks can be worked on and changed again."
 
 #: src/shared/display/relative-time.tsx
 msgid "just now"
@@ -4061,13 +4151,15 @@ msgstr "Knowledge unlinked"
 
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
-#: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/my-kpis/components/entry-table.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
 #: src/features/reviews/components/review-queue-cells.tsx
+#: src/features/scores/components/people-scores.tsx
+#: src/features/scores/components/score-page.tsx
+#: src/features/scores/components/score-tiles.tsx
 #: src/routes/_app/kpis/$kpiId.tsx
 #: src/shared/display/task-parent.tsx
 #: src/shared/forms/api-field-labels.ts
@@ -4079,10 +4171,12 @@ msgstr "KPI"
 msgid "KPI {name} added"
 msgstr "KPI {name} added"
 
+#: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/division-dashboard-page.tsx
 #: src/features/dashboard/components/overview-page.tsx
 #: src/features/dashboard/components/score-bar.tsx
 #: src/features/objectives/components/reading-guide.tsx
+#: src/features/scores/components/score-dialogs.tsx
 msgid "KPI achievement"
 msgstr "KPI achievement"
 
@@ -4090,9 +4184,18 @@ msgstr "KPI achievement"
 msgid "KPI achievement + project points"
 msgstr "KPI achievement + project points"
 
+#: src/features/dashboard/components/achievement-by-month.tsx
+msgid "KPI achievement per month"
+msgstr "KPI achievement per month"
+
 #: src/features/audit/labels.ts
 msgid "KPI added"
 msgstr "KPI added"
+
+#: src/api/problem-codes.ts
+#: src/features/tasks/inline/inline-trigger.tsx
+msgid "KPI and project follow the parent task"
+msgstr "KPI and project follow the parent task"
 
 #: src/features/audit/labels.ts
 #: src/features/tasks/undo/use-task-undo.ts
@@ -4114,9 +4217,21 @@ msgstr "KPI deleted"
 msgid "KPI feedback"
 msgstr "KPI feedback"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "KPI is empty"
+msgstr "KPI is empty"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "KPI isn’t in “KPI Detail” and the file has no objective number {number}"
+msgstr "KPI isn’t in “KPI Detail” and the file has no objective number {number}"
+
 #: src/features/objectives/components/kpi-form.tsx
 msgid "KPI name"
 msgstr "KPI name"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "KPI name exceeds {limit} characters"
+msgstr "KPI name exceeds {limit} characters"
 
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form-page.tsx
@@ -4149,19 +4264,21 @@ msgid "KPI weights changed"
 msgstr "KPI weights changed"
 
 #: src/api/problem-codes.ts
-msgid "KPI weights must add up to 100%."
-msgstr "KPI weights must add up to 100%."
+msgid "KPI weights must add up to 100%"
+msgstr "KPI weights must add up to 100%"
 
 #: src/features/objectives/components/weight-editor.tsx
 msgid "KPI weights saved"
 msgstr "KPI weights saved"
 
+#: src/features/audit/field-labels.ts
 #: src/features/objectives/components/division-header.tsx
 #: src/features/objectives/components/division-section-nav.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
 #: src/features/objectives/goal-map/goal-map-node.tsx
+#: src/features/scores/components/score-page.tsx
 #: src/routes/_app/division/kpis.tsx
 #: src/shared/tasks/task-parent-popup.tsx
 msgid "KPIs"
@@ -4172,28 +4289,41 @@ msgstr "KPIs"
 msgid "KPIs {year}"
 msgstr "KPIs {year}"
 
-#: src/features/objectives/components/kpi-form-page.tsx
-msgid "KPIs are changed by the division’s supervisors, managers and admins. Past years are closed."
-msgstr "KPIs are changed by the division’s supervisors, managers and admins. Past years are closed."
-
 #: src/features/my-kpis/components/my-kpis-page.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
 msgid "KPIs couldn’t be loaded"
 msgstr "KPIs couldn’t be loaded"
 
-#: src/features/dashboard/components/division-dashboard-page.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "KPIs in other divisions"
+msgstr "KPIs in other divisions"
+
+#: src/features/dashboard/components/achievement-by-month.tsx
 #: src/features/objectives/components/reading-guide.tsx
 msgid "KPIs needing actuals"
 msgstr "KPIs needing actuals"
 
+#: src/features/dashboard/components/year-objectives.tsx
 #: src/features/objectives/components/objective-table.tsx
 msgid "KPIs of {name}, {count}"
 msgstr "KPIs of {name}, {count}"
 
 #: src/features/objectives/components/reading-guide.tsx
+msgid "KPIs of every division count"
+msgstr "KPIs of every division count"
+
+#: src/features/objectives/components/reading-guide.tsx
 msgid "KPIs without a value and monitoring KPIs are left out"
 msgstr "KPIs without a value and monitoring KPIs are left out"
+
+#: src/features/objectives/components/reading-guide.tsx
+msgid "KPIs without an actual count as 0% from January 7 and in a set score"
+msgstr "KPIs without an actual count as 0% from January 7 and in a set score"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "KPIs without an actual, counted as 0%"
+msgstr "KPIs without an actual, counted as 0%"
 
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/tasks/filters/filter-fields.tsx
@@ -4217,6 +4347,10 @@ msgstr "Label created"
 #: src/features/audit/labels.ts
 msgid "Label deleted"
 msgstr "Label deleted"
+
+#: src/api/problem-codes.ts
+msgid "Label name already used"
+msgstr "Label name already used"
 
 #: src/features/tasks/board/board-menu.tsx
 #: src/features/tasks/detail/task-properties.tsx
@@ -4263,6 +4397,7 @@ msgstr "Last"
 msgid "Last actual"
 msgstr "Last actual"
 
+#: src/features/dashboard/components/project-result.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/components/reading-guide.tsx
@@ -4271,14 +4406,6 @@ msgstr "Last actual"
 #: src/shared/display/status-badge.tsx
 msgid "Late"
 msgstr "Late"
-
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "Late KPIs"
-msgstr "Late KPIs"
-
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "Late objectives"
-msgstr "Late objectives"
 
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/objectives/components/reading-guide.tsx
@@ -4291,8 +4418,8 @@ msgstr "Latest"
 
 #: src/features/knowledge/canvas/phone-editing/use-phone-editing.tsx
 #: src/features/knowledge/editor/document-screen-parts.tsx
-msgid "Latest changes aren’t saved yet."
-msgstr "Latest changes aren’t saved yet."
+msgid "Latest changes not saved"
+msgstr "Latest changes not saved"
 
 #: src/features/objectives/components/statement-dialog.tsx
 #: src/features/objectives/components/statement-mission-row.tsx
@@ -4314,8 +4441,8 @@ msgid "Leave empty or enter 0 for a KPI counted as a total"
 msgstr "Leave empty or enter 0 for a KPI counted as a total"
 
 #: src/features/users/components/ecopa-link-dialog.tsx
-msgid "Leave the field empty to unlink."
-msgstr "Leave the field empty to unlink."
+msgid "Leave empty to unlink"
+msgstr "Leave empty to unlink"
 
 #: src/features/knowledge/canvas/phone-editing/use-phone-editing.tsx
 #: src/features/knowledge/editor/document-screen-parts.tsx
@@ -4362,6 +4489,39 @@ msgstr "Light red"
 msgid "Light yellow"
 msgstr "Light yellow"
 
+#: src/api/problem-codes.ts
+msgid "Limit of 10 evidence items per period reached"
+msgstr "Limit of 10 evidence items per period reached"
+
+#: src/api/problem-codes.ts
+msgid "Limit of 100 pins reached"
+msgstr "Limit of 100 pins reached"
+
+#: src/api/problem-codes.ts
+msgid "Limit of 20 attachments per task reached"
+msgstr "Limit of 20 attachments per task reached"
+
+#: src/api/problem-codes.ts
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Limit of 30 labels per division reached"
+msgstr "Limit of 30 labels per division reached"
+
+#: src/api/problem-codes.ts
+msgid "Limit of 50 feedback notes per period reached"
+msgstr "Limit of 50 feedback notes per period reached"
+
+#: src/api/problem-codes.ts
+msgid "Limit of 50 KPIs per objective reached"
+msgstr "Limit of 50 KPIs per objective reached"
+
+#: src/api/problem-codes.ts
+msgid "Limit of 500 comments per document reached"
+msgstr "Limit of 500 comments per document reached"
+
+#: src/api/problem-codes.ts
+msgid "Limit of active recurring series reached"
+msgstr "Limit of active recurring series reached"
+
 #: src/features/knowledge/canvas/home-tools.tsx
 msgid "Line spacing"
 msgstr "Line spacing"
@@ -4391,6 +4551,10 @@ msgstr "Link address"
 msgid "Link Ecopa account"
 msgstr "Link Ecopa account"
 
+#: src/features/ecopa/login-messages.ts
+msgid "Link expired · Sign in with Ecopa"
+msgstr "Link expired · Sign in with Ecopa"
+
 #: src/features/audit/field-labels.ts
 msgid "Linked to"
 msgstr "Linked to"
@@ -4413,6 +4577,10 @@ msgstr "Links inside the document"
 #: src/features/tasks/board/board-view.tsx
 msgid "List"
 msgstr "List"
+
+#: src/api/problem-codes.ts
+msgid "List updated"
+msgstr "List updated"
 
 #: src/features/knowledge/components/restore-version-dialog.tsx
 #: src/features/org/components/archive-division-dialog.tsx
@@ -4469,9 +4637,17 @@ msgstr "Loading time log…"
 msgid "Loading…"
 msgstr "Loading…"
 
-#: src/features/objectives/components/kpi-form.tsx
+#: src/features/audit/field-labels.ts
 msgid "Locked"
 msgstr "Locked"
+
+#: src/features/objectives/components/kpi-form.tsx
+msgid "Locked · Has actuals"
+msgstr "Locked · Has actuals"
+
+#: src/features/reviews/components/submit-review-dialog.tsx
+msgid "Locked during review"
+msgstr "Locked during review"
 
 #: src/shared/display/task-priority.ts
 msgid "Low"
@@ -4546,9 +4722,18 @@ msgstr "Margins"
 msgid "Margins and headers per section"
 msgstr "Margins and headers per section"
 
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Mark {name} as checked"
+msgstr "Mark {name} as checked"
+
 #: src/features/collaboration/components/inbox-page.tsx
 msgid "Mark all as read"
 msgstr "Mark all as read"
+
+#: src/features/scores/components/score-dialogs.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Mark as checked"
+msgstr "Mark as checked"
 
 #: src/features/collaboration/components/inbox-row.tsx
 msgid "Mark as read"
@@ -4562,17 +4747,37 @@ msgstr "Mark as unread"
 msgid "Mark done"
 msgstr "Mark done"
 
-#: src/features/objective-import/components/issue-text.tsx
-msgid "Matched by similar name: {matchedName}"
-msgstr "Matched by similar name: {matchedName}"
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Marked as checked"
+msgstr "Marked as checked"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Matched by code: {name}"
+msgstr "Matched by code: {name}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Matched by similar name: {name}"
+msgstr "Matched by similar name: {name}"
+
+#: src/features/tasks/labels/label-picker.tsx
+msgid "Max 10 labels per task"
+msgstr "Max 10 labels per task"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Maximum moved to definition: {maximum}"
+msgstr "Maximum moved to definition: {maximum}"
 
 #: src/features/tasks/filters/filter-fields.tsx
 msgid "Me"
 msgstr "Me"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "Mean of measured objectives’ achievement. Each KPI counts at most {cap}%."
-msgstr "Mean of measured objectives’ achievement. Each KPI counts at most {cap}%."
+msgid "Mean achievement of measured objectives · Each KPI counts at most {cap}%"
+msgstr "Mean achievement of measured objectives · Each KPI counts at most {cap}%"
+
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Mean achievement of the person’s KPIs, each from 0% to 100%"
+msgstr "Mean achievement of the person’s KPIs, each from 0% to 100%"
 
 #: src/features/objectives/components/objective-cells.tsx
 msgid "Measured {measured} of {scored, plural, one {# KPI} other {# KPIs}} (weight {weight})"
@@ -4633,12 +4838,9 @@ msgid "Mention only people who can see this task"
 msgstr "Mention only people who can see this task"
 
 #: src/features/collaboration/components/task-followers.tsx
+#: src/features/collaboration/labels.ts
 msgid "Mentioned"
 msgstr "Mentioned"
-
-#: src/features/collaboration/labels.ts
-msgid "Mentioned you"
-msgstr "Mentioned you"
 
 #: src/features/knowledge/canvas/editor-texts.ts
 #: src/features/knowledge/canvas/table-tools.tsx
@@ -4680,6 +4882,14 @@ msgstr "Mission {number}"
 msgid "Mission {position}"
 msgstr "Mission {position}"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Mission exceeds {limit} characters"
+msgstr "Mission exceeds {limit} characters"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Mission is empty"
+msgstr "Mission is empty"
+
 #: src/features/objectives/components/statement-dialog.tsx
 msgid "Mission limit reached ({MISSIONS_MAX})"
 msgstr "Mission limit reached ({MISSIONS_MAX})"
@@ -4687,6 +4897,14 @@ msgstr "Mission limit reached ({MISSIONS_MAX})"
 #: src/features/objectives/components/statement-dialog.tsx
 msgid "Mission moved to position {position} of {count}"
 msgstr "Mission moved to position {position} of {count}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Mission not found: {mission}"
+msgstr "Mission not found: {mission}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Mission used: {mission}"
+msgstr "Mission used: {mission}"
 
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/statement-dialog.tsx
@@ -4708,10 +4926,15 @@ msgid "Monitoring objective"
 msgstr "Monitoring objective"
 
 #: src/features/audit/field-labels.ts
+#: src/features/dashboard/components/year-objectives.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form.tsx
 msgid "Monitoring only"
 msgstr "Monitoring only"
+
+#: src/features/dashboard/components/achievement-by-month.tsx
+msgid "Month"
+msgstr "Month"
 
 #: src/features/objectives/labels.ts
 #: src/shared/tasks/recurrence.tsx
@@ -4733,6 +4956,30 @@ msgstr "More options"
 #: src/features/knowledge/components/share-target-picker.tsx
 msgid "More results · Search to narrow the list"
 msgstr "More results · Search to narrow the list"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "More than {limit} active missions"
+msgstr "More than {limit} active missions"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "More than {limit} KPIs in this objective"
+msgstr "More than {limit} KPIs in this objective"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "More than {limit} PICs in one cell"
+msgstr "More than {limit} PICs in one cell"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "More than {limit} records in the file"
+msgstr "More than {limit} records in the file"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "More than {limit} rows in the sheet"
+msgstr "More than {limit} rows in the sheet"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "More than {limit} tasks in one KPI or project"
+msgstr "More than {limit} tasks in one KPI or project"
 
 #: src/features/knowledge/canvas/toolbar.tsx
 msgid "More tools"
@@ -4774,14 +5021,6 @@ msgstr "Move to In progress"
 msgid "Move up"
 msgstr "Move up"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "moved the task from {before} to {after}"
-msgstr "moved the task from {before} to {after}"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "moved the task to another column"
-msgstr "moved the task to another column"
-
 #: src/features/tasks/board/task-board.tsx
 #: src/features/tasks/components/task-actions.tsx
 #: src/features/tasks/components/task-status-control.tsx
@@ -4812,6 +5051,7 @@ msgstr "My drafts"
 
 #: src/app/shell/shell-model.ts
 #: src/features/my-kpis/components/my-kpis-page.tsx
+#: src/features/scores/components/score-page.tsx
 #: src/routes/_app/my-kpis.tsx
 msgid "My KPIs"
 msgstr "My KPIs"
@@ -4822,10 +5062,15 @@ msgstr "My KPIs"
 msgid "My settings"
 msgstr "My settings"
 
+#: src/features/knowledge/components/document-conflict-dialog.tsx
+msgid "My version is not saved"
+msgstr "My version is not saved"
+
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/division-members-page.tsx
 #: src/features/org/components/divisions-section.tsx
 #: src/features/projects/components/projects-page.tsx
+#: src/features/scores/components/people-scores.tsx
 #: src/features/settings/components/settings-page.tsx
 #: src/features/tasks/labels/manage-labels-dialog.tsx
 #: src/features/users/components/users-page.tsx
@@ -4919,6 +5164,10 @@ msgstr "Next week"
 msgid "No"
 msgstr "No"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "No “KPI Detail” sheet with this name"
+msgstr "No “KPI Detail” sheet with this name"
+
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "No active project is late"
 msgstr "No active project is late"
@@ -4932,12 +5181,17 @@ msgid "No activity yet"
 msgstr "No activity yet"
 
 #: src/features/objectives/components/division-kpis-page.tsx
+#: src/features/scores/components/score-page.tsx
 msgid "No actual"
 msgstr "No actual"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "No actual for the period yet. Overdue from day 7 after the period ends."
-msgstr "No actual for the period yet. Overdue from day 7 after the period ends."
+msgid "No actual for the period · Overdue from day 7 after the period ends"
+msgstr "No actual for the period · Overdue from day 7 after the period ends"
+
+#: src/features/dashboard/components/achievement-by-month.tsx
+msgid "No actuals yet"
+msgstr "No actuals yet"
 
 #: src/features/tasks/board/board-archive-sheet.tsx
 msgid "No archived cards"
@@ -4966,6 +5220,11 @@ msgstr "No colour"
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 msgid "No comments"
 msgstr "No comments"
+
+#: src/features/dashboard/components/year-projects.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "No counted projects"
+msgstr "No counted projects"
 
 #: src/features/reviews/components/reviews-page.tsx
 msgid "No decisions yet"
@@ -5031,6 +5290,14 @@ msgstr "No events recorded yet"
 msgid "No field changes"
 msgstr "No field changes"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "No header row with “Jan” to “Des”"
+msgstr "No header row with “Jan” to “Des”"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "No header row with “Objective” and “KPI”"
+msgstr "No header row with “Objective” and “KPI”"
+
 #: src/features/knowledge/canvas/home-tools.tsx
 msgid "No highlight"
 msgstr "No highlight"
@@ -5042,10 +5309,6 @@ msgstr "No knowledge found"
 #: src/features/knowledge/components/knowledge-list-page.tsx
 msgid "No knowledge yet"
 msgstr "No knowledge yet"
-
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "No KPI is late"
-msgstr "No KPI is late"
 
 #: src/features/my-kpis/components/my-kpis-page.tsx
 msgid "No KPIs in {year}"
@@ -5081,6 +5344,14 @@ msgstr "No matching time zone"
 msgid "No members yet"
 msgstr "No members yet"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "No mission in the file or the division"
+msgstr "No mission in the file or the division"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "No mission named for this objective in the file"
+msgstr "No mission named for this objective in the file"
+
 #: src/features/objectives/components/division-objectives.tsx
 msgid "No missions yet"
 msgstr "No missions yet"
@@ -5097,13 +5368,9 @@ msgstr "No note"
 msgid "No notifications"
 msgstr "No notifications"
 
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "No objective is late"
-msgstr "No objective is late"
-
-#: src/api/problem-codes.ts
-msgid "No one can review this task yet. Ask your supervisor to assign a reviewer."
-msgstr "No one can review this task yet. Ask your supervisor to assign a reviewer."
+#: src/features/dashboard/components/year-objectives.tsx
+msgid "No objectives in this year"
+msgstr "No objectives in this year"
 
 #: src/features/dashboard/components/workload-page.tsx
 msgid "No one to show this week"
@@ -5127,6 +5394,10 @@ msgstr "No organization role"
 msgid "No people found"
 msgstr "No people found"
 
+#: src/features/scores/components/people-scores.tsx
+msgid "No people in this division"
+msgstr "No people in this division"
+
 #: src/shared/pickers/people-picker.tsx
 msgid "No people match “{q}”"
 msgstr "No people match “{q}”"
@@ -5136,20 +5407,34 @@ msgid "No people match “{typed}”"
 msgstr "No people match “{typed}”"
 
 #: src/features/objectives/components/checkin-dialog.tsx
-msgid "No period has started yet."
-msgstr "No period has started yet."
+msgid "No period has started yet"
+msgstr "No period has started yet"
 
 #: src/features/objectives/components/kpi-periods-table.tsx
 msgid "No periods"
 msgstr "No periods"
 
-#: src/features/dashboard/components/division-top-lists.tsx
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "No permission"
+msgstr "No permission"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "No permission to create projects"
+msgstr "No permission to create projects"
+
+#: src/features/ecopa/components/onboarding-page.tsx
+msgid "No permission to set up the organization"
+msgstr "No permission to set up the organization"
+
+#: src/features/objectives/components/division-kpis-page.tsx
 msgid "No person in charge"
 msgstr "No person in charge"
 
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/projects/components/projects-page.tsx
+#: src/features/scores/components/people-scores.tsx
 #: src/features/tasks/filters/filter-fields.tsx
 #: src/features/tasks/inline/pic-control.tsx
 #: src/features/tasks/inline/pic-list.tsx
@@ -5168,10 +5453,6 @@ msgstr "No projects counted"
 msgid "No projects yet"
 msgstr "No projects yet"
 
-#: src/api/problem-codes.ts
-msgid "No response in time. Try again."
-msgstr "No response in time. Try again."
-
 #: src/features/knowledge/components/knowledge-list-page.tsx
 msgid "No results for “{q}”"
 msgstr "No results for “{q}”"
@@ -5180,13 +5461,37 @@ msgstr "No results for “{q}”"
 msgid "No results for these filters"
 msgstr "No results for these filters"
 
+#: src/api/problem-codes.ts
+msgid "No reviewer yet"
+msgstr "No reviewer yet"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "No rows"
 msgstr "No rows"
 
+#: src/features/scores/components/score-page.tsx
+msgid "No scored KPIs"
+msgstr "No scored KPIs"
+
+#: src/api/problem-codes.ts
+msgid "No scored KPIs in this year"
+msgstr "No scored KPIs in this year"
+
+#: src/features/knowledge/components/knowledge-list-page.tsx
+msgid "No shared documents yet"
+msgstr "No shared documents yet"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "No sheet “Visi Misi Objective”, “KPI Detail” or “KPI Utama”"
+msgstr "No sheet “Visi Misi Objective”, “KPI Detail” or “KPI Utama”"
+
 #: src/features/collaboration/components/inbox-page.tsx
 msgid "No snoozed tasks"
 msgstr "No snoozed tasks"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "No starting value"
+msgstr "No starting value"
 
 #: src/features/objectives/components/division-about.tsx
 #: src/features/org/components/divisions-section.tsx
@@ -5234,8 +5539,8 @@ msgid "No time logged yet"
 msgstr "No time logged yet"
 
 #: src/api/problem-codes.ts
-msgid "No timer is running. It may have been stopped in another tab or device."
-msgstr "No timer is running. It may have been stopped in another tab or device."
+msgid "No timer running"
+msgstr "No timer running"
 
 #: src/features/collaboration/components/inbox-page.tsx
 msgid "No unread notifications"
@@ -5254,7 +5559,7 @@ msgid "No vision yet"
 msgstr "No vision yet"
 
 #: src/features/audit/components/record-activity.tsx
-#: src/features/dashboard/components/division-top-lists.tsx
+#: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-cells.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/member-teams.tsx
@@ -5282,6 +5587,14 @@ msgstr "Normal"
 msgid "Normal text"
 msgstr "Normal text"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Not a number: {text}"
+msgstr "Not a number: {text}"
+
+#: src/api/problem-codes.ts
+msgid "Not a readable Word document"
+msgstr "Not a readable Word document"
+
 #: src/features/reviews/components/review-meta.tsx
 msgid "Not a reviewer of this task"
 msgstr "Not a reviewer of this task"
@@ -5298,27 +5611,45 @@ msgstr "Not accessible"
 msgid "Not available"
 msgstr "Not available"
 
+#: src/api/problem-codes.ts
+msgid "Not available · Try again later"
+msgstr "Not available · Try again later"
+
 #: src/shared/async/error-state.tsx
 msgid "Not available right now"
 msgstr "Not available right now"
 
-#: src/api/problem-messages.ts
-msgid "Not available right now. Try again in {seconds} seconds."
-msgstr "Not available right now. Try again in {seconds} seconds."
-
-#: src/api/problem-codes.ts
-msgid "Not available right now. Try again in a moment."
-msgstr "Not available right now. Try again in a moment."
-
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
-msgid "Not available right now. Try again."
-msgstr "Not available right now. Try again."
+msgid "Not available right now · Try again"
+msgstr "Not available right now · Try again"
+
+#: src/api/problem-messages.ts
+msgid "Not available right now · Try again in {seconds} seconds"
+msgstr "Not available right now · Try again in {seconds} seconds"
+
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+#: src/shared/async/error-state.tsx
+msgid "Not connected · Check your connection"
+msgstr "Not connected · Check your connection"
+
+#: src/features/objectives/components/kpi-form.tsx
+msgid "Not counted in the score"
+msgstr "Not counted in the score"
+
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "Not found or no access"
+msgstr "Not found or no access"
 
 #: src/features/projects/components/new-project-page.tsx
-#: src/shared/tasks/create-task-fields.tsx
 msgid "Not in a division"
 msgstr "Not in a division"
+
+#: src/shared/tasks/create-task-fields.tsx
+msgid "Not in a division yet"
+msgstr "Not in a division yet"
 
 #: src/features/users/components/users-filters.tsx
 msgid "Not linked"
@@ -5327,6 +5658,10 @@ msgstr "Not linked"
 #: src/features/dashboard/components/stat-tile.tsx
 msgid "Not measured yet"
 msgstr "Not measured yet"
+
+#: src/api/problem-codes.ts
+msgid "Not possible in the current status"
+msgstr "Not possible in the current status"
 
 #: src/features/ecopa/labels.ts
 msgid "Not registered"
@@ -5342,12 +5677,14 @@ msgstr "Not saved"
 msgid "Not scored"
 msgstr "Not scored"
 
-#: src/features/objectives/components/kpi-form.tsx
-msgid "Not scored: no weight and not part of the objective achievement. A KPI without a target is always monitoring only."
-msgstr "Not scored: no weight and not part of the objective achievement. A KPI without a target is always monitoring only."
-
 #: src/features/audit/components/audit-diff.tsx
 #: src/features/ecopa/components/integration-status.tsx
+msgid "Not set"
+msgstr "Not set"
+
+#: src/features/scores/components/people-scores.tsx
+#: src/features/scores/components/score-tiles.tsx
+msgctxt "final score"
 msgid "Not set"
 msgstr "Not set"
 
@@ -5361,6 +5698,7 @@ msgstr "Not signed in"
 #: src/features/objectives/components/checkin-dialog.tsx
 #: src/features/objectives/components/period-feedback.tsx
 #: src/features/objectives/feedback.ts
+#: src/features/scores/components/score-dialogs.tsx
 #: src/features/tasks/board/board-note-dialog.tsx
 #: src/shared/lib/callout-label.tsx
 msgid "Note"
@@ -5410,10 +5748,6 @@ msgstr "Notes for the PIC"
 msgid "Nothing saved yet"
 msgstr "Nothing saved yet"
 
-#: src/features/knowledge/components/knowledge-list-page.tsx
-msgid "Nothing shared with you"
-msgstr "Nothing shared with you"
-
 #: src/features/reviews/components/reviews-page.tsx
 msgid "Nothing to review"
 msgstr "Nothing to review"
@@ -5427,6 +5761,10 @@ msgstr "Notifications"
 msgid "Notifications couldn’t be loaded"
 msgstr "Notifications couldn’t be loaded"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Number too large: {text}"
+msgstr "Number too large: {text}"
+
 #: src/features/knowledge/canvas/home-tools.tsx
 #: src/features/tasks/description/insert-items.ts
 msgid "Numbered list"
@@ -5434,7 +5772,6 @@ msgstr "Numbered list"
 
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
-#: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/my-kpis/components/entry-table.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
@@ -5466,9 +5803,21 @@ msgstr "Objective created"
 msgid "Objective deleted"
 msgstr "Objective deleted"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Objective exceeds {limit} characters"
+msgstr "Objective exceeds {limit} characters"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "Objective for unmatched KPIs"
 msgstr "Objective for unmatched KPIs"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Objective is empty"
+msgstr "Objective is empty"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Objective matched by code: {objective}"
+msgstr "Objective matched by code: {objective}"
 
 #: src/features/objectives/components/objective-dialog.tsx
 msgid "Objective name"
@@ -5479,6 +5828,10 @@ msgstr "Objective name"
 msgid "Objective not available"
 msgstr "Objective not available"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Objective not found: {objective}"
+msgstr "Objective not found: {objective}"
+
 #: src/features/audit/labels.ts
 msgid "Objective people changed"
 msgstr "Objective people changed"
@@ -5486,6 +5839,10 @@ msgstr "Objective people changed"
 #: src/features/tasks/components/task-reviewer.tsx
 msgid "Objective reviewers"
 msgstr "Objective reviewers"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Objective statement exceeds {limit} characters"
+msgstr "Objective statement exceeds {limit} characters"
 
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-header.tsx
@@ -5499,6 +5856,10 @@ msgstr "Objectives"
 #: src/features/objectives/components/division-objectives.tsx
 msgid "Objectives <0>{year}</0>"
 msgstr "Objectives <0>{year}</0>"
+
+#: src/features/dashboard/components/year-objectives.tsx
+msgid "Objectives and KPIs"
+msgstr "Objectives and KPIs"
 
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/goal-map/division-goal-map.tsx
@@ -5545,37 +5906,33 @@ msgstr "Olive"
 msgid "On"
 msgstr "On"
 
+#: src/features/dashboard/components/project-result.tsx
+msgid "On time"
+msgstr "On time"
+
 #: src/features/objectives/components/reading-guide.tsx
 msgid "On time: finished by the due date"
 msgstr "On time: finished by the due date"
+
+#: src/features/reviews/components/review-meta.tsx
+msgid "One decision is enough"
+msgstr "One decision is enough"
 
 #: src/features/objectives/labels.ts
 msgid "One value per period from the person in charge"
 msgstr "One value per period from the person in charge"
 
 #: src/api/problem-codes.ts
-msgid "Only a PIC of this task can track time on it."
-msgstr "Only a PIC of this task can track time on it."
-
-#: src/features/projects/components/project-detail-page.tsx
-msgid "Only a project without tasks can be deleted."
-msgstr "Only a project without tasks can be deleted."
+msgid "Only a PIC can track time"
+msgstr "Only a PIC can track time"
 
 #: src/features/tasks/components/task-status-control.tsx
-msgid "Only a reviewer of this task can decide it."
-msgstr "Only a reviewer of this task can decide it."
+msgid "Only a reviewer can decide"
+msgstr "Only a reviewer can decide"
 
 #: src/api/problem-codes.ts
-msgid "Only done or rejected tasks can be archived."
-msgstr "Only done or rejected tasks can be archived."
-
-#: src/api/problem-codes.ts
-msgid "Only platform administrators can open this page."
-msgstr "Only platform administrators can open this page."
-
-#: src/features/ecopa/components/onboarding-page.tsx
-msgid "Only the Ecopa organization owner can set it up in Palemo. Ask them to sign in first."
-msgstr "Only the Ecopa organization owner can set it up in Palemo. Ask them to sign in first."
+msgid "Only done or rejected tasks can be archived"
+msgstr "Only done or rejected tasks can be archived"
 
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 msgctxt "comment status"
@@ -5628,6 +5985,14 @@ msgstr "Orange"
 msgid "Organization"
 msgstr "Organization"
 
+#: src/api/problem-codes.ts
+msgid "Organization already set up · Sign in with Ecopa"
+msgstr "Organization already set up · Sign in with Ecopa"
+
+#: src/features/ecopa/login-messages.ts
+msgid "Organization already set up in Palemo · Sign in with Ecopa again"
+msgstr "Organization already set up in Palemo · Sign in with Ecopa again"
+
 #: src/features/audit/labels.ts
 msgid "Organization created through Ecopa"
 msgstr "Organization created through Ecopa"
@@ -5635,6 +6000,11 @@ msgstr "Organization created through Ecopa"
 #: src/features/ecopa/components/onboarding-page.tsx
 msgid "Organization name"
 msgstr "Organization name"
+
+#: src/api/ecopa-login-messages.ts
+#: src/api/problem-codes.ts
+msgid "Organization not set up · Contact the organization owner"
+msgstr "Organization not set up · Contact the organization owner"
 
 #: src/features/audit/field-labels.ts
 #: src/features/users/components/create-user-dialog.tsx
@@ -5648,6 +6018,10 @@ msgstr "Organization settings changed"
 #: src/features/org/components/time-zone-section.tsx
 msgid "Organization time zone"
 msgstr "Organization time zone"
+
+#: src/features/ecopa/components/onboarding-page.tsx
+msgid "Organization: {organizationName} · Role: Admin"
+msgstr "Organization: {organizationName} · Role: Admin"
 
 #: src/features/knowledge/canvas/layout-tools.tsx
 msgid "Orientation"
@@ -5773,14 +6147,20 @@ msgid "Paste one column at a time"
 msgstr "Paste one column at a time"
 
 #: src/features/collaboration/components/comment-composer.tsx
+#: src/features/scores/components/people-scores.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "People"
 msgstr "People"
+
+#: src/features/scores/components/people-scores.tsx
+msgid "People couldn’t be loaded"
+msgstr "People couldn’t be loaded"
 
 #: src/app/shell/shell-model.ts
 #: src/features/dashboard/components/division-dashboard-page.tsx
 #: src/features/dashboard/components/overdue-tasks-page.tsx
 #: src/features/dashboard/components/overview-page.tsx
+#: src/features/scores/components/score-page.tsx
 #: src/routes/_app/overview/index.tsx
 msgid "Performance"
 msgstr "Performance"
@@ -5805,6 +6185,10 @@ msgstr "Period actual"
 msgid "Period actuals"
 msgstr "Period actuals"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Period hasn’t started: {period}"
+msgstr "Period hasn’t started: {period}"
+
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-periods-table.tsx
 msgid "Periods"
@@ -5814,6 +6198,11 @@ msgstr "Periods"
 msgid "Periods couldn’t be loaded"
 msgstr "Periods couldn’t be loaded"
 
+#: src/features/scores/components/people-scores.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Periods not filled"
+msgstr "Periods not filled"
+
 #: src/features/dashboard/components/workload-page.tsx
 #: src/features/objectives/components/add-member-dialog.tsx
 #: src/shared/forms/api-field-labels.ts
@@ -5821,14 +6210,16 @@ msgid "Person"
 msgstr "Person"
 
 #: src/features/audit/field-labels.ts
-#: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
-#: src/features/objectives/components/kpi-cells.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Person in charge"
 msgstr "Person in charge"
+
+#: src/features/audit/labels.ts
+msgid "Person marked as checked"
+msgstr "Person marked as checked"
 
 #: src/features/audit/field-labels.ts
 msgid "Persons in charge"
@@ -5857,9 +6248,13 @@ msgstr "PIC"
 msgid "PIC changed"
 msgstr "PIC changed"
 
-#: src/features/objective-import/components/issue-text.tsx
-msgid "PIC not found: {picText}"
-msgstr "PIC not found: {picText}"
+#: src/features/objective-import/issue-texts.ts
+msgid "PIC not found: {pic}"
+msgstr "PIC not found: {pic}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "PIC not imported: {pic}"
+msgstr "PIC not imported: {pic}"
 
 #: src/features/tasks/inline/pic-control.tsx
 #: src/shared/display/pic-avatars.tsx
@@ -5894,6 +6289,10 @@ msgstr "Picture can’t be read"
 msgid "Picture effects"
 msgstr "Picture effects"
 
+#: src/api/problem-codes.ts
+msgid "Picture limit per document reached"
+msgstr "Picture limit per document reached"
+
 #: src/features/knowledge/canvas/page/conversion-losses.ts
 msgid "Pictures and objects in links"
 msgstr "Pictures and objects in links"
@@ -5922,6 +6321,10 @@ msgstr "Pinned"
 #: src/features/users/components/user-cells.tsx
 msgid "Platform admin"
 msgstr "Platform admin"
+
+#: src/api/problem-codes.ts
+msgid "Platform administrators only"
+msgstr "Platform administrators only"
 
 #: src/features/knowledge/canvas/layout-tools.tsx
 msgid "Portrait"
@@ -6028,9 +6431,12 @@ msgstr "Progress of {0}"
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
 #: src/features/dashboard/components/division-top-lists.tsx
+#: src/features/dashboard/components/year-projects.tsx
+#: src/features/objective-import/components/import-page.tsx
 #: src/features/projects/components/edit-project-page.tsx
 #: src/features/projects/components/project-detail-page.tsx
 #: src/features/reviews/components/review-queue-cells.tsx
+#: src/features/scores/components/score-page.tsx
 #: src/features/tasks/components/task-page.tsx
 #: src/features/tasks/filters/filter-fields.tsx
 #: src/features/tasks/opened-from.ts
@@ -6068,6 +6474,10 @@ msgstr "Project closed · Time can’t be tracked"
 msgid "Project completed"
 msgstr "Project completed"
 
+#: src/api/problem-codes.ts
+msgid "Project completed or cancelled · Can’t be changed"
+msgstr "Project completed or cancelled · Can’t be changed"
+
 #: src/features/projects/components/edit-project-page.tsx
 #: src/features/projects/components/project-detail-page.tsx
 msgid "Project couldn’t be loaded"
@@ -6081,10 +6491,22 @@ msgstr "Project created"
 msgid "Project deleted"
 msgstr "Project deleted"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Project description exceeds {limit} characters"
+msgstr "Project description exceeds {limit} characters"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Project is already closed"
+msgstr "Project is already closed"
+
 #: src/features/projects/components/project-fields.tsx
 #: src/features/projects/components/projects-filters.tsx
 msgid "Project name"
 msgstr "Project name"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Project name exceeds {limit} characters"
+msgstr "Project name exceeds {limit} characters"
 
 #: src/features/projects/components/edit-project-page.tsx
 #: src/features/projects/components/project-detail-page.tsx
@@ -6099,8 +6521,10 @@ msgstr "Project order"
 msgid "Project people changed"
 msgstr "Project people changed"
 
+#: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/score-bar.tsx
 #: src/features/objectives/components/reading-guide.tsx
+#: src/features/scores/components/score-dialogs.tsx
 msgid "Project points"
 msgstr "Project points"
 
@@ -6142,11 +6566,16 @@ msgstr "Project type"
 
 #: src/app/shell/projects-section/projects-panel-section.tsx
 #: src/app/shell/shell-model.ts
+#: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/overview-page.tsx
+#: src/features/dashboard/components/year-projects.tsx
 #: src/features/projects/components/edit-project-page.tsx
 #: src/features/projects/components/new-project-page.tsx
 #: src/features/projects/components/project-detail-page.tsx
 #: src/features/projects/components/projects-page.tsx
+#: src/features/scores/components/people-scores.tsx
+#: src/features/scores/components/score-page.tsx
+#: src/features/scores/components/score-tiles.tsx
 #: src/features/tasks/components/task-page.tsx
 #: src/routes/_app/projects/index.tsx
 #: src/shared/tasks/task-parent-popup.tsx
@@ -6156,6 +6585,11 @@ msgstr "Projects"
 #: src/features/projects/components/projects-page.tsx
 msgid "Projects couldn’t be loaded"
 msgstr "Projects couldn’t be loaded"
+
+#: src/features/dashboard/components/division-dashboard-page.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Projects on time"
+msgstr "Projects on time"
 
 #: src/features/projects/components/projects-page.tsx
 msgid "Projects pages"
@@ -6167,6 +6601,11 @@ msgstr "Projects pages"
 #: src/shared/detail/detail-states.tsx
 msgid "Properties"
 msgstr "Properties"
+
+#: src/features/dashboard/components/division-dashboard-page.tsx
+#: src/features/scores/components/people-scores.tsx
+msgid "Provisional"
+msgstr "Provisional"
 
 #: src/features/knowledge/components/share-dialog.tsx
 msgid "Publish"
@@ -6222,7 +6661,7 @@ msgstr "Reactivate project"
 msgid "Reactivate project “{name}”?"
 msgstr "Reactivate project “{name}”?"
 
-#: src/features/objective-import/components/issue-text.tsx
+#: src/features/objective-import/issue-texts.ts
 msgid "Read as {percent}%"
 msgstr "Read as {percent}%"
 
@@ -6230,11 +6669,20 @@ msgstr "Read as {percent}%"
 msgid "Read as {readAs}"
 msgstr "Read as {readAs}"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Read as monthly: {frequency}"
+msgstr "Read as monthly: {frequency}"
+
 #: src/features/audit/field-labels.ts
 #: src/features/ecopa/components/reconcile-section.tsx
 #: src/features/projects/components/project-cancel-dialog.tsx
+#: src/features/scores/components/score-dialogs.tsx
 msgid "Reason"
 msgstr "Reason"
+
+#: src/features/scores/components/score-page.tsx
+msgid "Reason for the adjustment"
+msgstr "Reason for the adjustment"
 
 #: src/app/shell/recent-pages/recent-pages-menu.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
@@ -6299,6 +6747,10 @@ msgstr "Recurring series couldn’t be loaded"
 #: src/features/audit/labels.ts
 msgid "Recurring series created"
 msgstr "Recurring series created"
+
+#: src/api/problem-codes.ts
+msgid "Recurring series has ended"
+msgstr "Recurring series has ended"
 
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Recurring series saved"
@@ -6405,11 +6857,8 @@ msgstr "Rejected {when} by {who}"
 msgid "Rejected in Ecopa"
 msgstr "Rejected in Ecopa"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "rejected the task"
-msgstr "rejected the task"
-
 #: src/shared/async/action-error-toast.ts
+#: src/shared/async/reload-button.tsx
 msgid "Reload"
 msgstr "Reload"
 
@@ -6482,13 +6931,9 @@ msgstr "Remove people until there are at most 200"
 msgid "Removed"
 msgstr "Removed"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "removed {name} {before}"
-msgstr "removed {name} {before}"
-
-#: src/features/collaboration/activity-sentence.ts
-msgid "removed a follower"
-msgstr "removed a follower"
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Removed from all tasks"
+msgstr "Removed from all tasks"
 
 #: src/features/tasks/components/task-actions.tsx
 msgid "Removed from parent"
@@ -6572,6 +7017,10 @@ msgstr "Replaces"
 msgid "Reply"
 msgstr "Reply"
 
+#: src/app/error-pages.tsx
+msgid "Report sent"
+msgstr "Report sent"
+
 #: src/features/audit/components/audit-event-sheet.tsx
 #: src/shared/async/request-id.tsx
 msgid "Request ID"
@@ -6580,6 +7029,15 @@ msgstr "Request ID"
 #: src/app/error-pages.tsx
 msgid "Request ID <0>{requestId}</0>"
 msgstr "Request ID <0>{requestId}</0>"
+
+#: src/api/problem-messages.ts
+msgid "Request refused"
+msgstr "Request refused"
+
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "Request refused · Reload"
+msgstr "Request refused · Reload"
 
 #: src/features/reviews/components/task-decision.tsx
 #: src/features/reviews/labels.ts
@@ -6591,14 +7049,11 @@ msgstr "Request revision"
 msgid "Request revision of “{title}”?"
 msgstr "Request revision of “{title}”?"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "requested a revision"
-msgstr "requested a revision"
-
 #: src/shared/forms/required.tsx
 msgid "required"
 msgstr "required"
 
+#: src/features/scores/components/score-dialogs.tsx
 #: src/features/tasks/detail/task-properties.tsx
 #: src/shared/forms/required.tsx
 msgid "Required"
@@ -6684,21 +7139,14 @@ msgstr "Restored"
 msgid "Restored from version {restoredFrom}"
 msgstr "Restored from version {restoredFrom}"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "restored the task from the archive"
-msgstr "restored the task from the archive"
-
 #: src/features/reviews/components/task-review-action.tsx
 msgid "Resubmit<0> for review</0>"
 msgstr "Resubmit<0> for review</0>"
 
-#: src/features/objectives/components/checkin-evidence.tsx
-msgid "Results of the work, not proof of activity."
-msgstr "Results of the work, not proof of activity."
-
-#: src/features/objectives/components/checkin-evidence.tsx
-msgid "Results of the work, not proof of activity. This KPI needs at least one item for every actual."
-msgstr "Results of the work, not proof of activity. This KPI needs at least one item for every actual."
+#: src/features/dashboard/components/year-projects.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Result"
+msgstr "Result"
 
 #: src/features/org/components/audit-retention-section.tsx
 msgid "Retention period"
@@ -6736,6 +7184,10 @@ msgstr "Returns {when}"
 #: src/routes/_app/reviews/$reviewId.tsx
 msgid "Review"
 msgstr "Review"
+
+#: src/api/problem-codes.ts
+msgid "Review already decided"
+msgstr "Review already decided"
 
 #: src/features/reviews/components/review-redirect.tsx
 msgid "Review couldn’t be loaded"
@@ -6839,6 +7291,10 @@ msgstr "Reviewers"
 msgid "Reviewers changed"
 msgstr "Reviewers changed"
 
+#: src/api/problem-codes.ts
+msgid "Reviewers only"
+msgstr "Reviewers only"
+
 #: src/features/reviews/components/reviews-page.tsx
 msgid "Reviews couldn’t be loaded"
 msgstr "Reviews couldn’t be loaded"
@@ -6922,7 +7378,11 @@ msgstr "Running timer"
 msgid "Same day"
 msgstr "Same day"
 
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/objective-import/issue-texts.ts
+msgid "Same KPI as row {row}"
+msgstr "Same KPI as row {row}"
+
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 #: src/features/knowledge/components/details-dialog.tsx
 #: src/features/knowledge/components/share-dialog.tsx
@@ -6951,6 +7411,10 @@ msgstr "Save link"
 #: src/features/projects/components/project-people-sheet.tsx
 msgid "Save members and reviewers"
 msgstr "Save members and reviewers"
+
+#: src/features/knowledge/components/document-conflict-dialog.tsx
+msgid "Save my version"
+msgstr "Save my version"
 
 #: src/features/users/components/edit-user-name-dialog.tsx
 msgid "Save name"
@@ -6995,10 +7459,6 @@ msgstr "Save version"
 #: src/features/objectives/components/weight-editor.tsx
 msgid "Save weights"
 msgstr "Save weights"
-
-#: src/features/knowledge/components/document-conflict-dialog.tsx
-msgid "Save your version"
-msgstr "Save your version"
 
 #: src/features/knowledge/editor/editor-top-bar.tsx
 #: src/features/tasks/description/save-status.tsx
@@ -7061,6 +7521,22 @@ msgstr "Scheduled"
 msgid "Scope"
 msgstr "Scope"
 
+#: src/api/problem-codes.ts
+msgid "Score already set"
+msgstr "Score already set"
+
+#: src/features/scores/components/my-score.tsx
+msgid "Score details"
+msgstr "Score details"
+
+#: src/api/problem-codes.ts
+msgid "Score not set"
+msgstr "Score not set"
+
+#: src/api/problem-codes.ts
+msgid "Scores can be set from December 1"
+msgstr "Scores can be set from December 1"
+
 #: src/features/tasks/labels/label-picker.tsx
 #: src/features/tasks/team/tasks-bar.tsx
 #: src/shared/data-table/list-search-box.tsx
@@ -7110,6 +7586,10 @@ msgstr "Search time zones"
 msgid "Searching…"
 msgstr "Searching…"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Section not imported: {section}"
+msgstr "Section not imported: {section}"
+
 #: src/features/knowledge/canvas/editor-texts.ts
 msgid "Select all"
 msgstr "Select all"
@@ -7145,9 +7625,23 @@ msgstr "Series “{title}” stopped"
 msgid "Series couldn’t be loaded"
 msgstr "Series couldn’t be loaded"
 
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+#: src/features/ecopa/login-messages.ts
+msgid "Session ended"
+msgstr "Session ended"
+
 #: src/features/audit/labels.ts
 msgid "Session ended by Ecopa"
 msgstr "Session ended by Ecopa"
+
+#: src/features/users/components/user-action-dialog.tsx
+msgid "Sessions end and sign-in access is removed"
+msgstr "Sessions end and sign-in access is removed"
+
+#: src/features/users/components/user-action-dialog.tsx
+msgid "Sessions end on all devices"
+msgstr "Sessions end on all devices"
 
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
@@ -7158,13 +7652,18 @@ msgstr "Sessions ended"
 msgid "Set"
 msgstr "Set"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "set {name} to {after}"
-msgstr "set {name} to {after}"
+#: src/features/scores/components/people-scores.tsx
+#: src/features/scores/components/score-tiles.tsx
+msgid "Set {setOn}"
+msgstr "Set {setOn}"
 
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Set API token"
 msgstr "Set API token"
+
+#: src/features/scores/components/score-page.tsx
+msgid "Set by"
+msgstr "Set by"
 
 #: src/features/objectives/components/weight-editor.tsx
 msgid "Set KPI weights"
@@ -7173,6 +7672,19 @@ msgstr "Set KPI weights"
 #: src/features/tasks/components/task-reviewer.tsx
 msgid "Set on this task"
 msgstr "Set on this task"
+
+#: src/features/scores/components/score-dialogs.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Set score"
+msgstr "Set score"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Set the score of {name}"
+msgstr "Set the score of {name}"
+
+#: src/features/ecopa/components/onboarding-page.tsx
+msgid "Set up by the Ecopa organization owner"
+msgstr "Set up by the Ecopa organization owner"
 
 #: src/features/ecopa/components/onboarding-page.tsx
 #: src/routes/onboarding/workspace.tsx
@@ -7194,6 +7706,10 @@ msgstr "Settings"
 #: src/features/org/components/time-zone-section.tsx
 msgid "Settings couldn’t be loaded"
 msgstr "Settings couldn’t be loaded"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Several members with this name: {pic}"
+msgstr "Several members with this name: {pic}"
 
 #: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
 #: src/features/knowledge/components/share-dialog.tsx
@@ -7229,6 +7745,10 @@ msgstr "Sharing"
 msgid "Sharing saved"
 msgstr "Sharing saved"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Sheet “KPI Utama” has monthly values, but Sumber aktual isn’t “Realisasi”"
+msgstr "Sheet “KPI Utama” has monthly values, but Sumber aktual isn’t “Realisasi”"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "Sheet {sheet}"
 msgstr "Sheet {sheet}"
@@ -7237,9 +7757,13 @@ msgstr "Sheet {sheet}"
 msgid "Sheet and row"
 msgstr "Sheet and row"
 
-#: src/features/objective-import/components/issue-text.tsx
+#: src/features/objective-import/issue-texts.ts
 msgid "Sheet not found: {sheet}"
 msgstr "Sheet not found: {sheet}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Sheet not imported: {sheet}"
+msgstr "Sheet not imported: {sheet}"
 
 #: src/api/field-messages.ts
 msgid "Shorten {label}"
@@ -7304,9 +7828,12 @@ msgid "Show more rows"
 msgstr "Show more rows"
 
 #: src/features/audit/components/record-activity.tsx
-#: src/features/collaboration/components/task-feed.tsx
 msgid "Show older activity"
 msgstr "Show older activity"
+
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Show older comments"
+msgstr "Show older comments"
 
 #: src/shared/forms/select-field.tsx
 #: src/shared/pickers/combobox-drawer.tsx
@@ -7328,6 +7855,10 @@ msgstr "Show recent periods"
 #: src/features/tasks/board/board-menu.tsx
 msgid "Show Rejected"
 msgstr "Show Rejected"
+
+#: src/features/dashboard/components/achievement-by-month.tsx
+msgid "Show table"
+msgstr "Show table"
 
 #: src/features/tasks/subtasks/parent-dialog.tsx
 msgid "Show tasks"
@@ -7392,23 +7923,36 @@ msgstr "Sign out of all devices?"
 msgid "Sign user out of all devices"
 msgstr "Sign user out of all devices"
 
+#: src/features/users/components/user-action-dialog.tsx
+msgid "Sign-in access restored"
+msgstr "Sign-in access restored"
+
 #: src/api/ecopa-login-messages.ts
-msgid "Sign-in didn’t work. Try again."
-msgstr "Sign-in didn’t work. Try again."
+msgid "Sign-in cancelled · Try again"
+msgstr "Sign-in cancelled · Try again"
+
+#: src/api/ecopa-login-messages.ts
+msgid "Sign-in expired · Try again"
+msgstr "Sign-in expired · Try again"
+
+#: src/api/ecopa-login-messages.ts
+msgid "Sign-in failed · Try again"
+msgstr "Sign-in failed · Try again"
 
 #: src/features/ecopa/components/login-page.tsx
-msgid "Sign-in isn’t available right now. Try again later or contact an admin."
-msgstr "Sign-in isn’t available right now. Try again later or contact an admin."
+msgid "Sign-in not available · Contact an admin"
+msgstr "Sign-in not available · Contact an admin"
 
 #: src/api/ecopa-login-messages.ts
-msgid "Sign-in was cancelled or refused by Ecopa. Try again."
-msgstr "Sign-in was cancelled or refused by Ecopa. Try again."
+msgid "Sign-in with Ecopa is off · Contact an admin"
+msgstr "Sign-in with Ecopa is off · Contact an admin"
 
-#: src/api/ecopa-login-messages.ts
-msgid "Sign-in with Ecopa is turned off for now. Try again later or contact an admin."
-msgstr "Sign-in with Ecopa is turned off for now. Try again later or contact an admin."
+#: src/features/ecopa/components/login-page.tsx
+msgid "Signed out"
+msgstr "Signed out"
 
 #: src/features/audit/labels.ts
+#: src/features/ecopa/components/login-page.tsx
 msgid "Signed out on all devices"
 msgstr "Signed out on all devices"
 
@@ -7422,6 +7966,7 @@ msgid "Skip to content"
 msgstr "Skip to content"
 
 #: src/features/ecopa/components/reconcile-section.tsx
+#: src/features/objective-import/components/import-page.tsx
 msgid "Skipped"
 msgstr "Skipped"
 
@@ -7459,21 +8004,39 @@ msgstr "Snoozed tasks couldn’t be loaded"
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
-msgid "Some fields need to be fixed."
-msgstr "Some fields need to be fixed."
+msgid "Some fields need fixing"
+msgstr "Some fields need fixing"
+
+#: src/api/problem-codes.ts
+msgid "Some tasks are still in review"
+msgstr "Some tasks are still in review"
+
+#: src/api/problem-codes.ts
+msgid "Some tasks are still open"
+msgstr "Some tasks are still open"
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Someone else changed this label"
+msgstr "Someone else changed this label"
+
+#: src/api/problem-codes.ts
+msgid "Someone else is changing this · Try again"
+msgstr "Someone else is changing this · Try again"
+
+#: src/api/problem-messages.ts
+msgid "Something went wrong"
+msgstr "Something went wrong"
+
+#: src/api/field-messages.ts
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "Something went wrong · Reload"
+msgstr "Something went wrong · Reload"
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
-msgid "Someone else changed this since you opened it. Load the latest version to continue; your input is kept."
-msgstr "Someone else changed this since you opened it. Load the latest version to continue; your input is kept."
-
-#: src/features/reviews/components/task-decision.tsx
-msgid "Someone else decided first"
-msgstr "Someone else decided first"
-
-#: src/api/problem-codes.ts
-msgid "Someone else is changing this right now. Try again in a moment."
-msgstr "Someone else is changing this right now. Try again in a moment."
+msgid "Something went wrong · Try again"
+msgstr "Something went wrong · Try again"
 
 #: src/features/knowledge/editor/templates.ts
 #: src/features/knowledge/labels.ts
@@ -7564,6 +8127,18 @@ msgstr "Started"
 msgid "Starting value"
 msgstr "Starting value"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Starting value moved to definition: {baseline}"
+msgstr "Starting value moved to definition: {baseline}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Starting value of a Total KPI isn’t 0"
+msgstr "Starting value of a Total KPI isn’t 0"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Starting value outside 0–100: {number}"
+msgstr "Starting value outside 0–100: {number}"
+
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Starting…"
 msgstr "Starting…"
@@ -7612,6 +8187,15 @@ msgstr "Step-by-step instructions"
 msgid "Steps"
 msgstr "Steps"
 
+#: src/features/objectives/components/kpi-detail-page.tsx
+#: src/features/projects/components/project-detail-page.tsx
+msgid "Still has tasks"
+msgstr "Still has tasks"
+
+#: src/api/problem-codes.ts
+msgid "Still processing"
+msgstr "Still processing"
+
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Stop “{title}”?"
 msgstr "Stop “{title}”?"
@@ -7641,6 +8225,10 @@ msgstr "Stopped automatically"
 msgid "Stopped automatically after 12 hours"
 msgstr "Stopped automatically after 12 hours"
 
+#: src/api/problem-codes.ts
+msgid "Storage full"
+msgstr "Storage full"
+
 #: src/features/knowledge/canvas/home-tools.tsx
 #: src/features/tasks/description/format-toolbar.tsx
 msgid "Strikethrough"
@@ -7659,12 +8247,12 @@ msgid "Sub-tasks"
 msgstr "Sub-tasks"
 
 #: src/api/problem-codes.ts
-msgid "Sub-tasks can only be one level deep."
-msgstr "Sub-tasks can only be one level deep."
+msgid "Sub-tasks can only be one level deep"
+msgstr "Sub-tasks can only be one level deep"
 
 #: src/api/problem-codes.ts
-msgid "Sub-tasks can’t be pinned."
-msgstr "Sub-tasks can’t be pinned."
+msgid "Sub-tasks can’t be pinned"
+msgstr "Sub-tasks can’t be pinned"
 
 #: src/features/audit/field-labels.ts
 #: src/features/reviews/components/review-meta.tsx
@@ -7708,13 +8296,13 @@ msgstr "Submitted by {submitter}"
 msgid "Submitted for review"
 msgstr "Submitted for review"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "submitted the task for review"
-msgstr "submitted the task for review"
-
 #: src/features/objectives/labels.ts
 msgid "Sum of all periods, for example sales or units"
 msgstr "Sum of all periods, for example sales or units"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Sumber aktual isn’t “Realisasi”, “Task selesai” or “Task selesai (%)”: {text}"
+msgstr "Sumber aktual isn’t “Realisasi”, “Task selesai” or “Task selesai (%)”: {text}"
 
 #: src/features/audit/field-labels.ts
 msgid "Supervised divisions"
@@ -7724,6 +8312,10 @@ msgstr "Supervised divisions"
 #: src/features/objectives/components/division-about.tsx
 msgid "Supervisor"
 msgstr "Supervisor"
+
+#: src/features/scores/components/score-page.tsx
+msgid "Supervisor check"
+msgstr "Supervisor check"
 
 #: src/features/users/components/create-user-dialog.tsx
 msgid "Supervisor in"
@@ -7752,8 +8344,8 @@ msgid "Sync accounts now"
 msgstr "Sync accounts now"
 
 #: src/api/problem-codes.ts
-msgid "Sync isn’t available. Turn on the integration, finish registration and add an API token first."
-msgstr "Sync isn’t available. Turn on the integration, finish registration and add an API token first."
+msgid "Sync not ready · Needs an active integration, registration and an API token"
+msgstr "Sync not ready · Needs an active integration, registration and an API token"
 
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Sync runs couldn’t be loaded"
@@ -7770,7 +8362,6 @@ msgstr "Sync unavailable"
 #: src/app/shell/preference-labels.ts
 #: src/features/audit/components/audit-cells.tsx
 #: src/features/audit/components/record-activity.tsx
-#: src/features/collaboration/components/activity-row.tsx
 msgid "System"
 msgstr "System"
 
@@ -7818,6 +8409,14 @@ msgstr "Tags"
 #: src/shared/forms/api-field-labels.ts
 msgid "Target"
 msgstr "Target"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Target equals the starting value: {baseline}"
+msgstr "Target equals the starting value: {baseline}"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Target outside 0–100: {number}"
+msgstr "Target outside 0–100: {number}"
 
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
@@ -7868,9 +8467,25 @@ msgstr "Task created"
 msgid "Task deleted"
 msgstr "Task deleted"
 
+#: src/api/problem-codes.ts
+msgid "Task done or rejected · Can’t be changed"
+msgstr "Task done or rejected · Can’t be changed"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Task exceeds {limit} characters"
+msgstr "Task exceeds {limit} characters"
+
+#: src/api/problem-codes.ts
+msgid "Task in review · Can’t be changed"
+msgstr "Task in review · Can’t be changed"
+
 #: src/features/audit/labels.ts
 msgid "Task labels changed"
 msgstr "Task labels changed"
+
+#: src/features/reviews/components/review-decision-form.tsx
+msgid "Task marked done"
+msgstr "Task marked done"
 
 #: src/features/audit/labels.ts
 msgid "Task moved"
@@ -7883,6 +8498,10 @@ msgstr "Task not available"
 #: src/features/projects/components/project-tasks-section.tsx
 msgid "Task pages"
 msgstr "Task pages"
+
+#: src/api/problem-codes.ts
+msgid "Task prefix used by another division"
+msgstr "Task prefix used by another division"
 
 #: src/features/audit/labels.ts
 msgid "Task reordered"
@@ -7923,6 +8542,10 @@ msgstr "Tasks couldn’t be loaded"
 #: src/features/projects/components/project-tasks-section.tsx
 msgid "Tasks of this project"
 msgstr "Tasks of this project"
+
+#: src/features/projects/components/project-status-dialog.tsx
+msgid "Tasks reopen"
+msgstr "Tasks reopen"
 
 #: src/features/knowledge/canvas/home-tools.tsx
 msgid "Teal"
@@ -8045,118 +8668,159 @@ msgid "The “sub” value of the Ecopa account, not the email address"
 msgstr "The “sub” value of the Ecopa account, not the email address"
 
 #: src/features/objectives/components/checkin-dialog.tsx
-msgid "The actual to date is recalculated. This can’t be undone."
-msgstr "The actual to date is recalculated. This can’t be undone."
+msgid "The actual is recalculated. Can’t be undone."
+msgstr "The actual is recalculated. Can’t be undone."
+
+#: src/api/problem-messages.ts
+msgid "The board has changed"
+msgstr "The board has changed"
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
-msgid "The app sent a request in an unsupported format. Reload the page and try again."
-msgstr "The app sent a request in an unsupported format. Reload the page and try again."
+msgid "The board has changed · Reload"
+msgstr "The board has changed · Reload"
+
+#: src/api/problem-codes.ts
+msgid "The comment was deleted"
+msgstr "The comment was deleted"
+
+#: src/api/problem-messages.ts
+#: src/shared/async/action-error-toast.ts
+msgid "The data has changed"
+msgstr "The data has changed"
+
+#: src/api/problem-codes.ts
+#: src/api/problem-messages.ts
+msgid "The data has changed · Reload"
+msgstr "The data has changed · Reload"
 
 #: src/api/field-messages.ts
+msgid "The division has no active mission"
+msgstr "The division has no active mission"
+
+#: src/api/problem-messages.ts
+msgid "The document format changed"
+msgstr "The document format changed"
+
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
-msgid "The app sent an incomplete request. Reload the page and try again."
-msgstr "The app sent an incomplete request. Reload the page and try again."
+msgid "The document format changed · Reload"
+msgstr "The document format changed · Reload"
 
 #: src/api/problem-codes.ts
-msgid "The app sent an unsupported request. Reload the page and try again."
-msgstr "The app sent an unsupported request. Reload the page and try again."
+msgid "The document is still empty"
+msgstr "The document is still empty"
 
-#: src/api/problem-codes.ts
-msgid "The board changed. Reload and try again."
-msgstr "The board changed. Reload and try again."
+#: src/api/ecopa-login-messages.ts
+msgid "The Ecopa account has no organization yet"
+msgstr "The Ecopa account has no organization yet"
 
-#: src/features/org/components/time-zone-section.tsx
-msgid "The current date, due dates, weekly views and Late marks follow the new zone for everyone until it’s changed back."
-msgstr "The current date, due dates, weekly views and Late marks follow the new zone for everyone until it’s changed back."
-
-#: src/app/error-pages.tsx
-msgid "The error has been reported. Try again."
-msgstr "The error has been reported. Try again."
-
-#: src/api/problem-codes.ts
-msgid "The file could not be sent. Try again."
-msgstr "The file could not be sent. Try again."
+#: src/features/ecopa/components/login-page.tsx
+msgid "The Ecopa session may still be active in this browser"
+msgstr "The Ecopa session may still be active in this browser"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "The file couldn’t be checked"
 msgstr "The file couldn’t be checked"
 
-#: src/features/objective-import/components/import-page.tsx
-msgid "The file is larger than 10 MB."
-msgstr "The file is larger than 10 MB."
+#: src/features/objective-import/issue-texts.ts
+msgid "The file has a sheet “KPI Detail”"
+msgstr "The file has a sheet “KPI Detail”"
 
 #: src/api/problem-codes.ts
-msgid "The form changed while it was being sent. Submit it again."
-msgstr "The form changed while it was being sent. Submit it again."
+msgid "The file is being scanned"
+msgstr "The file is being scanned"
+
+#: src/api/problem-codes.ts
+#: src/features/objective-import/components/import-page.tsx
+msgid "The file still has errors"
+msgstr "The file still has errors"
+
+#: src/features/scores/components/my-score.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "The final score couldn’t be loaded"
+msgstr "The final score couldn’t be loaded"
+
+#: src/api/problem-codes.ts
+msgid "The form changed · Submit again"
+msgstr "The form changed · Submit again"
+
+#: src/api/problem-codes.ts
+#: src/features/objectives/components/checkin-dialog.tsx
+msgid "The KPI doesn’t use period actuals"
+msgstr "The KPI doesn’t use period actuals"
+
+#: src/api/problem-codes.ts
+msgid "The KPI has actuals · Frequency and year can’t change"
+msgstr "The KPI has actuals · Frequency and year can’t change"
+
+#: src/api/problem-codes.ts
+msgid "The KPI or project belongs to another division"
+msgstr "The KPI or project belongs to another division"
+
+#: src/api/problem-codes.ts
+msgid "The KPI still has tasks"
+msgstr "The KPI still has tasks"
+
+#: src/api/problem-codes.ts
+msgid "The objective still has KPIs"
+msgstr "The objective still has KPIs"
 
 #: src/features/ecopa/components/onboarding-page.tsx
 msgid "The organization can’t be set up here"
 msgstr "The organization can’t be set up here"
 
 #: src/api/problem-codes.ts
-msgid "The organization needs at least one active admin. Make someone else an admin first."
-msgstr "The organization needs at least one active admin. Make someone else an admin first."
+msgid "The period already has an actual"
+msgstr "The period already has an actual"
 
 #: src/api/problem-codes.ts
-msgid "The person in charge must be a member of this division."
-msgstr "The person in charge must be a member of this division."
+msgid "The period doesn’t match the KPI"
+msgstr "The period doesn’t match the KPI"
 
 #: src/api/problem-codes.ts
-msgid "The primary PIC must be the first PIC in the list."
-msgstr "The primary PIC must be the first PIC in the list."
+msgid "The person in charge must be a division member"
+msgstr "The person in charge must be a division member"
+
+#: src/api/problem-codes.ts
+msgid "The primary PIC must be first in the list"
+msgstr "The primary PIC must be first in the list"
+
+#: src/features/projects/components/project-status-dialog.tsx
+msgid "The project can be changed again"
+msgstr "The project can be changed again"
+
+#: src/features/projects/components/project-status-dialog.tsx
+msgid "The project locks once completed"
+msgstr "The project locks once completed"
 
 #: src/features/projects/components/project-cancel-dialog.tsx
-msgid "The project becomes view only until it is made active again."
-msgstr "The project becomes view only until it is made active again."
+msgid "The project stays locked until reactivated"
+msgstr "The project stays locked until reactivated"
 
 #: src/features/projects/components/edit-project-page.tsx
 msgid "The project still counts as late"
 msgstr "The project still counts as late"
 
-#: src/features/objectives/components/kpi-detail-page.tsx
-#: src/features/objectives/components/kpi-section.tsx
-msgid "The remaining weights are split evenly. This can’t be undone."
-msgstr "The remaining weights are split evenly. This can’t be undone."
+#: src/api/problem-codes.ts
+msgid "The project still has tasks"
+msgstr "The project still has tasks"
 
 #: src/api/problem-codes.ts
-msgid "The request could not be read. Reload the page and try again."
-msgstr "The request could not be read. Reload the page and try again."
-
-#: src/api/field-messages.ts
-#: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "The request had an invalid value. Reload the page and try again."
-msgstr "The request had an invalid value. Reload the page and try again."
+msgid "The score has changed · Check the new number"
+msgstr "The score has changed · Check the new number"
 
 #: src/features/knowledge/canvas/comments/comment-form.tsx
 msgid "The selected text has changed"
 msgstr "The selected text has changed"
 
 #: src/api/problem-codes.ts
-msgid "The server sent an unexpected response. Try again."
-msgstr "The server sent an unexpected response. Try again."
+msgid "The starting value of a KPI counted as a total must be 0 or empty"
+msgstr "The starting value of a KPI counted as a total must be 0 or empty"
 
 #: src/features/reviews/components/review-decision-form.tsx
-msgid "The task is closed and can’t be resubmitted."
-msgstr "The task is closed and can’t be resubmitted."
-
-#: src/features/reviews/components/review-decision-form.tsx
-msgid "The task is closed and can’t be resubmitted. The next pending review opens."
-msgstr "The task is closed and can’t be resubmitted. The next pending review opens."
-
-#: src/features/reviews/components/review-decision-form.tsx
-msgid "The task is marked done."
-msgstr "The task is marked done."
-
-#: src/features/reviews/components/review-decision-form.tsx
-msgid "The task is marked done. The next pending review opens."
-msgstr "The task is marked done. The next pending review opens."
-
-#: src/features/objective-import/components/issue-text.tsx
-msgid "The value in sheet “KPI Utama” is different and is the one imported."
-msgstr "The value in sheet “KPI Utama” is different and is the one imported."
+msgid "The task is closed"
+msgstr "The task is closed"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "The year has ended below 100%"
@@ -8174,263 +8838,51 @@ msgstr "Theme"
 msgid "Theme: {current}"
 msgstr "Theme: {current}"
 
-#: src/features/knowledge/components/delete-knowledge-dialog.tsx
-#: src/features/objectives/components/division-objectives.tsx
-#: src/features/objectives/components/objective-page.tsx
-#: src/features/org/components/audit-retention-section.tsx
-#: src/features/projects/components/project-status-dialog.tsx
-#: src/features/tasks/components/delete-task-dialog.tsx
-msgid "This can’t be undone."
-msgstr "This can’t be undone."
-
-#: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "This change conflicts with the current data. Reload and try again."
-msgstr "This change conflicts with the current data. Reload and try again."
-
-#: src/shared/async/action-error-toast.ts
-msgid "This changed since you opened it."
-msgstr "This changed since you opened it."
-
-#: src/api/problem-codes.ts
-msgid "This column’s order is full. Move the card to the top or bottom."
-msgstr "This column’s order is full. Move the card to the top or bottom."
-
-#: src/api/problem-codes.ts
-msgid "This comment was deleted."
-msgstr "This comment was deleted."
-
 #: src/features/knowledge/components/knowledge-filters.tsx
 msgid "This division"
 msgstr "This division"
-
-#: src/features/dashboard/components/dashboard-controls.tsx
-msgid "This division doesn’t exist, or its overview isn’t available to you."
-msgstr "This division doesn’t exist, or its overview isn’t available to you."
-
-#: src/api/problem-codes.ts
-#: src/features/tasks/labels/manage-labels-dialog.tsx
-msgid "This division has 30 labels."
-msgstr "This division has 30 labels."
-
-#: src/api/problem-codes.ts
-msgid "This division is already active."
-msgstr "This division is already active."
-
-#: src/api/problem-codes.ts
-msgid "This division is archived. Restore it to make changes."
-msgstr "This division is archived. Restore it to make changes."
-
-#: src/api/problem-codes.ts
-msgid "This document already has the maximum of 500 comments."
-msgstr "This document already has the maximum of 500 comments."
-
-#: src/api/problem-codes.ts
-msgid "This document can’t be saved because it contains unsupported content."
-msgstr "This document can’t be saved because it contains unsupported content."
-
-#: src/api/problem-codes.ts
-msgid "This document can’t hold more pictures."
-msgstr "This document can’t hold more pictures."
-
-#: src/api/problem-codes.ts
-msgid "This document has no saved content to keep as a version."
-msgstr "This document has no saved content to keep as a version."
-
-#: src/api/problem-codes.ts
-msgid "This document is too large to download as a Word file."
-msgstr "This document is too large to download as a Word file."
 
 #: src/features/knowledge/components/document-conflict-dialog.tsx
 #: src/features/knowledge/components/restore-version-dialog.tsx
 msgid "This document was changed by someone else"
 msgstr "This document was changed by someone else"
 
-#: src/api/problem-codes.ts
-msgid "This document’s format has changed. Reload the page and try again."
-msgstr "This document’s format has changed. Reload the page and try again."
-
-#: src/api/problem-codes.ts
-msgid "This Ecopa account is already linked to another user."
-msgstr "This Ecopa account is already linked to another user."
-
-#: src/api/problem-codes.ts
-msgid "This evidence is already added to this period."
-msgstr "This evidence is already added to this period."
-
-#: src/api/problem-codes.ts
-msgid "This feature isn’t available on the server yet."
-msgstr "This feature isn’t available on the server yet."
-
 #: src/api/field-messages.ts
 msgid "This field can’t be changed here"
 msgstr "This field can’t be changed here"
 
-#: src/api/problem-codes.ts
-msgid "This file can’t be read. Upload an .xlsx file."
-msgstr "This file can’t be read. Upload an .xlsx file."
-
-#: src/api/problem-codes.ts
-msgid "This file is still being scanned. Try again in a moment."
-msgstr "This file is still being scanned. Try again in a moment."
-
-#: src/api/problem-codes.ts
-msgid "This file isn’t a readable Word document."
-msgstr "This file isn’t a readable Word document."
-
-#: src/api/problem-codes.ts
-msgid "This file type isn’t allowed. Upload a JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint or CSV file."
-msgstr "This file type isn’t allowed. Upload a JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint or CSV file."
-
-#: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "This is too large to save. Shorten it and try again."
-msgstr "This is too large to save. Shorten it and try again."
-
-#: src/api/problem-codes.ts
-msgid "This item can’t move to that status from its current status."
-msgstr "This item can’t move to that status from its current status."
-
-#: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "This item doesn’t exist, or you don’t have access to it."
-msgstr "This item doesn’t exist, or you don’t have access to it."
-
-#: src/api/problem-codes.ts
-msgid "This item must belong to the same division as its parent."
-msgstr "This item must belong to the same division as its parent."
-
-#: src/api/problem-codes.ts
-msgid "This KPI already has period actuals, so its frequency and year can’t change."
-msgstr "This KPI already has period actuals, so its frequency and year can’t change."
-
-#: src/api/problem-codes.ts
-#: src/features/objectives/components/checkin-dialog.tsx
-msgid "This KPI doesn’t use period actuals."
-msgstr "This KPI doesn’t use period actuals."
-
-#: src/features/objectives/components/kpi-form.tsx
-msgid "This KPI has period actuals. Delete them on the KPI page to change the frequency."
-msgstr "This KPI has period actuals. Delete them on the KPI page to change the frequency."
-
-#: src/api/problem-codes.ts
-msgid "This KPI needs evidence for every actual."
-msgstr "This KPI needs evidence for every actual."
-
-#: src/api/problem-codes.ts
-msgid "This KPI still has tasks. Move or delete them first."
-msgstr "This KPI still has tasks. Move or delete them first."
-
-#: src/features/tasks/labels/manage-labels-dialog.tsx
-msgid "This label changed. Check it and save again."
-msgstr "This label changed. Check it and save again."
-
-#: src/api/problem-codes.ts
-msgid "This label is on too many tasks to list. Add another filter."
-msgstr "This label is on too many tasks to list. Add another filter."
-
-#: src/api/problem-codes.ts
-msgid "This list changed since you opened it. Showing the first page again."
-msgstr "This list changed since you opened it. Showing the first page again."
-
-#: src/api/problem-codes.ts
-msgid "This objective already has the maximum number of KPIs."
-msgstr "This objective already has the maximum number of KPIs."
-
-#: src/api/problem-codes.ts
-msgid "This objective still has KPIs. Move or delete them first."
-msgstr "This objective still has KPIs. Move or delete them first."
-
-#: src/app/access-pages.tsx
-msgid "This page doesn’t exist, or you don’t have access to it."
-msgstr "This page doesn’t exist, or you don’t have access to it."
+#: src/features/objective-import/issue-texts.ts
+msgid "This KPI has an error in sheet “KPI Detail”, row {row}"
+msgstr "This KPI has an error in sheet “KPI Detail”, row {row}"
 
 #: src/features/my-kpis/components/use-entry.tsx
 msgid "This period already has an actual"
 msgstr "This period already has an actual"
 
 #: src/api/problem-codes.ts
-msgid "This period already has an actual."
-msgstr "This period already has an actual."
+msgid "This person can’t review here"
+msgstr "This person can’t review here"
 
 #: src/api/problem-codes.ts
-msgid "This period already has the maximum number of evidence items."
-msgstr "This period already has the maximum number of evidence items."
-
-#: src/api/problem-codes.ts
-msgid "This period already has the maximum number of feedback notes."
-msgstr "This period already has the maximum number of feedback notes."
-
-#: src/api/problem-codes.ts
-msgid "This person can’t review tasks here."
-msgstr "This person can’t review tasks here."
-
-#: src/api/problem-codes.ts
-msgid "This project is completed or cancelled and can’t be changed."
-msgstr "This project is completed or cancelled and can’t be changed."
-
-#: src/api/problem-codes.ts
-msgid "This project still has open tasks. Finish, reject or delete them before completing it."
-msgstr "This project still has open tasks. Finish, reject or delete them before completing it."
-
-#: src/api/problem-codes.ts
-msgid "This project still has tasks waiting for review. Decide them first."
-msgstr "This project still has tasks waiting for review. Decide them first."
-
-#: src/api/problem-codes.ts
-msgid "This project still has tasks. Move or delete them first."
-msgstr "This project still has tasks. Move or delete them first."
-
-#: src/api/problem-codes.ts
-msgid "This recurring series has ended."
-msgstr "This recurring series has ended."
-
-#: src/api/problem-codes.ts
-msgid "This request was blocked for your security. Reload the page and try again."
-msgstr "This request was blocked for your security. Reload the page and try again."
-
-#: src/api/problem-codes.ts
-msgid "This review has already been decided."
-msgstr "This review has already been decided."
-
-#: src/api/problem-codes.ts
-msgid "This task already has the maximum number of attachments."
-msgstr "This task already has the maximum number of attachments."
-
-#: src/api/problem-codes.ts
-msgid "This task is done or rejected and can’t be changed."
-msgstr "This task is done or rejected and can’t be changed."
-
-#: src/api/problem-codes.ts
-msgid "This task is in review and can’t be changed now."
-msgstr "This task is in review and can’t be changed now."
+msgid "This position is full"
+msgstr "This position is full"
 
 #: src/features/collaboration/components/unfollow-archive-dialog.tsx
 msgid "This task only"
 msgstr "This task only"
 
 #: src/api/problem-codes.ts
-msgid "This text already has a comment. Reply to it instead."
-msgstr "This text already has a comment. Reply to it instead."
+msgid "This text already has a comment"
+msgstr "This text already has a comment"
 
 #: src/features/org/components/archive-division-dialog.tsx
 #: src/features/tasks/inline/text-conflict-notice.tsx
-#: src/shared/forms/form-error-alert.tsx
 msgid "This was changed by someone else"
 msgstr "This was changed by someone else"
 
 #: src/features/dashboard/components/week-picker.tsx
 msgid "This week"
 msgstr "This week"
-
-#: src/api/problem-codes.ts
-msgid "This Word file can’t be opened in the editor."
-msgstr "This Word file can’t be opened in the editor."
-
-#: src/api/problem-codes.ts
-#: src/features/tasks/inline/inline-trigger.tsx
-msgid "This year is closed. Its objectives and KPIs can only be changed by an admin."
-msgstr "This year is closed. Its objectives and KPIs can only be changed by an admin."
 
 #: src/features/audit/components/audit-page.tsx
 #: src/features/collaboration/snooze/snooze-date-dialog.tsx
@@ -8464,9 +8916,18 @@ msgstr "Time zone changed to {zoneName}"
 msgid "Time zone couldn’t be saved"
 msgstr "Time zone couldn’t be saved"
 
+#: src/api/problem-codes.ts
+msgid "Timed out · Try again"
+msgstr "Timed out · Try again"
+
 #: src/features/time-tracking/components/task-timer-control.tsx
 msgid "Timer running"
 msgstr "Timer running"
+
+#. placeholder {0}: runningElsewhere.task_title
+#: src/features/time-tracking/components/task-timer-control.tsx
+msgid "Timer running on <0>{0}</0>"
+msgstr "Timer running on <0>{0}</0>"
 
 #: src/features/audit/labels.ts
 #: src/features/time-tracking/components/task-timer-control.tsx
@@ -8486,6 +8947,10 @@ msgstr "Timer stopped"
 #: src/features/audit/labels.ts
 msgid "Timer stopped automatically"
 msgstr "Timer stopped automatically"
+
+#: src/features/time-tracking/sync.ts
+msgid "Timer stopped automatically after 12 hours"
+msgstr "Timer stopped automatically after 12 hours"
 
 #: src/features/audit/labels.ts
 msgid "Timer stopped by the system"
@@ -8558,13 +9023,21 @@ msgid "Too many requests"
 msgstr "Too many requests"
 
 #: src/api/problem-messages.ts
-msgid "Too many requests. Try again in {seconds} seconds."
-msgstr "Too many requests. Try again in {seconds} seconds."
+msgid "Too many requests · Try again in {seconds} seconds"
+msgstr "Too many requests · Try again in {seconds} seconds"
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
-msgid "Too many requests. Wait a moment and try again."
-msgstr "Too many requests. Wait a moment and try again."
+msgid "Too many requests · Try again later"
+msgstr "Too many requests · Try again later"
+
+#: src/api/problem-codes.ts
+msgid "Too many results · Narrow the filter"
+msgstr "Too many results · Narrow the filter"
+
+#: src/api/problem-codes.ts
+msgid "Too much data in the division for import or export"
+msgstr "Too much data in the division for import or export"
 
 #: src/features/knowledge/canvas/editor-texts.ts
 #: src/features/knowledge/canvas/layout-tools.tsx
@@ -8586,6 +9059,10 @@ msgstr "Total {announcedText}"
 #: src/features/objectives/components/weight-editor.tsx
 msgid "Total {totalText}"
 msgstr "Total {totalText}"
+
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Totals: an equal share per finished period"
+msgstr "Totals: an equal share per finished period"
 
 #: src/features/knowledge/canvas/page/conversion-losses.ts
 msgid "Tracked changes"
@@ -8648,11 +9125,10 @@ msgid "Undo"
 msgstr "Undo"
 
 #: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "Unexpected error. Try again."
-msgstr "Unexpected error. Try again."
+msgid "Undo time is over"
+msgstr "Undo time is over"
 
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 msgid "Unfollow"
 msgstr "Unfollow"
 
@@ -8671,6 +9147,14 @@ msgstr "Unfollowed and archived"
 msgid "Unit"
 msgstr "Unit"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Unit exceeds {limit} characters"
+msgstr "Unit exceeds {limit} characters"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Unit is %, not {unit}"
+msgstr "Unit is %, not {unit}"
+
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/tasks/labels/label-filter.tsx
@@ -8685,9 +9169,13 @@ msgid "Unknown division"
 msgstr "Unknown division"
 
 #: src/features/collaboration/components/comment-item.tsx
-#: src/features/collaboration/components/task-feed.tsx
+#: src/features/collaboration/components/task-comments.tsx
 msgid "Unknown person"
 msgstr "Unknown person"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Unknown problem in the file"
+msgstr "Unknown problem in the file"
 
 #: src/features/audit/components/audit-cells.tsx
 #: src/features/audit/components/record-activity.tsx
@@ -8697,6 +9185,15 @@ msgstr "Unknown user"
 #: src/features/users/components/ecopa-link-dialog.tsx
 msgid "Unlink account"
 msgstr "Unlink account"
+
+#: src/features/scores/components/score-dialogs.tsx
+#: src/features/scores/components/score-page.tsx
+msgid "Unlock score"
+msgstr "Unlock score"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Unlock the score of {name}"
+msgstr "Unlock the score of {name}"
 
 #: src/app/shell/pins-section/pin-menu.tsx
 msgid "Unpin"
@@ -8721,8 +9218,8 @@ msgid "Unsafe links"
 msgstr "Unsafe links"
 
 #: src/shared/overlays/discard-guard.tsx
-msgid "Unsaved changes will be lost."
-msgstr "Unsaved changes will be lost."
+msgid "Unsaved changes will be lost"
+msgstr "Unsaved changes will be lost"
 
 #: src/features/knowledge/canvas/page/conversion-losses.ts
 msgid "Unsupported elements"
@@ -8753,10 +9250,6 @@ msgstr "Up to 500 members"
 msgid "Updated"
 msgstr "Updated"
 
-#: src/features/objective-import/components/import-page.tsx
-msgid "Upload an .xlsx file."
-msgstr "Upload an .xlsx file."
-
 #: src/shared/uploads/upload-parts.tsx
 msgid "Uploading {name}"
 msgstr "Uploading {name}"
@@ -8776,10 +9269,6 @@ msgstr "Use {fileYear}"
 #: src/features/knowledge/canvas/page/use-add-picture.ts
 msgid "Use a PNG, JPEG, GIF or WebP picture"
 msgstr "Use a PNG, JPEG, GIF or WebP picture"
-
-#: src/features/objective-import/components/issue-text.tsx
-msgid "Use the email or the exact name of an active member of the division. The person in charge stays unchanged."
-msgstr "Use the email or the exact name of an active member of the division. The person in charge stays unchanged."
 
 #: src/features/tasks/description/save-status.tsx
 msgid "Use their text"
@@ -8834,6 +9323,10 @@ msgstr "Value"
 #: src/features/objectives/labels.ts
 msgid "Value of the latest period, for example a headcount or balance"
 msgstr "Value of the latest period, for example a headcount or balance"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Values differ · Used: “KPI Utama”"
+msgstr "Values differ · Used: “KPI Utama”"
 
 #: src/features/audit/field-labels.ts
 #: src/features/knowledge/components/info-sheet.tsx
@@ -8935,6 +9428,10 @@ msgstr "Vision"
 msgid "Vision and missions saved"
 msgstr "Vision and missions saved"
 
+#: src/features/objective-import/issue-texts.ts
+msgid "Vision exceeds {limit} characters"
+msgstr "Vision exceeds {limit} characters"
+
 #: src/features/reviews/components/review-queue-filter.tsx
 #: src/features/reviews/components/reviews-page.tsx
 msgid "Waiting"
@@ -8965,6 +9462,10 @@ msgstr "Warning"
 msgid "Warnings"
 msgstr "Warnings"
 
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Was {old}"
+msgstr "Was {old}"
+
 #: src/features/ecopa/components/integration-status.tsx
 msgid "Webhook URL"
 msgstr "Webhook URL"
@@ -8982,9 +9483,9 @@ msgid "Weekly workload"
 msgstr "Weekly workload"
 
 #: src/features/audit/field-labels.ts
-#: src/features/objectives/components/kpi-cells.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form-page.tsx
+#: src/features/objectives/components/kpi-section.tsx
 #: src/features/objectives/components/weight-editor.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Weight"
@@ -8998,6 +9499,11 @@ msgstr "Weighted average of measured KPIs"
 #: src/shared/forms/api-field-labels.ts
 msgid "Weights"
 msgstr "Weights"
+
+#: src/features/objectives/components/kpi-detail-page.tsx
+#: src/features/objectives/components/kpi-section.tsx
+msgid "Weights are split evenly across the other KPIs. This can’t be undone."
+msgstr "Weights are split evenly across the other KPIs. This can’t be undone."
 
 #: src/features/knowledge/canvas/home-tools.tsx
 msgid "White"
@@ -9043,9 +9549,9 @@ msgstr "With warnings or errors ({issueCount})"
 msgid "Withdrawn"
 msgstr "Withdrawn"
 
-#: src/features/collaboration/activity-sentence.ts
-msgid "withdrew the review"
-msgstr "withdrew the review"
+#: src/api/problem-codes.ts
+msgid "Word file can’t be opened in the editor"
+msgstr "Word file can’t be opened in the editor"
 
 #: src/features/audit/labels.ts
 #: src/features/knowledge/canvas/page/import-word.tsx
@@ -9096,10 +9602,22 @@ msgstr "Worse: {deltaFull} from {previousPeriod} ({previousValue}) to {lastPerio
 msgid "Year"
 msgstr "Year"
 
+#: src/api/problem-codes.ts
+#: src/features/tasks/inline/inline-trigger.tsx
+msgid "Year closed · Admins only"
+msgstr "Year closed · Admins only"
+
 #: src/features/objective-import/components/import-page.tsx
-#: src/features/objective-import/components/issue-text.tsx
 msgid "Year in file"
 msgstr "Year in file"
+
+#: src/features/objective-import/issue-texts.ts
+msgid "Year in file: {year}"
+msgstr "Year in file: {year}"
+
+#: src/features/objective-import/components/import-page.tsx
+msgid "Year not chosen"
+msgstr "Year not chosen"
 
 #: src/features/objectives/labels.ts
 msgid "Yearly"
@@ -9125,118 +9643,20 @@ msgid "You"
 msgstr "You"
 
 #: src/api/problem-codes.ts
-msgid "You aren’t a reviewer for this task."
-msgstr "You aren’t a reviewer for this task."
+msgid "You can’t change your own role"
+msgstr "You can’t change your own role"
 
 #: src/api/problem-codes.ts
-msgid "You can’t add yourself as a reviewer. Someone else has to choose you."
-msgstr "You can’t add yourself as a reviewer. Someone else has to choose you."
-
-#: src/api/problem-codes.ts
-msgid "You can’t change your own role or status."
-msgstr "You can’t change your own role or status."
-
-#: src/features/tasks/board/task-board.tsx
-msgid "You can’t move this task."
-msgstr "You can’t move this task."
-
-#: src/api/problem-codes.ts
-msgid "You can’t review your own task."
-msgstr "You can’t review your own task."
-
-#: src/features/ecopa/components/onboarding-page.tsx
-msgid "You can’t set up this organization"
-msgstr "You can’t set up this organization"
+msgid "You can’t choose yourself as reviewer"
+msgstr "You can’t choose yourself as reviewer"
 
 #: src/app/access-pages.tsx
 msgid "You don’t have access"
 msgstr "You don’t have access"
 
 #: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-msgid "You don’t have permission to do this."
-msgstr "You don’t have permission to do this."
-
-#: src/api/problem-codes.ts
-msgid "You have 100 pins in this division."
-msgstr "You have 100 pins in this division."
-
-#: src/features/ecopa/components/login-page.tsx
-msgid "You’re signed out on all devices."
-msgstr "You’re signed out on all devices."
-
-#: src/features/ecopa/components/login-page.tsx
-msgid "You’re signed out."
-msgstr "You’re signed out."
-
-#: src/api/ecopa-login-messages.ts
-#: src/api/problem-codes.ts
-msgid "Your account is disabled. Contact an admin."
-msgstr "Your account is disabled. Contact an admin."
-
-#: src/api/ecopa-login-messages.ts
-msgid "Your Ecopa account doesn’t belong to an organization yet."
-msgstr "Your Ecopa account doesn’t belong to an organization yet."
-
-#: src/api/ecopa-login-messages.ts
-msgid "Your Ecopa identity couldn’t be verified. Try again."
-msgstr "Your Ecopa identity couldn’t be verified. Try again."
-
-#: src/features/ecopa/components/login-page.tsx
-msgid "Your Ecopa session may still be active in this browser."
-msgstr "Your Ecopa session may still be active in this browser."
-
-#: src/api/problem-codes.ts
-msgid "Your organization has reached the limit of active recurring series. Stop one first."
-msgstr "Your organization has reached the limit of active recurring series. Stop one first."
-
-#: src/api/ecopa-login-messages.ts
-#: src/api/problem-codes.ts
-msgid "Your organization hasn’t been set up in Palemo yet. Contact the Ecopa organization owner."
-msgstr "Your organization hasn’t been set up in Palemo yet. Contact the Ecopa organization owner."
-
-#: src/features/ecopa/login-messages.ts
-msgid "Your organization is already set up in Palemo. Sign in with Ecopa again to join it."
-msgstr "Your organization is already set up in Palemo. Sign in with Ecopa again to join it."
-
-#: src/api/problem-codes.ts
-msgid "Your organization is already set up in Palemo. Sign in with Ecopa again."
-msgstr "Your organization is already set up in Palemo. Sign in with Ecopa again."
-
-#: src/features/ecopa/login-messages.ts
-msgid "Your organization setup link has expired. Sign in with Ecopa again to continue."
-msgstr "Your organization setup link has expired. Sign in with Ecopa again to continue."
-
-#: src/api/problem-codes.ts
-msgid "Your organization’s file storage is full. Remove files or contact an admin."
-msgstr "Your organization’s file storage is full. Remove files or contact an admin."
-
-#: src/api/problem-codes.ts
-msgid "Your previous request is still being processed. Wait a moment and try again."
-msgstr "Your previous request is still being processed. Wait a moment and try again."
-
-#: src/api/problem-codes.ts
-#: src/api/problem-messages.ts
-#: src/features/ecopa/login-messages.ts
-msgid "Your session has ended. Sign in again to continue."
-msgstr "Your session has ended. Sign in again to continue."
-
-#: src/api/ecopa-login-messages.ts
-msgid "Your sign-in expired or was started in another browser. Try again."
-msgstr "Your sign-in expired or was started in another browser. Try again."
-
-#. placeholder {0}: runningElsewhere.task_title
-#: src/features/time-tracking/components/task-timer-control.tsx
-msgid "Your timer is running on <0>{0}</0>."
-msgstr "Your timer is running on <0>{0}</0>."
-
-#: src/features/time-tracking/sync.ts
-msgid "Your timer stopped automatically after 12 hours."
-msgstr "Your timer stopped automatically after 12 hours."
-
-#: src/features/knowledge/components/document-conflict-dialog.tsx
-msgid "Your version is not saved yet."
-msgstr "Your version is not saved yet."
+msgid "Your own score is set by someone else"
+msgstr "Your own score is set by someone else"
 
 #: src/features/knowledge/canvas/bottom-bar.tsx
 msgid "Zoom {percent}"

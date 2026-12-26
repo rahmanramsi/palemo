@@ -9,7 +9,6 @@ import { isForbiddenError } from "@/api/client";
 import { useListDivisionMembers } from "@/api/generated/endpoints/organization/organization";
 import type { Division } from "@/api/generated/model/division";
 import type { DivisionMember } from "@/api/generated/model/divisionMember";
-import { problemMessage } from "@/api/problem-messages";
 import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
 import { roleLabels } from "@/app/shell/shell-model";
@@ -30,6 +29,7 @@ import {
 } from "@/features/objectives/member-mutations";
 import { useCanManageOrg } from "@/features/org/use-can-manage-org";
 import { useDivisionDetail } from "@/features/objectives/queries";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { DataTable } from "@/shared/data-table/data-table";
@@ -128,7 +128,7 @@ function MembersTable({
       },
     },
   );
-  const fail = (e: unknown) => toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+  const fail = (e: unknown) => showErrorToast(i18n, e);
   const changeRole = (member: DivisionMember) => {
     if (put.isPending) return;
     const role = member.role === "supervisor" ? "staff" : "supervisor";

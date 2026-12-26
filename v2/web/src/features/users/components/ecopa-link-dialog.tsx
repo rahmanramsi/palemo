@@ -84,7 +84,7 @@ export function EcopaLinkDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={linked ? t`Edit ${name}’s Ecopa link` : t`Link ${name} to an Ecopa account`}
-      description={linked ? t`Leave the field empty to unlink.` : undefined}
+      description={linked ? t`Leave empty to unlink` : undefined}
       confirmLabel={!linked ? t`Link account` : next ? t`Save link` : t`Unlink account`}
       pending={update.isPending}
       onConfirm={() => void confirm()}

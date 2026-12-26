@@ -71,7 +71,7 @@ test("J-S17 Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan noti
       const row = inboxRow(page, title);
       await expect(row).toHaveCount(1);
       await expect(rowLink(row)).not.toHaveAccessibleName(/Unread/);
-      await expect(rowLink(row)).toHaveAccessibleName(/Mentioned you · Dev Supervisor/);
+      await expect(rowLink(row)).toHaveAccessibleName(/Mentioned · Dev Supervisor/);
       expect(await tabUnread(page)).toBe(await panelUnread(j));
     });
 

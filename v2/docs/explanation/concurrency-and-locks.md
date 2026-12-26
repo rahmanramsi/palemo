@@ -42,7 +42,8 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
   `GREATEST(task_counter, max(number)) + n`.
 - Urutan lock pembuatan task: divisi lebih dulu, lalu induk, lalu task. `Create` mengklaim nomor
   sebelum `TaskKpiParent` dan `TaskProjectParent` (`FOR SHARE`). Impor KPI sudah memegang
-  `ImportLockDivision` lebih dulu dan mengklaim sekali sebesar jumlah task baru. Seri berulang
+  `ImportLockDivision` lebih dulu dan mengklaim sekali sebesar jumlah task baru. Impor juga mengambil `ImportLockDivision` sebelum memegang
+  proyek yang dicocokkan dengan `FOR SHARE` (`ImportShareProjects`). Seri berulang
   mengunci seri (`LockDivisionRecurringSeries` atau `LockRecurringSeries`, `FOR UPDATE`) lalu
   mengklaim nomor. Tidak ada jalur yang mengunci divisi lalu seri, jadi urutan ini tidak bisa
   deadlock.

@@ -25,6 +25,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CursorParameter } from './cursorParameter.ts';
+import type { FeedKindParameter } from './feedKindParameter.ts';
 import type { FeedLimitParameter } from './feedLimitParameter.ts';
 
 export type ListTaskFeedParams = {
@@ -39,4 +40,6 @@ export type ListTaskFeedParams = {
    * @maximum 50
    */
   limit?: FeedLimitParameter;
+  /** Return only comments or only activity; without it both. A cursor belongs to one `kind`: using it with another → 400 `invalid_cursor`. */
+  kind?: FeedKindParameter;
 };

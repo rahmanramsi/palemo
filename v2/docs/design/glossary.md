@@ -25,7 +25,8 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 |---|---|---|---|
 | Objective | Objective | Objective | Bukan "Sasaran" atau "Goal" di `id`. Aksi: `Add objective` / `Tambah objective` di daftar, judul dan tombol dialog, dan Peta ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)); bukan "Create"/"Buat". |
 | KPI | KPI | KPI | Istilah baku organisasi, tidak diterjemahkan. |
-| Task | Task | Tugas | Task tanpa project atau KPI: `Standalone task` / `Tugas lepas`, hanya di form buat task. Di tempat lain induk yang kosong tidak ditampilkan ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)). |
+| Task | Task | Tugas | Bukan "task" di teks `id`. Task tanpa project atau KPI: `Standalone task` / `Tugas lepas`, hanya di form buat task. Di tempat lain induk yang kosong tidak ditampilkan ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)). |
+| File | File | File | Bukan "berkas" ([0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md)). |
 | Project | Project | Proyek | — |
 | Templat proyek | Project template | Templat proyek | Hanya di **Log audit**, untuk event lama. Template project dihapus ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#template-project)). |
 | Review | Review | Review | Kata kerja: `mereview`, `direview`. Status: `In review` / `Dalam review`. Bukan "tinjauan" di `id` ([0063](../decisions/0063-susunan-detail-task.md)). |
@@ -81,9 +82,10 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Bukti wajib | Evidence required | Bukti wajib | Setelan KPI; judul **Bukti hasil** bertanda `*`. |
 | Pengikut | Followers | Pengikut | Orang yang mengikuti task. Alasan `Added` / `Ditambahkan` untuk yang ditambahkan orang lain. |
 | Ringkasan tim | Team digest | Ringkasan tim | Notifikasi harian supervisor dan manager di Inbox. Bukan nama halaman Kinerja. |
-| Nilai akhir | Final score | Nilai akhir | Nilai divisi di Kinerja: capaian KPI + nilai tambah proyek, paling tinggi 140%. Hanya untuk divisi, tidak untuk orang ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
+| Nilai akhir | Final score | Nilai akhir | Nilai divisi: capaian KPI + nilai tambah proyek, paling tinggi 140% ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). Nilai orang: rata-rata KPI-nya + 5 per proyek tepat waktu, paling tinggi 120% ([0075](../decisions/0075-nilai-akhir-per-orang.md)). Belum dikunci: `Not set` / `Belum ditetapkan`. |
 | Capaian KPI | KPI achievement | Capaian KPI | Di Kinerja dan Kinerja divisi: rata-rata capaian objective yang terukur, satu angka yang sama. Rata-rata polos semua KPI tidak ditampilkan ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
 | Nilai tambah proyek | Project points | Nilai tambah proyek | 0 sampai 20 poin, ditulis `+15`. Bukan "bonus". |
+| Ekspektasi | Expected | Ekspektasi | Capaian menurut jadwal KPI sampai sekarang, di grafik dan di bar capaian. |
 | Perlu perhatian | Needs attention | Perlu perhatian | Kolom Kinerja: KPI terlambat dan proyek terlambat, masing-masing tautan ke daftarnya. |
 | Tersingkat dan terlama | Shortest / Longest | Tersingkat / Terlama | Untuk durasi. Bukan "Tercepat", "Terpendek", atau "Terpanjang". |
 
@@ -190,7 +192,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 
 ## String utuh dengan placeholder dan plural ICU
 
-- **Lakukan**: `{count, plural, one {# task} other {# tasks}}` / `{count, plural, other {# task}}`.
+- **Lakukan**: `{count, plural, one {# task} other {# tasks}}` / `{count, plural, other {# tugas}}`.
 - **Jangan**: menyambung potongan string (`"You have " + n + " tasks"` / `"Anda punya " + n + "
   task"`).
 - **Cek**: ganti bahasa; urutan kata tetap wajar dan tidak ada potongan kalimat yang belum

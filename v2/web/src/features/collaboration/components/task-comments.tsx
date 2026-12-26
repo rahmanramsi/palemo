@@ -10,18 +10,16 @@ import { Button } from "@/components/ui/button";
 import {
   useCreateComment,
   useDeleteComment,
-  useTaskFeed,
+  useTaskComments,
   useToggleFollow,
   useUpdateComment,
 } from "@/features/collaboration/comment-queries";
-import { ActivityRow } from "@/features/collaboration/components/activity-row";
 import {
   CommentComposer,
   type ComposerDraft,
 } from "@/features/collaboration/components/comment-composer";
 import { CommentItem } from "@/features/collaboration/components/comment-item";
 import { FollowersButton } from "@/features/collaboration/components/task-followers";
-import { feedItemId, oldestFirst, submissionNote } from "@/features/collaboration/feed-model";
 import { bodyToDraft } from "@/features/collaboration/mentions";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
@@ -62,22 +60,22 @@ function writeDraft(taskId: string, draft: ComposerDraft) {
   } catch {}
 }
 
-export default function TaskFeed({
+export default function TaskComments({
   task,
   focusCommentId,
-  focusActivity,
   composerSlot,
 }: {
   task: TaskDetail;
   focusCommentId?: string | undefined;
-  focusActivity: boolean;
   composerSlot: HTMLElement | null;
 }) {
   const { t } = useLingui();
   const headingId = useId();
   const taskId = task.id;
-  const query = useTaskFeed(taskId, task.version);
-  const items = oldestFirst(query.data?.pages.flatMap((page) => page.items) ?? []);
+  const query = useTaskComments(taskId, task.version);
+  const comments = (query.data?.pages ?? [])
+    .flatMap((page) => page.items.flatMap((item) => (item.comment ? [item.comment] : [])))
+    .reverse();
   const canComment = query.data?.pages[0]?.can_comment ?? false;
   const [draft, setDraft] = useState<ComposerDraft>(() => readDraft(taskId));
   const [editing, setEditing] = useState<{ id: string; draft: ComposerDraft } | null>(null);
@@ -88,7 +86,7 @@ export default function TaskFeed({
   const showError = useActionErrorToast();
   const loaded = query.data !== undefined;
   const focusFound =
-    focusCommentId !== undefined && items.some((i) => i.comment?.id === focusCommentId);
+    focusCommentId !== undefined && comments.some((comment) => comment.id === focusCommentId);
 
   const pagesLoaded = query.data?.pages.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = query;
@@ -102,13 +100,6 @@ export default function TaskFeed({
   useEffect(() => {
     if (searchesOlder) void fetchNextPage();
   }, [searchesOlder, fetchNextPage]);
-
-  useEffect(() => {
-    if (!loaded || !focusActivity) return;
-    const heading = document.getElementById(headingId);
-    heading?.scrollIntoView({ block: "start" });
-    heading?.focus({ preventScroll: true });
-  }, [loaded, focusActivity, headingId]);
 
   useEffect(() => {
     if (!loaded || !focusFound || !focusCommentId || focusedOnce.has(focusCommentId)) return;
@@ -168,7 +159,7 @@ export default function TaskFeed({
   if (query.error && !loaded) {
     list = (
       <ErrorState
-        title={t`Activity couldn’t be loaded`}
+        title={t`Comments couldn’t be loaded`}
         error={query.error}
         onRetry={() => void query.refetch()}
       />
@@ -189,22 +180,12 @@ export default function TaskFeed({
               if (!isFetchingNextPage) void fetchNextPage();
             }}
           >
-            {t`Show older activity`}
+            {t`Show older comments`}
           </Button>
         ) : null}
-        <ol className="grid" data-slot="task-feed-list">
-          {items.map((item) => (
-            <li key={feedItemId(item)}>
-              {item.comment ? commentRow(item.comment) : null}
-              {item.activity ? (
-                <ActivityRow
-                  entry={item.activity}
-                  count={item.count}
-                  taskId={taskId}
-                  note={submissionNote(item.activity, task.reviews)}
-                />
-              ) : null}
-            </li>
+        <ol className="grid" data-slot="task-comment-list">
+          {comments.map((comment) => (
+            <li key={comment.id}>{commentRow(comment)}</li>
           ))}
         </ol>
       </div>
@@ -214,7 +195,7 @@ export default function TaskFeed({
   return (
     <DetailSection
       id={headingId}
-      title={t`Activity`}
+      title={t`Comments`}
       action={
         <span className="inline-flex items-center gap-1">
           <FollowButton taskId={taskId} />

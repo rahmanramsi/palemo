@@ -184,7 +184,7 @@ function LostDecisionNotice({
       <Alert>
         <InfoIcon aria-hidden="true" />
         <AlertTitle>
-          {lost.reason === "decided" ? t`Someone else decided first` : t`Decision not saved`}
+          {lost.reason === "decided" ? t`Already decided by someone else` : t`Decision not saved`}
         </AlertTitle>
         <AlertDescription>
           <LostReasonText task={task} lost={lost} />

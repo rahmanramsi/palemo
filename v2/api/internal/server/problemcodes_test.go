@@ -25,6 +25,7 @@ var featureCodeDirs = []string{
 	"../objectives",
 	"../projects",
 	"../tasks",
+	"../personalscore",
 	"../progress",
 	"../reviews",
 	"../timetracking",

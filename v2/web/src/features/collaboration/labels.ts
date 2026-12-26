@@ -23,7 +23,7 @@ import type { NotificationKind } from "@/api/generated/model/notificationKind";
 export const notificationLabels: Record<NotificationKind, MessageDescriptor> = {
   task_assigned: msg`Added as PIC`,
   reviewer_assigned: msg`Added as reviewer`,
-  mentioned: msg`Mentioned you`,
+  mentioned: msg`Mentioned`,
   comment_added: msg`New comment`,
   review_requested: msg`Review requested`,
   review_approved: msg`Review: Approved`,

@@ -51,6 +51,19 @@ describe("actionLabel", () => {
     expect(labels.filter((label) => !translated.has(label))).toEqual([]);
   });
 
+  test("uses one Indonesian word per thing and no waiting instructions", () => {
+    const catalog = readFileSync(new URL("../src/locales/id/messages.po", import.meta.url), "utf8");
+    const texts = [...catalog.matchAll(/^msgstr ((?:".*"\n?)+)/gm)]
+      .map((m) => m[1]!.replace(/"\n"/g, "").trim().slice(1, -1))
+      .map((text) => text.replace(/\{\w+\}|“[^”]*”/g, ""));
+    expect(texts.length).toBeGreaterThan(1500);
+    expect(texts.filter((text) => /\b(berkas|tasks?)\b/i.test(text))).toEqual([]);
+    const sortOrder = /(terbaru|tertinggi|paling awal) dulu$/;
+    expect(
+      texts.filter((text) => /(?<!lebih )\bdulu\b/i.test(text) && !sortOrder.test(text)),
+    ).toEqual([]);
+  });
+
   test("falls back to the raw code", () => {
     expect(actionLabel(i18n, "unknown.action")).toBe("unknown.action");
   });

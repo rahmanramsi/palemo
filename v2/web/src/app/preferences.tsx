@@ -5,7 +5,6 @@ import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { updateMe } from "@/api/me-session";
 import type { Me } from "@/api/generated/model/me";
 import type { MeUpdate } from "@/api/generated/model/meUpdate";
-import { problemMessage } from "@/api/problem-messages";
 import { changeLocale, isLocale, type Locale } from "@/app/i18n";
 import {
   applyThemeMode,
@@ -16,7 +15,7 @@ import {
   type ThemeMode,
 } from "@/app/preferences-storage";
 import { meQueryOptions, useSession } from "@/app/session";
-import { toast } from "@/components/ui/toast-manager";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 
 interface Preferences {
   themeMode: ThemeMode;
@@ -80,7 +79,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         onError: (error, _variables, context) => {
           if (context?.previous)
             queryClient.setQueryData(meQueryOptions.queryKey, context.previous);
-          toast.add({ type: "error", title: i18n._(problemMessage(error)) });
+          showErrorToast(i18n, error);
         },
         onSuccess: (next: Me) => {
           const noLaterChangeInFlight = queryClient.isMutating({ mutationKey: updateMeKey }) <= 1;

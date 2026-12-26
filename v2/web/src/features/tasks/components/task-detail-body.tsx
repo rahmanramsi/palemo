@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useSession } from "@/app/session";
-import { TaskFeedSection } from "@/features/collaboration";
+import { TaskCommentsSection } from "@/features/collaboration";
 import {
   TaskDecisionSection,
   TaskReviewPanel,
@@ -114,7 +114,7 @@ export function TaskDetailMain({
         <TaskReviewPanel task={task} />
       </div>
       <hr className="mt-6 mb-8" />
-      <TaskFeedSection task={task} composerSlot={composerSlot} />
+      <TaskCommentsSection task={task} composerSlot={composerSlot} />
     </div>
   );
 }

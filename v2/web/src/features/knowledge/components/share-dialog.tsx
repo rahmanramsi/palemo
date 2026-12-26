@@ -69,7 +69,7 @@ export default function ShareDialog({
             <span className="flex items-center gap-1 font-medium">
               {t`Visible to`}
               <HelpPopover label={t`Visible to`}>
-                {t`Drafts are visible only to you. Published documents are visible to the owning division and everyone it is shared with.`}
+                {t`Draft: only you · Published: owning division and recipients`}
               </HelpPopover>
             </span>
             <span className="flex flex-wrap gap-1.5">

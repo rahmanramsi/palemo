@@ -32,7 +32,14 @@ func (h *CollabHandlers) ListTaskFeed(ctx context.Context, req gen.ListTaskFeedR
 		}
 		limit = int(*l)
 	}
-	page, err := (&taskfeed.Service{InTx: h.InTx}).List(ctx, req.TaskId, req.Params.Cursor, limit)
+	kind := taskfeed.KindAll
+	if k := req.Params.Kind; k != nil {
+		kind = taskfeed.Kind(*k)
+		if kind != taskfeed.KindComment && kind != taskfeed.KindActivity {
+			return nil, errParam("kind", "kind must be comment or activity.")
+		}
+	}
+	page, err := (&taskfeed.Service{InTx: h.InTx}).List(ctx, req.TaskId, kind, req.Params.Cursor, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -2,8 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
 import { getExportObjectivesUrl } from "@/api/generated/endpoints/objectives/objectives";
-import { problemMessage } from "@/api/problem-messages";
-import { toast } from "@/components/ui/toast-manager";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { downloadFile } from "@/shared/lib/download";
 
 export function useExportObjectivesFile(divisionId: string | undefined, year: number) {
@@ -15,7 +14,7 @@ export function useExportObjectivesFile(divisionId: string | undefined, year: nu
     try {
       await downloadFile(getExportObjectivesUrl(divisionId, { year }), `objectives-${year}.xlsx`);
     } catch (error) {
-      toast.add({ type: "error", title: i18n._(problemMessage(error)) });
+      showErrorToast(i18n, error);
     } finally {
       setPending(false);
     }

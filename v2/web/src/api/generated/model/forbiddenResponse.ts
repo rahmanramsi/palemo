@@ -27,6 +27,6 @@
 import type { Problem } from './problem.ts';
 
 /**
- * Authenticated but not allowed. Codes e.g. `forbidden`, `self_review_forbidden`, `not_a_reviewer`, `timer_not_assignee` (only the task's assignee tracks time on it), `cross_origin_request`, `objective_year_closed` (objectives and KPIs of a past year are read-only except for admins; also approving a task under a KPI of a past year, unless admin), `platform_admin_required` (`/platform/*` without `platform_admin`), `workspace_not_ready` (Ecopa onboarding: the caller may not create the workspace), `account_disabled`, `app_access_revoked`.
+ * Authenticated but not allowed. Codes e.g. `forbidden`, `self_review_forbidden`, `not_a_reviewer`, `timer_not_assignee` (only the task's assignee tracks time on it), `cross_origin_request`, `objective_year_closed` (objectives and KPIs of a past year are read-only except for admins; also approving a task under a KPI of a past year, unless admin), `own_score_forbidden` (nobody checks, sets, adjusts or unlocks their own final score), `platform_admin_required` (`/platform/*` without `platform_admin`), `workspace_not_ready` (Ecopa onboarding: the caller may not create the workspace), `account_disabled`, `app_access_revoked`.
  */
 export type ForbiddenResponse = Problem;

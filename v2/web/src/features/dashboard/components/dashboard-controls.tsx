@@ -24,7 +24,7 @@ export function YearSelect({
   className,
 }: {
   year: number;
-  onChange: (year: number | undefined) => void;
+  onChange: (year: number) => void;
   className?: string;
 }) {
   const { t } = useLingui();
@@ -36,10 +36,7 @@ export function YearSelect({
         numeric
         value={String(year)}
         options={yearOptions(year, thisYear).map((y) => ({ value: String(y), label: String(y) }))}
-        onChange={(value) => {
-          const next = value ? Number(value) : thisYear;
-          onChange(next === thisYear ? undefined : next);
-        }}
+        onChange={(value) => onChange(value ? Number(value) : thisYear)}
         {...(className ? { className } : {})}
       />
     </FilterLabels>
@@ -93,10 +90,7 @@ function DivisionNotVisible() {
     <div className="grid justify-items-center gap-3 rounded-xl border border-dashed border-input px-4 py-10 text-center">
       <CompassIcon aria-hidden="true" className="size-6 text-muted-foreground" />
       <p className="font-heading text-base font-semibold">
-        <Trans>Division not found</Trans>
-      </p>
-      <p className="max-w-[55ch] text-sm text-muted-foreground">
-        <Trans>This division doesn’t exist, or its overview isn’t available to you.</Trans>
+        <Trans>Division not available</Trans>
       </p>
       <Link to="/overview" className={buttonVariants({ variant: "outline" })}>
         <Trans>Go to Overview</Trans>

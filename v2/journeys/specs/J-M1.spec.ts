@@ -70,7 +70,7 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
     expect(waiting, "ada KPI yang belum diisi").toBeGreaterThan(0);
   });
 
-  await j.step(3, `"KPIs needing actuals": jumlah baris daftar sama dengan angka di tile`, async () => {
+  await j.step(3, `"KPIs needing actuals": jumlah baris daftar sama dengan angkanya`, async () => {
     await waitingLink().click();
     await expect(main.getByRole("heading", { level: 1, name: DIVISION })).toBeVisible();
     await expect(main.getByRole("button", { name: "Remove filter Period actual: Needs actual" })).toBeVisible();
@@ -90,7 +90,7 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
       await next.click();
       await j.settle(300);
     }
-    expect(rows, "jumlah baris daftar = angka di tile").toBe(waiting);
+    expect(rows, "jumlah baris daftar = angka di Kinerja divisi").toBe(waiting);
     for (let i = 0; i < pagesForward; i++) {
       await previous.click();
       await j.settle(300);
@@ -126,7 +126,7 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
   }
 
   function waitingLink(): Locator {
-    return statTile("KPIs needing actuals").getByRole("link");
+    return main.getByText(/^KPIs needing actuals\s*\d+$/).getByRole("link");
   }
 
   function kpiItems(): Locator {

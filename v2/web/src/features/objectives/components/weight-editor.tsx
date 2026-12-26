@@ -127,35 +127,32 @@ export function useWeightEditor({
     const invalid = notWhole || (submitted && values[i] === null) || serverCode !== undefined;
     const inputId = `${totalId}-${where}-${kpi.id}`;
     const name = kpi.name;
+    const serverText =
+      serverCode !== undefined && !notWhole && values[i] !== null
+        ? namedFieldErrorText(i18n, { code: serverCode, field: "weight" })
+        : null;
     return (
       <span className="inline-grid gap-1">
-        <span className="inline-flex items-center gap-2">
-          <label
-            htmlFor={inputId}
-            className={where === "card" ? "sr-only" : "text-xs text-muted-foreground"}
-          >
-            {t`Weight`}
-            <span className="sr-only"> {name}</span>
-          </label>
-          <NumberInput
-            id={inputId}
-            data-weight=""
-            className="w-24"
-            suffix="%"
-            integer
-            value={textFor(kpi)}
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? `${inputId}-error` : undefined}
-            onValueChange={(text) => setTexts((prev) => ({ ...prev, [kpi.id]: text }))}
-          />
-        </span>
+        <label htmlFor={inputId} className="sr-only">
+          {t`Weight`} {name}
+        </label>
+        <NumberInput
+          id={inputId}
+          data-weight=""
+          className="w-24 sm:w-24"
+          suffix="%"
+          integer
+          value={textFor(kpi)}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${inputId}-error` : undefined}
+          onValueChange={(text) => setTexts((prev) => ({ ...prev, [kpi.id]: text }))}
+        />
         {invalid ? (
-          <span id={`${inputId}-error`} className="text-sm text-destructive">
-            {notWhole
-              ? t`Enter a whole number from 1 to 100`
-              : serverCode !== undefined && values[i] !== null
-                ? namedFieldErrorText(i18n, { code: serverCode, field: "weight" })
-                : t`Enter a whole number from 1 to 100`}
+          <span
+            id={`${inputId}-error`}
+            className={serverText === null ? "sr-only" : "text-sm text-destructive"}
+          >
+            {serverText ?? t`Enter a whole number from 1 to 100`}
           </span>
         ) : null}
       </span>
@@ -191,7 +188,7 @@ export function useWeightEditor({
               {diff > 0 ? t`Increase weights by ${diffText}` : t`Reduce weights by ${diffText}`}
             </span>
           ) : null}
-          {invalidCount > 0 ? <span>{t`Fix the highlighted weights`}</span> : null}
+          {invalidCount > 0 ? <span>{t`Enter a whole number from 1 to 100`}</span> : null}
         </p>
         <HelpPopover label={t`KPI weights`}>
           <Trans>Whole numbers from 1 to 100 that add up to 100%</Trans>

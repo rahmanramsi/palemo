@@ -1,14 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
 import { areasFor } from "@/app/shell/shell-model";
 import { aliasAreasFor, usePreviousNavArea, useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { preloadTaskFeed } from "@/features/collaboration";
+import { RecordActivitySheet } from "@/features/audit/record-activity-sheet";
+import { preloadTaskComments } from "@/features/collaboration";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import { TaskDecisionBar, TaskDecisionProvider, useCanDecideTask } from "@/features/reviews";
 import { DecisionAnnouncement } from "@/features/reviews/components/decision-announcement";
@@ -42,7 +43,7 @@ import { recallListSearch } from "@/shared/lib/list-memory";
 import { UnsavedTextGuard } from "@/shared/overlays/unsaved-text-guard";
 
 preloadSafeMarkdown();
-preloadTaskFeed();
+preloadTaskComments();
 
 const routeApi = getRouteApi("/_app/tasks/$taskId");
 
@@ -137,6 +138,7 @@ function TaskLayout({ task }: { task: TaskDetail }) {
   const overflow = useTaskOverflow(task);
   const hasPrimary = useTaskPrimaryAvailability(task).any;
   const deciding = useCanDecideTask(task);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
   useDetailDocumentTitle(task.title, t`Tasks`);
   useSetOwnedNavArea(navArea);
@@ -158,7 +160,7 @@ function TaskLayout({ task }: { task: TaskDetail }) {
       actions={
         <>
           {hasPrimary ? <TaskPrimaryActions task={task} /> : null}
-          <DetailOverflowMenu actions={overflow.actions} variant="ghost" />
+          <DetailOverflowMenu actions={overflow.actions} variant="ghost" triggerRef={menuRef} />
         </>
       }
       panel={
@@ -182,6 +184,13 @@ function TaskLayout({ task }: { task: TaskDetail }) {
             {deciding ? <TaskDecisionBar task={task} /> : null}
           </TaskBottomBar>
           {overflow.dialogs}
+          <RecordActivitySheet
+            type="task"
+            id={task.id}
+            version={task.version}
+            recordName={task.title}
+            finalFocus={menuRef}
+          />
         </>
       )}
     </TaskFrame>

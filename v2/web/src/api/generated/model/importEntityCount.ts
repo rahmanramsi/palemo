@@ -51,4 +51,9 @@ export interface ImportEntityCount {
      * @maximum 100000
      */
   error: number;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     */
+  skipped: number;
 }

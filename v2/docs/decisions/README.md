@@ -54,7 +54,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0047](0047-digest-feedback-bukti-wajib-dan-pengikut.md) | Digest tim, feedback realisasi, bukti wajib, dan pengikut task | Diterima |
 | [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md) | Papan task bebas dan review yang tidak menahan pekerjaan | Diterima, diganti sebagian oleh 0053, 0059, dan 0062 |
 | [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md) | Divisi sebagai workspace dengan role per workspace | Diterima, diganti sebagian oleh 0058 |
-| [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) | Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel | Diterima, diganti sebagian oleh 0058 dan 0069 |
+| [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) | Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel | Diterima, diganti sebagian oleh 0058, 0069, dan 0076 |
 | [0051](0051-blok-work-dan-kotak-masuk.md) | Blok Work dan Kotak masuk | Diterima, diganti sebagian oleh 0058 dan 0061 |
 | [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md) | Sematkan, ikuti, tunda, dan urungkan | Diterima, diganti sebagian oleh 0058 dan 0060 |
 | [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md) | Status Backlog, Terhambat, dan Ditolak gabungan | Diterima, diganti sebagian oleh 0058 |
@@ -67,15 +67,21 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md) | Mengubah task langsung di Detail task dan memutuskan review di sana | Diterima, diganti sebagian oleh 0062 dan 0063 |
 | [0061](0061-informasi-tampil-hanya-bila-berguna.md) | Informasi tampil hanya bila berguna | Diterima, diganti sebagian oleh 0063 |
 | [0062](0062-perlu-review-hanya-di-task.md) | Perlu review hanya diatur di task | Diterima |
-| [0063](0063-susunan-detail-task.md) | Susunan Detail task | Diterima |
+| [0063](0063-susunan-detail-task.md) | Susunan Detail task | Diterima, diganti sebagian oleh 0074 |
 | [0064](0064-canvas-editor-menggantikan-wordcraft.md) | canvas-editor menggantikan Wordcraft | Diterima |
 | [0065](0065-halaman-divisi-berpusat-pada-misi.md) | Halaman Divisi berpusat pada misi | Diterima, diganti sebagian oleh 0070 dan 0071 |
 | [0066](0066-kpi-saya-sebagai-lembar-isian.md) | KPI saya sebagai lembar isian | Diterima, diganti sebagian oleh 0069 |
-| [0067](0067-nilai-akhir-divisi-dengan-proyek.md) | Nilai akhir divisi: KPI ditambah proyek | Diterima, diganti sebagian oleh 0071 |
+| [0067](0067-nilai-akhir-divisi-dengan-proyek.md) | Nilai akhir divisi: KPI ditambah proyek | Diterima, diganti sebagian oleh 0071 dan 0075 |
 | [0068](0068-tanpa-sumber-manual-pada-kpi.md) | Tanpa sumber Manual pada KPI | Diterima |
 | [0069](0069-halaman-awal-tanpa-dashboard.md) | Halaman awal tanpa dashboard | Diterima |
 | [0070](0070-satu-susunan-untuk-semua-halaman.md) | Satu susunan untuk semua halaman | Diterima |
 | [0071](0071-tanpa-tanda-berisiko.md) | Tanpa tanda Berisiko | Diterima |
+| [0072](0072-tahun-terbawa-di-halaman-kpi.md) | Tahun terbawa di halaman KPI | Diterima |
+| [0073](0073-impor-excel-menerima-file-asli.md) | Impor Excel menerima file asli | Diterima |
+| [0074](0074-komentar-terpisah-dan-teks-ringkas.md) | Komentar terpisah dari aktivitas, dan teks aplikasi yang ringkas | Diterima |
+| [0075](0075-nilai-akhir-per-orang.md) | Nilai akhir per orang dan laporan akhir tahun | Diterima |
+| [0076](0076-organisasi-di-urutan-pertama.md) | Organisasi di urutan pertama | Diterima |
+| [0077](0077-kinerja-divisi-sekaligus-laporan.md) | Kinerja divisi sekaligus laporan akhir tahun | Diterima |
 
 ## Tambah keputusan
 

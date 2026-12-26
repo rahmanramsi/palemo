@@ -7,6 +7,7 @@ import {
   CircleCheckIcon,
   CircleDotIcon,
   ClipboardCheckIcon,
+  HistoryIcon,
   ListTreeIcon,
   Trash2Icon,
   UnlinkIcon,
@@ -27,6 +28,7 @@ import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import type { TaskStatus } from "@/api/generated/model/taskStatus";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
+import { useRecordActivity } from "@/features/audit/record-activity-sheet";
 import {
   compactActionClass,
   TaskReviewAction,
@@ -194,9 +196,16 @@ export function useTaskOverflow(task: TaskDetail): {
     parentTaskId: task.parent_task_id,
   });
   const snoozeAction = useSnoozeDetailAction(task);
+  const activity = useRecordActivity();
   const actions: DetailAction[] = [];
   if (pinAction) actions.push(pinAction);
   if (snoozeAction.action) actions.push(snoozeAction.action);
+  actions.push({
+    id: "activity",
+    label: t`Activity`,
+    icon: HistoryIcon,
+    onSelect: activity.open,
+  });
   if (canToggleReviewRequired(task)) {
     actions.push({
       id: "review-required",

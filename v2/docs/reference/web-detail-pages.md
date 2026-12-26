@@ -183,7 +183,7 @@ Objectives (`/division`), KPIs (`/division/kpis`), Members (`/division/members`)
 bukan `DetailPage`. Bingkai itu berisi:
 
 - Bar atas 48 px: tautan ke level di atasnya (bila ada), `<h1>` nama divisi, "Year" (`?year=`, berlaku di
-  semua tab), tombol panel, dan `DetailOverflowMenu` dengan "Activity", "Change task number prefix",
+  semua tab dan terbawa ke Performance dan My KPIs), tombol panel, dan `DetailOverflowMenu` dengan "Activity", "Change task number prefix",
   "Import from Excel", dan "Export Excel" sesuai izin.
 - `DivisionSectionNav`: tab dengan jumlah. Jumlah objective dan KPI adalah penjumlahan `objective_count`
   dan `kpi_count` dari `GET /divisions/{id}/mission-summary?year=`; anggota dan tim dari

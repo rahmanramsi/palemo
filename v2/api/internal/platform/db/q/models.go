@@ -434,6 +434,64 @@ type OidcPendingOnboarding struct {
 	ResultUserID        *uuid.UUID
 }
 
+type PersonalScore struct {
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	UserID           uuid.UUID
+	Year             int16
+	KpiAverage       float64
+	ProjectPoints    float64
+	CalculatedScore  float64
+	FinalScore       float64
+	AdjustmentReason pgtype.Text
+	MissingPeriods   int32
+	SetBy            uuid.UUID
+	SetAt            pgtype.Timestamptz
+	UnlockedBy       *uuid.UUID
+	UnlockedAt       pgtype.Timestamptz
+	UnlockReason     pgtype.Text
+}
+
+type PersonalScoreCheck struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
+	Year       int16
+	DivisionID uuid.UUID
+	Note       pgtype.Text
+	CheckedBy  uuid.UUID
+	CheckedAt  pgtype.Timestamptz
+}
+
+type PersonalScoreKpi struct {
+	TenantID       uuid.UUID
+	ScoreID        uuid.UUID
+	KpiID          uuid.UUID
+	DivisionID     uuid.UUID
+	DivisionName   string
+	ObjectiveName  string
+	Name           string
+	Unit           pgtype.Text
+	Baseline       pgtype.Numeric
+	Target         pgtype.Numeric
+	Actual         pgtype.Float8
+	Achievement    pgtype.Float8
+	Counted        float64
+	MissingPeriods int32
+}
+
+type PersonalScoreProject struct {
+	TenantID     uuid.UUID
+	ScoreID      uuid.UUID
+	ProjectID    uuid.UUID
+	DivisionID   uuid.UUID
+	DivisionName string
+	Name         string
+	DueDate      pgtype.Date
+	CompletedOn  pgtype.Date
+	OnTime       bool
+}
+
 type PlatformAuditEvent struct {
 	ID            uuid.UUID
 	ActorType     string

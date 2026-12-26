@@ -87,7 +87,7 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
       open={open}
       onOpenChange={onOpenChange}
       title={changed ? t`Change ${name}’s role to ${roleName}?` : t`Edit ${name}’s role`}
-      description={t`${name} will be signed out of all devices.`}
+      description={t`Sessions end on all devices`}
       confirmLabel={t`Save role`}
       pending={update.isPending}
       onConfirm={() => void confirm()}
@@ -164,9 +164,7 @@ function ChangeStatusDialog({ user: initial, open, onOpenChange }: Omit<Props, "
       onOpenChange={onOpenChange}
       title={deactivate ? t`Deactivate ${name}?` : t`Activate ${name}?`}
       description={
-        deactivate
-          ? t`${name} will be signed out and can’t sign in until activated again.`
-          : t`${name} can sign in again.`
+        deactivate ? t`Sessions end and sign-in access is removed` : t`Sign-in access restored`
       }
       confirmLabel={deactivate ? t`Deactivate user` : t`Activate user`}
       destructive={deactivate}
@@ -201,7 +199,7 @@ function SignOutEverywhereDialog({ user, open, onOpenChange }: Omit<Props, "kind
       open={open}
       onOpenChange={onOpenChange}
       title={t`Sign ${name} out of all devices?`}
-      description={t`${name} will need to sign in again on every device.`}
+      description={t`Sessions end on all devices`}
       confirmLabel={t`Sign user out of all devices`}
       destructive
       pending={sessions.isPending}

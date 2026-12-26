@@ -6,11 +6,13 @@ import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { LoadingStatus } from "@/shared/async/skeletons";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 
-const TaskFeed = lazyWithRetry(() => import("@/features/collaboration/components/task-feed"));
+const TaskComments = lazyWithRetry(
+  () => import("@/features/collaboration/components/task-comments"),
+);
 
-export const preloadTaskFeed = () => void TaskFeed.preload();
+export const preloadTaskComments = () => void TaskComments.preload();
 
-export function TaskFeedSection({
+export function TaskCommentsSection({
   task,
   composerSlot,
 }: {
@@ -18,22 +20,17 @@ export function TaskFeedSection({
   composerSlot: HTMLElement | null;
 }) {
   const { t } = useLingui();
-  const search = useSearch({ strict: false }) as { comment?: unknown; activity?: unknown };
+  const search = useSearch({ strict: false }) as { comment?: unknown };
   const comment = typeof search.comment === "string" ? search.comment : undefined;
   return (
     <Suspense
       fallback={
-        <section aria-label={t`Activity`} className="min-h-24">
+        <section aria-label={t`Comments`} className="min-h-24">
           <LoadingStatus />
         </section>
       }
     >
-      <TaskFeed
-        task={task}
-        focusCommentId={comment}
-        focusActivity={search.activity === "open"}
-        composerSlot={composerSlot}
-      />
+      <TaskComments task={task} focusCommentId={comment} composerSlot={composerSlot} />
     </Suspense>
   );
 }

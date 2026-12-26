@@ -13,7 +13,7 @@ import { cn } from "@/shared/lib/utils";
 function retryBodyMessage(error: unknown, hasTitle: boolean): MessageDescriptor | null {
   if (!isApiError(error)) return hasTitle ? null : msg`Not available right now`;
   if (error.retryAfter !== undefined && error.retryAfter > 0) return problemMessage(error);
-  if (error.status === 0) return msg`Can’t reach the server. Check your connection.`;
+  if (error.status === 0) return msg`Not connected · Check your connection`;
   if (error.status === 429) return msg`Too many requests`;
   if (error.status === 503 || error.status === 504) return msg`Not available right now`;
   if (error.status >= 500) return hasTitle ? null : msg`Not available right now`;

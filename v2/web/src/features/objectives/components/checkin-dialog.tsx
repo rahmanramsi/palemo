@@ -201,7 +201,7 @@ function CheckinForm({
     return (
       <>
         <OverlayBody>
-          <p className="text-sm text-muted-foreground">{t`No period has started yet.`}</p>
+          <p className="text-sm text-muted-foreground">{t`No period has started yet`}</p>
         </OverlayBody>
         <OverlayFooter>
           <Button type="button" variant="outline" onClick={() => onClose()}>
@@ -358,7 +358,7 @@ function CheckinForm({
           destructive
           pending={del.isPending}
           title={deleteTitle(periodText(selectedCheckin.period.label, true))}
-          description={t`The actual to date is recalculated. This can’t be undone.`}
+          description={t`The actual is recalculated. Can’t be undone.`}
           confirmLabel={t`Delete actual`}
           onConfirm={() => {
             const latest = periodOf(selected)?.checkin ?? selectedCheckin;
@@ -433,7 +433,7 @@ export default function CheckinDialog({
           <p className="text-sm text-muted-foreground">
             {kpi.actual_source === "checkins"
               ? t`View only`
-              : t`This KPI doesn’t use period actuals.`}
+              : t`The KPI doesn’t use period actuals`}
           </p>
         </OverlayBody>
         <OverlayFooter>

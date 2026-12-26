@@ -11,24 +11,22 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/objectives"
 	"github.com/palemo/palemo/v2/api/internal/org"
+	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
 const (
-	maxNameLen            = 200
-	maxObjectiveDesc      = 4000
-	maxVisionLen          = 5000
-	maxDefinitionLen      = 1000
-	maxUnitLen            = 50
-	maxTasksPerCell       = 100
-	maxIssueMessage       = 500
-	maxIssueValue         = 200
-	codeMatchedFuzzy      = "kpi_matched_by_words"
-	codeActualNotImported = "actual_not_imported"
-	codeActualDiffers     = "actual_differs_from_months"
-	codeWeightsNot100     = "weights_not_100"
-	codeWeightsIgnored    = "weights_ignored"
+	maxNameLen       = 200
+	maxObjectiveDesc = 4000
+	maxVisionLen     = 5000
+	maxDefinitionLen = 1000
+	maxUnitLen       = 50
+	maxTasksPerCell  = 100
+	maxIssueMessage  = 500
+	maxIssueValue    = 200
+	maxProjectDesc   = 4000
+	maxTaskDesc      = 10000
 )
 
 type entity struct {
@@ -42,12 +40,15 @@ type entity struct {
 	errors          int
 	created         bool
 	fillsEmptyValue bool
+	skipped         bool
 }
 
 func (e *entity) status() Status {
 	switch {
 	case e.errors > 0:
 		return StatusError
+	case e.skipped:
+		return StatusSkipped
 	case e.id == nil, e.created, e.fillsEmptyValue:
 		return StatusCreate
 	case len(e.changed) > 0:
@@ -109,15 +110,32 @@ type kpiPlan struct {
 	actualCol  string
 	source     string
 	hasValues  bool
-	tasks      []*taskPlan
 	checkins   []*checkinPlan
 	fieldErr   map[string]bool
+
+	fileDefinition *string
+	measure        string
+	notes          []string
+	baselineCol    string
+	targetCol      string
+	replacedUnit   *string
+}
+
+type projectPlan struct {
+	ent      *entity
+	existing *projectState
+	name     string
+	desc     *string
 }
 
 type taskPlan struct {
-	ent   *entity
-	kpi   *kpiPlan
-	title string
+	ent       *entity
+	kpi       *kpiPlan
+	project   *projectPlan
+	siblings  []taskState
+	title     string
+	desc      *string
+	assignees []uuid.UUID
 }
 
 type checkinPlan struct {
@@ -155,6 +173,14 @@ type planner struct {
 	detailNorm    []string
 	detailObjNorm []string
 	detailTokens  []map[string]bool
+	detailKey     []string
+	detailCode    []string
+	detailCore    []map[string]bool
+
+	objByCode         map[string]*objPlan
+	projects          []*projectPlan
+	projectByNorm     map[string]*projectPlan
+	canCreateProjects bool
 }
 
 func (p *planner) detailIndex() {
@@ -163,7 +189,12 @@ func (p *planner) detailIndex() {
 	}
 	n := len(p.fm.kpis)
 	p.detailNorm, p.detailObjNorm, p.detailTokens = make([]string, n), make([]string, n), make([]map[string]bool, n)
+	p.detailKey, p.detailCode, p.detailCore = make([]string, n), make([]string, n), make([]map[string]bool, n)
 	for i, k := range p.fm.kpis {
+		if k.project {
+			continue
+		}
+		p.detailKey[i], p.detailCode[i], p.detailCore[i] = norm(stripNumber(k.name)), codeOf(k.name), significant(tokens(k.name))
 		p.detailNorm[i], p.detailObjNorm[i], p.detailTokens[i] = norm(k.name), norm(k.obj), tokens(k.name)
 	}
 }
@@ -175,6 +206,7 @@ func newPlanner(st *state, fm *fileModel, opts Options, today time.Time) *planne
 		st: st, fm: fm, opts: opts, today: today,
 		missionByNo: map[int]*missionPlan{}, objByNorm: map[string]*objPlan{}, objByState: map[*objState]*objPlan{},
 		kpiByKey: map[string]*kpiPlan{}, kpiByState: map[*kpiState]*kpiPlan{},
+		objByCode: map[string]*objPlan{}, projectByNorm: map[string]*projectPlan{},
 	}
 }
 
@@ -184,7 +216,7 @@ func (p *planner) newRow(sheetName string, row int, e *entity) *rowRef {
 	return r
 }
 
-func (r *rowRef) issue(sev Severity, code, col, field, msg string) {
+func (r *rowRef) issue(sev Severity, code IssueCode, col, field, msg string) {
 	if sev == SeverityError {
 		r.ent.errors++
 	}
@@ -202,9 +234,11 @@ func (r *rowRef) issue(sev Severity, code, col, field, msg string) {
 	r.issues = append(r.issues, is)
 }
 
-func (r *rowRef) issueAbout(sev Severity, code, col, field, value, msg string) {
+func (r *rowRef) issueAbout(sev Severity, code IssueCode, col, field, value, msg string) {
 	r.issue(sev, code, col, field, msg)
-	r.issues[len(r.issues)-1].Value = ptr(cut(value, maxIssueValue))
+	if value != "" {
+		r.issues[len(r.issues)-1].Value = ptr(cut(value, maxIssueValue))
+	}
 }
 
 func cut(s string, n int) string {
@@ -217,6 +251,12 @@ func cut(s string, n int) string {
 func (p *planner) year() string { return strconv.Itoa(p.opts.Year) }
 
 func (p *planner) build() {
+	p.planObjectiveTable()
+	p.projectNames()
+	p.planKPITables()
+}
+
+func (p *planner) planObjectiveTable() {
 	fm := p.fm
 	p.fileIssues = append(p.fileIssues, fm.issues...)
 	if fm.hasVM || fm.hasDetail || fm.hasMain {
@@ -225,27 +265,34 @@ func (p *planner) build() {
 			name string
 		}{{fm.hasVM, SheetObjectives}, {fm.hasDetail, SheetKPIDetail}, {fm.hasMain, SheetKPIMain}} {
 			if !s.ok {
-				p.fileWarn("sheet_missing", s.name, "", `Sheet "`+s.name+`" not found; its data is not imported.`)
+				p.fileWarnAbout(codeSheetMissing, s.name, "", s.name, `Sheet "`+s.name+`" not found; its data is not imported.`)
 			}
 		}
 	}
 	if fm.fileYear != nil && int(*fm.fileYear) != p.opts.Year {
-		p.fileWarnAbout("year_mismatch", SheetKPIMain, "year", strconv.Itoa(int(*fm.fileYear)),
+		p.fileWarnAbout(codeYearMismatch, SheetKPIMain, "year", strconv.Itoa(int(*fm.fileYear)),
 			"The file says year "+strconv.Itoa(int(*fm.fileYear))+"; importing into "+p.year()+".")
 	}
 	if d := fm.division; d != "" && norm(d) != norm(p.st.divName) {
-		p.fileWarn(CodeDivisionMismatch, SheetObjectives, "",
+		p.fileWarnAbout(CodeDivisionMismatch, SheetObjectives, "", d,
 			`The file is for division "`+cut(d, 100)+`"; importing into "`+cut(p.st.divName, 100)+`".`)
+	}
+	for _, name := range fm.ignored {
+		p.fileWarnAbout(codeSheetIgnored, name, "", name,
+			`Sheet "`+name+`" is not imported because the file has a sheet "`+SheetKPIDetail+`".`)
 	}
 	p.planVision()
 	p.planMissions()
 	p.planObjectives()
+}
+
+func (p *planner) planKPITables() {
 	p.planDetail()
 	p.planMain()
 	p.finalizeKPIs()
 }
 
-func (p *planner) fileWarn(code, sheetName, field, msg string) {
+func (p *planner) fileWarn(code IssueCode, sheetName, field, msg string) {
 	is := Issue{Severity: SeverityWarning, Code: code, Message: msg}
 	if sheetName != "" {
 		is.Sheet = ptr(sheetName)
@@ -256,7 +303,7 @@ func (p *planner) fileWarn(code, sheetName, field, msg string) {
 	p.fileIssues = append(p.fileIssues, is)
 }
 
-func (p *planner) fileWarnAbout(code, sheetName, field, value, msg string) {
+func (p *planner) fileWarnAbout(code IssueCode, sheetName, field, value, msg string) {
 	p.fileWarn(code, sheetName, field, msg)
 	p.fileIssues[len(p.fileIssues)-1].Value = ptr(cut(value, maxIssueValue))
 }
@@ -269,7 +316,7 @@ func (p *planner) planVision() {
 	e := &entity{kind: EntityVision, key: "vision", name: v.text, id: ptr(p.st.divisionID)}
 	r := p.newRow(SheetObjectives, v.row, e)
 	if runes(v.text) > maxVisionLen {
-		r.issue(SeverityError, "too_long", "B", "vision", "At most 5000 characters.")
+		r.issueAbout(SeverityError, codeVisionTooLong, "B", "vision", strconv.Itoa(maxVisionLen), "At most 5000 characters.")
 	}
 	switch {
 	case p.st.vision == nil || *p.st.vision == "":
@@ -297,12 +344,12 @@ func (p *planner) planMissions() {
 		plans[i] = mp
 		switch {
 		case fmis.text == "":
-			r.issue(SeverityError, "required", "B", "missions", "Mission text is required.")
+			r.issue(SeverityError, codeMissionEmpty, "B", "missions", "Mission text is required.")
 		case runes(fmis.text) > org.MaxMissionLen:
-			r.issue(SeverityError, "too_long", "B", "missions", "At most 1000 characters (title and statement).")
+			r.issueAbout(SeverityError, codeMissionTooLong, "B", "missions", strconv.Itoa(org.MaxMissionLen), "At most 1000 characters (title and statement).")
 		}
 		if _, dup := p.missionByNo[fmis.no]; dup {
-			r.issue(SeverityError, "duplicate_key", "A", "missions", "Mission number "+strconv.Itoa(fmis.no)+" appears twice.")
+			r.issueAbout(SeverityError, codeMissionNumberDuplicate, "A", "missions", strconv.Itoa(fmis.no), "Mission number "+strconv.Itoa(fmis.no)+" appears twice.")
 			continue
 		}
 		p.missionByNo[fmis.no] = mp
@@ -371,7 +418,7 @@ func (p *planner) planMissions() {
 		}
 		active++
 		if active > org.MaxMissions {
-			rows[i].issue(SeverityError, "out_of_range", "A", "missions", "A division has at most 20 active missions.")
+			rows[i].issueAbout(SeverityError, codeMissionLimitReached, "A", "missions", strconv.Itoa(org.MaxMissions), "A division has at most 20 active missions.")
 			continue
 		}
 		next++
@@ -439,12 +486,12 @@ func (p *planner) planObjectives() {
 		}
 		op := &objPlan{ent: e, name: fo.name, filePos: fo.pos}
 		if fo.name == "" {
-			r.issue(SeverityError, "required", col("name"), "name", "Objective name is required.")
+			r.issue(SeverityError, codeObjectiveEmpty, col("name"), "name", "Objective name is required.")
 		} else if runes(fo.name) > maxNameLen {
-			r.issue(SeverityError, "too_long", col("name"), "name", "At most 200 characters.")
+			r.issueAbout(SeverityError, codeObjectiveNameTooLong, col("name"), "name", strconv.Itoa(maxNameLen), "At most 200 characters.")
 		}
 		if _, dup := p.objByNorm[norm(fo.name)]; dup {
-			r.issue(SeverityError, "duplicate_key", col("name"), "name", "The objective appears twice.")
+			r.issue(SeverityError, codeObjectiveDuplicate, col("name"), "name", "The objective appears twice.")
 			continue
 		}
 		for _, o := range p.st.objectives {
@@ -466,7 +513,7 @@ func (p *planner) planObjectives() {
 		}
 		if fo.desc != "" {
 			if runes(fo.desc) > maxObjectiveDesc {
-				r.issue(SeverityError, "too_long", col("desc"), "description", "At most 4000 characters.")
+				r.issueAbout(SeverityError, codeObjectiveStatementTooLong, col("desc"), "description", strconv.Itoa(maxObjectiveDesc), "At most 4000 characters.")
 			}
 			if op.desc == nil || *op.desc != fo.desc {
 				op.desc = ptr(fo.desc)
@@ -480,7 +527,7 @@ func (p *planner) planObjectives() {
 			mp, id, ok := p.resolveMission(fo.missionRef)
 			switch {
 			case !ok:
-				r.issue(SeverityError, "unknown_mission", col("mission"), "mission_id", `Unknown mission "`+cut(fo.missionRef, 100)+`".`)
+				r.issueAbout(SeverityError, codeUnknownMission, col("mission"), "mission_id", fo.missionRef, `Unknown mission "`+cut(fo.missionRef, 100)+`".`)
 			case mp != nil:
 				op.mission = mp
 				e.parentKey = ptr(mp.ent.key)
@@ -507,7 +554,7 @@ func (p *planner) planObjectives() {
 				}
 			}
 		case op.existing == nil:
-			r.issue(SeverityError, "required", col("mission"), "mission_id", `"Misi" is required for a new objective (e.g. "Misi 1").`)
+			p.defaultMission(op, r, fo, col("name"))
 		}
 		p.objectives = append(p.objectives, op)
 		p.objOrder = append(p.objOrder, op)
@@ -521,6 +568,167 @@ func (p *planner) planObjectives() {
 			}
 		}
 	}
+	p.indexObjectiveCodes()
+}
+
+func (p *planner) indexObjectiveCodes() {
+	add := func(name string, op *objPlan) {
+		code := codeOf(name)
+		if code == "" {
+			return
+		}
+		if other, taken := p.objByCode[code]; taken && other != op {
+			p.objByCode[code] = nil
+			return
+		}
+		p.objByCode[code] = op
+	}
+	for _, op := range p.objectives {
+		add(op.name, op)
+	}
+	for _, o := range p.st.objectives {
+		op := p.objByState[o]
+		if _, inFile := p.objByCode[codeOf(o.name)]; !inFile || op.existing == o && slices.Contains(p.objectives, op) {
+			add(o.name, op)
+		}
+	}
+}
+
+func (p *planner) findObjective(fk *fileKPI) (op *objPlan, byCode bool) {
+	if fk.obj == "" {
+		return nil, false
+	}
+	if op := p.objByNorm[norm(fk.obj)]; op != nil {
+		return op, false
+	}
+	if code := codeOf(fk.obj); code != "" {
+		op := p.objByCode[code]
+		return op, op != nil
+	}
+	return nil, false
+}
+
+func missionLabel(no int, text string) string {
+	title, _ := splitMission(text)
+	return "Misi " + strconv.Itoa(no) + ": " + title
+}
+
+func (p *planner) defaultMission(op *objPlan, r *rowRef, fo fileObjective, col string) {
+	wanted := numberOf(fo.rawName)
+	if wanted == 0 {
+		wanted = fo.pos
+	}
+	label := ""
+	switch {
+	case len(p.missions) > 0:
+		mp := p.missions[0]
+		if hit := p.missionByNo[wanted]; hit != nil && len(p.missions) > 1 {
+			mp = hit
+		}
+		op.mission = mp
+		op.ent.parentKey = ptr(mp.ent.key)
+		if mp.existing != nil {
+			op.missionID = ptr(mp.existing.id)
+		}
+		for no, other := range p.missionByNo {
+			if other == mp {
+				label = missionLabel(no, mp.text)
+			}
+		}
+	case len(p.st.missions) > 0:
+		m := p.st.missions[0]
+		for _, other := range p.st.missions {
+			if int(other.position) == wanted {
+				m = other
+			}
+		}
+		op.missionID = ptr(m.id)
+		op.ent.parentKey = ptr("mission:" + strconv.Itoa(int(m.position)))
+		label = missionLabel(int(m.position), m.text)
+	default:
+		r.issue(SeverityError, codeMissionMissing, col, "mission_id", "The file and the division have no mission; a new objective needs one.")
+		return
+	}
+	r.issueAbout(SeverityWarning, codeMissionDefaulted, col, "mission_id", label,
+		`The file names no mission for this objective; "`+cut(label, maxIssueValue)+`" is used.`)
+}
+
+func (p *planner) projectNames() map[string]bool {
+	names := map[string]bool{}
+	for i := range p.fm.kpis {
+		fk := &p.fm.kpis[i]
+		if fk.obj != "" {
+			op, _ := p.findObjective(fk)
+			if op != nil || fk.name == "" || !fk.onlyNames() {
+				continue
+			}
+			fk.activities = []fileActivity{{row: fk.row, text: fk.name}}
+			fk.taskCell = colKPI
+			fk.name = fk.obj
+		}
+		fk.project = true
+		names[norm(fk.name)] = true
+	}
+	return names
+}
+
+func (p *planner) planProject(fk *fileKPI, col func(string) string) {
+	nameCol := colKPI
+	if fk.taskCell == colKPI {
+		nameCol = colObjective
+	}
+	e := &entity{kind: EntityProject, key: "project:" + p.year() + ":" + fk.name, name: fk.name}
+	r := p.newRow(fk.sheet, fk.row, e)
+	if first := p.projectByNorm[norm(fk.name)]; first != nil {
+		if first.ent.skipped {
+			e.skipped = true
+			return
+		}
+		r.issue(SeverityError, codeProjectDuplicate, col(nameCol), "name", "The project appears twice.")
+		return
+	}
+	pp := &projectPlan{ent: e, name: fk.name}
+	p.projectByNorm[norm(fk.name)] = pp
+	p.projects = append(p.projects, pp)
+	if existing := p.st.projects[norm(fk.name)]; existing != nil {
+		pp.existing = existing
+		e.id = ptr(existing.id)
+	} else {
+		p.planNewProject(pp, r, fk, col, nameCol)
+	}
+	p.planActivities(r, &taskPlan{project: pp}, fk, col)
+}
+
+func (p *planner) planNewProject(pp *projectPlan, r *rowRef, fk *fileKPI, col func(string) string, nameCol string) {
+	if !p.canCreateProjects {
+		pp.ent.skipped = true
+		r.issue(SeverityWarning, codeProjectNotAllowed, "", "", "You may not create projects in this division; the project and its tasks are skipped.")
+		return
+	}
+	if runes(fk.name) > maxNameLen {
+		r.issueAbout(SeverityError, codeProjectNameTooLong, col(nameCol), "name", strconv.Itoa(maxNameLen), "At most 200 characters.")
+	}
+	desc := joinLines(trim(fk.c[colDefinition].raw), measureNote(trim(fk.c[colMeasure].raw)))
+	if runes(desc) > maxProjectDesc {
+		r.issueAbout(SeverityError, codeProjectDescriptionTooLong, col(colDefinition), "description", strconv.Itoa(maxProjectDesc), "At most 4000 characters.")
+	}
+	if desc != "" {
+		pp.desc = &desc
+	}
+	if pic := trim(fk.c[colPIC].raw); pic != "" {
+		r.issueAbout(SeverityWarning, codePICNotImported, col(colPIC), "people", pic, "The people of a project are not imported.")
+	}
+}
+
+func measureNote(measure string) string {
+	if measure == "" {
+		return ""
+	}
+	return "Cara ukur: " + measure
+}
+
+func joinLines(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "\n")
 }
 
 func newKPIPlan(obj *objPlan, existing *kpiState, name string) *kpiPlan {
@@ -565,14 +773,19 @@ func (p *planner) registerKPI(kp *kpiPlan, key string) {
 func (p *planner) planDetail() {
 	p.detailPlans = make([]*kpiPlan, len(p.fm.kpis))
 	hints := p.unitHints()
-	for i, fk := range p.fm.kpis {
+	for i := range p.fm.kpis {
+		fk := &p.fm.kpis[i]
 		col := func(k string) string {
 			if j, ok := fk.cols[k]; ok {
 				return colName(j)
 			}
 			return ""
 		}
-		obj := p.objByNorm[norm(fk.obj)]
+		if fk.project {
+			p.planProject(fk, col)
+			continue
+		}
+		obj, byCode := p.findObjective(fk)
 		objName := fk.obj
 		if obj != nil {
 			objName = obj.name
@@ -580,18 +793,13 @@ func (p *planner) planDetail() {
 		key := "kpi:" + objName + "/" + fk.name
 		if _, dup := p.kpiByKey[norm(key)]; dup && fk.name != "" && obj != nil {
 			e := &entity{kind: EntityKPI, key: key, name: fk.name}
-			p.newRow(SheetKPIDetail, fk.row, e).issue(SeverityError, "duplicate_key", col(colKPI), "name", "The KPI appears twice in this objective.")
+			p.newRow(fk.sheet, fk.row, e).issue(SeverityError, codeKPIDuplicate, col(colKPI), "name", "The KPI appears twice in this objective.")
 			continue
 		}
 		if obj == nil {
 			e := &entity{kind: EntityKPI, key: key, name: fk.name}
-			r := p.newRow(SheetKPIDetail, fk.row, e)
-			if fk.obj == "" {
-				r.issue(SeverityError, "required", col(colObjective), "objective_id", "Objective is required.")
-			} else {
-				r.issue(SeverityError, "unknown_objective", col(colObjective), "objective_id",
-					`Objective "`+cut(fk.obj, 100)+`" is neither in the objective table nor in the division's `+p.year()+` objectives.`)
-			}
+			p.newRow(fk.sheet, fk.row, e).issueAbout(SeverityError, codeUnknownObjective, col(colObjective), "objective_id", fk.obj,
+				`Objective "`+cut(fk.obj, 100)+`" is neither in the objective table nor in the division's `+p.year()+` objectives.`)
 			continue
 		}
 		if !slices.Contains(p.objOrder, obj) {
@@ -603,47 +811,107 @@ func (p *planner) planDetail() {
 		}
 		kp.vals.Name = fk.name
 		p.registerKPI(kp, key)
-		r := p.newRow(SheetKPIDetail, fk.row, kp.ent)
+		r := p.newRow(fk.sheet, fk.row, kp.ent)
 		kp.detailRow = r
 		p.detailPlans[i] = kp
+		if byCode {
+			r.issueAbout(SeverityWarning, codeObjectiveByCode, col(colObjective), "objective_id", obj.name,
+				`Matched to objective "`+cut(obj.name, maxIssueValue)+`" by its code.`)
+		}
 		if fk.name == "" {
 			kp.fieldErr["name"] = true
-			r.issue(SeverityError, "required", col(colKPI), "name", "KPI name is required.")
+			r.issue(SeverityError, codeKPIEmpty, col(colKPI), "name", "KPI name is required.")
 		} else if runes(fk.name) > maxNameLen {
 			kp.fieldErr["name"] = true
-			r.issue(SeverityError, "too_long", col(colKPI), "name", "At most 200 characters.")
+			r.issueAbout(SeverityError, codeKPINameTooLong, col(colKPI), "name", strconv.Itoa(maxNameLen), "At most 200 characters.")
 		}
 		p.applyCells(kp, r, fk.c, col, hints[i], false)
-		if c, ok := fk.c[colActivities]; ok && !c.blank() {
-			titles := splitActivities(c.raw)
-			if len(titles) > maxTasksPerCell {
-				r.issue(SeverityError, "too_many_rows", col(colActivities), "tasks", "At most 100 key activities per KPI.")
-				titles = titles[:maxTasksPerCell]
-			}
-			for _, t := range titles {
-				p.planTask(kp, t, fk.row, col(colActivities))
-			}
-		}
+		p.planActivities(r, &taskPlan{kpi: kp}, fk, col)
 	}
 }
 
-func (p *planner) planTask(kp *kpiPlan, title string, row int, col string) {
-	e := &entity{kind: EntityTask, key: "task:" + kp.obj.name + "/" + kp.vals.Name + "/" + title, name: title, parentKey: ptr(kp.ent.key)}
-	r := p.newRow(SheetKPIDetail, row, e)
-	if runes(title) > maxNameLen {
-		r.issue(SeverityError, "too_long", col, "tasks", "A key activity (task title) has at most 200 characters.")
+func (p *planner) planActivities(r *rowRef, parent *taskPlan, fk *fileKPI, col func(string) string) {
+	activities := splitActivities(fk.activities)
+	if len(activities) > maxTasksPerCell {
+		r.issueAbout(SeverityError, codeTooManyActivities, col(fk.taskCell), "tasks", strconv.Itoa(maxTasksPerCell), "At most 100 key activities per KPI or project.")
+		activities = activities[:maxTasksPerCell]
 	}
-	if kp.existing != nil {
-		for _, t := range kp.existing.tasks {
-			if norm(t.title) == norm(title) {
-				e.id = ptr(t.id)
-				break
-			}
+	for _, a := range activities {
+		task := *parent
+		p.planTask(&task, a, fk.sheet, col(fk.taskCell))
+	}
+}
+
+func (p *planner) planTask(tp *taskPlan, a fileActivity, sheetName, col string) {
+	title, shortened := activityTitle(a.text)
+	tp.title = title
+	parentKey, prefix, skipped := "", "", false
+	if tp.project != nil {
+		parentKey, prefix, skipped = tp.project.ent.key, tp.project.name, tp.project.ent.skipped
+		if tp.project.existing != nil {
+			tp.siblings = tp.project.existing.tasks
+		}
+	} else {
+		parentKey, prefix = tp.kpi.ent.key, tp.kpi.obj.name+"/"+tp.kpi.vals.Name
+		if tp.kpi.existing != nil {
+			tp.siblings = tp.kpi.existing.tasks
 		}
 	}
-	tp := &taskPlan{ent: e, kpi: kp, title: title}
-	kp.tasks = append(kp.tasks, tp)
+	tp.ent = &entity{kind: EntityTask, key: "task:" + prefix + "/" + title, name: title, parentKey: &parentKey, skipped: skipped}
+	r := p.newRow(sheetName, a.row, tp.ent)
 	p.tasks = append(p.tasks, tp)
+	if skipped {
+		return
+	}
+	for _, t := range tp.siblings {
+		if norm(t.title) == norm(title) {
+			tp.ent.id = ptr(t.id)
+			return
+		}
+	}
+	if tp.project != nil && tp.project.existing != nil && tp.project.existing.closed {
+		tp.ent.skipped = true
+		r.issue(SeverityWarning, codeProjectClosed, col, "project_id", "The project is closed; the task is skipped.")
+		return
+	}
+	if shortened {
+		tp.desc = ptr(a.text)
+		if runes(a.text) > maxTaskDesc {
+			r.issueAbout(SeverityError, codeTaskTooLong, col, "tasks", strconv.Itoa(maxTaskDesc), "A key activity has at most 10000 characters.")
+		}
+	}
+	if a.pic != "" {
+		ids, rest := p.matchPeople(a.pic)
+		tp.assignees = ids
+		warnUnmatchedPeople(r, rest, colName(a.picCol), "assignee_ids")
+	}
+}
+
+func warnUnmatchedPeople(r *rowRef, rest unmatchedPeople, col, field string) {
+	if rest.tooMany {
+		r.issueAbout(SeverityWarning, codePICTooMany, col, field, strconv.Itoa(maxImportPics), "The cell names more than 10 people; no PIC is set.")
+	}
+	if names := strings.Join(rest.unknown, ", "); names != "" {
+		r.issueAbout(SeverityWarning, codePICNotFound, col, field, names,
+			`No active member of the division matches "`+cut(names, 100)+`"; that PIC is not set.`)
+	}
+	if names := strings.Join(rest.ambiguous, ", "); names != "" {
+		r.issueAbout(SeverityWarning, codePICAmbiguous, col, field, names,
+			`Several active members of the division match "`+cut(names, 100)+`"; that PIC is not set.`)
+	}
+}
+
+func statesPercentTarget(c map[string]cell, unitHint *string) bool {
+	v, kind, ok := parseNumber(c[colTarget])
+	switch {
+	case !ok:
+		return false
+	case kind != numPlain:
+		return true
+	case v <= 0 || v > 1 || v == 1 && unitHint != nil:
+		return false
+	}
+	return textStatesPercent(c[colDefinition].raw, v*100)
 }
 
 func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func(string) string, unitHint *string, fromMain bool) {
@@ -651,19 +919,21 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		v, ok := c[k]
 		return v, ok && !v.blank()
 	}
-	fail := func(field, code, colKey, msg string) {
+	fail := func(field string, code IssueCode, colKey, value, msg string) {
 		kp.fieldErr[field] = true
-		r.issue(SeverityError, code, col(colKey), field, msg)
+		r.issueAbout(SeverityError, code, col(colKey), field, value, msg)
 	}
 	if v, ok := get(colUnit); ok {
 		u := trim(v.raw)
 		if runes(u) > maxUnitLen {
-			fail("unit", "too_long", colUnit, "At most 50 characters.")
+			fail("unit", codeUnitTooLong, colUnit, strconv.Itoa(maxUnitLen), "At most 50 characters.")
 		} else {
 			kp.vals.Unit = &u
 		}
-	} else if kp.existing == nil && kp.vals.Unit == nil {
+	} else if percent := statesPercentTarget(c, unitHint); kp.existing == nil && kp.vals.Unit == nil {
 		switch {
+		case percent:
+			kp.vals.Unit = ptr("%")
 		case unitHint != nil:
 			kp.vals.Unit = unitHint
 		default:
@@ -678,6 +948,11 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		}
 	}
 	pct := kp.vals.Unit != nil && kpiperiod.IsPercentUnit(*kp.vals.Unit)
+	if _, given := get(colUnit); !given && pct && unitHint != nil && !kpiperiod.IsPercentUnit(*unitHint) && statesPercentTarget(c, unitHint) {
+		kp.replacedUnit = unitHint
+		r.issueAbout(SeverityWarning, codeUnitFromPercent, col(colTarget), "unit", *unitHint,
+			`The target is a percentage, so the unit is % instead of "`+*unitHint+`".`)
+	}
 	number := func(k, field string) (*float64, bool) {
 		v, ok := get(k)
 		if !ok {
@@ -685,23 +960,28 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		}
 		f, kind, ok := parseNumber(v)
 		if !ok {
-			fail(field, "invalid_number", k, `"`+cut(trim(v.raw), 50)+`" is not a number.`)
+			code, msg := numberProblem(v)
+			fail(field, code, k, trim(v.raw), msg)
 			return nil, false
 		}
 		out, scaled := inUnit(f, kind, pct)
 		if scaled {
-			r.issueAbout(SeverityWarning, "percent_scaled", col(k), field, strconv.FormatFloat(out, 'f', -1, 64), strconv.FormatFloat(f, 'f', -1, 64)+" was read as "+strconv.FormatFloat(out, 'f', -1, 64)+"%.")
+			r.issueAbout(SeverityWarning, codePercentScaled, col(k), field, strconv.FormatFloat(out, 'f', -1, 64), strconv.FormatFloat(f, 'f', -1, 64)+" was read as "+strconv.FormatFloat(out, 'f', -1, 64)+"%.")
 		}
 		return &out, true
 	}
 	if v, ok := get(colDefinition); ok {
 		d := trim(v.raw)
 		if runes(d) > maxDefinitionLen {
-			fail("definition", "too_long", colDefinition, "At most 1000 characters.")
+			fail("definition", codeDefinitionTooLong, colDefinition, strconv.Itoa(maxDefinitionLen), "At most 1000 characters.")
 		} else {
-			kp.vals.Definition = &d
+			kp.vals.Definition, kp.fileDefinition = &d, &d
 		}
 	}
+	if v, ok := get(colMeasure); ok {
+		kp.measure = trim(v.raw)
+	}
+	kp.baselineCol, kp.targetCol = col(colBaseline), col(colTarget)
 	if _, present := c[colTarget]; present {
 		if t, ok := number(colTarget, "target"); ok {
 			kp.vals.Target = t
@@ -713,7 +993,7 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		if d, ok := parseDirection(v.raw); ok {
 			kp.vals.Direction = d
 		} else {
-			fail("direction", "invalid_value", colDirection, `Arah must be "Min" or "Maks".`)
+			fail("direction", codeDirectionInvalid, colDirection, trim(v.raw), `Arah must be "Min" or "Maks".`)
 		}
 	}
 	if b, ok := number(colBaseline, "baseline"); ok {
@@ -723,49 +1003,53 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		kp.fileActual, kp.actualCol = a, col(colActual)
 	}
 	if v, ok := get(colPIC); ok {
-		if ids, ok := p.matchPeople(trim(v.raw)); ok {
+		ids, rest := p.matchPeople(trim(v.raw))
+		if len(ids) > 0 {
 			kp.vals.PicID = &ids[0]
 			if len(ids) == 1 {
 				ids = keepSecondaryPics(ids[0], kp.vals.PicIDs)
 			}
 			kp.vals.PicIDs = ids
-		} else {
-			r.issueAbout(SeverityWarning, "pic_not_found", col(colPIC), "pic_id", trim(v.raw),
-				`No single active member of the division matches "`+cut(trim(v.raw), 100)+`"; the PIC is left unchanged.`)
 		}
+		warnUnmatchedPeople(r, rest, col(colPIC), "pic_id")
 	}
 	if v, ok := get(colFrequency); ok {
 		if f, ok := parseFrequency(v.raw); ok {
 			kp.vals.Frequency = f
+		} else if isWeekly(v.raw) {
+			kp.vals.Frequency = kpiperiod.Monthly
+			kp.notes = append(kp.notes, "Frekuensi: "+cut(trim(v.raw), 100))
+			r.issueAbout(SeverityWarning, codeFrequencyMonthly, col(colFrequency), "frequency", trim(v.raw),
+				`"`+cut(trim(v.raw), 100)+`" was read as monthly; the wording is kept in the definition.`)
 		} else {
-			fail("frequency", "invalid_value", colFrequency, `Frekuensi must be "Bulanan", "Kuartal" or "Tahunan".`)
+			fail("frequency", codeFrequencyInvalid, colFrequency, trim(v.raw), `Frekuensi must be "Bulanan", "Kuartal" or "Tahunan".`)
 		}
 	}
 	if v, ok := get(colAggregate); ok {
 		if a, ok := parseAggregation(v.raw); ok {
 			kp.vals.Aggregation = a
 		} else {
-			fail("aggregation", "invalid_value", colAggregate, `Agregasi must be "Total", "Rata-rata" or "Terakhir".`)
+			fail("aggregation", codeAggregationInvalid, colAggregate, trim(v.raw), `Agregasi must be "Total", "Rata-rata" or "Terakhir".`)
 		}
 	}
 	if v, ok := get(colTracking); ok {
 		if b, ok := parseYesNo(v.raw); ok {
 			kp.vals.TrackingOnly = b
 		} else {
-			fail("tracking_only", "invalid_value", colTracking, `"Hanya dipantau" must be "Ya" or "Tidak".`)
+			fail("tracking_only", codeTrackingOnlyInvalid, colTracking, trim(v.raw), `"Hanya dipantau" must be "Ya" or "Tidak".`)
 		}
 	}
 	if v, ok := get(colSource); ok {
 		if s, ok := parseSource(v.raw); ok {
 			kp.source = s
 		} else {
-			fail("actual_source", "invalid_value", colSource, `"Sumber aktual" must be "Realisasi", "Task selesai" or "Task selesai (%)".`)
+			fail("actual_source", codeSourceInvalid, colSource, trim(v.raw), `"Sumber aktual" must be "Realisasi", "Task selesai" or "Task selesai (%)".`)
 		}
 	}
 	if v, ok := get(colWeight); ok && !fromMain {
 		f, _, ok := parseNumber(v)
 		if !ok || f != math.Trunc(f) || f < 1 || f > 100 {
-			fail("weight", "invalid_number", colWeight, "Bobot must be a whole number from 1 to 100.")
+			fail("weight", codeWeightInvalid, colWeight, trim(v.raw), "Bobot must be a whole number from 1 to 100.")
 		} else {
 			kp.fileWeight = ptr(int32(f))
 		}
@@ -774,25 +1058,31 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 
 const maxImportPics = 10
 
-func (p *planner) matchPeople(s string) ([]uuid.UUID, bool) {
-	if id, ok := p.matchPerson(s); ok {
-		return []uuid.UUID{id}, true
+type unmatchedPeople struct {
+	unknown, ambiguous []string
+	tooMany            bool
+}
+
+func (p *planner) matchPeople(s string) (ids []uuid.UUID, rest unmatchedPeople) {
+	if hits := p.matchPerson(s); len(hits) == 1 {
+		return hits, rest
 	}
-	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' })
-	if len(parts) < 2 || len(parts) > maxImportPics {
-		return nil, false
+	parts := splitPeople(s)
+	if len(parts) > maxImportPics {
+		return nil, unmatchedPeople{tooMany: true}
 	}
-	out := make([]uuid.UUID, 0, len(parts))
 	for _, part := range parts {
-		id, ok := p.matchPerson(trim(part))
-		if !ok {
-			return nil, false
-		}
-		if !slices.Contains(out, id) {
-			out = append(out, id)
+		hits := p.matchPerson(part)
+		switch {
+		case len(hits) == 0:
+			rest.unknown = append(rest.unknown, part)
+		case len(hits) > 1:
+			rest.ambiguous = append(rest.ambiguous, part)
+		case !slices.Contains(ids, hits[0]):
+			ids = append(ids, hits[0])
 		}
 	}
-	return out, true
+	return ids, rest
 }
 
 func keepSecondaryPics(primary uuid.UUID, current []uuid.UUID) []uuid.UUID {
@@ -805,8 +1095,7 @@ func keepSecondaryPics(primary uuid.UUID, current []uuid.UUID) []uuid.UUID {
 	return out
 }
 
-func (p *planner) matchPerson(s string) (uuid.UUID, bool) {
-	var hit []uuid.UUID
+func (p *planner) matchPerson(s string) (hit []uuid.UUID) {
 	for _, u := range p.st.people {
 		if strings.EqualFold(u.email, s) {
 			hit = append(hit, u.id)
@@ -819,26 +1108,53 @@ func (p *planner) matchPerson(s string) (uuid.UUID, bool) {
 			}
 		}
 	}
-	if len(hit) != 1 {
-		return uuid.UUID{}, false
+	if bare := withoutPersonTitle(s); len(hit) == 0 && bare != "" {
+		for _, u := range p.st.people {
+			if withoutPersonTitle(u.name) == bare {
+				hit = append(hit, u.id)
+			}
+		}
 	}
-	return hit[0], true
+	return hit
 }
 
 type mainMatch struct {
 	detail int
 	db     *kpiState
 	fuzzy  bool
+	byCode bool
+}
+
+func (p *planner) detailByNo(no float64) int {
+	hit := -1
+	for i, k := range p.fm.kpis {
+		if k.project || k.no == nil || float64(*k.no) != no {
+			continue
+		}
+		if hit >= 0 {
+			if p.fm.kpis[hit].sheet != k.sheet {
+				return -1
+			}
+			continue
+		}
+		hit = i
+	}
+	return hit
+}
+
+func oneOf(hits []int) int {
+	if len(hits) == 1 {
+		return hits[0]
+	}
+	return -1
 }
 
 func (p *planner) matchMain(r fileMain) mainMatch {
 	none := mainMatch{detail: -1}
 	if v, ok := r.c[colDetailNo]; ok && !v.blank() {
 		if f, _, ok := parseNumber(v); ok {
-			for i, k := range p.fm.kpis {
-				if k.no != nil && float64(*k.no) == f {
-					return mainMatch{detail: i}
-				}
+			if i := p.detailByNo(f); i >= 0 {
+				return mainMatch{detail: i}
 			}
 		}
 	}
@@ -847,43 +1163,70 @@ func (p *planner) matchMain(r fileMain) mainMatch {
 		objNorm = norm(stripNumber(v.raw))
 	}
 	p.detailIndex()
-	name := norm(r.name)
-	var hits []int
-	for i := range p.fm.kpis {
-		if p.detailNorm[i] == name && (objNorm == "" || p.detailObjNorm[i] == objNorm) {
-			hits = append(hits, i)
-		}
-	}
-	if len(hits) == 1 {
-		return mainMatch{detail: hits[0]}
-	}
-	if len(hits) > 1 {
-		return none
-	}
-	var dbHits []*kpiState
-	for _, o := range p.st.objectives {
-		if objNorm != "" && norm(o.name) != objNorm && norm(stripNumber(o.name)) != objNorm {
-			continue
-		}
-		for _, k := range o.kpis {
-			if norm(k.vals.Name) == name {
-				dbHits = append(dbHits, k)
+	name, key, code := norm(r.name), norm(stripNumber(r.name)), codeOf(r.name)
+	inDetail := func(matches func(i int) bool) []int {
+		var hits []int
+		for i := range p.fm.kpis {
+			if !p.fm.kpis[i].project && (objNorm == "" || p.detailObjNorm[i] == objNorm) && matches(i) {
+				hits = append(hits, i)
 			}
 		}
+		return hits
+	}
+	inDivision := func(matches func(stored string) bool) []*kpiState {
+		var hits []*kpiState
+		for _, o := range p.st.objectives {
+			if objNorm != "" && norm(o.name) != objNorm && norm(stripNumber(o.name)) != objNorm {
+				continue
+			}
+			for _, k := range o.kpis {
+				if matches(k.vals.Name) {
+					hits = append(hits, k)
+				}
+			}
+		}
+		return hits
+	}
+	hits := inDetail(func(i int) bool { return p.detailNorm[i] == name })
+	if len(hits) == 0 {
+		hits = inDetail(func(i int) bool { return p.detailKey[i] == key })
+	}
+	if len(hits) > 1 && key != name {
+		if i := p.detailByNo(float64(numberOf(r.name))); slices.Contains(hits, i) {
+			hits = []int{i}
+		}
+	}
+	if len(hits) > 0 {
+		return mainMatch{detail: oneOf(hits)}
+	}
+	dbHits := inDivision(func(stored string) bool { return norm(stored) == name })
+	if len(dbHits) == 0 {
+		dbHits = inDivision(func(stored string) bool { return norm(stripNumber(stored)) == key })
 	}
 	if len(dbHits) == 1 {
 		return mainMatch{detail: -1, db: dbHits[0]}
 	}
-	words := tokens(r.name)
-	if len(words) >= 2 && len(dbHits) == 0 {
-		hits = hits[:0]
-		for i := range p.fm.kpis {
-			if subset(words, p.detailTokens[i]) && (objNorm == "" || p.detailObjNorm[i] == objNorm) {
-				hits = append(hits, i)
-			}
+	if len(dbHits) > 1 {
+		return none
+	}
+	if code != "" {
+		if i := oneOf(inDetail(func(i int) bool { return p.detailCode[i] == code })); i >= 0 {
+			return mainMatch{detail: i, byCode: true}
 		}
-		if len(hits) == 1 {
-			return mainMatch{detail: hits[0], fuzzy: true}
+		if ks := inDivision(func(stored string) bool { return codeOf(stored) == code }); len(ks) == 1 {
+			return mainMatch{detail: -1, db: ks[0], byCode: true}
+		}
+	}
+	words := tokens(r.name)
+	if len(words) >= 2 {
+		if i := oneOf(inDetail(func(i int) bool { return subset(words, p.detailTokens[i]) })); i >= 0 {
+			return mainMatch{detail: i, fuzzy: true}
+		}
+	}
+	core := significant(words)
+	if len(core) >= 2 {
+		if i := oneOf(inDetail(func(i int) bool { return subset(core, p.detailCore[i]) })); i >= 0 {
+			return mainMatch{detail: i, fuzzy: true}
 		}
 	}
 	return none
@@ -931,7 +1274,7 @@ func (p *planner) planMain() {
 			kp = p.detailPlans[m.detail]
 			if kp == nil {
 				e := &entity{kind: EntityKPI, key: "kpi:?/" + fr.name, name: fr.name}
-				p.newRow(SheetKPIMain, fr.row, e).issue(SeverityError, "unknown_kpi", "A", "name",
+				p.newRow(SheetKPIMain, fr.row, e).issueAbout(SeverityError, codeUnknownKPI, "A", "name", strconv.Itoa(p.fm.kpis[m.detail].row),
 					"The matching KPI Detail row (row "+strconv.Itoa(p.fm.kpis[m.detail].row)+") has an error.")
 				continue
 			}
@@ -946,7 +1289,7 @@ func (p *planner) planMain() {
 			obj := p.monitoringObjective()
 			if obj == nil {
 				e := &entity{kind: EntityKPI, key: "kpi:?/" + fr.name, name: fr.name}
-				p.newRow(SheetKPIMain, fr.row, e).issue(SeverityError, "out_of_range", "", "monitoring_objective_no",
+				p.newRow(SheetKPIMain, fr.row, e).issueAbout(SeverityError, codeMonitoringObjectiveMissing, "", "monitoring_objective_no", strconv.Itoa(max(p.opts.MonitoringObjectiveNo, 1)),
 					"This row matches no KPI of KPI Detail and monitoring_objective_no ("+strconv.Itoa(max(p.opts.MonitoringObjectiveNo, 1))+") is not an objective of the file.")
 				continue
 			}
@@ -966,7 +1309,7 @@ func (p *planner) planMain() {
 		}
 		r := p.newRow(SheetKPIMain, fr.row, kp.ent)
 		if prev, dup := claimed[kp]; dup {
-			r.issue(SeverityError, "duplicate_key", "A", "name", "Row "+strconv.Itoa(prev)+" already maps to this KPI.")
+			r.issueAbout(SeverityError, codeKPIRowDuplicate, "A", "name", strconv.Itoa(prev), "Row "+strconv.Itoa(prev)+" already maps to this KPI.")
 			continue
 		}
 		claimed[kp] = fr.row
@@ -974,19 +1317,25 @@ func (p *planner) planMain() {
 		if m.fuzzy {
 			r.issueAbout(SeverityWarning, codeMatchedFuzzy, "A", "name", kp.vals.Name, `Matched to KPI "`+cut(kp.vals.Name, 200)+`" by its words; add "No KPI Detail" to be sure.`)
 		}
+		if m.byCode {
+			r.issueAbout(SeverityWarning, codeMatchedByCode, "A", "name", kp.vals.Name, `Matched to KPI "`+cut(kp.vals.Name, 200)+`" by its code.`)
+		}
 		if created {
 			if runes(fr.name) > maxNameLen {
 				kp.fieldErr["name"] = true
-				r.issue(SeverityError, "too_long", "A", "name", "At most 200 characters.")
+				r.issueAbout(SeverityError, codeKPINameTooLong, "A", "name", strconv.Itoa(maxNameLen), "At most 200 characters.")
 			}
 			p.applyCells(kp, r, fr.c, col, nil, true)
 		} else {
 			if v, ok := fr.c[colAggregate]; ok && !v.blank() {
 				if a, ok := parseAggregation(v.raw); ok {
+					if a == kpiperiod.Sum && kp.replacedUnit != nil {
+						a = kpiperiod.Average
+					}
 					kp.vals.Aggregation = a
 				} else {
 					kp.fieldErr["aggregation"] = true
-					r.issue(SeverityError, "invalid_value", col(colAggregate), "aggregation", `Agregasi must be "Total", "Rata-rata" or "Terakhir".`)
+					r.issueAbout(SeverityError, codeAggregationInvalid, col(colAggregate), "aggregation", trim(v.raw), `Agregasi must be "Total", "Rata-rata" or "Terakhir".`)
 				}
 			}
 			if v, ok := fr.c[colUnit]; ok && !v.blank() && kp.existing == nil && kp.vals.Unit == nil && runes(trim(v.raw)) <= maxUnitLen {
@@ -1013,16 +1362,17 @@ func (p *planner) planCheckins(kp *kpiPlan, fr fileMain) {
 		v, kind, ok := parseNumber(c)
 		if !ok {
 			e.name = per.Label
-			r.issue(SeverityError, "invalid_number", col, "value", `"`+cut(trim(c.raw), 50)+`" is not a number.`)
+			code, msg := numberProblem(c)
+			r.issueAbout(SeverityError, code, col, "value", trim(c.raw), msg)
 			continue
 		}
 		v, scaled := inUnit(v, kind, pct)
 		e.name = checkinName(per, v)
 		if scaled {
-			r.issueAbout(SeverityWarning, "percent_scaled", col, "value", strconv.FormatFloat(v, 'f', -1, 64), "Read as "+strconv.FormatFloat(v, 'f', -1, 64)+"%.")
+			r.issueAbout(SeverityWarning, codePercentScaled, col, "value", strconv.FormatFloat(v, 'f', -1, 64), "Read as "+strconv.FormatFloat(v, 'f', -1, 64)+"%.")
 		}
 		if (mi-1)%f.Months() != 0 {
-			r.issue(SeverityError, "invalid_value", col, "period_start",
+			r.issueAbout(SeverityError, codeValueOutsidePeriodStart, col, "period_start", monthLabels[mi-1],
 				monthLabels[mi-1]+" is not the start of a "+string(f)+" period; put the value in the first month of the period.")
 			continue
 		}
@@ -1040,7 +1390,7 @@ func checkinName(per kpiperiod.Period, v float64) string {
 
 func (p *planner) planCheckin(kp *kpiPlan, r *rowRef, col string, per kpiperiod.Period, v float64) {
 	if per.Start.After(p.today) {
-		r.issue(SeverityError, "out_of_range", col, "period_start", per.Label+" has not started yet.")
+		r.issueAbout(SeverityError, codePeriodNotStarted, col, "period_start", per.Label, per.Label+" has not started yet.")
 		return
 	}
 	cp := &checkinPlan{ent: r.ent, kpi: kp, period: per, value: v}
@@ -1117,7 +1467,7 @@ func (p *planner) finalizeKPIs() {
 		switch {
 		case kp.hasValues && kp.source != "" && kp.source != sourceCheckins:
 			kp.fieldErr["actual_source"] = true
-			r.issue(SeverityError, "invalid_value", "", "actual_source", `The KPI has monthly values in "KPI Utama" but "Sumber aktual" is not "Realisasi".`)
+			r.issue(SeverityError, codeSourceConflictsWithValues, "", "actual_source", `The KPI has monthly values in "KPI Utama" but "Sumber aktual" is not "Realisasi".`)
 		case kp.hasValues:
 			kp.vals.Source = sourceCheckins
 		case kp.source != "":
@@ -1129,14 +1479,20 @@ func (p *planner) finalizeKPIs() {
 				unit = *kp.vals.Unit
 			}
 			kp.vals.Aggregation = kpiperiod.DefaultAggregation(unit)
+			if kp.scoredWithBaseline() && kp.vals.Aggregation == kpiperiod.Sum {
+				kp.vals.Aggregation = kpiperiod.Latest
+			}
 		}
 		if !kp.vals.Frequency.Valid() {
 			kp.vals.Frequency = kpiperiod.DefaultFrequency
 		}
 		if ex := kp.existing; ex != nil && len(ex.checkins) > 0 && ex.vals.Frequency != kp.vals.Frequency {
 			kp.fieldErr["frequency"] = true
-			r.issue(SeverityError, "kpi_frequency_locked", "", "frequency", "The KPI has period actuals; its frequency cannot change.")
+			r.issue(SeverityError, codeKPIFrequencyLocked, "", "frequency", "The KPI has period actuals; its frequency cannot change.")
 		}
+		p.noteBaselineOfSum(kp, r)
+		p.noteMaximumOfMonitoring(kp, r)
+		p.composeDefinition(kp, r)
 		p.planFileActual(kp, r)
 		p.validateKPI(kp, r)
 		if ex := kp.existing; ex != nil {
@@ -1164,6 +1520,74 @@ func (p *planner) finalizeKPIs() {
 	p.planWeights()
 }
 
+func (kp *kpiPlan) scoredWithBaseline() bool {
+	return kp.vals.Source == sourceCheckins && !kp.vals.monitoring() && kp.vals.Baseline != nil && *kp.vals.Baseline != 0
+}
+
+func (kp *kpiPlan) numberText(v float64) string {
+	s := strconv.FormatFloat(v, 'f', -1, 64)
+	if kp.vals.Unit != nil && kpiperiod.IsPercentUnit(*kp.vals.Unit) {
+		return s + "%"
+	}
+	return s
+}
+
+func (p *planner) noteBaselineOfSum(kp *kpiPlan, r *rowRef) {
+	if !kp.scoredWithBaseline() || kp.vals.Aggregation != kpiperiod.Sum || kp.fieldErr["baseline"] {
+		return
+	}
+	text := kp.numberText(*kp.vals.Baseline)
+	kp.notes = append(kp.notes, "Hasil "+strconv.Itoa(p.opts.Year-1)+": "+text)
+	kp.vals.Baseline = nil
+	if kp.existing != nil && kp.existing.vals.Baseline != nil && *kp.existing.vals.Baseline == 0 {
+		kp.vals.Baseline = kp.existing.vals.Baseline
+	}
+	r.issueAbout(SeverityWarning, codeBaselineNoted, kp.baselineCol, "baseline", text,
+		"A KPI that sums its period actuals starts every year at 0; the baseline "+text+" is kept in the definition.")
+}
+
+func (p *planner) noteMaximumOfMonitoring(kp *kpiPlan, r *rowRef) {
+	v := &kp.vals
+	if kp.existing != nil || kp.detailRow != nil || !v.TrackingOnly || v.Direction != directionLower ||
+		v.Baseline != nil || v.Target == nil || *v.Target < 0 {
+		return
+	}
+	text := kp.numberText(*v.Target)
+	kp.notes = append(kp.notes, "Target maksimal: "+text)
+	v.Target = nil
+	r.issueAbout(SeverityWarning, codeTargetNoted, kp.targetCol, "target", text,
+		"A maximum without a baseline cannot be a target; "+text+" is kept in the definition.")
+}
+
+func (p *planner) composeDefinition(kp *kpiPlan, r *rowRef) {
+	if kp.fieldErr["definition"] || kp.measure == "" && len(kp.notes) == 0 {
+		return
+	}
+	body := ""
+	switch {
+	case kp.fileDefinition != nil || kp.measure != "":
+		if kp.fileDefinition != nil {
+			body = *kp.fileDefinition
+		}
+		body = joinLines(body, measureNote(kp.measure))
+	case kp.vals.Definition != nil:
+		body = *kp.vals.Definition
+	}
+	lines := strings.Split(body, "\n")
+	tail := joinLines(slices.DeleteFunc(slices.Clone(kp.notes), func(n string) bool { return slices.Contains(lines, n) })...)
+	room := maxDefinitionLen
+	if tail != "" {
+		room -= runes(tail) + 1
+	}
+	if runes(body) > room {
+		body = cutAtWord(body, room)
+		r.issue(SeverityWarning, codeDefinitionCut, "", "definition", "The definition was shortened to 1000 characters.")
+	}
+	if d := joinLines(body, tail); d != "" {
+		kp.vals.Definition = &d
+	}
+}
+
 func (p *planner) validateKPI(kp *kpiPlan, r *rowRef) {
 	v := kp.vals
 	if v.Target != nil && !kp.fieldErr["target"] && !kp.fieldErr["baseline"] {
@@ -1171,23 +1595,32 @@ func (p *planner) validateKPI(kp *kpiPlan, r *rowRef) {
 		if v.Baseline != nil {
 			b = *v.Baseline
 		}
+		baseline := kp.numberText(b)
 		switch {
 		case *v.Target == b:
 			kp.fieldErr["target"] = true
-			r.issue(SeverityError, "target_equals_baseline", "", "target", "The target must differ from the baseline.")
-		case (v.Direction == directionHigher && *v.Target < b) || (v.Direction == directionLower && *v.Target > b):
+			r.issueAbout(SeverityError, codeTargetEqualsBaseline, kp.targetCol, "target", baseline, "The target must differ from the baseline.")
+		case v.Direction == directionHigher && *v.Target < b:
 			kp.fieldErr["target"] = true
-			r.issue(SeverityError, "direction_mismatch", "", "target", `The target must be above the baseline for "Min" and below it for "Maks".`)
+			r.issueAbout(SeverityError, codeTargetBelowBaseline, kp.targetCol, "target", baseline, `Arah is "Min" but the target is below the baseline.`)
+		case v.Direction == directionLower && *v.Target > b && v.Baseline == nil:
+			kp.fieldErr["target"] = true
+			r.issue(SeverityError, codeMaximumWithoutBaseline, kp.targetCol, "target", `Arah is "Maks" but there is no baseline.`)
+		case v.Direction == directionLower && *v.Target > b:
+			kp.fieldErr["target"] = true
+			r.issueAbout(SeverityError, codeTargetAboveBaseline, kp.targetCol, "target", baseline, `Arah is "Maks" but the target is above the baseline.`)
 		}
 	}
 	if v.Source == sourceTasksPct {
 		for _, x := range []struct {
-			f string
-			v *float64
-		}{{"baseline", v.Baseline}, {"target", v.Target}} {
+			f    string
+			code IssueCode
+			col  string
+			v    *float64
+		}{{"baseline", codeBaselineNotPercent, kp.baselineCol, v.Baseline}, {"target", codeTargetNotPercent, kp.targetCol, v.Target}} {
 			if x.v != nil && (*x.v < 0 || *x.v > 100) && !kp.fieldErr[x.f] {
 				kp.fieldErr[x.f] = true
-				r.issue(SeverityError, "out_of_range", "", x.f, "Must be 0 to 100 for \"Task selesai (%)\".")
+				r.issueAbout(SeverityError, x.code, x.col, x.f, strconv.FormatFloat(*x.v, 'f', -1, 64), "Must be 0 to 100 for \"Task selesai (%)\".")
 			}
 		}
 	}
@@ -1204,8 +1637,20 @@ func (p *planner) validateKPI(kp *kpiPlan, r *rowRef) {
 			continue
 		}
 		kp.fieldErr[fe.Field] = true
-		r.issue(SeverityError, fe.Code, "", fe.Field, fe.Message)
+		r.issue(SeverityError, ruleCode(fe), "", fe.Field, fe.Message)
 	}
+}
+
+func ruleCode(fe apperr.FieldError) IssueCode {
+	switch fe.Code {
+	case objectives.CodeKpiSumBaselineNotZero:
+		return codeSumBaselineNotZero
+	case objectives.CodeKpiTargetEqualsBaseline:
+		return codeTargetEqualsBaseline
+	case "out_of_range":
+		return codeNumberTooLarge
+	}
+	return codeKPIRuleBroken
 }
 
 func (p *planner) planWeights() {
@@ -1231,7 +1676,7 @@ func (p *planner) planWeights() {
 				items = append(items, item{kp: kp, vals: kp.vals})
 				created++
 				if len(items) > objectives.MaxKPIsPerObjective {
-					kp.row().issue(SeverityError, "kpi_limit_reached", "", "name", "An objective has at most 50 KPIs.")
+					kp.row().issueAbout(SeverityError, codeKPILimitReached, "", "name", strconv.Itoa(objectives.MaxKPIsPerObjective), "An objective has at most 50 KPIs.")
 				}
 				kp.position = op.nextPos
 				op.nextPos++
@@ -1268,7 +1713,7 @@ func (p *planner) planWeights() {
 		switch {
 		case allWeights && sum != 100:
 			for _, it := range scored {
-				it.kp.row().issue(SeverityError, codeWeightsNot100, "", "weight",
+				it.kp.row().issueAbout(SeverityError, codeWeightsNot100, "", "weight", strconv.Itoa(int(sum)),
 					"The Bobot of the scored KPIs of this objective total "+strconv.Itoa(int(sum))+", not 100.")
 				break
 			}

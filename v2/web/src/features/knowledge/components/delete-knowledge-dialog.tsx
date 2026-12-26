@@ -57,7 +57,7 @@ export default function DeleteKnowledgeDialog({
         onOpenChange(next);
       }}
       title={t`Delete document “${name}”?`}
-      description={t`This can’t be undone.`}
+      description={t`Can’t be undone`}
       confirmLabel={t`Delete document`}
       cancelLabel={t`Cancel`}
       destructive

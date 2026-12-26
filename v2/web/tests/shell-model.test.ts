@@ -174,7 +174,7 @@ describe("rail items per role (ADR 0050)", () => {
 
   test("Manager", () => {
     expect(rail(manager)).toEqual({
-      main: ["reviews", "tasks", "my-kpis", "org-space"],
+      main: ["org-space", "reviews", "tasks", "my-kpis"],
       more: ["knowledge"],
       installation: [],
     });
@@ -183,7 +183,7 @@ describe("rail items per role (ADR 0050)", () => {
 
   test("Admin who is a member of the active division", () => {
     expect(rail(adminMember)).toEqual({
-      main: ["tasks", "my-kpis", "org-space", "reviews"],
+      main: ["org-space", "reviews", "tasks", "my-kpis"],
       more: ["knowledge"],
       installation: [],
     });
@@ -269,7 +269,7 @@ describe("rail items per role (ADR 0050)", () => {
       active_division_id: null,
       permissions: managerPermissions,
     });
-    expect(rail(lonelyManager).main).toEqual(["reviews", "org-space"]);
+    expect(rail(lonelyManager).main).toEqual(["org-space", "reviews"]);
     const lonelyAdmin = viewer({
       tenant_role: "admin",
       memberships: [],
@@ -563,6 +563,18 @@ describe("KPI pages follow the space they were opened from", () => {
       orgPanel: "org-divisions",
       workPanel: null,
     });
+  });
+});
+
+describe("a person's final score", () => {
+  test("belongs to Performance, or to My KPIs when opened from there", () => {
+    expect(activeItemsOf(manager, "/scores/u1", "/overview")).toEqual({
+      rail: "org-space",
+      orgPanel: "overview",
+      workPanel: null,
+    });
+    expect(activeItemsOf(manager, "/scores/u1", "/my-kpis").rail).toBe("my-kpis");
+    expect(activeItemsOf(staff, "/scores/u1", "/my-kpis").rail).toBe("my-kpis");
   });
 });
 

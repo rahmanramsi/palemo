@@ -23,7 +23,7 @@ export function OverviewFrame({
   children: ReactNode;
 }) {
   const list = useListSearch();
-  const setYear = (next: number | undefined) => list.setFilters({ year: next });
+  const setYear = (next: number) => list.setFilters({ year: next });
   return (
     <PageFrame
       title={title}

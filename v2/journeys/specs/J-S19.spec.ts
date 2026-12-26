@@ -1,4 +1,4 @@
-import { taskActivity } from "../lib/detail";
+import { taskComments } from "../lib/detail";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import {
@@ -24,12 +24,12 @@ test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk",
   let sup: Page;
 
   const followButton = (name: "Follow" | "Unfollow") =>
-    taskActivity(page.getByRole("main")).getByRole("button", { name, exact: true });
+    taskComments(page.getByRole("main")).getByRole("button", { name, exact: true });
 
   const expectFollowState = async (name: "Follow" | "Unfollow") => {
     await searchTasks(page, title);
     const detail = await openTaskDetail(page, title);
-    await expect(taskActivity(detail).getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(taskComments(detail).getByRole("button", { name, exact: true })).toBeVisible();
     await backToBoard(page, title);
   };
 
@@ -42,7 +42,7 @@ test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk",
       await supervisorCreatesTask(sup, title);
     });
 
-    await j.step(2, "Staff: Tasks › cari judul › buka kartu › Activity › Follow", async () => {
+    await j.step(2, "Staff: Tasks › cari judul › buka kartu › Comments › Follow", async () => {
       await openTasks(j);
       await searchTasks(page, title);
       const detail = await openTaskDetail(page, title);

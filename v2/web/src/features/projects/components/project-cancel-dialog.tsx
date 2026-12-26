@@ -67,7 +67,7 @@ export default function ProjectCancelDialog({
         onOpenChange(next);
       }}
       title={t`Cancel project “${name}”?`}
-      description={t`The project becomes view only until it is made active again.`}
+      description={t`The project stays locked until reactivated`}
       confirmLabel={t`Cancel project`}
       cancelLabel={t`Keep project`}
       destructive

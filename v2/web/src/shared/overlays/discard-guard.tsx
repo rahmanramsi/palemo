@@ -5,19 +5,25 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { consumeDiscardGuardBypass } from "@/shared/overlays/use-overlay-param";
 
+type GuardedLocation = { pathname: string; search: unknown };
+
 export function DiscardChangesGuard({
   dirty,
   allowSamePath = false,
+  allows,
   cancel,
 }: {
   dirty: boolean;
   allowSamePath?: boolean;
+  allows?: (current: GuardedLocation, next: GuardedLocation) => boolean;
   cancel?: DiscardCancelRequest;
 }) {
   const { t } = useLingui();
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
-      allowSamePath && current.pathname === next.pathname ? false : !consumeDiscardGuardBypass(),
+      (allowSamePath && current.pathname === next.pathname) || allows?.(current, next)
+        ? false
+        : !consumeDiscardGuardBypass(),
     disabled: !dirty,
     enableBeforeUnload: dirty,
     withResolver: true,
@@ -35,7 +41,7 @@ export function DiscardChangesGuard({
         else if (asking) cancel.onKeep();
       }}
       title={t`Discard changes?`}
-      description={<Trans>Unsaved changes will be lost.</Trans>}
+      description={<Trans>Unsaved changes will be lost</Trans>}
       confirmLabel={<Trans>Discard changes</Trans>}
       destructive
       onConfirm={discard}

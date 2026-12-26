@@ -22,7 +22,7 @@ const bodyWidths = {
   full: "",
   form: "*:max-w-3xl",
   column: "mx-auto w-full max-w-6xl",
-  task: "mx-auto w-full max-w-3xl sm:px-[clamp(1.5rem,11%,4.625rem)]",
+  task: "mx-auto w-full max-w-3xl sm:px-[clamp(1.5rem,11%,4.625rem)] pointer-fine:ps-[clamp(3.75rem,11%,4.625rem)]",
 } as const;
 
 const minHeightClass = "min-h-[calc(100dvh-env(safe-area-inset-top,0px))]";

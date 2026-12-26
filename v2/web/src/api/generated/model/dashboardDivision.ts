@@ -25,10 +25,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AchievementPercent } from './achievementPercent.ts';
-import type { DashboardKpiItem } from './dashboardKpiItem.ts';
-import type { DashboardObjectiveItem } from './dashboardObjectiveItem.ts';
+import type { DashboardMonth } from './dashboardMonth.ts';
 import type { DashboardProjectItem } from './dashboardProjectItem.ts';
 import type { DashboardTaskItem } from './dashboardTaskItem.ts';
+import type { DashboardYearObjective } from './dashboardYearObjective.ts';
+import type { DashboardYearProject } from './dashboardYearProject.ts';
 import type { DivisionRef } from './divisionRef.ts';
 import type { RiskCounts } from './riskCounts.ts';
 
@@ -55,16 +56,46 @@ export interface DashboardDivision {
      * @maximum 2147483647
      */
   overdue_task_count: number;
+  /** As `DashboardDivisionSummary.score`. */
+  score: AchievementPercent | null;
   /**
-     * Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`.
-     * @maxItems 10
+     * As `DashboardDivisionSummary.project_points`.
+     * @minimum 0
+     * @maximum 20
      */
-  top_objectives: DashboardObjectiveItem[];
+  project_points: number;
   /**
-     * KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`.
-     * @maxItems 10
+     * @minimum 0
+     * @maximum 2147483647
      */
-  top_kpis: DashboardKpiItem[];
+  projects_on_time: number;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  projects_counted: number;
+  /**
+     * January to December. `achievement` ends at the last month with an actual, where it equals `objective_achievement`; `expected` covers the same KPIs and continues to December.
+     * @minItems 12
+     * @maxItems 12
+     */
+  months: DashboardMonth[];
+  /**
+     * Measured, scored KPIs whose actual is counted from finished tasks. They have no history, so `months` holds them from the last measured month only.
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  kpis_counted_from_tasks: number;
+  /**
+     * Every objective of `year` with its KPIs, in name order.
+     * @maxItems 5000
+     */
+  year_objectives: DashboardYearObjective[];
+  /**
+     * The projects behind `projects_counted`, by due date.
+     * @maxItems 5000
+     */
+  year_projects: DashboardYearProject[];
   /** @maxItems 10 */
   top_projects: DashboardProjectItem[];
   /**

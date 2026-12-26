@@ -112,7 +112,7 @@ func pctOut(p *float64) nullable.Nullable[float64] {
 	if p == nil {
 		return nullable.NewNullNullable[float64]()
 	}
-	return nullable.NewNullableWithValue(round1(*p))
+	return nullable.NewNullableWithValue(progress.Round1(*p))
 }
 
 func objPeriodsToFillOut(ctx context.Context, st kpiperiod.Status) []gen.KpiPeriodToFill {
@@ -392,6 +392,7 @@ func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisReques
 		return nil, err
 	}
 	lp.NeedsCheckin = pr.NeedsCheckin
+	lp.WithoutPic = pr.WithoutPic != nil && *pr.WithoutPic
 	page, err := h.objSvc(ctx).ListKPIsAcross(ctx, lp)
 	if err != nil {
 		return nil, err

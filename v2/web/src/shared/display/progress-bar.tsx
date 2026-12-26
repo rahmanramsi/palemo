@@ -1,3 +1,5 @@
+import { useLingui } from "@lingui/react/macro";
+
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -7,6 +9,7 @@ export function ProgressBar({
   showValue = true,
   stacked = false,
   emptyAtStart = false,
+  expected = null,
   className,
 }: {
   value: number | null;
@@ -14,12 +17,17 @@ export function ProgressBar({
   showValue?: boolean;
   stacked?: boolean;
   emptyAtStart?: boolean;
+  expected?: number | null | undefined;
   className?: string;
 }) {
+  const { t } = useLingui();
   const format = useFormat();
   const valueFirst = emptyAtStart && value === null;
   const barPercentClamped = value === null ? 0 : Math.min(100, Math.max(0, value));
   const text = value === null ? "–" : format.percent(value);
+  const marker = value === null || expected === null ? null : Math.min(100, Math.max(0, expected));
+  const expectedText = marker === null ? "" : format.percent(marker);
+  const spoken = marker === null ? text : t`${text}, expected ${expectedText}`;
   return (
     <div
       className={cn(
@@ -35,17 +43,27 @@ export function ProgressBar({
         aria-valuemax={100}
         {...(value === null
           ? {}
-          : { "aria-valuenow": Math.round(barPercentClamped * 10) / 10, "aria-valuetext": text })}
-        className={cn(
-          "h-2 overflow-hidden rounded-full",
-          value === null ? "bg-transparent" : "bg-muted",
-          stacked ? "w-full" : "min-w-6 flex-1",
-        )}
+          : { "aria-valuenow": Math.round(barPercentClamped * 10) / 10, "aria-valuetext": spoken })}
+        className={cn("relative h-2", stacked ? "w-full" : "min-w-6 flex-1")}
       >
         <div
-          className="h-full origin-left rounded-full bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none"
-          style={{ transform: `scaleX(${barPercentClamped / 100})` }}
-        />
+          className={cn(
+            "h-full overflow-hidden rounded-full",
+            value === null ? "bg-transparent" : "bg-muted",
+          )}
+        >
+          <div
+            className="h-full origin-left rounded-full bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{ transform: `scaleX(${barPercentClamped / 100})` }}
+          />
+        </div>
+        {marker === null ? null : (
+          <span
+            data-expected-marker=""
+            className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-1 ring-card"
+            style={{ insetInlineStart: `${marker}%` }}
+          />
+        )}
       </div>
       {showValue ? (
         <span

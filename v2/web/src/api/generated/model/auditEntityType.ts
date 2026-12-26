@@ -37,6 +37,7 @@ export const AuditEntityType = {
   knowledge_item: 'knowledge_item',
   kpi: 'kpi',
   objective: 'objective',
+  personal_score: 'personal_score',
   project: 'project',
   project_template: 'project_template',
   recurring_series: 'recurring_series',

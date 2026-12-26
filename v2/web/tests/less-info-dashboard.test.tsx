@@ -25,6 +25,8 @@ import { meQueryKey } from "../src/api/me-session";
 import { SessionProvider } from "../src/app/session";
 import { isoWeekOf, shiftIsoWeek } from "../src/features/dashboard/calendar";
 import { AsOfLine } from "../src/features/dashboard/components/dashboard-controls";
+import { AchievementByMonth } from "@/features/dashboard/components/achievement-by-month";
+import { YearObjectives } from "@/features/dashboard/components/year-objectives";
 import { DivisionTopLists } from "../src/features/dashboard/components/division-top-lists";
 import { DashboardOverviewPage } from "../src/features/dashboard/components/overview-page";
 import { WeekPicker } from "../src/features/dashboard/components/week-picker";
@@ -217,8 +219,14 @@ describe("top lists", () => {
     kpis: counts(),
     projects: counts(),
     overdue_task_count: 0,
-    top_objectives: [],
-    top_kpis: [],
+    score: null,
+    project_points: 0,
+    projects_on_time: 0,
+    projects_counted: 0,
+    months: [],
+    kpis_counted_from_tasks: 0,
+    year_objectives: [],
+    year_projects: [],
     top_projects: [],
     top_overdue_tasks: [],
     kpis_needing_checkin: 0,
@@ -227,34 +235,64 @@ describe("top lists", () => {
     kpis_checkin_overdue: 0,
     ...over,
   });
-  const lists = (over: Partial<DashboardDivision>, yearEnded = true) =>
+  const lists = (over: Partial<DashboardDivision>) =>
     renderPage(
       <DivisionTopLists
         data={division(over)}
-        yearEnded={yearEnded}
         query={{ error: null, isPending: false, isPlaceholderData: false, refetch: () => null }}
       />,
     );
 
   test("a longer list links to every late item", async () => {
     const html = await lists({
-      objectives: counts({ total: 30, late: 19 }),
-      kpis: counts({ total: 40, late: 18 }),
       projects: counts({ total: 20, late: 17 }),
       overdue_task_count: 16,
     });
-    expect(html).toContain("All late (19)");
-    expect(html).toContain("All late (18)");
     expect(html).toContain("All late (17)");
     expect(html).toContain("All overdue tasks (16)");
   });
 
-  test("objectives and KPIs cannot be late before the year ends", async () => {
-    const html = await lists({}, false);
-    expect(html).not.toContain("Late objectives");
-    expect(html).not.toContain("Late KPIs");
-    expect(html).toContain("Late projects");
-    expect(html).toContain("Most overdue tasks");
+  const objective = {
+    id: "o1",
+    name: "Grow",
+    achievement: 40,
+    expected: 50,
+    kpis: [
+      { id: "k1", name: "Clients", monitoring: false, achievement: 40, expected: 50 },
+      { id: "k2", name: "Visits", monitoring: true, achievement: null, expected: null },
+    ],
+  };
+
+  test("bars mark the expected achievement only while the year runs", async () => {
+    const page = (yearEnded: boolean) =>
+      renderPage(
+        <YearObjectives data={division({ year_objectives: [objective] })} yearEnded={yearEnded} />,
+      );
+    const running = await page(false);
+    expect(running.match(/data-expected-marker/g)).toHaveLength(2);
+    expect(running).toContain("40%, expected 50%");
+    expect(running).toContain('aria-expanded="false"');
+    expect(running).toContain("Monitoring only");
+    const ended = await page(true);
+    expect(ended).not.toContain("data-expected-marker");
+    expect(ended).toContain('aria-expanded="true"');
+  });
+
+  test("the chart has a table and the number of KPIs to fill", async () => {
+    const months = Array.from({ length: 12 }, (_, i) => ({
+      month: i + 1,
+      achievement: i < 2 ? 10 * (i + 1) : null,
+      expected: Math.round((100 * (i + 1)) / 12),
+    }));
+    const html = await renderPage(
+      <AchievementByMonth data={division({ months, kpis_needing_checkin: 7 })} yearEnded={false} />,
+    );
+    expect(html).toContain("Show table");
+    expect(html).toContain("20%");
+    expect(html).toContain("100%");
+    expect(html).toMatch(/needs_checkin=true[^>]*>7</);
+    const empty = await renderPage(<AchievementByMonth data={division({})} yearEnded />);
+    expect(empty).toContain("No actuals yet");
   });
 });
 

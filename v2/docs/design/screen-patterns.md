@@ -43,13 +43,15 @@ Layar ini (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusa
 [0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md).
 
 - **Bar atas** 48 px seperti Divisi: judul di kiri, **Tahun** di kanan (`?year=`, tahun berjalan di
-  zona waktu organisasi tidak ditulis ke URL).
+  zona waktu organisasi tidak ditulis ke URL). Tahun yang dipilih terbawa ke Kinerja dan Divisi, dan
+  sebaliknya ([0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)).
 - **Perlu diisi**: tabel biasa dengan satu baris per KPI dan periode, yang terlambat paling dulu. Barisnya
   berasal dari `periods_to_fill` dan `permissions.can_checkin`; klien tidak menghitung jendela waktu
   sendiri. Kolom: nama dan objective (dengan **Terlambat** bila perlu), **Target**, **Terakhir**, isian
   dengan periode dan satuan, lalu ikon klip. Tinggi baris sekitar 56 px di desktop.
-- **Januari**: pada tahun berjalan, **Perlu diisi** juga memuat periode tahun lalu yang masih terbuka,
-  dengan tahunnya di depan nama objective. User tidak perlu mengganti **Tahun**.
+- **Perlu diisi** tidak mengikuti **Tahun**: isinya, jumlahnya, dan angka di menu sama di tahun mana pun.
+  Hanya **KPI lainnya** yang berganti. Isian yang belum disimpan tetap ada saat tahun diganti. Periode
+  tahun lain yang masih terbuka (mis. pada Januari) tampil dengan tahunnya di depan nama objective.
 - **Pesan isian** memakai ruang di bawah isian yang selalu ada, jadi baris tidak bergeser.
 - **Angka** dibaca menurut bahasa aplikasi. Hanya bila `1.234` atau `1,234` bisa berarti dua hal, baris
   menampilkan hasil bacanya tanpa pemisah ribuan: "Dibaca 1234 inspeksi".
@@ -81,7 +83,7 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md). Halaman memakai `Ta
 - **Urutan kolom isi**: penanda tunda, banner, judul 24 px, properti ringkas (bila tanpa panel),
   deskripsi tanpa judul bagian, lampiran, **Keputusan** (hanya bagi yang boleh memutuskan review yang
   menunggu), **Sub-tugas** ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)), **Riwayat review**, garis,
-  **Aktivitas**. Kotak komentar menempel di bawah; saat ada keputusan, bar keputusan ada di sana.
+  **Komentar**. Kotak komentar menempel di bawah; saat ada keputusan, bar keputusan ada di sana.
 - **Panel properti** (260 px, setinggi layar) tampil di kanan bila bingkai halaman minimal 800 px.
   Terbuka atau tertutupnya diingat per perangkat. **Info** (divisi, pembuat, dibuat, diperbarui) berupa
   baris teks di bawahnya. Di ponsel, properti dan **Info** tampil ringkas di bawah judul,
@@ -144,22 +146,27 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md). Halaman memakai `Ta
 - **Format**: pintasan Markdown (`#`, `-`, `1.`, `[ ]`, `>`), menu `/` (teks, judul, daftar, checklist,
   Toggle, kutipan, kode, garis, dan lima jenis Callout), dan toolbar saat teks dipilih. Gagang blok
   menggeser blok; menunya berisi **Pindah ke atas**, **Pindah ke bawah**, dan **Hapus**.
+- **Letak + dan gagang**: dengan mouse, selalu di kiri baris yang ditunjuk atau yang berisi kursor. Kolom
+  detail task menyediakan minimal 60 px di kiri untuk itu, jadi judul, deskripsi, sub-task, dan aktivitas
+  tetap satu garis dan teks tidak bergeser. Di layar sentuh keduanya ada di baris bawah deskripsi.
 - **Penyimpanan**: Markdown. Callout sebagai `> [!NOTE]`, Toggle sebagai `<details><summary>`. Markdown
   yang tidak didukung editor (mis. tabel) dibuka sebagai teks Markdown biasa supaya tidak ada isi yang
   hilang.
 
-## Aktivitas dan komentar task
+## Komentar dan aktivitas task
 
-Komentar dan perubahan tampil dalam satu alur di kolom isi (`src/features/collaboration`, dimuat lazy).
-Tidak ada tombol **Aktivitas** di Detail task; `?activity=open` menggulir ke bagian ini.
+Bagian bawah Detail task berisi komentar saja (`src/features/collaboration`, dimuat lazy). Riwayat
+perubahan dibuka dari menu **⋯** › **Aktivitas** (`?activity=open`) di sheet yang sama dengan divisi dan
+proyek ([0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md)). Keduanya membaca
+`GET /tasks/{id}/feed` dengan `kind=comment` atau `kind=activity`.
 
-- **Header bagian**: judul **Aktivitas**, tombol ghost **Ikuti** atau **Berhenti ikuti**, dan tombol ghost
+- **Header bagian**: judul **Komentar**, tombol ghost **Ikuti** atau **Berhenti ikuti**, dan tombol ghost
   **Pengikut** (ikon orang; nama aksesibel "Pengikut: N").
 - **Urutan**: terlama di atas, terbaru tepat di atas kotak komentar. Bagian terbaru dimuat dulu;
-  **Tampilkan aktivitas lebih lama** memuat sebelumnya.
-- **Perubahan**: satu kalimat, mis. "Dev Manager mengubah prioritas dari Normal ke Tinggi", dengan waktu
-  relatif. Perubahan yang sama oleh orang yang sama secara beruntun digabung dengan jumlahnya. Mengajukan review tampil satu
-  baris, "mengajukan review", dengan catatan pengaju di bawahnya bila ada.
+  **Tampilkan komentar lebih lama** memuat sebelumnya.
+- **Aktivitas**: aksi, nilai sebelum dan sesudah, pelaku, dan waktu relatif, terbaru di atas. Aksi beruntun
+  oleh orang yang sama digabung dengan jumlahnya. Mengajukan review tampil satu baris; catatan pengaju ada
+  di **Riwayat review**.
 - **Komentar**: inisial, nama, waktu relatif, penanda **Diubah** (membuka popover **Versi
   sebelumnya**), dan menu ⋯ berisi **Ubah** dan **Hapus** bila diizinkan. Komentar yang dihapus
   menampilkan **Komentar dihapus** di posisinya. Isi dirender dengan `SafeMarkdown` (heading digeser ke
@@ -220,7 +227,7 @@ Bagian **Bukti hasil** berada di dialog **Isi realisasi**, di bawah **Catatan**
   membuka daftar bukti di bawahnya.
 - **Bukti wajib** (`Kpi.evidence_required`): judul **Bukti hasil** bertanda wajib (`*`), dan popover
   menambahkan aturan bukti untuk setiap realisasi. **Simpan realisasi** tanpa bukti tidak mengirim
-  request dan menampilkan **Tambahkan minimal satu bukti hasil.** di bawah judul. Berkas untuk
+  request dan menampilkan **Minimal 1 bukti** di bawah judul. Berkas untuk
   periode tanpa check-in diunggah lebih dulu lalu dikirim bersama realisasi.
 - **Form KPI**: kotak centang **Bukti wajib** dengan bantuan di popover, hanya untuk sumber realisasi
   periode, di bawah **Cara menghitung realisasi s.d. saat ini**.
@@ -263,7 +270,7 @@ Umpan balik atasan berada di riwayat periode Detail KPI
   tersedia**, atau **Ringkasan tidak tersedia** tanpa tautan.
 - **Ringkasan tim** menampilkan angka di baris keterangan: "‹n› terlambat · ‹n› review menunggu".
   **Status berubah** menampilkan status baru setelah label.
-- Teks notifikasi berupa label dan nilai: **Ditambahkan sebagai PIC**, **Menyebut Anda**,
+- Teks notifikasi berupa label dan nilai: **Ditambahkan sebagai PIC**, **Disebut**,
   **Komentar baru**, **Review diminta**, **Review: Disetujui**, **Tenggat besok**,
   **Tenggat hari ini**, **Status berubah**, **Umpan balik KPI**, **Ringkasan tim**.
 
@@ -427,8 +434,8 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
     labelnya pendek (**Tolak**, **Setujui**).
 - Bagian yang sama tampil untuk task Selesai yang review-nya masih menunggu.
 - Setujui dan tolak memakai konfirmasi (lihat [Konfirmasi dan urungkan](interaction-and-motion.md#konfirmasi-dan-urungkan)).
-- Bila orang lain sudah memutuskan lebih dulu, bagian itu menampilkan **Orang lain sudah memutuskan lebih
-  dulu**; bila pengajuannya ditarik, **Pengajuan ditarik**. Catatan yang sudah diketik tetap tampil
+- Bila orang lain sudah memutuskan lebih dulu, bagian itu menampilkan **Sudah diputuskan orang
+  lain**; bila pengajuannya ditarik, **Pengajuan ditarik**. Catatan yang sudah diketik tetap tampil
   dan bisa disalin, dan fokus pindah ke judul bagian.
 - Setelah keputusan, task berikutnya yang menunggu terbuka, fokus pindah ke judulnya,
   dan `role="status"` mengumumkan hasilnya, mis. "Disetujui. 4 tersisa." Antrean kosong kembali ke
@@ -441,7 +448,8 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
 
 Susunan halaman Divisi mengikuti [0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md).
 
-- **Bar atas** setinggi 48 px, sama di semua tab: nama divisi, pilihan tahun (`?year=`), tombol panel
+- **Bar atas** setinggi 48 px, sama di semua tab: nama divisi, pilihan tahun (`?year=`, terbawa ke Kinerja
+  dan KPI saya, [0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)), tombol panel
   **Tentang divisi**, dan satu menu **⋯** berisi **Aktivitas**, **Ubah prefix nomor tugas**, **Impor dari
   Excel**, dan **Ekspor Excel**. Di bawahnya tab **Objective**, **KPI**, **Anggota**, dan **Tim** dengan
   jumlahnya.
@@ -476,7 +484,8 @@ Susunan halaman Divisi mengikuti [0065](../decisions/0065-halaman-divisi-berpusa
 - Kolom KPI: nama, satuan, nilai awal, target, realisasi, capaian %, bobot %, penanggung jawab,
   dan sumber realisasi. **Terlambat** tampil di samping nama.
 - **Editor bobot** dibuka lewat tombol **Atur bobot** (mode edit di halaman objective):
-  - Setiap baris atau kartu KPI menampilkan field bobotnya sendiri, dan nilai KPI tetap terlihat.
+  - Di tabel, kolom **Capaian** berganti menjadi **Bobot** dengan lebar yang sama, dan tinggi baris tidak
+    berubah. Di kartu, field bobot menempati tempat tombol **⋯**. Target dan realisasi tetap terlihat.
     Total, **Batal**, **Bagi rata**, dan **Simpan** berada di bar yang menempel di bawah.
   - Bobot berupa bilangan bulat 1–100.
   - Total berjalan ditampilkan sebagai teks dan ikon ("Total 90% dari 100%") dengan saran
@@ -501,11 +510,17 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
   [NN/g dashboards](https://www.nngroup.com/articles/dashboards-preattentive/) — V.
 - **Kinerja** (manager): tanpa tile. `DataTable` satu baris per divisi (kartu di ponsel) berisi nilai
   akhir, bar bertumpuk, capaian KPI, proyek, dan **Perlu perhatian**. Nilai akhir tertinggi di atas
-  ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). `/overview?division=ID` menampilkan **Kinerja ‹Divisi›**: 4 tile, setiap
-  tile tautan ke daftarnya, dan satu ikon **?** (**Cara membaca**). Di bawahnya daftar **Proyek terlambat**
-  dan **Task paling terlambat**. **Objective terlambat** dan **KPI terlambat** hanya tampil untuk tahun yang
-  sudah berakhir, karena sebelum itu keduanya tidak bisa terlambat
-  ([0071](../decisions/0071-tanpa-tanda-berisiko.md)).
+  ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). `/overview?division=ID` menampilkan **Kinerja ‹Divisi›**, dashboard
+  selama tahun berjalan dan laporan sesudahnya ([0077](../decisions/0077-kinerja-divisi-sekaligus-laporan.md)): tile
+  nilai, grafik **Capaian KPI per bulan**, **Objective dan KPI**, proyek, dan **Orang**. Selama tahun berjalan ada
+  tanda **Sementara**, **Proyek terlambat**, dan **Task paling terlambat**; sesudahnya semua proyek dengan hasilnya.
+- **Grafik jadwal** (`ScheduleChart`): garis utuh bertitik untuk capaian, garis putus-putus untuk ekspektasi, jadi
+  keduanya tidak dibedakan oleh warna saja. Garis capaian berhenti di bulan terakhir yang terukur. Tombol
+  **Tampilkan tabel** membuka angka yang sama. Dipakai Kinerja divisi dan Detail KPI.
+- **Garis ekspektasi di bar capaian** (`ProgressBar` dengan `expected`): garis tegak kecil di posisi menurut jadwal,
+  hanya selama tahun berjalan. Judul bagian memuat keterangannya.
+- **Nilai per orang**, di Kinerja divisi dan di atas **KPI saya**: angka saja, urut nama, tanpa peringkat, warna, atau grafik
+  ([0075](../decisions/0075-nilai-akhir-per-orang.md)).
 
 - **Terlambat** memakai badge teks dan ikon (lihat
   [Hanya tanda Terlambat](ui-messages.md#hanya-tanda-terlambat)); token warnanya di

@@ -36,7 +36,7 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
       await tokenCard.getByRole("button", { name: "Edit API token" }).click();
       await tokenCard.getByLabel(/^API token/).fill(fakeToken);
       await tokenCard.getByRole("button", { name: "Save token" }).click();
-      await expect(page.getByText("API token saved. It can’t be shown again.")).toBeVisible();
+      await expect(page.getByText("API token saved · Can’t be shown again")).toBeVisible();
       tokenSaved = true;
       await expect(tokenFlag()).toHaveText("Set");
       await expect(main).not.toContainText(fakeToken);
@@ -59,7 +59,7 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
         await ecopaNav().getByRole("link", { name: "Configuration" }).click();
         await main.getByRole("button", { name: "Delete API token" }).click();
         const dlg = page.getByRole("alertdialog", { name: "Delete the Ecopa API token?" });
-        await expect(dlg.getByText("Account sync with Ecopa stops until a new token is saved; sign-in with Ecopa keeps working.")).toBeVisible();
+        await expect(dlg.getByText("Account sync stops until a new token is saved · Sign-in with Ecopa keeps working")).toBeVisible();
         await dlg.getByRole("button", { name: "Delete API token" }).click();
         await expect(dlg).toBeHidden();
         await j.reload();

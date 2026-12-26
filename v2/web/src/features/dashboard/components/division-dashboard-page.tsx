@@ -17,6 +17,12 @@ import {
 } from "@/features/dashboard/components/dashboard-controls";
 import { DivisionTopLists } from "@/features/dashboard/components/division-top-lists";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
+import { AchievementByMonth } from "@/features/dashboard/components/achievement-by-month";
+import { YearObjectives } from "@/features/dashboard/components/year-objectives";
+import { YearProjects } from "@/features/dashboard/components/year-projects";
+import { useDivisionPeopleScores } from "@/features/scores/queries";
+import { PeopleScores } from "@/features/scores/components/people-scores";
+import { cn } from "@/shared/lib/utils";
 import { OverviewFrame } from "@/features/dashboard/components/overview-frame";
 import { LateLine } from "@/features/dashboard/components/late-line";
 import { NotMeasured, StatTile } from "@/features/dashboard/components/stat-tile";
@@ -41,7 +47,9 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   const prefetchLoad = () => prefetchWorkload(queryClient, { division_id: divisionId });
   const thisYear = useThisYear();
   const year = search.year ?? thisYear;
+  const yearEnded = year < thisYear;
   const query = useDashboardDivision(divisionId, year);
+  useDivisionPeopleScores(divisionId, year);
   const data = query.data?.division.id === divisionId ? query.data : undefined;
   const busy = query.isPlaceholderData;
   const projectsArea = useRoleHasArea("/projects");
@@ -89,82 +97,61 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
       guide={
         <ReadingGuide
           topics={[
-            "division-achievement",
+            "division-score",
+            ...(yearEnded ? (["late"] as const) : (["expected", "late-projects"] as const)),
             "kpi-actuals",
-            ...(year < thisYear ? (["late"] as const) : []),
-            "late-projects",
+            "personal-score",
           ]}
         />
       }
       actions={
-        <>
-          <Link
-            to="/workload"
-            search={{ division_id: divisionId }}
-            onMouseEnter={prefetchLoad}
-            onFocus={prefetchLoad}
-            className={buttonVariants({
-              variant: "outline",
-              className: "max-sm:hidden pointer-coarse:h-11",
-            })}
-          >
-            <UsersIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Weekly workload`}
-          </Link>
-          <div className="sm:hidden">
-            <DetailOverflowMenu
-              variant="ghost"
-              actions={[
-                {
-                  id: "workload",
-                  label: t`Weekly workload`,
-                  icon: UsersIcon,
-                  onSelect: () =>
-                    void navigate({ to: "/workload", search: { division_id: divisionId } }),
-                },
-              ]}
-            />
-          </div>
-        </>
+        yearEnded ? null : (
+          <>
+            <Link
+              to="/workload"
+              search={{ division_id: divisionId }}
+              onMouseEnter={prefetchLoad}
+              onFocus={prefetchLoad}
+              className={buttonVariants({
+                variant: "outline",
+                className: "max-sm:hidden pointer-coarse:h-11",
+              })}
+            >
+              <UsersIcon aria-hidden="true" data-icon="inline-start" />
+              {t`Weekly workload`}
+            </Link>
+            <div className="sm:hidden">
+              <DetailOverflowMenu
+                variant="ghost"
+                actions={[
+                  {
+                    id: "workload",
+                    label: t`Weekly workload`,
+                    icon: UsersIcon,
+                    onSelect: () =>
+                      void navigate({ to: "/workload", search: { division_id: divisionId } }),
+                  },
+                ]}
+              />
+            </div>
+          </>
+        )
       }
     >
       {data ? null : <LoadingStatus />}
       <div className="grid gap-6">
         {outdated ? <AsOfLine data={data} /> : null}
-        <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+          aria-busy={busy || undefined}
+          className={cn(
+            "grid gap-3 sm:grid-cols-2",
+            yearEnded ? "xl:grid-cols-3" : "xl:grid-cols-4",
+          )}
+        >
           <StatTile
-            label={t`Overdue tasks`}
-            value={
-              data ? (
-                <TileLink
-                  divisionId={divisionId}
-                  link={{ to: "/overview/overdue-tasks", search: {} }}
-                >
-                  {format.number(data.overdue_task_count)}
-                </TileLink>
-              ) : undefined
-            }
-            busy={busy}
-          />
-          <StatTile
-            label={t`KPIs needing actuals`}
-            value={
-              data ? (
-                <TileLink
-                  divisionId={divisionId}
-                  link={{
-                    to: "/division/kpis",
-                    search: {
-                      from: "overview",
-                      year: search.year,
-                      needs_checkin: true,
-                    },
-                  }}
-                >
-                  {format.number(data.kpis_needing_checkin)}
-                </TileLink>
-              ) : undefined
-            }
+            label={t`Final score`}
+            value={data ? percent(data.score) : undefined}
+            note={data && !yearEnded ? t`Provisional` : null}
             busy={busy}
           />
           <StatTile
@@ -196,45 +183,85 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             }
             busy={busy}
           />
-          <StatTile
-            label={t`Active projects`}
-            value={
-              data ? (
-                projectsArea ? (
-                  <TileLink
-                    divisionId={divisionId}
-                    link={{
-                      to: "/projects",
-                      search: { from: "overview", status: "active" },
-                    }}
-                  >
-                    {format.number(data.projects.total)}
-                  </TileLink>
-                ) : (
-                  format.number(data.projects.total)
-                )
-              ) : undefined
-            }
-            note={
-              data ? (
-                <LateNote
-                  divisionId={divisionId}
-                  counts={data.projects}
-                  link={
-                    projectsArea
-                      ? {
+          {yearEnded ? (
+            <StatTile
+              label={t`Projects on time`}
+              value={
+                data
+                  ? `${format.number(data.projects_on_time)} / ${format.number(data.projects_counted)}`
+                  : undefined
+              }
+              note={null}
+              busy={busy}
+            />
+          ) : (
+            <>
+              <StatTile
+                label={t`Active projects`}
+                value={
+                  data ? (
+                    projectsArea ? (
+                      <TileLink
+                        divisionId={divisionId}
+                        link={{
                           to: "/projects",
-                          search: { from: "overview", status: "active", risk: "late" },
-                        }
-                      : undefined
-                  }
-                />
-              ) : null
-            }
-            busy={busy}
-          />
+                          search: { from: "overview", status: "active" },
+                        }}
+                      >
+                        {format.number(data.projects.total)}
+                      </TileLink>
+                    ) : (
+                      format.number(data.projects.total)
+                    )
+                  ) : undefined
+                }
+                note={
+                  data ? (
+                    <LateNote
+                      divisionId={divisionId}
+                      counts={data.projects}
+                      link={
+                        projectsArea
+                          ? {
+                              to: "/projects",
+                              search: { from: "overview", status: "active", risk: "late" },
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : null
+                }
+                busy={busy}
+              />
+              <StatTile
+                label={t`Overdue tasks`}
+                value={
+                  data ? (
+                    <TileLink
+                      divisionId={divisionId}
+                      link={{ to: "/overview/overdue-tasks", search: {} }}
+                    >
+                      {format.number(data.overdue_task_count)}
+                    </TileLink>
+                  ) : undefined
+                }
+                busy={busy}
+              />
+            </>
+          )}
         </div>
-        <DivisionTopLists query={query} data={data} yearEnded={year < thisYear} />
+        <AchievementByMonth data={data} yearEnded={yearEnded} />
+        <YearObjectives data={data} yearEnded={yearEnded} />
+        {data ? (
+          <>
+            {yearEnded ? (
+              <YearProjects query={query} data={data} />
+            ) : (
+              <DivisionTopLists query={query} data={data} />
+            )}
+            <PeopleScores divisionId={divisionId} year={year} yearEnded={yearEnded} />
+          </>
+        ) : null}
       </div>
     </OverviewFrame>
   );

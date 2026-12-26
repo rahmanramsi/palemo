@@ -26,7 +26,7 @@
  */
 
 /**
- * Kind of record an import row maps to (`vision`: the division vision; `task`: a key activity under a KPI; `checkin`: one monthly value of a "KPI Utama" row).
+ * Kind of record an import row maps to (`vision`: the division vision; `project`: a "KPI Detail" row without an objective; `task`: a key activity under a KPI or project; `checkin`: one monthly value of a "KPI Utama" row).
  */
 export type ImportEntity = typeof ImportEntity[keyof typeof ImportEntity];
 
@@ -36,6 +36,7 @@ export const ImportEntity = {
   mission: 'mission',
   objective: 'objective',
   kpi: 'kpi',
+  project: 'project',
   task: 'task',
   checkin: 'checkin',
 } as const;

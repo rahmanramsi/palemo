@@ -1,4 +1,4 @@
-import { useRouter, type LinkProps } from "@tanstack/react-router";
+import { useRouter, useRouterState, type LinkProps } from "@tanstack/react-router";
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 
 import type { RailCurrent } from "@/app/shell/shell-model";
@@ -22,7 +22,7 @@ export function ShellLink({
   ...props
 }: ShellLinkProps) {
   const router = useRouter();
-  const href = router.buildLocation({ to }).href;
+  const href = useRouterState({ select: () => router.buildLocation({ to }).href });
   const preload = () => {
     router.preloadRoute({ to }).catch(() => undefined);
   };

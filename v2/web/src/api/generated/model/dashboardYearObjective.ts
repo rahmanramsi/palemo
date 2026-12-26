@@ -25,13 +25,16 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AchievementPercent } from './achievementPercent.ts';
-import type { Risk } from './risk.ts';
+import type { DashboardYearKpi } from './dashboardYearKpi.ts';
 
-export interface DashboardObjectiveItem {
+export interface DashboardYearObjective {
+  /** @maxLength 36 */
   id: string;
   /** @maxLength 200 */
   name: string;
-  /** Objective achievement with each KPI capped at 120. Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values). */
   achievement: AchievementPercent | null;
-  risk: Risk;
+  /** Over the same measured KPIs and weights as `achievement`. */
+  expected: AchievementPercent | null;
+  /** @maxItems 20000 */
+  kpis: DashboardYearKpi[];
 }

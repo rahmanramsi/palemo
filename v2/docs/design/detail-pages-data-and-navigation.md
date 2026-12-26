@@ -36,9 +36,9 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 - **Lakukan**: aktivitas record (divisi, objective, KPI, project, task) dibuka dari tombol
   **Aktivitas** di header, bukan tampil di bawah halaman. Isinya tampil di sheet
   (`?activity=open`): sheet samping di desktop, sheet bawah di ponsel; fokus kembali ke tombol saat
-  ditutup, dan Back menutupnya. Pengecualian: di Detail task, komentar dan perubahan tampil dalam satu
-  alur di isi utama, tanpa tombol **Aktivitas**
-  ([Aktivitas dan komentar task](screen-patterns.md#aktivitas-dan-komentar-task)). **Riwayat review**
+  ditutup, dan Back menutupnya. Di divisi dan Detail task, **Aktivitas** ada di menu **⋯**; komentar task
+  tetap di isi utama
+  ([Komentar dan aktivitas task](screen-patterns.md#komentar-dan-aktivitas-task)). **Riwayat review**
   (pengajuan, keputusan, catatan reviewer) juga tetap di isi utama. Event sistem sejenis yang berurutan digabung. Riwayat panjang dilipat. Paging memakai
   cursor di server.
 - **Jangan**: setiap perubahan field sebagai baris penuh; aktivitas tanpa paging.
@@ -248,7 +248,7 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 | Layar | Struktur |
 |---|---|
-| `tasks/$taskId` | Bingkai sendiri: bar atas (kembali, nomor, aksi utama **Ajukan review**, menu ⋯, tombol **Properti**), kolom isi (**Keputusan** bagi yang memutuskan, judul, deskripsi, lampiran, **Sub-tugas**, riwayat review, aktivitas dan komentar), dan panel properti dengan **Info**. Ponsel: properti ringkas di bawah judul (lihat [Detail task](screen-patterns.md#detail-task)). |
+| `tasks/$taskId` | Bingkai sendiri: bar atas (kembali, nomor, aksi utama **Ajukan review**, menu ⋯, tombol **Properti**), kolom isi (**Keputusan** bagi yang memutuskan, judul, deskripsi, lampiran, **Sub-tugas**, riwayat review, komentar), dan panel properti dengan **Info**. Ponsel: properti ringkas di bawah judul (lihat [Detail task](screen-patterns.md#detail-task)). |
 | `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Properti: tanggal, progres, jumlah task, anggota, reviewer, **Info**. Isi: task project yang dibatasi dengan **Lihat semua**, lalu deskripsi. Tutup atau arsip dengan alasan. |
 | `objectives/$objectiveId` | Judul: nama, **Terlambat** bila terlambat, tahun bila bukan tahun berjalan. Properti: pencapaian, misi, anggota, reviewer, **Info**. Isi: KPI dan editor bobot, lalu deskripsi. Objective tahun lalu hanya lihat. |
 | `kpis/$kpiId` | Breadcrumb Divisi › Objective › KPI. Judul: nama, **Terlambat** bila terlambat, dan status isian. Properti: pencapaian ("Hanya dipantau" untuk KPI yang tidak dinilai), realisasi, target, penanggung jawab, dan aturan hitungnya. Isi: definisi, periode, task tertaut. |

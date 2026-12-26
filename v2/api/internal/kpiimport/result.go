@@ -2,6 +2,7 @@ package kpiimport
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 )
@@ -25,7 +26,7 @@ func (p *planner) result(dryRun, committed bool) Result {
 		n := intconv.SaturateInt32(max(p.opts.MonitoringObjectiveNo, 1))
 		res.MonitoringObjectiveNo = &n
 	}
-	type counter struct{ create, update, unchanged, errors int32 }
+	type counter struct{ create, update, unchanged, errors, skipped int32 }
 	counts := map[Entity]*counter{}
 	seen := map[*entity]bool{}
 	var errs, warns int32
@@ -56,6 +57,8 @@ func (p *planner) result(dryRun, committed bool) Result {
 				c.update++
 			case StatusUnchanged:
 				c.unchanged++
+			case StatusSkipped:
+				c.skipped++
 			default:
 				c.errors++
 			}
@@ -84,14 +87,14 @@ func (p *planner) result(dryRun, committed bool) Result {
 		res.Rows = append(res.Rows, row)
 	}
 	if len(p.rows) > MaxRows {
-		fileIssues = append(fileIssues, Issue{Severity: SeverityError, Code: "too_many_rows",
+		fileIssues = append(fileIssues, Issue{Severity: SeverityError, Code: codeFileTooManyRecords, Value: ptr(strconv.Itoa(MaxRows)),
 			Message: "The file maps to more than 10000 records; split it."})
 	}
 	count(fileIssues)
 	res.Issues = append(res.Issues, fileIssues[:min(len(fileIssues), MaxFileIssues)]...)
 	for _, e := range Entities {
 		if c := counts[e]; c != nil {
-			res.Summary.Entities = append(res.Summary.Entities, EntityCount{Entity: e, Create: c.create, Update: c.update, Unchanged: c.unchanged, Errors: c.errors})
+			res.Summary.Entities = append(res.Summary.Entities, EntityCount{Entity: e, Create: c.create, Update: c.update, Unchanged: c.unchanged, Errors: c.errors, Skipped: c.skipped})
 		}
 	}
 	if res.Summary.Entities == nil {

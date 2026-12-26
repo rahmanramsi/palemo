@@ -405,6 +405,13 @@ func TestPoliciesUseKnownActions(t *testing.T) {
 		if nonMemberAdminsDoNotCreateProjects := p.Action == ActionProjectCreate; nonMemberAdminsDoNotCreateProjects {
 			who.TenantRole = TenantRoleManager
 		}
+		switch p.Action {
+		case ActionPersonalScoreSet:
+			res.UserID = uuid.NewV7()
+		case ActionPersonalScoreCheck:
+			res.UserID = uuid.NewV7()
+			who.Memberships = []Membership{{res.DivisionID, DivisionRoleSupervisor}}
+		}
 		if d := Decide(who, p.Action, res); !d.Allowed() {
 			t.Errorf("%s: admin is denied %s (%+v); unknown action?", id, p.Action, d)
 		}
@@ -556,5 +563,48 @@ func TestDecideArchivedDivisionConflictsOnlyAfterNotFoundAndForbidden(t *testing
 	_ = Require(ctx, ActionTaskCreate, Resource{DivisionID: divB})
 	if got := WrittenDivisions(ctx); len(got) != 1 || got[0] != divB {
 		t.Fatalf("recorded %v, want [divB]", got)
+	}
+}
+
+func TestPersonalScoreRules(t *testing.T) {
+	t.Parallel()
+	tenant, self, other, divA := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	supervisor := []Membership{{divA, DivisionRoleSupervisor}}
+	const own = CodeOwnScoreForbidden
+	for _, c := range []struct {
+		name                       string
+		p                          Principal
+		read, set                  bool
+		check                      bool
+		setOwnCode, checkOwnCode   string
+		readWhenSupervisingOnesDiv bool
+	}{
+		{name: "admin", p: Principal{TenantRole: TenantRoleAdmin}, read: true, set: true, setOwnCode: own, readWhenSupervisingOnesDiv: true},
+		{name: "manager", p: Principal{TenantRole: TenantRoleManager}, read: true, set: true, setOwnCode: own, readWhenSupervisingOnesDiv: true},
+		{name: "supervisor", p: Principal{Memberships: supervisor}, check: true, checkOwnCode: own, readWhenSupervisingOnesDiv: true},
+		{name: "admin supervising", p: Principal{TenantRole: TenantRoleAdmin, Memberships: supervisor}, read: true, set: true, check: true, setOwnCode: own, checkOwnCode: own, readWhenSupervisingOnesDiv: true},
+		{name: "staff", p: Principal{Memberships: []Membership{{divA, DivisionRoleStaff}}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.p.TenantID, c.p.UserID = tenant, self
+			expect := func(what string, a Action, r Resource, want bool, code string) {
+				t.Helper()
+				if d := Decide(c.p, a, r); d.Allowed() != want || (code != "" && d.Code != code) {
+					t.Errorf("%s = %+v, want allowed %v code %q", what, d, want, code)
+				}
+			}
+			expect("read own", ActionPersonalScoreRead, Resource{UserID: self}, true, "")
+			expect("read other", ActionPersonalScoreRead, Resource{UserID: other}, c.read, "")
+			if c.readWhenSupervisingOnesDiv {
+				expect("read supervised", ActionPersonalScoreRead, Resource{UserID: other, SupervisedPerson: true}, true, "")
+			}
+			expect("set or unlock other", ActionPersonalScoreSet, Resource{UserID: other}, c.set, "")
+			expect("set or unlock own", ActionPersonalScoreSet, Resource{UserID: self}, false, c.setOwnCode)
+			expect("set nobody", ActionPersonalScoreSet, Resource{}, false, "")
+			expect("check other", ActionPersonalScoreCheck, Resource{UserID: other, DivisionID: divA}, c.check, "")
+			expect("check own", ActionPersonalScoreCheck, Resource{UserID: self, DivisionID: divA}, false, c.checkOwnCode)
+			expect("check in other division", ActionPersonalScoreCheck, Resource{UserID: other, DivisionID: uuid.NewV7()}, false, "")
+		})
 	}
 }

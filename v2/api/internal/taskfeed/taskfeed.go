@@ -32,6 +32,14 @@ const (
 	submitReviewAction = "review.submit"
 )
 
+type Kind string
+
+const (
+	KindAll      Kind = ""
+	KindComment  Kind = "comment"
+	KindActivity Kind = "activity"
+)
+
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
 type Service struct {
@@ -51,12 +59,12 @@ type Page struct {
 	CanComment bool
 }
 
-func (s *Service) List(ctx context.Context, taskID uuid.UUID, cursor *string, limit int) (Page, error) {
+func (s *Service) List(ctx context.Context, taskID uuid.UUID, kind Kind, cursor *string, limit int) (Page, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Page{}, err
 	}
-	filter := pagination.FilterHash("task_feed:created_at_desc_id_desc", pagination.Filters{"task_id": taskID.String()})
+	filter := pagination.FilterHash("task_feed:created_at_desc_id_desc", pagination.Filters{"task_id": taskID.String(), "kind": string(kind)})
 	cur, err := pagination.Decode(cursor, filter)
 	if err != nil {
 		return Page{}, err
@@ -75,9 +83,15 @@ func (s *Service) List(ctx context.Context, taskID uuid.UUID, cursor *string, li
 		if err != nil {
 			return err
 		}
-		events, err := activity.TaskEventsBefore(ctx, tx, p, taskID, before, cur.ID, intconv.SaturateInt32(eventLimit+1))
-		if err != nil {
-			return err
+		if kind == KindActivity {
+			comments = nil
+		}
+		var events []activity.Entry
+		if kind != KindComment {
+			events, err = activity.TaskEventsBefore(ctx, tx, p, taskID, before, cur.ID, intconv.SaturateInt32(eventLimit+1))
+			if err != nil {
+				return err
+			}
 		}
 		m := merge(comments, limit, events, eventLimit, limit)
 		shown := make([]activity.Entry, 0, len(m.items))

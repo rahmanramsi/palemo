@@ -27,45 +27,58 @@ export function preloadProblemMessages(): void {
 function byStatus(status: number): MessageDescriptor {
   switch (status) {
     case 0:
-      return msg`Can’t reach the server. Check your connection and try again.`;
+      return msg`Not connected · Check your connection`;
     case 400:
-      return msg`The request had an invalid value. Reload the page and try again.`;
+      return msg`Something went wrong · Reload`;
     case 401:
-      return msg`Your session has ended. Sign in again to continue.`;
+      return msg`Session ended`;
     case 403:
-      return msg`You don’t have permission to do this.`;
+      return msg`No permission`;
     case 404:
-      return msg`This item doesn’t exist, or you don’t have access to it.`;
+      return msg`Not found or no access`;
     case 409:
-      return msg`This change conflicts with the current data. Reload and try again.`;
+      return msg`The data has changed · Reload`;
     case 412:
-      return msg`Someone else changed this since you opened it. Load the latest version to continue; your input is kept.`;
+      return msg`Changed by someone else · Your input is kept`;
     case 413:
-      return msg`This is too large to save. Shorten it and try again.`;
+      return msg`Content exceeds the size limit`;
     case 415:
-      return msg`The app sent a request in an unsupported format. Reload the page and try again.`;
+      return msg`Something went wrong · Reload`;
     case 422:
-      return msg`Some fields need to be fixed.`;
+      return msg`Some fields need fixing`;
     case 428:
-      return msg`The app sent an incomplete request. Reload the page and try again.`;
+      return msg`Something went wrong · Reload`;
     case 429:
-      return msg`Too many requests. Wait a moment and try again.`;
+      return msg`Too many requests · Try again later`;
     case 503:
     case 504:
-      return msg`Not available right now. Try again.`;
+      return msg`Not available right now · Try again`;
     default:
-      return msg`Unexpected error. Try again.`;
+      return msg`Something went wrong · Try again`;
   }
 }
 
 export function problemMessage(error: unknown): MessageDescriptor {
-  if (!isApiError(error)) return msg`Unexpected error. Try again.`;
+  if (!isApiError(error)) return msg`Something went wrong · Try again`;
   const seconds = error.retryAfter;
   if (seconds !== undefined && seconds > 0 && (error.status === 429 || error.status === 503)) {
     return error.status === 429
-      ? msg`Too many requests. Try again in ${seconds} seconds.`
-      : msg`Not available right now. Try again in ${seconds} seconds.`;
+      ? msg`Too many requests · Try again in ${seconds} seconds`
+      : msg`Not available right now · Try again in ${seconds} seconds`;
   }
   if (!byCode) void loadProblemMessages();
   return byCode?.[error.code] ?? byStatus(error.status);
+}
+
+const reloadMessages: readonly (readonly [MessageDescriptor, MessageDescriptor])[] = [
+  [msg`Something went wrong · Reload`, msg`Something went wrong`],
+  [msg`The data has changed · Reload`, msg`The data has changed`],
+  [msg`The board has changed · Reload`, msg`The board has changed`],
+  [msg`Request refused · Reload`, msg`Request refused`],
+  [msg`The document format changed · Reload`, msg`The document format changed`],
+];
+
+export function reloadProblemTitle(error: unknown): MessageDescriptor | undefined {
+  const { id } = problemMessage(error);
+  return reloadMessages.find(([message]) => message.id === id)?.[1];
 }

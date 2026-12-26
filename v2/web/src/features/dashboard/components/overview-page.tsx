@@ -29,7 +29,7 @@ import { cn } from "@/shared/lib/utils";
 
 const routeApi = getRouteApi("/_app/overview/");
 
-const OVERVIEW_LIST_PARAMS = ["division", "year"] as const;
+const OVERVIEW_LIST_PARAMS = ["division"] as const;
 
 export function DashboardOverviewPage() {
   useRememberListSearch(OVERVIEW_LIST_PARAMS);
@@ -200,7 +200,7 @@ function Attention({ row, year }: { row: DashboardDivisionSummary; year: number 
           divisionId={division.id}
           link={{
             to: "/division/kpis",
-            search: { from: "overview", year: currentYear ? undefined : year, risk: "late" },
+            search: { from: "overview", year, risk: "late" },
           }}
         >
           {plural(kpis.late, { one: "# KPI late", other: "# KPIs late" })}

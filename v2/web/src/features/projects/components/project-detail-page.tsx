@@ -128,9 +128,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       label: t`Delete project`,
       icon: Trash2Icon,
       destructive: true,
-      disabledReason: project.has_tasks
-        ? t`Only a project without tasks can be deleted.`
-        : undefined,
+      disabledReason: project.has_tasks ? t`Still has tasks` : undefined,
       onSelect: () => confirm("delete"),
     });
   }

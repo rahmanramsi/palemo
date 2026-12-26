@@ -23,7 +23,7 @@ export default function DeleteTokenDialog({
         onOpenChange(next);
       }}
       title={t`Delete the Ecopa API token?`}
-      description={t`Account sync with Ecopa stops until a new token is saved; sign-in with Ecopa keeps working.`}
+      description={t`Account sync stops until a new token is saved · Sign-in with Ecopa keeps working`}
       confirmLabel={t`Delete API token`}
       destructive
       pending={remove.isPending}

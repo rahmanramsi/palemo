@@ -8,6 +8,7 @@ import type { RiskStatus } from "@/api/generated/model/riskStatus";
 export type DivisionKpiFilters = {
   risk?: RiskStatus | undefined;
   needsCheckin?: boolean | undefined;
+  withoutPic?: boolean | undefined;
   cursor?: string | undefined;
   limit: number;
 };
@@ -23,6 +24,7 @@ export function divisionKpiParams(
     limit: filters.limit,
     ...(filters.risk ? { risk: filters.risk } : {}),
     ...(filters.needsCheckin ? { needs_checkin: true } : {}),
+    ...(filters.withoutPic ? { without_pic: true } : {}),
     ...(filters.cursor ? { cursor: filters.cursor } : {}),
   };
 }

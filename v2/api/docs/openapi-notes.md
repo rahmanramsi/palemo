@@ -33,7 +33,13 @@ edit it directly. Not in this version: time tracking, dashboard, knowledge, audi
   cursor page. Each source is read once per page with the same access rule as its own list. Identical
   consecutive events collapse into one item with `count`, so a page can hold fewer than `limit` items. A
   submission's `task.submit` and `review.submit` events (same transaction and actor) become one
-  `review.submit` item and never split across pages; the audit log keeps both.
+  `review.submit` item and never split across pages; the audit log keeps both. `kind=comment` or
+  `kind=activity` limits the page to one source; a cursor belongs to its `kind`.
+- Personal scores: the read returns `if_set` only to someone who may set the score now. `calculation` in it
+  identifies the numbers shown; `setPersonalScore` needs it back and answers `409 personal_score_changed` when the
+  data has changed since. A set score is returned from its stored copy, never recalculated.
+- `GET /dashboard/divisions/{id}` is also the year-end report: `months` has one entry per month up to December, with
+  `achievement` null after the last measured month. `kpis_counted_from_tasks` KPIs appear only in that last month.
 - `TaskDetail.created_by_user` is the creator's id and name; `null` when the creator is unknown.
 - KPI weights: `KpiCreate`/`KpiUpdate` have no `weight`. Adding or deleting a KPI resets the
   objective's weights to an equal integer split. Custom weights are set all at once with

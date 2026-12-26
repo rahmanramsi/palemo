@@ -88,8 +88,9 @@ atau berhenti ikuti di Kotak masuk
 mendapat fokus, atau saat jendela kehilangan fokus. Dasarnya WCAG 2.2.1 (Timing Adjustable, A), yang
 berlaku untuk aksi berbatas waktu. — S
 
-Toast berada di atas panel, drawer, dialog, dan popover (`z-60`), dan naik di atas bar sticky serta
-footer overlay (`src/components/ui/toast-clearance.ts`). Menekan toast tidak mengambil fokus dari field
+Toast berada di atas panel, drawer, dialog, dan popover (`z-60`). Mulai 640 px, toast selalu di kanan bawah,
+16 px dari tepi, dan tidak bergeser karena isi halaman. Di ponsel toast selebar layar, jadi ia naik 12 px di
+atas bar sticky atau footer overlay (`src/components/ui/toast-clearance.ts`). Menekan toast tidak mengambil fokus dari field
 yang sedang diisi; F6 memindahkan fokus ke toast. Di drawer ponsel yang pendek, toast bisa menutupi satu
 field selama paling lama 8 detik.
 

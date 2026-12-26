@@ -26,16 +26,17 @@ func mainColumns() []string {
 }
 
 var guide = [][2]string{
-	{"Sheet", "Visi Misi Objective: visi, misi (\"Misi 1: Judul\" dan pernyataannya) dan tabel objective (Objective, Pernyataan, Misi). KPI Detail: satu baris per KPI. KPI Utama: nilai realisasi per bulan."},
+	{"Sheet", "Visi Misi Objective: visi, misi (\"Misi 1: Judul\" dan pernyataannya) dan tabel objective (Objective, Pernyataan, Misi). KPI Detail: satu baris per KPI; boleh beberapa sheet \"KPI Detail Nama\" sebagai gantinya. KPI Utama: nilai realisasi per bulan."},
 	{"Pencocokan", "Misi: nomor, lalu teks. Objective: divisi + tahun + nama (nomor \"1. \" di depan nama diabaikan). KPI: objective + nama. Key activity: KPI + judul. Realisasi: KPI + periode. Yang cocok diperbarui; data yang tidak ada di file tidak dihapus."},
 	{"Sel kosong", "Sel kosong tidak mengubah nilai yang ada. Kecuali Target Numerik: kosong = KPI hanya dipantau (tanpa capaian)."},
 	{"Arah", "Min = hasil harus sama dengan atau di atas target. Maks = hasil harus sama dengan atau di bawah target."},
 	{"Persen", "Untuk satuan %, tulis 0,8 atau 80% untuk 80%."},
-	{"Frekuensi", "Bulanan, Kuartal atau Tahunan. Kuartal: isi nilai di bulan pertama kuartal (Jan, Apr, Jul, Okt). Tahunan: isi di Jan."},
+	{"Frekuensi", "Bulanan, Kuartal atau Tahunan. Mingguan dan dua mingguan menjadi Bulanan. Kuartal: isi nilai di bulan pertama kuartal (Jan, Apr, Jul, Okt). Tahunan: isi di Jan."},
 	{"Agregasi", "Total, Rata-rata atau Terakhir. Kosong: satuan % = Rata-rata, lainnya = Total."},
 	{"Sumber aktual", "Realisasi (bawaan) = realisasi per periode: isi nilai per bulan di KPI Utama. KPI dengan satu angka setahun: Frekuensi Tahunan. Task selesai / Task selesai (%) = dihitung dari key activity yang selesai."},
-	{"PIC", "Email atau nama anggota divisi. Tidak cocok: PIC tidak diubah."},
-	{"Key Activities", "Satu task per baris di dalam sel."},
+	{"PIC", "Email atau nama anggota divisi. Beberapa PIC dipisah koma, titik koma, & atau \"dan\". Nama yang tidak cocok tidak diisi."},
+	{"Key Activities", "Satu task per baris di dalam sel. Lebih dari 200 karakter: kalimat pertama menjadi judul, teks lengkap menjadi deskripsi."},
+	{"Proyek", "Baris KPI Detail tanpa Objective menjadi proyek dari 1 Januari sampai 31 Desember tahun impor, dengan key activity sebagai task. Perlu hak membuat proyek di divisi."},
 	{"Bobot", "Opsional. Isi untuk semua KPI yang dinilai dalam satu objective (total 100). Tanpa bobot lengkap, bobot dibagi rata saat ada KPI baru."},
 	{"Hanya dipantau", "Ya = KPI tidak ikut bobot dan capaian."},
 	{"KPI Utama", "Baris dicocokkan ke KPI Detail lewat No KPI Detail, lalu Objective + nama, lalu nama. Baris tanpa pasangan menjadi KPI baru yang hanya dipantau di objective yang dipilih saat impor."},

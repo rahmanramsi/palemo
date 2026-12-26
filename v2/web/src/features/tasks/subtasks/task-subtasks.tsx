@@ -10,10 +10,8 @@ import type { ListTasksParams } from "@/api/generated/model/listTasksParams";
 import type { Task } from "@/api/generated/model/task";
 import type { TaskCreate } from "@/api/generated/model/taskCreate";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { problemMessage } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast-manager";
 import { BoardDue } from "@/features/tasks/board/board-due";
 import { isClosedStatus } from "@/features/tasks/labels";
 import { openedFromParent } from "@/features/tasks/opened-from";
@@ -27,6 +25,7 @@ import {
   subtaskCreateBody,
   visibleSubtasks,
 } from "@/features/tasks/subtasks/subtask-model";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { PicAvatars } from "@/shared/display/pic-avatars";
 import { TaskNumber } from "@/shared/display/task-number";
 import { TaskStatusBadge } from "@/shared/display/task-status";
@@ -99,7 +98,7 @@ function SubtaskComposer({ parent, onClose }: { parent: TaskDetail; onClose: () 
       setTitle("");
       void invalidateAfterTaskChange(queryClient, detail);
     } catch (e) {
-      toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+      showErrorToast(i18n, e);
     } finally {
       setSaving(false);
       fieldRef.current?.focus();

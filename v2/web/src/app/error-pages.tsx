@@ -140,7 +140,7 @@ export function ErrorFallback({
       <div role="alert" className="grid gap-3">
         <h1 className="text-2xl font-bold">{title ?? t`Page couldn’t be loaded`}</h1>
         <p className="text-sm text-muted-foreground">
-          {api ? i18n._(problemMessage(error)) : t`The error has been reported. Try again.`}
+          {api ? i18n._(problemMessage(error)) : t`Report sent`}
         </p>
         <RequestId requestId={api ? error.requestId : undefined} />
       </div>

@@ -23,6 +23,9 @@ const (
 
 	ActionDashboardOverview Action = "dashboard.overview"
 
+	ActionPersonalScoreRead Action = "personal_score.read"
+	ActionPersonalScoreSet  Action = "personal_score.set"
+
 	ActionPlatformRead  Action = "platform.read"
 	ActionPlatformWrite Action = "platform.write"
 
@@ -80,6 +83,7 @@ const (
 	ActionKnowledgeCreate       Action = "knowledge.create"
 	ActionKnowledgeWrite        Action = "knowledge.write"
 	ActionDashboardDivision     Action = "dashboard.division"
+	ActionPersonalScoreCheck    Action = "personal_score.check"
 )
 
 func divisionScoped(a Action) bool {
@@ -92,7 +96,7 @@ func divisionScoped(a Action) bool {
 		ActionTaskDelete, ActionTaskManage, ActionTaskSubmit, ActionTaskSetReviewers, ActionTaskMove,
 		ActionTaskTurnOffReview, ActionTaskSetLabels, ActionTaskArchive, ActionTaskLinkKpi, ActionSeriesSetReviewers, ActionTaskComment, ActionTaskAttach, ActionTaskFollowers, ActionKpiFeedback, ActionLabelWrite, ActionReviewRead, ActionReviewDecide,
 		ActionTimeStart, ActionKnowledgeRead, ActionKnowledgeCreate, ActionKnowledgeWrite,
-		ActionDashboardDivision:
+		ActionDashboardDivision, ActionPersonalScoreCheck:
 		return true
 	}
 	return false

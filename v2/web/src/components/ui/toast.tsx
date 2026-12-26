@@ -31,7 +31,7 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
 }
 
 function useStickyBarClearance(viewport: React.RefObject<HTMLDivElement | null>, active: boolean) {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = viewport.current;
     if (!active || !el) return;
     let frame = 0;
@@ -47,7 +47,9 @@ function useStickyBarClearance(viewport: React.RefObject<HTMLDivElement | null>,
         for (const sibling of parent.children) resized.observe(sibling);
       }
     };
+    const restsInCorner = window.matchMedia("(min-width: 40rem)");
     const measure = (reobserve: boolean) => {
+      if (restsInCorner.matches) return;
       const bars = [...document.querySelectorAll<HTMLElement>(stickyBarSelector)];
       const overlayBars = [...document.querySelectorAll<HTMLElement>(overlayBarSelector)];
       if (reobserve) observeBars([...bars, ...overlayBars]);
@@ -106,7 +108,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
       data-slot="toast-viewport"
       aria-label={t`Notifications`}
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[max(calc(var(--shell-bottom-h,0px)+var(--sticky-footer-h,1rem)),var(--toast-bar-clearance,0px))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        "pointer-events-none fixed inset-x-4 bottom-[max(calc(var(--shell-bottom-h,0px)+1rem),var(--toast-bar-clearance,0px))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:bottom-4 sm:left-auto sm:mx-0 sm:w-full",
         className,
       )}
       {...props}

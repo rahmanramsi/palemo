@@ -8,6 +8,7 @@ import { readCurrentPageWith } from "@/app/navigation-origin";
 import { meQueryOptions } from "@/app/session";
 import { resetSessionCache } from "@/app/session-cache";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
+import { noteShownYear } from "@/shared/lib/chosen-year";
 import { routeTree } from "@/routeTree.gen";
 
 export const router = createRouter({
@@ -19,6 +20,8 @@ export const router = createRouter({
   defaultOnCatch: (error) => reportError(error),
   defaultErrorComponent: DefaultRouteError,
 });
+
+router.subscribe("onBeforeLoad", ({ toLocation }) => noteShownYear(toLocation));
 
 readCurrentPageWith(() => {
   const { location, matches } = router.state;

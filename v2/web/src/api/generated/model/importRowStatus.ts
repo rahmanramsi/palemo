@@ -26,7 +26,7 @@
  */
 
 /**
- * Web labels: Baru / Diperbarui / Tidak berubah / Error.
+ * Web labels: Baru / Diperbarui / Tidak berubah / Error / Dilewati. `skipped`: the row is left out and does not block the commit (a new project and its tasks when the caller may not create projects in the division, or a new task of a closed project).
  */
 export type ImportRowStatus = typeof ImportRowStatus[keyof typeof ImportRowStatus];
 
@@ -36,4 +36,5 @@ export const ImportRowStatus = {
   update: 'update',
   unchanged: 'unchanged',
   error: 'error',
+  skipped: 'skipped',
 } as const;

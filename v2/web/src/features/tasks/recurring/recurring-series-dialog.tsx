@@ -307,7 +307,7 @@ function StopSeriesDialog({
         onOpenChange(next);
       }}
       title={t`Stop “${title}”?`}
-      description={t`Created tasks stay.`}
+      description={t`Created tasks don’t change`}
       confirmLabel={t`Stop series`}
       destructive
       pending={isPending}

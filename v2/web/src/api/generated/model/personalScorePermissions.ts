@@ -24,19 +24,16 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { AchievementPercent } from './achievementPercent.ts';
-import type { Risk } from './risk.ts';
-import type { UserSummary } from './userSummary.ts';
+import type { DivisionRef } from './divisionRef.ts';
 
-export interface DashboardKpiItem {
-  id: string;
-  /** @maxLength 200 */
-  name: string;
-  objective_id: string;
-  /** @maxLength 200 */
-  objective_name: string;
-  /** Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values). */
-  achievement: AchievementPercent | null;
-  risk: Risk;
-  pic: UserSummary | null;
+/**
+ * Display hints; the server re-checks.
+ */
+export interface PersonalScorePermissions {
+  can_unlock: boolean;
+  /**
+     * Divisions for which the caller may mark the score as checked.
+     * @maxItems 500
+     */
+  check_divisions: DivisionRef[];
 }

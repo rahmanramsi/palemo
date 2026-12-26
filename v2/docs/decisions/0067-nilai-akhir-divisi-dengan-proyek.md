@@ -1,6 +1,7 @@
 # 0067. Nilai akhir divisi: KPI ditambah proyek
 
 Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di kode (migrasi `000089`).
+Kalimat "Nilai akhir hanya untuk divisi" diganti oleh [0075](0075-nilai-akhir-per-orang.md).
 
 ## Konteks
 

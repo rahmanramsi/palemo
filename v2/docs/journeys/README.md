@@ -149,6 +149,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-M2](manager.md#j-m2--membuat-project-dengan-tanggal-yang-benar) | Membuat project dengan tanggal yang benar | Manager |
 | [J-M3](manager.md#j-m3--mereview-task-supervisor-lewat-antrean-bersama) | Mereview task supervisor lewat antrean bersama | Manager |
 | [J-M6](manager.md#j-m6--membandingkan-peringkat-divisi-antartahun) | Membandingkan peringkat divisi antartahun | Manager |
+| [J-M7](manager.md#j-m7--menetapkan-nilai-akhir-seseorang-dari-realisasi-sampai-terkunci) | Menetapkan nilai akhir seseorang dari realisasi sampai terkunci | Manager |
 | [J-N1](shell.md#j-n1--kembali-ke-kpi-yang-sedang-diisi-lewat-recently-opened-setelah-memeriksa-antrean-review) | Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeriksa antrean review | Shell dan navigasi |
 | [J-N2](shell.md#j-n2--keluar-dari-aplikasi-di-perangkat-bersama) | Keluar dari aplikasi di perangkat bersama | Shell dan navigasi |
 | [J-N3](shell.md#j-n3--mengubah-bahasa-dan-tema-di-pengaturan-saya) | Mengubah bahasa dan tema di Pengaturan saya | Shell dan navigasi |

@@ -52,16 +52,17 @@ function scrollNearEdge(element: HTMLElement, y: number) {
 export function BlockHandle({
   editor,
   container,
-  compactSlot,
+  besideLine,
+  slot,
   onMenuOpenChange,
 }: {
   editor: Editor;
   container: HTMLElement;
-  compactSlot: HTMLElement | null;
+  besideLine: boolean;
+  slot: HTMLElement | null;
   onMenuOpenChange: (open: boolean) => void;
 }) {
   const { t } = useLingui();
-  const inGutter = compactSlot === null;
   const [top, setTop] = useState<number | null>(null);
   const [line, setLine] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -70,7 +71,7 @@ export function BlockHandle({
   const suppressClick = useRef(false);
 
   useEffect(() => {
-    if (!inGutter) return;
+    if (!besideLine) return;
     const place = (unit: Unit | null) => {
       unitRef.current = unit;
       const first = unit ? firstLineTop(editor.view, unit) : null;
@@ -90,18 +91,27 @@ export function BlockHandle({
     const onChange = () => {
       if (!drag.current) place(unitAtSelection(editor.state));
     };
+    const unitStillThere = () => {
+      const unit = unitRef.current;
+      return unit && editor.state.doc.nodeAt(unit.pos)?.eq(unit.node) ? unit : null;
+    };
+    const resized = new ResizeObserver(() => {
+      if (!drag.current) place(unitStillThere() ?? unitAtSelection(editor.state));
+    });
+    resized.observe(container);
     const frame = requestAnimationFrame(onChange);
     document.addEventListener("pointermove", onMove);
     editor.on("transaction", onChange);
     return () => {
       cancelAnimationFrame(frame);
+      resized.disconnect();
       document.removeEventListener("pointermove", onMove);
       editor.off("transaction", onChange);
     };
-  }, [editor, container, inGutter]);
+  }, [editor, container, besideLine]);
 
   const current = (): Unit | null => {
-    if (!inGutter) return unitAtSelection(editor.state);
+    if (!besideLine) return unitAtSelection(editor.state);
     const unit = unitRef.current;
     if (!unit) return null;
     const node = editor.state.doc.nodeAt(unit.pos);
@@ -148,7 +158,7 @@ export function BlockHandle({
     if (edge !== undefined) setLine(edge - container.getBoundingClientRect().top);
   };
 
-  const buttonClass = cn("text-muted-foreground", inGutter ? "size-6" : "pointer-coarse:size-11");
+  const buttonClass = cn("text-muted-foreground", besideLine ? "size-6" : "pointer-coarse:size-11");
   const controls = (
     <>
       <Button
@@ -239,11 +249,11 @@ export function BlockHandle({
         className="pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-px rounded-full bg-primary"
       />
     );
-  if (compactSlot) {
+  if (!besideLine) {
     return (
       <>
         {dropLine}
-        {createPortal(controls, compactSlot)}
+        {slot ? createPortal(controls, slot) : null}
       </>
     );
   }

@@ -221,7 +221,7 @@ function AuditRetentionForm({ onDone }: { onDone: () => void }) {
             open={confirming}
             onOpenChange={setConfirming}
             title={t`Delete audit events older than ${days} days?`}
-            description={t`This can’t be undone.`}
+            description={t`Can’t be undone`}
             confirmLabel={t`Delete older events`}
             destructive
             pending={update.isPending}

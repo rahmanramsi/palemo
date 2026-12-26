@@ -59,6 +59,12 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     await expect(divisionsRegion(page, nextYear)).toBeVisible();
   });
 
+  await j.step(6, `Buka My KPIs lewat menu: Year ${nextYear} terbawa`, async () => {
+    await j.nav("My KPIs");
+    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
+    await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
+  });
+
   function statTile(label: string): Locator {
     return main.getByText(label, { exact: true }).first().locator("xpath=../..");
   }

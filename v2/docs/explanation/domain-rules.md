@@ -49,6 +49,19 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   aturan berlaku untuk setiap jalur tulis. "Proyek terlambat" di Perlu perhatian memakai risiko proyek yang
   sama dengan daftar Proyek, bukan aturan nilai akhir: proyek lewat tenggat yang semua task-nya selesai tidak
   muncul di sana sampai diselesaikan, tetapi nilai akhir sudah menghitungnya terlambat.
+- **Nilai akhir per orang** (`progress.PersonScore`, [0075](../decisions/0075-nilai-akhir-per-orang.md)): rata-rata
+  capaian KPI dinilai yang PIC-nya orang itu, masing-masing 0 sampai 100%, + 5 per proyek tepat waktu, paling
+  banyak 20. Proyek dihitung bila orang itu PIC minimal satu task selesai di dalamnya. Selama tahun berjalan KPI yang
+  belum terukur tidak ikut; saat ditetapkan dan setelah 6 Januari KPI tanpa realisasi bernilai 0. Tanpa KPI dinilai,
+  nilainya kosong dan tidak bisa ditetapkan.
+- **Menetapkan nilai** (`internal/personalscore`): mulai 1 Desember tahun itu. Klien mengirim sidik
+  `if_set.calculation` dari angka yang dilihat; bila datanya sudah berubah jawabannya `409 personal_score_changed`.
+  Nilai yang ditetapkan disimpan utuh dengan rinciannya, jadi perubahan data, PIC, atau keanggotaan sesudahnya tidak
+  mengubahnya. Membukanya memerlukan alasan. Tidak ada yang memeriksa, menetapkan, atau membuka nilainya sendiri.
+- **Capaian per bulan** di Kinerja divisi (`internal/dashboard/months.go`): dihitung dari satu query realisasi. Nilai
+  periode masuk di bulan akhir periodenya. Bulan terakhir yang terukur sama dengan capaian KPI halaman itu. Garis
+  ekspektasi memuat KPI yang sama. KPI yang dihitung dari task tidak punya riwayat bulanan yang bisa dipercaya
+  (task bisa dibuka lagi), jadi hanya masuk di bulan terakhir, dan jumlahnya disebut di bawah grafik.
 - **Mengisi tanpa menimpa**: `POST /kpis/{kpi_id}/checkins` dengan `create_only` menolak periode yang
   sudah punya check-in dengan `409 checkin_exists`. Tanpa `create_only`, nilainya diganti.
 - **Tanggal kalender** di `kpiperiod` adalah `time.Time` pukul 00:00 UTC. "Hari ini" adalah tanggal
@@ -566,12 +579,16 @@ Angka batasnya ada di [Siapkan editor dokumen](../how-to/document-editor.md). Ba
 - **Impor KPI**: workbook di-parse oleh `kpiimport.Preparse` sebelum transaksi idempotency dibuka,
   sehingga tidak ada koneksi pool yang dipegang selama parsing. Parser adalah pembaca XML streaming:
   formula tidak dievaluasi (nilai cache dipakai), makro dan bagian lain diabaikan, sel di kanan
-  kolom 40 tidak pernah dimuat, dan total byte sel yang disimpan dibatasi (`maxKeptBytes`, 16 MiB).
+  kolom 40 tidak pernah dimuat, dan total byte sel yang disimpan dibatasi (`maxKeptBytes`, 16 MiB). Sheet "KPI Detail Nama" berbagi
+  satu batas baris (`MaxRowsPerSheet`), dan jumlah sel gabungan dibatasi (`maxMergedColumnSpans`).
+- **Aturan membaca file asli** (misi bawaan, kode KPI, sel gabungan, beberapa PIC, baris tanpa objective
+  menjadi proyek) ada di [ADR 0073](../decisions/0073-impor-excel-menerima-file-asli.md). Proyek dan task-nya
+  berstatus `skipped` bila pengimpor tidak punya hak `project.create`.
 - **Kolom "Aktual" di "KPI Detail"**: untuk KPI tahunan tanpa angka di "KPI Utama", "Aktual" menjadi
   realisasi tahun itu lewat jalur yang sama dengan angka bulanan. Bila keduanya terisi, angka di "KPI Utama"
   yang dipakai, dan perbedaannya memberi peringatan `actual_differs_from_months`. Untuk KPI bulanan dan
   triwulanan, "Aktual" tanpa angka bulanan tidak disimpan dan memberi peringatan `actual_not_imported`;
-  KPI-nya tetap dibuat. "Sumber aktual" = "Manual" adalah kesalahan baris (`invalid_value`). Ekspor menulis
+  KPI-nya tetap dibuat. "Sumber aktual" = "Manual" adalah kesalahan baris (`source_invalid`). Ekspor menulis
   realisasi tahunan di kolom Jan pada "KPI Utama", tanpa kolom "Aktual".
 - **Pemeriksaan `.docx`** (`docx.Check`) berjalan sebelum konversi dan menolak body kosong, body non-ZIP,
   jumlah entri di atas `MaxEntries`, ukuran tak terkompresi di atas `MaxUncompressed`, dan DTD atau

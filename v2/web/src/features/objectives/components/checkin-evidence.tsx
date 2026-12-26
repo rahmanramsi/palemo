@@ -307,11 +307,9 @@ export function CheckinEvidence({
             </>
           ) : null}
         </h3>
-        <HelpPopover label={label}>
-          {kpi.evidence_required
-            ? t`Results of the work, not proof of activity. This KPI needs at least one item for every actual.`
-            : t`Results of the work, not proof of activity.`}
-        </HelpPopover>
+        {kpi.evidence_required ? (
+          <HelpPopover label={label}>{t`At least 1 evidence item`}</HelpPopover>
+        ) : null}
         {total > 0 ? (
           <span className="font-numeric ms-1 text-xs text-muted-foreground tabular-nums">
             {total}/{max}
@@ -320,7 +318,7 @@ export function CheckinEvidence({
       </div>
       {missing ? (
         <p role="alert" className="text-sm text-destructive" data-slot="evidence-missing">
-          {t`Add at least one evidence item.`}
+          {t`At least 1 evidence item`}
         </p>
       ) : null}
       {checkin && query.error ? (

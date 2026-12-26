@@ -165,10 +165,10 @@ export const GetDashboardOverviewResponse = zod.object({
 }).describe('`objective_achievement` = mean of the division\'s objective achievements (each the KPI-weighted average, Q8, with every KPI capped at 120), objectives without any measured KPI excluded.\nObjectives and KPIs of `year`; projects = active projects (any year).')
 
 /**
- * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
- * @summary One division's achievement and risk with the top items (J-V4)
+ * @summary One division's performance during the year and its report after it (J-V4, ADR 0077)
  */
 export const getDashboardDivisionPathDivisionIdMax = 36;
 
@@ -245,29 +245,66 @@ export const getDashboardDivisionResponseProjectsMonitoringMax = 2147483647;
 export const getDashboardDivisionResponseOverdueTaskCountMin = 0;
 export const getDashboardDivisionResponseOverdueTaskCountMax = 2147483647;
 
-export const getDashboardDivisionResponseTopObjectivesItemNameMax = 200;
+export const getDashboardDivisionResponseScoreMin = -1000000000000;
+export const getDashboardDivisionResponseScoreMax = 1000000000000;
 
-export const getDashboardDivisionResponseTopObjectivesItemAchievementMin = -1000000000000;
-export const getDashboardDivisionResponseTopObjectivesItemAchievementMax = 1000000000000;
+export const getDashboardDivisionResponseProjectPointsMin = 0;
+export const getDashboardDivisionResponseProjectPointsMax = 20;
 
-export const getDashboardDivisionResponseTopObjectivesMax = 10;
+export const getDashboardDivisionResponseProjectsOnTimeMin = 0;
+export const getDashboardDivisionResponseProjectsOnTimeMax = 2147483647;
 
-export const getDashboardDivisionResponseTopKpisItemNameMax = 200;
+export const getDashboardDivisionResponseProjectsCountedMin = 0;
+export const getDashboardDivisionResponseProjectsCountedMax = 2147483647;
 
-export const getDashboardDivisionResponseTopKpisItemObjectiveNameMax = 200;
+export const getDashboardDivisionResponseMonthsItemMonthMin = 1;
+export const getDashboardDivisionResponseMonthsItemMonthMax = 12;
 
-export const getDashboardDivisionResponseTopKpisItemAchievementMin = -1000000000000;
-export const getDashboardDivisionResponseTopKpisItemAchievementMax = 1000000000000;
+export const getDashboardDivisionResponseMonthsItemAchievementMin = -1000000000000;
+export const getDashboardDivisionResponseMonthsItemAchievementMax = 1000000000000;
 
-export const getDashboardDivisionResponseTopKpisItemPicOneNameMax = 200;
+export const getDashboardDivisionResponseMonthsItemExpectedMin = -1000000000000;
+export const getDashboardDivisionResponseMonthsItemExpectedMax = 1000000000000;
 
-export const getDashboardDivisionResponseTopKpisItemPicOneDivisionIdsMax = 200;
+export const getDashboardDivisionResponseMonthsMin = 12;
+export const getDashboardDivisionResponseMonthsMax = 12;
 
-export const getDashboardDivisionResponseTopKpisItemPicOneTeamsItemNameMax = 200;
+export const getDashboardDivisionResponseKpisCountedFromTasksMin = 0;
+export const getDashboardDivisionResponseKpisCountedFromTasksMax = 2147483647;
 
-export const getDashboardDivisionResponseTopKpisItemPicOneTeamsMax = 20;
+export const getDashboardDivisionResponseYearObjectivesItemIdMax = 36;
 
-export const getDashboardDivisionResponseTopKpisMax = 10;
+export const getDashboardDivisionResponseYearObjectivesItemNameMax = 200;
+
+export const getDashboardDivisionResponseYearObjectivesItemAchievementMin = -1000000000000;
+export const getDashboardDivisionResponseYearObjectivesItemAchievementMax = 1000000000000;
+
+export const getDashboardDivisionResponseYearObjectivesItemExpectedMin = -1000000000000;
+export const getDashboardDivisionResponseYearObjectivesItemExpectedMax = 1000000000000;
+
+export const getDashboardDivisionResponseYearObjectivesItemKpisItemIdMax = 36;
+
+export const getDashboardDivisionResponseYearObjectivesItemKpisItemNameMax = 200;
+
+export const getDashboardDivisionResponseYearObjectivesItemKpisItemAchievementMin = -1000000000000;
+export const getDashboardDivisionResponseYearObjectivesItemKpisItemAchievementMax = 1000000000000;
+
+export const getDashboardDivisionResponseYearObjectivesItemKpisItemExpectedMin = -1000000000000;
+export const getDashboardDivisionResponseYearObjectivesItemKpisItemExpectedMax = 1000000000000;
+
+export const getDashboardDivisionResponseYearObjectivesItemKpisMax = 20000;
+
+export const getDashboardDivisionResponseYearObjectivesMax = 5000;
+
+export const getDashboardDivisionResponseYearProjectsItemIdMax = 36;
+
+export const getDashboardDivisionResponseYearProjectsItemNameMax = 200;
+
+export const getDashboardDivisionResponseYearProjectsItemDueDateMax = 10;
+
+export const getDashboardDivisionResponseYearProjectsItemCompletedOnMax = 10;
+
+export const getDashboardDivisionResponseYearProjectsMax = 5000;
 
 export const getDashboardDivisionResponseTopProjectsItemNameMax = 200;
 
@@ -344,30 +381,36 @@ export const GetDashboardDivisionResponse = zod.object({
   "monitoring": zod.int().min(getDashboardDivisionResponseProjectsMonitoringMin).max(getDashboardDivisionResponseProjectsMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
 }).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "overdue_task_count": zod.int().min(getDashboardDivisionResponseOverdueTaskCountMin).max(getDashboardDivisionResponseOverdueTaskCountMax).describe('Open tasks (backlog, todo, in_progress, review, blocked) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.'),
-  "top_objectives": zod.array(zod.object({
-  "id": zod.uuid(),
-  "name": zod.string().max(getDashboardDivisionResponseTopObjectivesItemNameMax),
-  "achievement": zod.number().min(getDashboardDivisionResponseTopObjectivesItemAchievementMin).max(getDashboardDivisionResponseTopObjectivesItemAchievementMax).nullable().describe('Objective achievement with each KPI capped at 120. Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'late']).describe('Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.')
-})).max(getDashboardDivisionResponseTopObjectivesMax).describe('Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`.'),
-  "top_kpis": zod.array(zod.object({
-  "id": zod.uuid(),
-  "name": zod.string().max(getDashboardDivisionResponseTopKpisItemNameMax),
-  "objective_id": zod.uuid(),
-  "objective_name": zod.string().max(getDashboardDivisionResponseTopKpisItemObjectiveNameMax),
-  "achievement": zod.number().min(getDashboardDivisionResponseTopKpisItemAchievementMin).max(getDashboardDivisionResponseTopKpisItemAchievementMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'late']).describe('Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
-  "pic": zod.union([zod.object({
-  "id": zod.uuid(),
-  "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneNameMax).describe('Display name.'),
-  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
-  "teams": zod.array(zod.object({
-  "id": zod.uuid(),
-  "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneTeamsItemNameMax)
-})).max(getDashboardDivisionResponseTopKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()])
-})).max(getDashboardDivisionResponseTopKpisMax).describe('KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`.'),
+  "score": zod.number().min(getDashboardDivisionResponseScoreMin).max(getDashboardDivisionResponseScoreMax).nullable().describe('As `DashboardDivisionSummary.score`.'),
+  "project_points": zod.number().min(getDashboardDivisionResponseProjectPointsMin).max(getDashboardDivisionResponseProjectPointsMax).describe('As `DashboardDivisionSummary.project_points`.'),
+  "projects_on_time": zod.int().min(getDashboardDivisionResponseProjectsOnTimeMin).max(getDashboardDivisionResponseProjectsOnTimeMax),
+  "projects_counted": zod.int().min(getDashboardDivisionResponseProjectsCountedMin).max(getDashboardDivisionResponseProjectsCountedMax),
+  "months": zod.array(zod.object({
+  "month": zod.int().min(getDashboardDivisionResponseMonthsItemMonthMin).max(getDashboardDivisionResponseMonthsItemMonthMax),
+  "achievement": zod.number().min(getDashboardDivisionResponseMonthsItemAchievementMin).max(getDashboardDivisionResponseMonthsItemAchievementMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "expected": zod.number().min(getDashboardDivisionResponseMonthsItemExpectedMin).max(getDashboardDivisionResponseMonthsItemExpectedMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.')
+})).min(getDashboardDivisionResponseMonthsMin).max(getDashboardDivisionResponseMonthsMax).describe('January to December. `achievement` ends at the last month with an actual, where it equals `objective_achievement`; `expected` covers the same KPIs and continues to December.'),
+  "kpis_counted_from_tasks": zod.int().min(getDashboardDivisionResponseKpisCountedFromTasksMin).max(getDashboardDivisionResponseKpisCountedFromTasksMax).describe('Measured, scored KPIs whose actual is counted from finished tasks. They have no history, so `months` holds them from the last measured month only.'),
+  "year_objectives": zod.array(zod.object({
+  "id": zod.uuid().max(getDashboardDivisionResponseYearObjectivesItemIdMax),
+  "name": zod.string().max(getDashboardDivisionResponseYearObjectivesItemNameMax),
+  "achievement": zod.number().min(getDashboardDivisionResponseYearObjectivesItemAchievementMin).max(getDashboardDivisionResponseYearObjectivesItemAchievementMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "expected": zod.number().min(getDashboardDivisionResponseYearObjectivesItemExpectedMin).max(getDashboardDivisionResponseYearObjectivesItemExpectedMax).nullable().describe('Over the same measured KPIs and weights as `achievement`.'),
+  "kpis": zod.array(zod.object({
+  "id": zod.uuid().max(getDashboardDivisionResponseYearObjectivesItemKpisItemIdMax),
+  "name": zod.string().max(getDashboardDivisionResponseYearObjectivesItemKpisItemNameMax),
+  "monitoring": zod.boolean(),
+  "achievement": zod.number().min(getDashboardDivisionResponseYearObjectivesItemKpisItemAchievementMin).max(getDashboardDivisionResponseYearObjectivesItemKpisItemAchievementMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "expected": zod.number().min(getDashboardDivisionResponseYearObjectivesItemKpisItemExpectedMin).max(getDashboardDivisionResponseYearObjectivesItemKpisItemExpectedMax).nullable().describe('The achievement the KPI should have by now according to its schedule; null without an actual.')
+})).max(getDashboardDivisionResponseYearObjectivesItemKpisMax)
+})).max(getDashboardDivisionResponseYearObjectivesMax).describe('Every objective of `year` with its KPIs, in name order.'),
+  "year_projects": zod.array(zod.object({
+  "id": zod.uuid().max(getDashboardDivisionResponseYearProjectsItemIdMax),
+  "name": zod.string().max(getDashboardDivisionResponseYearProjectsItemNameMax),
+  "due_date": zod.iso.date().max(getDashboardDivisionResponseYearProjectsItemDueDateMax).describe('The first end date that passed, else the end date (ADR 0067).'),
+  "completed_on": zod.iso.date().max(getDashboardDivisionResponseYearProjectsItemCompletedOnMax).nullable(),
+  "on_time": zod.boolean()
+})).max(getDashboardDivisionResponseYearProjectsMax).describe('The projects behind `projects_counted`, by due date.'),
   "top_projects": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopProjectsItemNameMax),
@@ -399,6 +442,1099 @@ export const GetDashboardDivisionResponse = zod.object({
   "scored_kpi_count": zod.int().min(getDashboardDivisionResponseScoredKpiCountMin).max(getDashboardDivisionResponseScoredKpiCountMax).describe('Non-monitoring KPIs of `year`.'),
   "kpis_checkin_overdue": zod.int().min(getDashboardDivisionResponseKpisCheckinOverdueMin).max(getDashboardDivisionResponseKpisCheckinOverdueMax).describe('Of `kpis_needing_checkin`: KPIs with `checkin_overdue`.')
 }).describe('Top lists hold at most 10 items whose risk is `late`, lowest progress first; counts cover everything.')
+
+/**
+ * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Rate limited in the `expensive` class.
+ * @summary Final scores of the people of a division (ADR 0075)
+ */
+export const listDivisionPersonalScoresPathDivisionIdMax = 36;
+
+
+
+export const ListDivisionPersonalScoresParams = zod.object({
+  "division_id": zod.uuid().max(listDivisionPersonalScoresPathDivisionIdMax).describe('Division id.')
+})
+
+export const listDivisionPersonalScoresQueryYearMin = 2000;
+export const listDivisionPersonalScoresQueryYearMax = 2100;
+
+
+
+export const ListDivisionPersonalScoresQueryParams = zod.object({
+  "year": zod.int().min(listDivisionPersonalScoresQueryYearMin).max(listDivisionPersonalScoresQueryYearMax).optional().describe('Objective year (default the current year in the organization time zone).')
+})
+
+export const listDivisionPersonalScoresResponseDivisionNameMax = 200;
+
+export const listDivisionPersonalScoresResponseYearMin = 2000;
+export const listDivisionPersonalScoresResponseYearMax = 2100;
+
+export const listDivisionPersonalScoresResponseAsOfMax = 10;
+
+export const listDivisionPersonalScoresResponseItemsItemPersonNameMax = 200;
+
+export const listDivisionPersonalScoresResponseItemsItemPersonDivisionIdsMax = 200;
+
+export const listDivisionPersonalScoresResponseItemsItemPersonTeamsItemNameMax = 200;
+
+export const listDivisionPersonalScoresResponseItemsItemPersonTeamsMax = 20;
+
+export const listDivisionPersonalScoresResponseItemsItemKpiAverageMin = -1000000000000;
+export const listDivisionPersonalScoresResponseItemsItemKpiAverageMax = 1000000000000;
+
+export const listDivisionPersonalScoresResponseItemsItemProjectPointsMin = 0;
+export const listDivisionPersonalScoresResponseItemsItemProjectPointsMax = 20;
+
+export const listDivisionPersonalScoresResponseItemsItemScoreMin = -1000000000000;
+export const listDivisionPersonalScoresResponseItemsItemScoreMax = 1000000000000;
+
+export const listDivisionPersonalScoresResponseItemsItemMissingPeriodsMin = 0;
+export const listDivisionPersonalScoresResponseItemsItemMissingPeriodsMax = 2147483647;
+
+export const listDivisionPersonalScoresResponseItemsItemSetAtMax = 35;
+
+export const listDivisionPersonalScoresResponseItemsMax = 500;
+
+export const listDivisionPersonalScoresResponseKpisWithoutPicMin = 0;
+export const listDivisionPersonalScoresResponseKpisWithoutPicMax = 2147483647;
+
+
+
+export const ListDivisionPersonalScoresResponse = zod.object({
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listDivisionPersonalScoresResponseDivisionNameMax)
+}),
+  "year": zod.int().min(listDivisionPersonalScoresResponseYearMin).max(listDivisionPersonalScoresResponseYearMax),
+  "as_of": zod.iso.date().max(listDivisionPersonalScoresResponseAsOfMax),
+  "items": zod.array(zod.object({
+  "person": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listDivisionPersonalScoresResponseItemsItemPersonNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listDivisionPersonalScoresResponseItemsItemPersonDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listDivisionPersonalScoresResponseItemsItemPersonTeamsItemNameMax)
+})).max(listDivisionPersonalScoresResponseItemsItemPersonTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "kpi_average": zod.number().min(listDivisionPersonalScoresResponseItemsItemKpiAverageMin).max(listDivisionPersonalScoresResponseItemsItemKpiAverageMax).nullable().describe('Mean of the counted KPI achievements; null without a measured scored KPI.'),
+  "project_points": zod.number().min(listDivisionPersonalScoresResponseItemsItemProjectPointsMin).max(listDivisionPersonalScoresResponseItemsItemProjectPointsMax).describe('5 for each project finished on time, at most 20.'),
+  "score": zod.number().min(listDivisionPersonalScoresResponseItemsItemScoreMin).max(listDivisionPersonalScoresResponseItemsItemScoreMax).nullable().describe('Final score when `set_at` is set, otherwise the calculated score so far. Null without a measured scored KPI.'),
+  "missing_periods": zod.int().min(listDivisionPersonalScoresResponseItemsItemMissingPeriodsMin).max(listDivisionPersonalScoresResponseItemsItemMissingPeriodsMax).describe('Periods that have ended without an actual, over all scored KPIs of the person.'),
+  "set_at": zod.iso.datetime({"offset":true}).max(listDivisionPersonalScoresResponseItemsItemSetAtMax).nullable().describe('When the score was set and locked; null while it is not final.')
+})).max(listDivisionPersonalScoresResponseItemsMax),
+  "kpis_without_pic": zod.int().min(listDivisionPersonalScoresResponseKpisWithoutPicMin).max(listDivisionPersonalScoresResponseKpisWithoutPicMax).describe('Scored KPIs of the division and year without a PIC. They count toward nobody. The list: `GET /kpis?division_id=&year=&without_pic=true`.'),
+  "truncated": zod.boolean()
+})
+
+/**
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * @summary Final score of one person (ADR 0075)
+ */
+export const getPersonalScorePathUserIdMax = 36;
+
+
+
+export const GetPersonalScoreParams = zod.object({
+  "user_id": zod.uuid().max(getPersonalScorePathUserIdMax).describe('User id.')
+})
+
+export const getPersonalScoreQueryYearMin = 2000;
+export const getPersonalScoreQueryYearMax = 2100;
+
+
+
+export const GetPersonalScoreQueryParams = zod.object({
+  "year": zod.int().min(getPersonalScoreQueryYearMin).max(getPersonalScoreQueryYearMax).optional().describe('Objective year (default the current year in the organization time zone).')
+})
+
+export const getPersonalScoreResponsePersonNameMax = 200;
+
+export const getPersonalScoreResponsePersonDivisionIdsMax = 200;
+
+export const getPersonalScoreResponsePersonTeamsItemNameMax = 200;
+
+export const getPersonalScoreResponsePersonTeamsMax = 20;
+
+export const getPersonalScoreResponseYearMin = 2000;
+export const getPersonalScoreResponseYearMax = 2100;
+
+export const getPersonalScoreResponseAsOfMax = 10;
+
+export const getPersonalScoreResponseKpiAverageMin = -1000000000000;
+export const getPersonalScoreResponseKpiAverageMax = 1000000000000;
+
+export const getPersonalScoreResponseProjectPointsMin = 0;
+export const getPersonalScoreResponseProjectPointsMax = 20;
+
+export const getPersonalScoreResponseCalculatedScoreMin = -1000000000000;
+export const getPersonalScoreResponseCalculatedScoreMax = 1000000000000;
+
+export const getPersonalScoreResponseScoreMin = -1000000000000;
+export const getPersonalScoreResponseScoreMax = 1000000000000;
+
+export const getPersonalScoreResponseAdjustmentReasonMax = 1000;
+
+export const getPersonalScoreResponseSetByOneNameMax = 200;
+
+export const getPersonalScoreResponseSetByOneDivisionIdsMax = 200;
+
+export const getPersonalScoreResponseSetByOneTeamsItemNameMax = 200;
+
+export const getPersonalScoreResponseSetByOneTeamsMax = 20;
+
+export const getPersonalScoreResponseSetAtMax = 35;
+
+export const getPersonalScoreResponseMissingPeriodsMin = 0;
+export const getPersonalScoreResponseMissingPeriodsMax = 2147483647;
+
+export const getPersonalScoreResponseKpisItemIdMax = 36;
+
+export const getPersonalScoreResponseKpisItemNameMax = 200;
+
+export const getPersonalScoreResponseKpisItemObjectiveNameMax = 200;
+
+export const getPersonalScoreResponseKpisItemDivisionNameMax = 200;
+
+export const getPersonalScoreResponseKpisItemAchievementMin = -1000000000000;
+export const getPersonalScoreResponseKpisItemAchievementMax = 1000000000000;
+
+export const getPersonalScoreResponseKpisItemCountedMin = -1000000000000;
+export const getPersonalScoreResponseKpisItemCountedMax = 1000000000000;
+
+export const getPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
+export const getPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
+
+export const getPersonalScoreResponseKpisMax = 20000;
+
+export const getPersonalScoreResponseProjectsItemIdMax = 36;
+
+export const getPersonalScoreResponseProjectsItemNameMax = 200;
+
+export const getPersonalScoreResponseProjectsItemDivisionNameMax = 200;
+
+export const getPersonalScoreResponseProjectsItemDueDateMax = 10;
+
+export const getPersonalScoreResponseProjectsItemCompletedOnMax = 10;
+
+export const getPersonalScoreResponseProjectsMax = 5000;
+
+export const getPersonalScoreResponseOtherDivisionsOneKpiCountMin = 0;
+export const getPersonalScoreResponseOtherDivisionsOneKpiCountMax = 2147483647;
+
+export const getPersonalScoreResponseOtherDivisionsOneKpiAverageMin = -1000000000000;
+export const getPersonalScoreResponseOtherDivisionsOneKpiAverageMax = 1000000000000;
+
+export const getPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin = 0;
+export const getPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax = 2147483647;
+
+export const getPersonalScoreResponseOtherDivisionsOneProjectCountMin = 0;
+export const getPersonalScoreResponseOtherDivisionsOneProjectCountMax = 2147483647;
+
+export const getPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin = 0;
+export const getPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax = 2147483647;
+
+export const getPersonalScoreResponseChecksItemDivisionNameMax = 200;
+
+export const getPersonalScoreResponseChecksItemNoteMax = 1000;
+
+export const getPersonalScoreResponseChecksItemCheckedByNameMax = 200;
+
+export const getPersonalScoreResponseChecksItemCheckedByDivisionIdsMax = 200;
+
+export const getPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax = 200;
+
+export const getPersonalScoreResponseChecksItemCheckedByTeamsMax = 20;
+
+export const getPersonalScoreResponseChecksItemCheckedAtMax = 35;
+
+export const getPersonalScoreResponseChecksMax = 500;
+
+export const getPersonalScoreResponseIfSetOneCalculationMin = 64;
+export const getPersonalScoreResponseIfSetOneCalculationMax = 64;
+
+
+export const getPersonalScoreResponseIfSetOneCalculationRegExp = new RegExp('^[0-9a-f]{64}$');
+export const getPersonalScoreResponseIfSetOneKpiAverageMin = -1000000000000;
+export const getPersonalScoreResponseIfSetOneKpiAverageMax = 1000000000000;
+
+export const getPersonalScoreResponseIfSetOneScoreMin = -1000000000000;
+export const getPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
+
+export const getPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
+export const getPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
+
+export const getPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
+
+export const getPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
+
+
+
+export const GetPersonalScoreResponse = zod.object({
+  "person": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponsePersonNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getPersonalScoreResponsePersonDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponsePersonTeamsItemNameMax)
+})).max(getPersonalScoreResponsePersonTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "year": zod.int().min(getPersonalScoreResponseYearMin).max(getPersonalScoreResponseYearMax),
+  "as_of": zod.iso.date().max(getPersonalScoreResponseAsOfMax),
+  "kpi_average": zod.number().min(getPersonalScoreResponseKpiAverageMin).max(getPersonalScoreResponseKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "project_points": zod.number().min(getPersonalScoreResponseProjectPointsMin).max(getPersonalScoreResponseProjectPointsMax).describe('5 for each project finished on time, at most 20.'),
+  "calculated_score": zod.number().min(getPersonalScoreResponseCalculatedScoreMin).max(getPersonalScoreResponseCalculatedScoreMax).nullable().describe('The score before an adjustment.'),
+  "score": zod.number().min(getPersonalScoreResponseScoreMin).max(getPersonalScoreResponseScoreMax).nullable().describe('Final score when `set_at` is set, otherwise the calculated score so far.'),
+  "adjustment_reason": zod.string().max(getPersonalScoreResponseAdjustmentReasonMax).nullable(),
+  "set_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseSetByOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getPersonalScoreResponseSetByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseSetByOneTeamsItemNameMax)
+})).max(getPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "set_at": zod.iso.datetime({"offset":true}).max(getPersonalScoreResponseSetAtMax).nullable(),
+  "missing_periods": zod.int().min(getPersonalScoreResponseMissingPeriodsMin).max(getPersonalScoreResponseMissingPeriodsMax),
+  "kpis": zod.array(zod.object({
+  "id": zod.uuid().max(getPersonalScoreResponseKpisItemIdMax),
+  "name": zod.string().max(getPersonalScoreResponseKpisItemNameMax),
+  "objective_name": zod.string().max(getPersonalScoreResponseKpisItemObjectiveNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseKpisItemDivisionNameMax)
+}),
+  "achievement": zod.number().min(getPersonalScoreResponseKpisItemAchievementMin).max(getPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
+  "counted": zod.number().min(getPersonalScoreResponseKpisItemCountedMin).max(getPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(getPersonalScoreResponseKpisItemMissingPeriodsMin).max(getPersonalScoreResponseKpisItemMissingPeriodsMax)
+})).max(getPersonalScoreResponseKpisMax),
+  "projects": zod.array(zod.object({
+  "id": zod.uuid().max(getPersonalScoreResponseProjectsItemIdMax),
+  "name": zod.string().max(getPersonalScoreResponseProjectsItemNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseProjectsItemDivisionNameMax)
+}),
+  "due_date": zod.iso.date().max(getPersonalScoreResponseProjectsItemDueDateMax).describe('The due date that counts (ADR 0067).'),
+  "completed_on": zod.iso.date().max(getPersonalScoreResponseProjectsItemCompletedOnMax).nullable(),
+  "on_time": zod.boolean()
+})).max(getPersonalScoreResponseProjectsMax),
+  "other_divisions": zod.union([zod.object({
+  "kpi_count": zod.int().min(getPersonalScoreResponseOtherDivisionsOneKpiCountMin).max(getPersonalScoreResponseOtherDivisionsOneKpiCountMax),
+  "kpi_average": zod.number().min(getPersonalScoreResponseOtherDivisionsOneKpiAverageMin).max(getPersonalScoreResponseOtherDivisionsOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "missing_periods": zod.int().min(getPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin).max(getPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax),
+  "project_count": zod.int().min(getPersonalScoreResponseOtherDivisionsOneProjectCountMin).max(getPersonalScoreResponseOtherDivisionsOneProjectCountMax),
+  "projects_on_time": zod.int().min(getPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin).max(getPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax)
+}).describe('Summary of the rows in divisions the caller does not supervise.'),zod.null()]),
+  "checks": zod.array(zod.object({
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseChecksItemDivisionNameMax)
+}),
+  "note": zod.string().max(getPersonalScoreResponseChecksItemNoteMax).nullable(),
+  "checked_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseChecksItemCheckedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getPersonalScoreResponseChecksItemCheckedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax)
+})).max(getPersonalScoreResponseChecksItemCheckedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "checked_at": zod.iso.datetime({"offset":true}).max(getPersonalScoreResponseChecksItemCheckedAtMax)
+})).max(getPersonalScoreResponseChecksMax),
+  "if_set": zod.union([zod.object({
+  "calculation": zod.string().min(getPersonalScoreResponseIfSetOneCalculationMin).max(getPersonalScoreResponseIfSetOneCalculationMax).regex(getPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
+  "kpi_average": zod.number().min(getPersonalScoreResponseIfSetOneKpiAverageMin).max(getPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "score": zod.number().min(getPersonalScoreResponseIfSetOneScoreMin).max(getPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "unfilled_kpi_count": zod.int().min(getPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(getPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+}).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
+  "permissions": zod.object({
+  "can_unlock": zod.boolean(),
+  "check_divisions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getPersonalScoreResponsePermissionsCheckDivisionsItemNameMax)
+})).max(getPersonalScoreResponsePermissionsCheckDivisionsMax).describe('Divisions for which the caller may mark the score as checked.')
+}).describe('Display hints; the server re-checks.')
+})
+
+/**
+ * A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+ * Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
+ * @summary Mark a score as checked
+ */
+export const checkPersonalScorePathUserIdMax = 36;
+
+
+
+export const CheckPersonalScoreParams = zod.object({
+  "user_id": zod.uuid().max(checkPersonalScorePathUserIdMax).describe('User id.')
+})
+
+export const checkPersonalScoreHeaderIdempotencyKeyMin = 8;
+export const checkPersonalScoreHeaderIdempotencyKeyMax = 255;
+
+
+export const checkPersonalScoreHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const CheckPersonalScoreHeader = zod.object({
+  "Idempotency-Key": zod.string().min(checkPersonalScoreHeaderIdempotencyKeyMin).max(checkPersonalScoreHeaderIdempotencyKeyMax).regex(checkPersonalScoreHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const checkPersonalScoreBodyYearMin = 2000;
+export const checkPersonalScoreBodyYearMax = 2100;
+
+export const checkPersonalScoreBodyDivisionIdMax = 36;
+
+export const checkPersonalScoreBodyNoteMax = 1000;
+
+
+
+export const CheckPersonalScoreBody = zod.object({
+  "year": zod.int().min(checkPersonalScoreBodyYearMin).max(checkPersonalScoreBodyYearMax),
+  "division_id": zod.uuid().max(checkPersonalScoreBodyDivisionIdMax),
+  "note": zod.string().max(checkPersonalScoreBodyNoteMax).optional().describe('Trimmed; blank → omitted.')
+})
+
+export const checkPersonalScoreResponsePersonNameMax = 200;
+
+export const checkPersonalScoreResponsePersonDivisionIdsMax = 200;
+
+export const checkPersonalScoreResponsePersonTeamsItemNameMax = 200;
+
+export const checkPersonalScoreResponsePersonTeamsMax = 20;
+
+export const checkPersonalScoreResponseYearMin = 2000;
+export const checkPersonalScoreResponseYearMax = 2100;
+
+export const checkPersonalScoreResponseAsOfMax = 10;
+
+export const checkPersonalScoreResponseKpiAverageMin = -1000000000000;
+export const checkPersonalScoreResponseKpiAverageMax = 1000000000000;
+
+export const checkPersonalScoreResponseProjectPointsMin = 0;
+export const checkPersonalScoreResponseProjectPointsMax = 20;
+
+export const checkPersonalScoreResponseCalculatedScoreMin = -1000000000000;
+export const checkPersonalScoreResponseCalculatedScoreMax = 1000000000000;
+
+export const checkPersonalScoreResponseScoreMin = -1000000000000;
+export const checkPersonalScoreResponseScoreMax = 1000000000000;
+
+export const checkPersonalScoreResponseAdjustmentReasonMax = 1000;
+
+export const checkPersonalScoreResponseSetByOneNameMax = 200;
+
+export const checkPersonalScoreResponseSetByOneDivisionIdsMax = 200;
+
+export const checkPersonalScoreResponseSetByOneTeamsItemNameMax = 200;
+
+export const checkPersonalScoreResponseSetByOneTeamsMax = 20;
+
+export const checkPersonalScoreResponseSetAtMax = 35;
+
+export const checkPersonalScoreResponseMissingPeriodsMin = 0;
+export const checkPersonalScoreResponseMissingPeriodsMax = 2147483647;
+
+export const checkPersonalScoreResponseKpisItemIdMax = 36;
+
+export const checkPersonalScoreResponseKpisItemNameMax = 200;
+
+export const checkPersonalScoreResponseKpisItemObjectiveNameMax = 200;
+
+export const checkPersonalScoreResponseKpisItemDivisionNameMax = 200;
+
+export const checkPersonalScoreResponseKpisItemAchievementMin = -1000000000000;
+export const checkPersonalScoreResponseKpisItemAchievementMax = 1000000000000;
+
+export const checkPersonalScoreResponseKpisItemCountedMin = -1000000000000;
+export const checkPersonalScoreResponseKpisItemCountedMax = 1000000000000;
+
+export const checkPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
+export const checkPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
+
+export const checkPersonalScoreResponseKpisMax = 20000;
+
+export const checkPersonalScoreResponseProjectsItemIdMax = 36;
+
+export const checkPersonalScoreResponseProjectsItemNameMax = 200;
+
+export const checkPersonalScoreResponseProjectsItemDivisionNameMax = 200;
+
+export const checkPersonalScoreResponseProjectsItemDueDateMax = 10;
+
+export const checkPersonalScoreResponseProjectsItemCompletedOnMax = 10;
+
+export const checkPersonalScoreResponseProjectsMax = 5000;
+
+export const checkPersonalScoreResponseOtherDivisionsOneKpiCountMin = 0;
+export const checkPersonalScoreResponseOtherDivisionsOneKpiCountMax = 2147483647;
+
+export const checkPersonalScoreResponseOtherDivisionsOneKpiAverageMin = -1000000000000;
+export const checkPersonalScoreResponseOtherDivisionsOneKpiAverageMax = 1000000000000;
+
+export const checkPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin = 0;
+export const checkPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax = 2147483647;
+
+export const checkPersonalScoreResponseOtherDivisionsOneProjectCountMin = 0;
+export const checkPersonalScoreResponseOtherDivisionsOneProjectCountMax = 2147483647;
+
+export const checkPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin = 0;
+export const checkPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax = 2147483647;
+
+export const checkPersonalScoreResponseChecksItemDivisionNameMax = 200;
+
+export const checkPersonalScoreResponseChecksItemNoteMax = 1000;
+
+export const checkPersonalScoreResponseChecksItemCheckedByNameMax = 200;
+
+export const checkPersonalScoreResponseChecksItemCheckedByDivisionIdsMax = 200;
+
+export const checkPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax = 200;
+
+export const checkPersonalScoreResponseChecksItemCheckedByTeamsMax = 20;
+
+export const checkPersonalScoreResponseChecksItemCheckedAtMax = 35;
+
+export const checkPersonalScoreResponseChecksMax = 500;
+
+export const checkPersonalScoreResponseIfSetOneCalculationMin = 64;
+export const checkPersonalScoreResponseIfSetOneCalculationMax = 64;
+
+
+export const checkPersonalScoreResponseIfSetOneCalculationRegExp = new RegExp('^[0-9a-f]{64}$');
+export const checkPersonalScoreResponseIfSetOneKpiAverageMin = -1000000000000;
+export const checkPersonalScoreResponseIfSetOneKpiAverageMax = 1000000000000;
+
+export const checkPersonalScoreResponseIfSetOneScoreMin = -1000000000000;
+export const checkPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
+
+export const checkPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
+export const checkPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
+
+export const checkPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
+
+export const checkPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
+
+
+
+export const CheckPersonalScoreResponse = zod.object({
+  "person": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponsePersonNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(checkPersonalScoreResponsePersonDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponsePersonTeamsItemNameMax)
+})).max(checkPersonalScoreResponsePersonTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "year": zod.int().min(checkPersonalScoreResponseYearMin).max(checkPersonalScoreResponseYearMax),
+  "as_of": zod.iso.date().max(checkPersonalScoreResponseAsOfMax),
+  "kpi_average": zod.number().min(checkPersonalScoreResponseKpiAverageMin).max(checkPersonalScoreResponseKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "project_points": zod.number().min(checkPersonalScoreResponseProjectPointsMin).max(checkPersonalScoreResponseProjectPointsMax).describe('5 for each project finished on time, at most 20.'),
+  "calculated_score": zod.number().min(checkPersonalScoreResponseCalculatedScoreMin).max(checkPersonalScoreResponseCalculatedScoreMax).nullable().describe('The score before an adjustment.'),
+  "score": zod.number().min(checkPersonalScoreResponseScoreMin).max(checkPersonalScoreResponseScoreMax).nullable().describe('Final score when `set_at` is set, otherwise the calculated score so far.'),
+  "adjustment_reason": zod.string().max(checkPersonalScoreResponseAdjustmentReasonMax).nullable(),
+  "set_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseSetByOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(checkPersonalScoreResponseSetByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseSetByOneTeamsItemNameMax)
+})).max(checkPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "set_at": zod.iso.datetime({"offset":true}).max(checkPersonalScoreResponseSetAtMax).nullable(),
+  "missing_periods": zod.int().min(checkPersonalScoreResponseMissingPeriodsMin).max(checkPersonalScoreResponseMissingPeriodsMax),
+  "kpis": zod.array(zod.object({
+  "id": zod.uuid().max(checkPersonalScoreResponseKpisItemIdMax),
+  "name": zod.string().max(checkPersonalScoreResponseKpisItemNameMax),
+  "objective_name": zod.string().max(checkPersonalScoreResponseKpisItemObjectiveNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseKpisItemDivisionNameMax)
+}),
+  "achievement": zod.number().min(checkPersonalScoreResponseKpisItemAchievementMin).max(checkPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
+  "counted": zod.number().min(checkPersonalScoreResponseKpisItemCountedMin).max(checkPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(checkPersonalScoreResponseKpisItemMissingPeriodsMin).max(checkPersonalScoreResponseKpisItemMissingPeriodsMax)
+})).max(checkPersonalScoreResponseKpisMax),
+  "projects": zod.array(zod.object({
+  "id": zod.uuid().max(checkPersonalScoreResponseProjectsItemIdMax),
+  "name": zod.string().max(checkPersonalScoreResponseProjectsItemNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseProjectsItemDivisionNameMax)
+}),
+  "due_date": zod.iso.date().max(checkPersonalScoreResponseProjectsItemDueDateMax).describe('The due date that counts (ADR 0067).'),
+  "completed_on": zod.iso.date().max(checkPersonalScoreResponseProjectsItemCompletedOnMax).nullable(),
+  "on_time": zod.boolean()
+})).max(checkPersonalScoreResponseProjectsMax),
+  "other_divisions": zod.union([zod.object({
+  "kpi_count": zod.int().min(checkPersonalScoreResponseOtherDivisionsOneKpiCountMin).max(checkPersonalScoreResponseOtherDivisionsOneKpiCountMax),
+  "kpi_average": zod.number().min(checkPersonalScoreResponseOtherDivisionsOneKpiAverageMin).max(checkPersonalScoreResponseOtherDivisionsOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "missing_periods": zod.int().min(checkPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin).max(checkPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax),
+  "project_count": zod.int().min(checkPersonalScoreResponseOtherDivisionsOneProjectCountMin).max(checkPersonalScoreResponseOtherDivisionsOneProjectCountMax),
+  "projects_on_time": zod.int().min(checkPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin).max(checkPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax)
+}).describe('Summary of the rows in divisions the caller does not supervise.'),zod.null()]),
+  "checks": zod.array(zod.object({
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseChecksItemDivisionNameMax)
+}),
+  "note": zod.string().max(checkPersonalScoreResponseChecksItemNoteMax).nullable(),
+  "checked_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseChecksItemCheckedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(checkPersonalScoreResponseChecksItemCheckedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax)
+})).max(checkPersonalScoreResponseChecksItemCheckedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "checked_at": zod.iso.datetime({"offset":true}).max(checkPersonalScoreResponseChecksItemCheckedAtMax)
+})).max(checkPersonalScoreResponseChecksMax),
+  "if_set": zod.union([zod.object({
+  "calculation": zod.string().min(checkPersonalScoreResponseIfSetOneCalculationMin).max(checkPersonalScoreResponseIfSetOneCalculationMax).regex(checkPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
+  "kpi_average": zod.number().min(checkPersonalScoreResponseIfSetOneKpiAverageMin).max(checkPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "score": zod.number().min(checkPersonalScoreResponseIfSetOneScoreMin).max(checkPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "unfilled_kpi_count": zod.int().min(checkPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(checkPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+}).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
+  "permissions": zod.object({
+  "can_unlock": zod.boolean(),
+  "check_divisions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(checkPersonalScoreResponsePermissionsCheckDivisionsItemNameMax)
+})).max(checkPersonalScoreResponsePermissionsCheckDivisionsMax).describe('Divisions for which the caller may mark the score as checked.')
+}).describe('Display hints; the server re-checks.')
+})
+
+/**
+ * Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+ * `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
+ * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+ * @summary Set and lock a score
+ */
+export const setPersonalScorePathUserIdMax = 36;
+
+
+
+export const SetPersonalScoreParams = zod.object({
+  "user_id": zod.uuid().max(setPersonalScorePathUserIdMax).describe('User id.')
+})
+
+export const setPersonalScoreHeaderIdempotencyKeyMin = 8;
+export const setPersonalScoreHeaderIdempotencyKeyMax = 255;
+
+
+export const setPersonalScoreHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const SetPersonalScoreHeader = zod.object({
+  "Idempotency-Key": zod.string().min(setPersonalScoreHeaderIdempotencyKeyMin).max(setPersonalScoreHeaderIdempotencyKeyMax).regex(setPersonalScoreHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const setPersonalScoreBodyYearMin = 2000;
+export const setPersonalScoreBodyYearMax = 2100;
+
+export const setPersonalScoreBodyCalculationMin = 64;
+export const setPersonalScoreBodyCalculationMax = 64;
+
+
+export const setPersonalScoreBodyCalculationRegExp = new RegExp('^[0-9a-f]{64}$');
+export const setPersonalScoreBodyFinalScoreMin = 0;
+export const setPersonalScoreBodyFinalScoreMax = 120;
+
+export const setPersonalScoreBodyReasonMax = 1000;
+
+
+
+export const SetPersonalScoreBody = zod.object({
+  "year": zod.int().min(setPersonalScoreBodyYearMin).max(setPersonalScoreBodyYearMax),
+  "calculation": zod.string().min(setPersonalScoreBodyCalculationMin).max(setPersonalScoreBodyCalculationMax).regex(setPersonalScoreBodyCalculationRegExp),
+  "final_score": zod.number().min(setPersonalScoreBodyFinalScoreMin).max(setPersonalScoreBodyFinalScoreMax).optional().describe('The adjusted score, at most 1 decimal. Omit to set the calculated score.'),
+  "reason": zod.string().max(setPersonalScoreBodyReasonMax).optional().describe('Required with `final_score`, not allowed without it.')
+})
+
+export const setPersonalScoreResponsePersonNameMax = 200;
+
+export const setPersonalScoreResponsePersonDivisionIdsMax = 200;
+
+export const setPersonalScoreResponsePersonTeamsItemNameMax = 200;
+
+export const setPersonalScoreResponsePersonTeamsMax = 20;
+
+export const setPersonalScoreResponseYearMin = 2000;
+export const setPersonalScoreResponseYearMax = 2100;
+
+export const setPersonalScoreResponseAsOfMax = 10;
+
+export const setPersonalScoreResponseKpiAverageMin = -1000000000000;
+export const setPersonalScoreResponseKpiAverageMax = 1000000000000;
+
+export const setPersonalScoreResponseProjectPointsMin = 0;
+export const setPersonalScoreResponseProjectPointsMax = 20;
+
+export const setPersonalScoreResponseCalculatedScoreMin = -1000000000000;
+export const setPersonalScoreResponseCalculatedScoreMax = 1000000000000;
+
+export const setPersonalScoreResponseScoreMin = -1000000000000;
+export const setPersonalScoreResponseScoreMax = 1000000000000;
+
+export const setPersonalScoreResponseAdjustmentReasonMax = 1000;
+
+export const setPersonalScoreResponseSetByOneNameMax = 200;
+
+export const setPersonalScoreResponseSetByOneDivisionIdsMax = 200;
+
+export const setPersonalScoreResponseSetByOneTeamsItemNameMax = 200;
+
+export const setPersonalScoreResponseSetByOneTeamsMax = 20;
+
+export const setPersonalScoreResponseSetAtMax = 35;
+
+export const setPersonalScoreResponseMissingPeriodsMin = 0;
+export const setPersonalScoreResponseMissingPeriodsMax = 2147483647;
+
+export const setPersonalScoreResponseKpisItemIdMax = 36;
+
+export const setPersonalScoreResponseKpisItemNameMax = 200;
+
+export const setPersonalScoreResponseKpisItemObjectiveNameMax = 200;
+
+export const setPersonalScoreResponseKpisItemDivisionNameMax = 200;
+
+export const setPersonalScoreResponseKpisItemAchievementMin = -1000000000000;
+export const setPersonalScoreResponseKpisItemAchievementMax = 1000000000000;
+
+export const setPersonalScoreResponseKpisItemCountedMin = -1000000000000;
+export const setPersonalScoreResponseKpisItemCountedMax = 1000000000000;
+
+export const setPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
+export const setPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
+
+export const setPersonalScoreResponseKpisMax = 20000;
+
+export const setPersonalScoreResponseProjectsItemIdMax = 36;
+
+export const setPersonalScoreResponseProjectsItemNameMax = 200;
+
+export const setPersonalScoreResponseProjectsItemDivisionNameMax = 200;
+
+export const setPersonalScoreResponseProjectsItemDueDateMax = 10;
+
+export const setPersonalScoreResponseProjectsItemCompletedOnMax = 10;
+
+export const setPersonalScoreResponseProjectsMax = 5000;
+
+export const setPersonalScoreResponseOtherDivisionsOneKpiCountMin = 0;
+export const setPersonalScoreResponseOtherDivisionsOneKpiCountMax = 2147483647;
+
+export const setPersonalScoreResponseOtherDivisionsOneKpiAverageMin = -1000000000000;
+export const setPersonalScoreResponseOtherDivisionsOneKpiAverageMax = 1000000000000;
+
+export const setPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin = 0;
+export const setPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax = 2147483647;
+
+export const setPersonalScoreResponseOtherDivisionsOneProjectCountMin = 0;
+export const setPersonalScoreResponseOtherDivisionsOneProjectCountMax = 2147483647;
+
+export const setPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin = 0;
+export const setPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax = 2147483647;
+
+export const setPersonalScoreResponseChecksItemDivisionNameMax = 200;
+
+export const setPersonalScoreResponseChecksItemNoteMax = 1000;
+
+export const setPersonalScoreResponseChecksItemCheckedByNameMax = 200;
+
+export const setPersonalScoreResponseChecksItemCheckedByDivisionIdsMax = 200;
+
+export const setPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax = 200;
+
+export const setPersonalScoreResponseChecksItemCheckedByTeamsMax = 20;
+
+export const setPersonalScoreResponseChecksItemCheckedAtMax = 35;
+
+export const setPersonalScoreResponseChecksMax = 500;
+
+export const setPersonalScoreResponseIfSetOneCalculationMin = 64;
+export const setPersonalScoreResponseIfSetOneCalculationMax = 64;
+
+
+export const setPersonalScoreResponseIfSetOneCalculationRegExp = new RegExp('^[0-9a-f]{64}$');
+export const setPersonalScoreResponseIfSetOneKpiAverageMin = -1000000000000;
+export const setPersonalScoreResponseIfSetOneKpiAverageMax = 1000000000000;
+
+export const setPersonalScoreResponseIfSetOneScoreMin = -1000000000000;
+export const setPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
+
+export const setPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
+export const setPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
+
+export const setPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
+
+export const setPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
+
+
+
+export const SetPersonalScoreResponse = zod.object({
+  "person": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponsePersonNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setPersonalScoreResponsePersonDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponsePersonTeamsItemNameMax)
+})).max(setPersonalScoreResponsePersonTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "year": zod.int().min(setPersonalScoreResponseYearMin).max(setPersonalScoreResponseYearMax),
+  "as_of": zod.iso.date().max(setPersonalScoreResponseAsOfMax),
+  "kpi_average": zod.number().min(setPersonalScoreResponseKpiAverageMin).max(setPersonalScoreResponseKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "project_points": zod.number().min(setPersonalScoreResponseProjectPointsMin).max(setPersonalScoreResponseProjectPointsMax).describe('5 for each project finished on time, at most 20.'),
+  "calculated_score": zod.number().min(setPersonalScoreResponseCalculatedScoreMin).max(setPersonalScoreResponseCalculatedScoreMax).nullable().describe('The score before an adjustment.'),
+  "score": zod.number().min(setPersonalScoreResponseScoreMin).max(setPersonalScoreResponseScoreMax).nullable().describe('Final score when `set_at` is set, otherwise the calculated score so far.'),
+  "adjustment_reason": zod.string().max(setPersonalScoreResponseAdjustmentReasonMax).nullable(),
+  "set_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseSetByOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setPersonalScoreResponseSetByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseSetByOneTeamsItemNameMax)
+})).max(setPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "set_at": zod.iso.datetime({"offset":true}).max(setPersonalScoreResponseSetAtMax).nullable(),
+  "missing_periods": zod.int().min(setPersonalScoreResponseMissingPeriodsMin).max(setPersonalScoreResponseMissingPeriodsMax),
+  "kpis": zod.array(zod.object({
+  "id": zod.uuid().max(setPersonalScoreResponseKpisItemIdMax),
+  "name": zod.string().max(setPersonalScoreResponseKpisItemNameMax),
+  "objective_name": zod.string().max(setPersonalScoreResponseKpisItemObjectiveNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseKpisItemDivisionNameMax)
+}),
+  "achievement": zod.number().min(setPersonalScoreResponseKpisItemAchievementMin).max(setPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
+  "counted": zod.number().min(setPersonalScoreResponseKpisItemCountedMin).max(setPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(setPersonalScoreResponseKpisItemMissingPeriodsMin).max(setPersonalScoreResponseKpisItemMissingPeriodsMax)
+})).max(setPersonalScoreResponseKpisMax),
+  "projects": zod.array(zod.object({
+  "id": zod.uuid().max(setPersonalScoreResponseProjectsItemIdMax),
+  "name": zod.string().max(setPersonalScoreResponseProjectsItemNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseProjectsItemDivisionNameMax)
+}),
+  "due_date": zod.iso.date().max(setPersonalScoreResponseProjectsItemDueDateMax).describe('The due date that counts (ADR 0067).'),
+  "completed_on": zod.iso.date().max(setPersonalScoreResponseProjectsItemCompletedOnMax).nullable(),
+  "on_time": zod.boolean()
+})).max(setPersonalScoreResponseProjectsMax),
+  "other_divisions": zod.union([zod.object({
+  "kpi_count": zod.int().min(setPersonalScoreResponseOtherDivisionsOneKpiCountMin).max(setPersonalScoreResponseOtherDivisionsOneKpiCountMax),
+  "kpi_average": zod.number().min(setPersonalScoreResponseOtherDivisionsOneKpiAverageMin).max(setPersonalScoreResponseOtherDivisionsOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "missing_periods": zod.int().min(setPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin).max(setPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax),
+  "project_count": zod.int().min(setPersonalScoreResponseOtherDivisionsOneProjectCountMin).max(setPersonalScoreResponseOtherDivisionsOneProjectCountMax),
+  "projects_on_time": zod.int().min(setPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin).max(setPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax)
+}).describe('Summary of the rows in divisions the caller does not supervise.'),zod.null()]),
+  "checks": zod.array(zod.object({
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseChecksItemDivisionNameMax)
+}),
+  "note": zod.string().max(setPersonalScoreResponseChecksItemNoteMax).nullable(),
+  "checked_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseChecksItemCheckedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setPersonalScoreResponseChecksItemCheckedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax)
+})).max(setPersonalScoreResponseChecksItemCheckedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "checked_at": zod.iso.datetime({"offset":true}).max(setPersonalScoreResponseChecksItemCheckedAtMax)
+})).max(setPersonalScoreResponseChecksMax),
+  "if_set": zod.union([zod.object({
+  "calculation": zod.string().min(setPersonalScoreResponseIfSetOneCalculationMin).max(setPersonalScoreResponseIfSetOneCalculationMax).regex(setPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
+  "kpi_average": zod.number().min(setPersonalScoreResponseIfSetOneKpiAverageMin).max(setPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "score": zod.number().min(setPersonalScoreResponseIfSetOneScoreMin).max(setPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "unfilled_kpi_count": zod.int().min(setPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(setPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+}).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
+  "permissions": zod.object({
+  "can_unlock": zod.boolean(),
+  "check_divisions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setPersonalScoreResponsePermissionsCheckDivisionsItemNameMax)
+})).max(setPersonalScoreResponsePermissionsCheckDivisionsMax).describe('Divisions for which the caller may mark the score as checked.')
+}).describe('Display hints; the server re-checks.')
+})
+
+/**
+ * Manager or admin, never the own score (403 `own_score_forbidden`). Needs a `reason`. The stored copy is kept; the score is calculated again until it is set. 409 `personal_score_not_set` when nothing is set.
+ * Requires `Idempotency-Key`. Audited as `personal_score.unlock` with the reason.
+ * @summary Unlock a set score
+ */
+export const unlockPersonalScorePathUserIdMax = 36;
+
+
+
+export const UnlockPersonalScoreParams = zod.object({
+  "user_id": zod.uuid().max(unlockPersonalScorePathUserIdMax).describe('User id.')
+})
+
+export const unlockPersonalScoreHeaderIdempotencyKeyMin = 8;
+export const unlockPersonalScoreHeaderIdempotencyKeyMax = 255;
+
+
+export const unlockPersonalScoreHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const UnlockPersonalScoreHeader = zod.object({
+  "Idempotency-Key": zod.string().min(unlockPersonalScoreHeaderIdempotencyKeyMin).max(unlockPersonalScoreHeaderIdempotencyKeyMax).regex(unlockPersonalScoreHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const unlockPersonalScoreBodyYearMin = 2000;
+export const unlockPersonalScoreBodyYearMax = 2100;
+
+export const unlockPersonalScoreBodyReasonMin = 1;
+export const unlockPersonalScoreBodyReasonMax = 1000;
+
+
+
+export const UnlockPersonalScoreBody = zod.object({
+  "year": zod.int().min(unlockPersonalScoreBodyYearMin).max(unlockPersonalScoreBodyYearMax),
+  "reason": zod.string().min(unlockPersonalScoreBodyReasonMin).max(unlockPersonalScoreBodyReasonMax)
+})
+
+export const unlockPersonalScoreResponsePersonNameMax = 200;
+
+export const unlockPersonalScoreResponsePersonDivisionIdsMax = 200;
+
+export const unlockPersonalScoreResponsePersonTeamsItemNameMax = 200;
+
+export const unlockPersonalScoreResponsePersonTeamsMax = 20;
+
+export const unlockPersonalScoreResponseYearMin = 2000;
+export const unlockPersonalScoreResponseYearMax = 2100;
+
+export const unlockPersonalScoreResponseAsOfMax = 10;
+
+export const unlockPersonalScoreResponseKpiAverageMin = -1000000000000;
+export const unlockPersonalScoreResponseKpiAverageMax = 1000000000000;
+
+export const unlockPersonalScoreResponseProjectPointsMin = 0;
+export const unlockPersonalScoreResponseProjectPointsMax = 20;
+
+export const unlockPersonalScoreResponseCalculatedScoreMin = -1000000000000;
+export const unlockPersonalScoreResponseCalculatedScoreMax = 1000000000000;
+
+export const unlockPersonalScoreResponseScoreMin = -1000000000000;
+export const unlockPersonalScoreResponseScoreMax = 1000000000000;
+
+export const unlockPersonalScoreResponseAdjustmentReasonMax = 1000;
+
+export const unlockPersonalScoreResponseSetByOneNameMax = 200;
+
+export const unlockPersonalScoreResponseSetByOneDivisionIdsMax = 200;
+
+export const unlockPersonalScoreResponseSetByOneTeamsItemNameMax = 200;
+
+export const unlockPersonalScoreResponseSetByOneTeamsMax = 20;
+
+export const unlockPersonalScoreResponseSetAtMax = 35;
+
+export const unlockPersonalScoreResponseMissingPeriodsMin = 0;
+export const unlockPersonalScoreResponseMissingPeriodsMax = 2147483647;
+
+export const unlockPersonalScoreResponseKpisItemIdMax = 36;
+
+export const unlockPersonalScoreResponseKpisItemNameMax = 200;
+
+export const unlockPersonalScoreResponseKpisItemObjectiveNameMax = 200;
+
+export const unlockPersonalScoreResponseKpisItemDivisionNameMax = 200;
+
+export const unlockPersonalScoreResponseKpisItemAchievementMin = -1000000000000;
+export const unlockPersonalScoreResponseKpisItemAchievementMax = 1000000000000;
+
+export const unlockPersonalScoreResponseKpisItemCountedMin = -1000000000000;
+export const unlockPersonalScoreResponseKpisItemCountedMax = 1000000000000;
+
+export const unlockPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
+export const unlockPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
+
+export const unlockPersonalScoreResponseKpisMax = 20000;
+
+export const unlockPersonalScoreResponseProjectsItemIdMax = 36;
+
+export const unlockPersonalScoreResponseProjectsItemNameMax = 200;
+
+export const unlockPersonalScoreResponseProjectsItemDivisionNameMax = 200;
+
+export const unlockPersonalScoreResponseProjectsItemDueDateMax = 10;
+
+export const unlockPersonalScoreResponseProjectsItemCompletedOnMax = 10;
+
+export const unlockPersonalScoreResponseProjectsMax = 5000;
+
+export const unlockPersonalScoreResponseOtherDivisionsOneKpiCountMin = 0;
+export const unlockPersonalScoreResponseOtherDivisionsOneKpiCountMax = 2147483647;
+
+export const unlockPersonalScoreResponseOtherDivisionsOneKpiAverageMin = -1000000000000;
+export const unlockPersonalScoreResponseOtherDivisionsOneKpiAverageMax = 1000000000000;
+
+export const unlockPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin = 0;
+export const unlockPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax = 2147483647;
+
+export const unlockPersonalScoreResponseOtherDivisionsOneProjectCountMin = 0;
+export const unlockPersonalScoreResponseOtherDivisionsOneProjectCountMax = 2147483647;
+
+export const unlockPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin = 0;
+export const unlockPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax = 2147483647;
+
+export const unlockPersonalScoreResponseChecksItemDivisionNameMax = 200;
+
+export const unlockPersonalScoreResponseChecksItemNoteMax = 1000;
+
+export const unlockPersonalScoreResponseChecksItemCheckedByNameMax = 200;
+
+export const unlockPersonalScoreResponseChecksItemCheckedByDivisionIdsMax = 200;
+
+export const unlockPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax = 200;
+
+export const unlockPersonalScoreResponseChecksItemCheckedByTeamsMax = 20;
+
+export const unlockPersonalScoreResponseChecksItemCheckedAtMax = 35;
+
+export const unlockPersonalScoreResponseChecksMax = 500;
+
+export const unlockPersonalScoreResponseIfSetOneCalculationMin = 64;
+export const unlockPersonalScoreResponseIfSetOneCalculationMax = 64;
+
+
+export const unlockPersonalScoreResponseIfSetOneCalculationRegExp = new RegExp('^[0-9a-f]{64}$');
+export const unlockPersonalScoreResponseIfSetOneKpiAverageMin = -1000000000000;
+export const unlockPersonalScoreResponseIfSetOneKpiAverageMax = 1000000000000;
+
+export const unlockPersonalScoreResponseIfSetOneScoreMin = -1000000000000;
+export const unlockPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
+
+export const unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
+export const unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
+
+export const unlockPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
+
+export const unlockPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
+
+
+
+export const UnlockPersonalScoreResponse = zod.object({
+  "person": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponsePersonNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unlockPersonalScoreResponsePersonDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponsePersonTeamsItemNameMax)
+})).max(unlockPersonalScoreResponsePersonTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "year": zod.int().min(unlockPersonalScoreResponseYearMin).max(unlockPersonalScoreResponseYearMax),
+  "as_of": zod.iso.date().max(unlockPersonalScoreResponseAsOfMax),
+  "kpi_average": zod.number().min(unlockPersonalScoreResponseKpiAverageMin).max(unlockPersonalScoreResponseKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "project_points": zod.number().min(unlockPersonalScoreResponseProjectPointsMin).max(unlockPersonalScoreResponseProjectPointsMax).describe('5 for each project finished on time, at most 20.'),
+  "calculated_score": zod.number().min(unlockPersonalScoreResponseCalculatedScoreMin).max(unlockPersonalScoreResponseCalculatedScoreMax).nullable().describe('The score before an adjustment.'),
+  "score": zod.number().min(unlockPersonalScoreResponseScoreMin).max(unlockPersonalScoreResponseScoreMax).nullable().describe('Final score when `set_at` is set, otherwise the calculated score so far.'),
+  "adjustment_reason": zod.string().max(unlockPersonalScoreResponseAdjustmentReasonMax).nullable(),
+  "set_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseSetByOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unlockPersonalScoreResponseSetByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseSetByOneTeamsItemNameMax)
+})).max(unlockPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "set_at": zod.iso.datetime({"offset":true}).max(unlockPersonalScoreResponseSetAtMax).nullable(),
+  "missing_periods": zod.int().min(unlockPersonalScoreResponseMissingPeriodsMin).max(unlockPersonalScoreResponseMissingPeriodsMax),
+  "kpis": zod.array(zod.object({
+  "id": zod.uuid().max(unlockPersonalScoreResponseKpisItemIdMax),
+  "name": zod.string().max(unlockPersonalScoreResponseKpisItemNameMax),
+  "objective_name": zod.string().max(unlockPersonalScoreResponseKpisItemObjectiveNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseKpisItemDivisionNameMax)
+}),
+  "achievement": zod.number().min(unlockPersonalScoreResponseKpisItemAchievementMin).max(unlockPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
+  "counted": zod.number().min(unlockPersonalScoreResponseKpisItemCountedMin).max(unlockPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(unlockPersonalScoreResponseKpisItemMissingPeriodsMin).max(unlockPersonalScoreResponseKpisItemMissingPeriodsMax)
+})).max(unlockPersonalScoreResponseKpisMax),
+  "projects": zod.array(zod.object({
+  "id": zod.uuid().max(unlockPersonalScoreResponseProjectsItemIdMax),
+  "name": zod.string().max(unlockPersonalScoreResponseProjectsItemNameMax),
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseProjectsItemDivisionNameMax)
+}),
+  "due_date": zod.iso.date().max(unlockPersonalScoreResponseProjectsItemDueDateMax).describe('The due date that counts (ADR 0067).'),
+  "completed_on": zod.iso.date().max(unlockPersonalScoreResponseProjectsItemCompletedOnMax).nullable(),
+  "on_time": zod.boolean()
+})).max(unlockPersonalScoreResponseProjectsMax),
+  "other_divisions": zod.union([zod.object({
+  "kpi_count": zod.int().min(unlockPersonalScoreResponseOtherDivisionsOneKpiCountMin).max(unlockPersonalScoreResponseOtherDivisionsOneKpiCountMax),
+  "kpi_average": zod.number().min(unlockPersonalScoreResponseOtherDivisionsOneKpiAverageMin).max(unlockPersonalScoreResponseOtherDivisionsOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "missing_periods": zod.int().min(unlockPersonalScoreResponseOtherDivisionsOneMissingPeriodsMin).max(unlockPersonalScoreResponseOtherDivisionsOneMissingPeriodsMax),
+  "project_count": zod.int().min(unlockPersonalScoreResponseOtherDivisionsOneProjectCountMin).max(unlockPersonalScoreResponseOtherDivisionsOneProjectCountMax),
+  "projects_on_time": zod.int().min(unlockPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMin).max(unlockPersonalScoreResponseOtherDivisionsOneProjectsOnTimeMax)
+}).describe('Summary of the rows in divisions the caller does not supervise.'),zod.null()]),
+  "checks": zod.array(zod.object({
+  "division": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseChecksItemDivisionNameMax)
+}),
+  "note": zod.string().max(unlockPersonalScoreResponseChecksItemNoteMax).nullable(),
+  "checked_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseChecksItemCheckedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unlockPersonalScoreResponseChecksItemCheckedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponseChecksItemCheckedByTeamsItemNameMax)
+})).max(unlockPersonalScoreResponseChecksItemCheckedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "checked_at": zod.iso.datetime({"offset":true}).max(unlockPersonalScoreResponseChecksItemCheckedAtMax)
+})).max(unlockPersonalScoreResponseChecksMax),
+  "if_set": zod.union([zod.object({
+  "calculation": zod.string().min(unlockPersonalScoreResponseIfSetOneCalculationMin).max(unlockPersonalScoreResponseIfSetOneCalculationMax).regex(unlockPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
+  "kpi_average": zod.number().min(unlockPersonalScoreResponseIfSetOneKpiAverageMin).max(unlockPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "score": zod.number().min(unlockPersonalScoreResponseIfSetOneScoreMin).max(unlockPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
+  "unfilled_kpi_count": zod.int().min(unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+}).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
+  "permissions": zod.object({
+  "can_unlock": zod.boolean(),
+  "check_divisions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unlockPersonalScoreResponsePermissionsCheckDivisionsItemNameMax)
+})).max(unlockPersonalScoreResponsePermissionsCheckDivisionsMax).describe('Divisions for which the caller may mark the score as checked.')
+}).describe('Display hints; the server re-checks.')
+})
 
 /**
  * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.

@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import { isProblem } from "@/api/client";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { problemMessage } from "@/api/problem-messages";
+import { problemMessage, reloadProblemTitle } from "@/api/problem-messages";
 import { useSession } from "@/app/session";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { useElapsedSeconds } from "@/features/time-tracking/lib/elapsed";
 import { canStartTimer, timerBlockReason } from "@/features/time-tracking/lib/trackable";
 import { useStartTaskTimer, useStopActiveTimer } from "@/features/time-tracking/mutations";
 import { useActiveTimer } from "@/features/time-tracking/queries";
+import { ReloadButton } from "@/shared/async/reload-button";
 
 const INAUDIBLE_SUFFIX_TO_REPEAT_IDENTICAL_ANNOUNCEMENT = "\u00a0";
 
@@ -87,6 +88,7 @@ export default function TaskTimerControl({
   const stop = () => runAsPromiseChainForReactCompiler(stopper.stopAsync, t`Timer stopped`, false);
 
   if (!runningHere && !isAssignee && !canStart) return null;
+  const reloadTitle = error ? reloadProblemTitle(error) : undefined;
 
   let info: ReactNode = null;
   let action: { label: string; icon: ReactNode; onClick: () => void } | null = null;
@@ -108,7 +110,7 @@ export default function TaskTimerControl({
     info = (
       <p className="basis-full text-sm text-muted-foreground">
         <Trans>
-          Your timer is running on{" "}
+          Timer running on{" "}
           <Link
             to="/tasks/$taskId"
             params={{ taskId: runningElsewhere.task_id }}
@@ -117,7 +119,6 @@ export default function TaskTimerControl({
           >
             {runningElsewhere.task_title}
           </Link>
-          .
         </Trans>
       </p>
     );
@@ -160,7 +161,10 @@ export default function TaskTimerControl({
       ) : null}
       {error ? (
         <Alert variant="destructive">
-          <AlertDescription>{i18n._(problemMessage(error))}</AlertDescription>
+          <AlertDescription className="grid gap-2">
+            {i18n._(reloadTitle ?? problemMessage(error))}
+            {reloadTitle ? <ReloadButton /> : null}
+          </AlertDescription>
         </Alert>
       ) : null}
       <p role="status" className="sr-only">

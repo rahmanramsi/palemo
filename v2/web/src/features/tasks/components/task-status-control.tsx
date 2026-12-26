@@ -120,7 +120,7 @@ export function TaskStatusControl({ task }: { task: TaskDetail }) {
           ? review?.permissions?.can_approve === true
           : review?.permissions?.can_decide === true;
       if (!review || !allowed) {
-        toast.add({ type: "error", title: t`Only a reviewer of this task can decide it.` });
+        toast.add({ type: "error", title: t`Only a reviewer can decide` });
         return;
       }
       setPending({ task: detail, reviewId: review.id, decision: plan.decision });

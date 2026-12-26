@@ -140,6 +140,7 @@ type Resource struct {
 	PrivateDraft     bool
 	SupervisorChange bool
 	TaskClosed       bool
+	SupervisedPerson bool
 }
 
 type Effect uint8
@@ -166,6 +167,7 @@ const (
 	CodeTimerNotAssignee      = "timer_not_assignee"
 	CodePlatformAdminRequired = "platform_admin_required"
 	CodeDivisionArchived      = "division_archived"
+	CodeOwnScoreForbidden     = "own_score_forbidden"
 )
 
 func DivisionArchivedDetail(name string) string {
@@ -209,6 +211,15 @@ func decideIf(ok bool) Decision {
 	return deny
 }
 
+func isSelf(p Principal, r Resource) bool { return r.UserID != uuid.Nil() && r.UserID == p.UserID }
+
+func refuseOwnScore(p Principal, r Resource, mayDecideForOthers bool) Decision {
+	if mayDecideForOthers && isSelf(p, r) {
+		return Decision{Effect: Deny, Code: CodeOwnScoreForbidden}
+	}
+	return decideIf(mayDecideForOthers && r.UserID != uuid.Nil())
+}
+
 func refusePastYearUnlessAdmin(admin bool, r Resource) Decision {
 	if r.PastYear && !admin {
 		return Decision{Effect: Deny, Code: CodeObjectiveYearClosed}
@@ -244,6 +255,13 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return allow
 	case ActionDashboardOverview:
 		return decideIf(admin || manager || p.SupervisesAny())
+	case ActionPersonalScoreRead:
+		if admin || manager || r.SupervisedPerson || isSelf(p, r) {
+			return allow
+		}
+		return hide
+	case ActionPersonalScoreSet:
+		return refuseOwnScore(p, r, admin || manager)
 	case ActionPlatformRead, ActionPlatformWrite:
 		if !p.PlatformAdmin {
 			return Decision{Effect: Deny, Code: CodePlatformAdminRequired}
@@ -253,7 +271,7 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		ActionUserRevokeSessions, ActionDivisionCreate, ActionAuditList:
 		return decideIf(admin)
 	case ActionUserRead:
-		return decideIf(admin || (r.UserID != uuid.Nil() && r.UserID == p.UserID))
+		return decideIf(admin || isSelf(p, r))
 	}
 
 	if !divisionScoped(a) {
@@ -295,6 +313,8 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 
 	case ActionDashboardDivision:
 		return decideIf(admin || manager || sup)
+	case ActionPersonalScoreCheck:
+		return refuseOwnScore(p, r, sup)
 
 	case ActionDivisionMemberManage:
 		switch {

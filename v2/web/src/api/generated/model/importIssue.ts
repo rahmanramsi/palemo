@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { ImportIssueCode } from './importIssueCode.ts';
 import type { ImportIssueSeverity } from './importIssueSeverity.ts';
 
 /**
@@ -31,11 +32,7 @@ import type { ImportIssueSeverity } from './importIssueSeverity.ts';
  */
 export interface ImportIssue {
   severity: ImportIssueSeverity;
-  /**
-     * e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `actual_not_imported` (warning: a monthly or quarterly KPI has a number in "Aktual" but no period values in "KPI Utama"; the number is not stored. For a yearly KPI the number is imported as the actual of the year), `actual_differs_from_months` (warning: a yearly KPI has a number in "Aktual" that differs from its value in "KPI Utama"; the value in "KPI Utama" is used), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a "KPI Utama" row matches a "KPI Detail" row that has an error), `kpi_matched_by_words` (warning: a "KPI Utama" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`.
-     * @maxLength 64
-     */
-  code: string;
+  code: ImportIssueCode;
   /**
      * @maxLength 64
      * @nullable
@@ -61,7 +58,7 @@ export interface ImportIssue {
      */
   field: string | null;
   /**
-     * The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in "Aktual" as a plain decimal. Null for every other code.
+     * The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` and `pic_ambiguous` the names without exactly one match, `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in "Aktual" as a plain decimal, `kpi_matched_by_code` and `objective_matched_by_code` the matched name, `mission_defaulted` the mission used, `frequency_as_monthly` the frequency in the file, `baseline_in_definition` and `target_in_definition` the number moved, `unit_from_percent` the replaced unit, `sheet_ignored` the sheet, `section_ignored` the name of the section, `pic_not_imported` the PIC text; for the other codes see `ImportIssueCode`. Null when a code has no detail.
      * @maxLength 200
      * @nullable
      */

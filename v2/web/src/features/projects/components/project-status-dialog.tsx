@@ -75,22 +75,22 @@ function StatusConfirmDialog({
   const copy = {
     complete: {
       title: t`Complete project “${name}”?`,
-      description: t`All tasks must be done or rejected. The project becomes view only.`,
+      description: t`The project locks once completed`,
       confirm: t`Complete project`,
     },
     reopen: {
       title: t`Reopen project “${name}”?`,
-      description: t`Its tasks can be changed again.`,
+      description: t`The project can be changed again`,
       confirm: t`Reopen project`,
     },
     reactivate: {
       title: t`Reactivate project “${name}”?`,
-      description: t`Its tasks can be worked on and changed again.`,
+      description: t`Tasks reopen`,
       confirm: t`Reactivate project`,
     },
     delete: {
       title: t`Delete project “${name}”?`,
-      description: t`This can’t be undone.`,
+      description: t`Can’t be undone`,
       confirm: t`Delete project`,
     },
   }[action];

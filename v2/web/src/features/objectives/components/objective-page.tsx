@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
@@ -23,7 +24,6 @@ import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
 import { DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
-import { DetailSection } from "@/shared/detail/detail-section";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
 import { ProgressBar } from "@/shared/display/progress-bar";
@@ -44,8 +44,7 @@ function useObjectiveCrumbs(objective: ObjectiveDetail): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
   const divisionArea = useDivisionArea();
   const area = i18n._(divisionArea.label);
-  const year = objective.year !== currentYear() ? objective.year : undefined;
-  const search = { division: objective.division_id, ...(year ? { year } : {}) };
+  const search = { division: objective.division_id, year: objective.year };
   const divisionCrumb = {
     label: objective.division_name,
     link: { to: "/division", search },
@@ -91,7 +90,10 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
           label: t`Delete objective`,
           icon: Trash2Icon,
           destructive: true,
-          disabledReason: kpiCount > 0 ? t`Delete its KPIs first.` : undefined,
+          disabledReason:
+            kpiCount > 0
+              ? plural(kpiCount, { one: "Still has # KPI", other: "Still has # KPIs" })
+              : undefined,
           onSelect: () => setDeleteOpen(true),
         },
       ]
@@ -146,15 +148,7 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
           value: <MissionFact mission={objective.mission} />,
         },
       ]}
-      main={
-        objective.description ? (
-          <DetailSection id="objective-description-heading" title={t`Description`}>
-            <p className="max-w-[65ch] text-sm [overflow-wrap:anywhere] whitespace-pre-line">
-              {objective.description}
-            </p>
-          </DetailSection>
-        ) : null
-      }
+      description={objective.description}
       activity={
         <RecordActivityButton
           type="objective"
@@ -197,15 +191,14 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
             open={deleteOpen}
             onOpenChange={setDeleteOpen}
             title={t`Delete objective “${name}”?`}
-            description={t`This can’t be undone.`}
+            description={t`Can’t be undone`}
             confirmLabel={t`Delete objective`}
             onConfirm={async () => {
-              const back = objective.year !== currentYear() ? objective.year : undefined;
               await del.remove(objective);
               toast.add({ type: "success", title: t`Objective deleted` });
               void navigate({
                 to: "/division",
-                search: back ? { year: back } : {},
+                search: { year: objective.year },
               });
             }}
           />

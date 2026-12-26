@@ -29,8 +29,8 @@ function useMyKpis(year: number | undefined, needsCheckin: boolean, limit: numbe
   });
 }
 
-export function useDueKpis(year?: number) {
-  return useMyKpis(year, true, DUE_KPIS_PAGE_SIZE);
+export function useDueKpis() {
+  return useMyKpis(undefined, true, DUE_KPIS_PAGE_SIZE);
 }
 
 export function useOtherKpis(year: number) {

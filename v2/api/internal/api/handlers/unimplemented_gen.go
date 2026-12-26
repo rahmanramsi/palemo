@@ -48,6 +48,10 @@ func (Unimplemented) GetDashboardDivision(context.Context, gen.GetDashboardDivis
 	return nil, notImplemented("GetDashboardDivision")
 }
 
+func (Unimplemented) ListDivisionPersonalScores(context.Context, gen.ListDivisionPersonalScoresRequestObject) (gen.ListDivisionPersonalScoresResponseObject, error) {
+	return nil, notImplemented("ListDivisionPersonalScores")
+}
+
 func (Unimplemented) GetDashboardOverview(context.Context, gen.GetDashboardOverviewRequestObject) (gen.GetDashboardOverviewResponseObject, error) {
 	return nil, notImplemented("GetDashboardOverview")
 }
@@ -466,6 +470,22 @@ func (Unimplemented) SetObjectivePeople(context.Context, gen.SetObjectivePeopleR
 
 func (Unimplemented) ListPeople(context.Context, gen.ListPeopleRequestObject) (gen.ListPeopleResponseObject, error) {
 	return nil, notImplemented("ListPeople")
+}
+
+func (Unimplemented) GetPersonalScore(context.Context, gen.GetPersonalScoreRequestObject) (gen.GetPersonalScoreResponseObject, error) {
+	return nil, notImplemented("GetPersonalScore")
+}
+
+func (Unimplemented) CheckPersonalScore(context.Context, gen.CheckPersonalScoreRequestObject) (gen.CheckPersonalScoreResponseObject, error) {
+	return nil, notImplemented("CheckPersonalScore")
+}
+
+func (Unimplemented) SetPersonalScore(context.Context, gen.SetPersonalScoreRequestObject) (gen.SetPersonalScoreResponseObject, error) {
+	return nil, notImplemented("SetPersonalScore")
+}
+
+func (Unimplemented) UnlockPersonalScore(context.Context, gen.UnlockPersonalScoreRequestObject) (gen.UnlockPersonalScoreResponseObject, error) {
+	return nil, notImplemented("UnlockPersonalScore")
 }
 
 func (Unimplemented) GetEcopaIntegration(context.Context, gen.GetEcopaIntegrationRequestObject) (gen.GetEcopaIntegrationResponseObject, error) {

@@ -6,8 +6,6 @@ import { Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from "
 
 import { isConflictError, isPreconditionRequiredError } from "@/api/client";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
-import { problemMessage } from "@/api/problem-messages";
-import { toast } from "@/components/ui/toast-manager";
 import { CommentToolContext } from "@/features/knowledge/canvas/comments/comment-context";
 import {
   ContentMovedOnError,
@@ -50,6 +48,7 @@ import {
   downloadOriginalFile,
   useKnowledgeVersion,
 } from "@/features/knowledge/versions";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { LoadingStatus } from "@/shared/async/skeletons";
 import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 import { saveBlob } from "@/shared/lib/download";
@@ -226,7 +225,7 @@ export default function CanvasDocumentScreen({ item }: { item: KnowledgeDetail }
   }, [viewed?.is_current, navigate, item.id]);
 
   const latestItem = session.latest();
-  const showError = (e: unknown) => toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+  const showError = (e: unknown) => showErrorToast(i18n, e);
 
   const apply = (changes: KnowledgeChanges) =>
     session.enqueue(() => patch(session.latest(), changes));
@@ -445,7 +444,7 @@ export default function CanvasDocumentScreen({ item }: { item: KnowledgeDetail }
             onOpenChange={(next) => {
               if (!next) void session.resolveConflict(false);
             }}
-            downloadLabel={t`Download your text`}
+            downloadLabel={t`Download unsaved text`}
             onDownload={() => {
               const mine = session.conflict?.content;
               if (!mine) return;

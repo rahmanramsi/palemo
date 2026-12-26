@@ -91,7 +91,7 @@ function YearField({ section, year }: { section: DivisionSection; year: number }
           const next = value ? Number(value) : currentYear();
           const update = (prev: Record<string, unknown>) => ({
             ...prev,
-            year: next === currentYear() ? undefined : next,
+            year: next,
             ...(listFollowsYear ? { mission: undefined, cursor: undefined } : {}),
           });
           void navigate({ to: ".", search: update as never, resetScroll: false });

@@ -21,7 +21,9 @@ import type { TaskFollow } from "@/api/generated/model/taskFollow";
 import type { TaskFollowerList } from "@/api/generated/model/taskFollowerList";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
-export function useTaskFeed(taskId: string, version: number) {
+const commentsOnly = { kind: "comment" } as const;
+
+export function useTaskComments(taskId: string, version: number) {
   const queryClient = useQueryClient();
   const seenVersion = useRef(version);
   useEffect(() => {
@@ -30,9 +32,13 @@ export function useTaskFeed(taskId: string, version: number) {
     void queryClient.invalidateQueries({ queryKey: getListTaskFeedQueryKey(taskId) });
   }, [queryClient, taskId, version]);
   return useInfiniteQuery({
-    queryKey: [...getListTaskFeedQueryKey(taskId), "infinite"],
+    queryKey: [...getListTaskFeedQueryKey(taskId, commentsOnly), "infinite"],
     queryFn: ({ pageParam, signal }) =>
-      listTaskFeed(taskId, pageParam ? { cursor: pageParam } : {}, { signal }),
+      listTaskFeed(
+        taskId,
+        { ...commentsOnly, ...(pageParam ? { cursor: pageParam } : {}) },
+        { signal },
+      ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });

@@ -64,7 +64,7 @@ export default function SubmitReviewDialog({
         onOpenChange(next);
       }}
       title={t`Submit “${title}” for review?`}
-      description={t`Details can’t be changed while in review.`}
+      description={t`Locked during review`}
       confirmLabel={t`Submit for review`}
       pending={isPending}
       onConfirm={confirm}

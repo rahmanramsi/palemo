@@ -106,7 +106,7 @@ function ApiTokenForm({ hasToken, onDone }: { hasToken: boolean; onDone: () => v
       {
         onSuccess: () => {
           onDone();
-          toast.add({ type: "success", title: t`API token saved. It can’t be shown again.` });
+          toast.add({ type: "success", title: t`API token saved · Can’t be shown again` });
         },
       },
     );

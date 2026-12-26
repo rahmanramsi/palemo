@@ -20,9 +20,6 @@ export function NotFound({ embedded = false }: { embedded?: boolean }) {
       <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="text-2xl font-bold">
         <Trans>Page not available</Trans>
       </h1>
-      <p className="text-sm text-muted-foreground">
-        <Trans>This page doesn’t exist, or you don’t have access to it.</Trans>
-      </p>
       <HomeLink />
     </Centered>
   );
@@ -55,7 +52,7 @@ export function Forbidden({
         <Trans>You don’t have access</Trans>
       </h1>
       <p className="text-sm text-muted-foreground">
-        <Trans>Ask an admin for access.</Trans>
+        <Trans>Access is granted by an admin</Trans>
       </p>
       <Link to="/login" className={buttonVariants({ variant: "outline", className: "mt-2" })}>
         <Trans>Sign in with another account</Trans>

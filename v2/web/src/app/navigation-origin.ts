@@ -39,6 +39,7 @@ const routesOpenedFromAnOrigin = new Set([
   "/_editor/knowledge/$id/",
   "/_app/reviews/$reviewId",
   "/_app/org/divisions/$divisionId/",
+  "/_app/scores/$userId",
 ]);
 
 const listsLinkedWithAnOrigin = new Set([

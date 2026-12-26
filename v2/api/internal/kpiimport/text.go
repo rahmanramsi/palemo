@@ -1,6 +1,7 @@
 package kpiimport
 
 import (
+	"errors"
 	"math"
 	"regexp"
 	"strconv"
@@ -35,35 +36,150 @@ func splitMission(text string) (title, statement string) {
 
 var missionRef = regexp.MustCompile(`(?i)^misi\s*(\d{1,3})$`)
 
-var listMarker = regexp.MustCompile(`^\s*(\d{1,3}[.)]|[-•*–·])\s*`)
+var listMarker = regexp.MustCompile(`^\s*(\d{1,3}\.\d{1,3}\s|\d{1,3}[.)]|[-•*–·])\s*`)
 
-func splitActivities(s string) []string {
-	var lines []string
-	for l := range strings.SplitSeq(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
-		if t := strings.TrimSpace(l); t != "" {
-			lines = append(lines, t)
+func splitActivities(cells []fileActivity) []fileActivity {
+	var lines []fileActivity
+	for _, c := range cells {
+		for l := range strings.SplitSeq(strings.ReplaceAll(c.text, "\r\n", "\n"), "\n") {
+			if t := strings.TrimSpace(l); t != "" {
+				line := c
+				line.text = t
+				lines = append(lines, line)
+			}
 		}
 	}
 	allMarked := len(lines) > 1
 	for _, l := range lines {
-		if !listMarker.MatchString(l) {
+		if !listMarker.MatchString(l.text) {
 			allMarked = false
 		}
 	}
 	seen := map[string]bool{}
-	out := make([]string, 0, len(lines))
+	out := make([]fileActivity, 0, len(lines))
 	for _, l := range lines {
 		if allMarked {
-			l = strings.TrimSpace(listMarker.ReplaceAllString(l, ""))
+			l.text = strings.TrimSpace(listMarker.ReplaceAllString(l.text, ""))
 		}
-		if l == "" || seen[norm(l)] {
+		if l.text == "" || seen[norm(l.text)] {
 			continue
 		}
-		seen[norm(l)] = true
+		seen[norm(l.text)] = true
 		out = append(out, l)
 	}
 	return out
 }
+
+const minFirstSentence = 20
+
+var sentenceEnd = regexp.MustCompile(`[.!?]\s+`)
+
+func activityTitle(text string) (title string, shortened bool) {
+	if runes(text) <= maxNameLen {
+		return text, false
+	}
+	for _, at := range sentenceEnd.FindAllStringIndex(text, -1) {
+		first := text[:at[0]+1]
+		if runes(first) < minFirstSentence {
+			continue
+		}
+		if runes(first) <= maxNameLen {
+			return first, true
+		}
+		break
+	}
+	return cutAtWord(text, maxNameLen), true
+}
+
+func cutAtWord(s string, n int) string {
+	if runes(s) <= n {
+		return s
+	}
+	head := cut(s, n-1)
+	if i := strings.LastIndexAny(head, " \t\n"); i > 0 {
+		head = head[:i]
+	}
+	return strings.TrimRight(head, " \t\n,;:.") + "…"
+}
+
+var leadingCode = regexp.MustCompile(`^\s*([A-Za-z]{1,3})0*(\d{1,3})(?:\s*[.:)]\s+|\s+[\-–]\s+|\s+)`)
+
+var calendarCodes = map[string]bool{"q": true, "h": true, "tw": true, "sm": true}
+
+func codeOf(s string) string {
+	g := leadingCode.FindStringSubmatch(s)
+	if g == nil {
+		return ""
+	}
+	letters := strings.ToLower(g[1])
+	if calendarCodes[letters] {
+		return ""
+	}
+	return letters + g[2]
+}
+
+var leadingInteger = regexp.MustCompile(`^\s*(?:0*(\d{1,3})[.)]\s|[A-Za-z]{1,3}0*(\d{1,3})(?:[.:)]|\s))`)
+
+func numberOf(s string) int {
+	g := leadingInteger.FindStringSubmatch(s)
+	if g == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(g[1] + g[2])
+	return n
+}
+
+var fillerWords = map[string]bool{
+	"yang": true, "yg": true, "dan": true, "di": true, "per": true, "selesai": true, "terlaksana": true,
+	"minggu": true, "bulan": true, "kuartal": true, "tahun": true,
+}
+
+func significant(words map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(words))
+	for w := range words {
+		if !fillerWords[w] {
+			out[w] = true
+		}
+	}
+	return out
+}
+
+func isWeekly(s string) bool {
+	n := norm(s)
+	return strings.Contains(n, "minggu") || strings.Contains(n, "weekly") || strings.Contains(n, "fortnight")
+}
+
+var percentInText = regexp.MustCompile(`(\d{1,3}(?:[.,]\d{1,4})?)\s*%`)
+
+func textStatesPercent(text string, points float64) bool {
+	for _, g := range percentInText.FindAllStringSubmatch(text, 100) {
+		v, err := strconv.ParseFloat(strings.Replace(g[1], ",", ".", 1), 64)
+		if err == nil && kpiperiod.Round4(v) == kpiperiod.Round4(points) {
+			return true
+		}
+	}
+	return false
+}
+
+var personTitle = regexp.MustCompile(`(?i)^(?:mas|mbak|mba|bapak|pak|ibu|bu|kak|bang|sdri|sdr)(?:\.\s*|\s+)`)
+
+func withoutPersonTitle(s string) string {
+	return norm(personTitle.ReplaceAllString(strings.TrimSpace(s), ""))
+}
+
+var peopleSeparator = regexp.MustCompile(`(?i)\s*[,;&]\s*|\s+dan\s+`)
+
+func splitPeople(s string) []string {
+	var out []string
+	for _, part := range peopleSeparator.Split(s, -1) {
+		if t := trim(part); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+var footnote = regexp.MustCompile(`(?i)^(?:catatan|keterangan|note)\s*:`)
 
 type numKind int
 
@@ -75,19 +191,32 @@ const (
 
 const maxAbsNumber = 1e12
 
-func parseNumber(c cell) (v float64, kind numKind, ok bool) {
-	s := strings.TrimSpace(c.raw)
-	kind = numPlain
-	if strings.HasSuffix(s, "%") {
-		s, kind = strings.TrimSpace(strings.TrimSuffix(s, "%")), numPercentPoints
-	} else if c.percentFormatted() {
-		kind = numPercentFraction
+func numberProblem(c cell) (code IssueCode, msg string) {
+	v, err := strconv.ParseFloat(numberText(c.raw), 64)
+	finite := err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
+	if finite || errors.Is(err, strconv.ErrRange) {
+		return codeNumberTooLarge, "The number must be between -1e12 and 1e12."
 	}
+	return codeInvalidNumber, `"` + cut(trim(c.raw), 50) + `" is not a number.`
+}
+
+func numberText(raw string) string {
+	s := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), "%"))
 	s = strings.ReplaceAll(s, " ", "")
 	if strings.Count(s, ",") == 1 && !strings.Contains(s, ".") {
 		s = strings.Replace(s, ",", ".", 1)
 	}
-	f, err := strconv.ParseFloat(s, 64)
+	return s
+}
+
+func parseNumber(c cell) (v float64, kind numKind, ok bool) {
+	kind = numPlain
+	if strings.HasSuffix(strings.TrimSpace(c.raw), "%") {
+		kind = numPercentPoints
+	} else if c.percentFormatted() {
+		kind = numPercentFraction
+	}
+	f, err := strconv.ParseFloat(numberText(c.raw), 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0, kind, false
 	}

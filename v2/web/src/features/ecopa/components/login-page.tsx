@@ -83,7 +83,7 @@ export function LoginPage() {
             )
           ) : showDevLogin ? null : (
             <p className="text-sm text-muted-foreground" role="status">
-              <Trans>Sign-in isn’t available right now. Try again later or contact an admin.</Trans>
+              <Trans>Sign-in not available · Contact an admin</Trans>
             </p>
           )}
 
@@ -139,15 +139,15 @@ function SignedOutNotice({
       <CircleCheckIcon aria-hidden="true" />
       <AlertTitle>
         {scope === "all_devices" ? (
-          <Trans>You’re signed out on all devices.</Trans>
+          <Trans>Signed out on all devices</Trans>
         ) : (
-          <Trans>You’re signed out.</Trans>
+          <Trans>Signed out</Trans>
         )}
       </AlertTitle>
       {ecopaLogoutUrl ? (
         <AlertDescription>
           <p>
-            <Trans>Your Ecopa session may still be active in this browser.</Trans>{" "}
+            <Trans>The Ecopa session may still be active in this browser</Trans>{" "}
             <a
               href={ecopaLogoutUrl}
               rel="noopener noreferrer"

@@ -38,14 +38,14 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
   });
 
-  await j.step(3, "Record actual tanpa bukti: dialog menolak dengan \"Add at least one evidence item.\"", async () => {
+  await j.step(3, "Record actual tanpa bukti: dialog menolak dengan \"At least 1 evidence item\"", async () => {
     await page.getByRole("button", { name: `Record actual for ${kpi}` }).click();
     await expect(checkin).toBeVisible();
     period = (await checkin.getByRole("combobox", { name: "Period" }).innerText()).trim();
     await expect(evidence.getByRole("heading", { name: /^Evidence/ })).toContainText("required");
     await checkin.getByRole("textbox", { name: /^Value/ }).fill("40");
     await checkin.getByRole("button", { name: "Save actual" }).click();
-    await expect(evidence.getByRole("alert")).toHaveText("Add at least one evidence item.");
+    await expect(evidence.getByRole("alert")).toHaveText("At least 1 evidence item");
     await expect(checkin).toBeVisible();
   });
 

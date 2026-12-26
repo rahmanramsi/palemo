@@ -12,9 +12,8 @@ import { goalMapYearFrom } from "@/features/objectives/goal-map/kpi-return";
 import { divisionListYearFrom } from "@/features/objectives/list-return";
 import { useCreateKpi, useUpdateKpi } from "@/features/objectives/mutations";
 import { fetchLatestKpi, useKpi, useObjective } from "@/features/objectives/queries";
-import { currentYear } from "@/features/objectives/year";
 import { useActiveDivisionId } from "@/app/active-division";
-import { HelpPopover, LabelValue } from "@/shared/display/help-popover";
+import { LabelValue } from "@/shared/display/help-popover";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { PageFrame } from "@/shared/components/page-frame";
@@ -70,14 +69,10 @@ function FormSkeleton() {
 }
 
 function NotAllowed() {
-  const { t } = useLingui();
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground">
       <LockIcon aria-hidden="true" className="size-4 shrink-0" />
       <Trans>View only</Trans>
-      <HelpPopover label={t`View only`}>
-        {t`KPIs are changed by the division’s supervisors, managers and admins. Past years are closed.`}
-      </HelpPopover>
     </p>
   );
 }
@@ -120,13 +115,8 @@ export function KpiCreatePage() {
         <NotAllowed />
       ) : (
         <>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center">
             <LabelValue label={t`Weight`} value={t`Evenly split`} />
-            <HelpPopover label={t`Weight`}>
-              <Trans>
-                Adding a KPI splits the weights of all KPIs in this objective evenly again.
-              </Trans>
-            </HelpPopover>
           </div>
           <KpiForm
             objectiveId={objectiveId}
@@ -141,7 +131,7 @@ export function KpiCreatePage() {
               if (mapYear !== null && o.division_id === activeDivisionId) {
                 void navigate({
                   to: "/division",
-                  search: { view: "map", year: mapYear === currentYear() ? undefined : mapYear },
+                  search: { view: "map", year: mapYear },
                   state: { goalMapAddedKpi: { objectiveId, kpiId: kpi.id } },
                   replace: true,
                 });
@@ -151,7 +141,7 @@ export function KpiCreatePage() {
               if (listYear !== null && o.division_id === activeDivisionId) {
                 void navigate({
                   to: "/division",
-                  search: { year: listYear === currentYear() ? undefined : listYear },
+                  search: { year: listYear },
                   state: { divisionListAdded: { objectiveId, kpiId: kpi.id } },
                   replace: true,
                 });

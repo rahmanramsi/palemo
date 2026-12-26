@@ -17,7 +17,9 @@ export type ReadingGuideTopic =
   | "late-projects"
   | "kpi-actuals"
   | "division-score"
-  | "division-order";
+  | "division-order"
+  | "expected"
+  | "personal-score";
 
 function Topic({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -62,7 +64,7 @@ export function ReadingGuide({
         ) : null}
         {shows("division-achievement") ? (
           <Topic title={t`KPI achievement`}>
-            <li>{t`Mean of measured objectives’ achievement. Each KPI counts at most ${cap}%.`}</li>
+            <li>{t`Mean achievement of measured objectives · Each KPI counts at most ${cap}%`}</li>
           </Topic>
         ) : null}
         {shows("division-score") ? (
@@ -72,11 +74,11 @@ export function ReadingGuide({
               <li>{t`Empty until a KPI is measured`}</li>
             </Topic>
             <Topic title={t`KPI achievement`}>
-              <li>{t`Mean of measured objectives’ achievement. Each KPI counts at most ${cap}%.`}</li>
+              <li>{t`Mean achievement of measured objectives · Each KPI counts at most ${cap}%`}</li>
             </Topic>
             <Topic title={t`Project points`}>
               <li>{t`20 × projects on time ÷ projects counted`}</li>
-              <li>{t`Counted: due this year, and finished or past due. Not cancelled.`}</li>
+              <li>{t`Counted: due this year, finished or past due, not cancelled`}</li>
               <li>{t`On time: finished by the due date`}</li>
               <li>{t`A due date moved after it passed still counts as late, in the year it passed`}</li>
             </Topic>
@@ -94,7 +96,21 @@ export function ReadingGuide({
         ) : null}
         {shows("kpi-actuals") ? (
           <Topic title={t`KPIs needing actuals`}>
-            <li>{t`No actual for the period yet. Overdue from day 7 after the period ends.`}</li>
+            <li>{t`No actual for the period · Overdue from day 7 after the period ends`}</li>
+          </Topic>
+        ) : null}
+        {shows("expected") ? (
+          <Topic title={t`Expected`}>
+            <li>{t`Totals: an equal share per finished period`}</li>
+            <li>{t`Averages and latest values: the full target`}</li>
+          </Topic>
+        ) : null}
+        {shows("personal-score") ? (
+          <Topic title={t`Final score per person`}>
+            <li>{t`Mean achievement of the person’s KPIs, each from 0% to 100%`}</li>
+            <li>{t`+5 per project on time with a finished task of the person, at most 20`}</li>
+            <li>{t`KPIs without an actual count as 0% from January 7 and in a set score`}</li>
+            <li>{t`KPIs of every division count`}</li>
           </Topic>
         ) : null}
         {shows("division-order") ? (

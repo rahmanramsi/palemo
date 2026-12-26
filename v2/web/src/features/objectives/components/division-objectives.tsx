@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
@@ -194,7 +195,7 @@ export function DivisionObjectives({
     void navigate({
       to: "/division",
       search: {
-        year: objective.year === thisYear ? undefined : objective.year,
+        year: objective.year,
         from: search.from,
       },
       state: { divisionListAdded: { objectiveId: objective.id, kpiId: null } },
@@ -207,6 +208,7 @@ export function DivisionObjectives({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteMounted = useMountAfterFirstOpen(deleteOpen);
   const deleteName = toDelete?.objective.name ?? "";
+  const kpiCount = toDelete?.objective.kpis.length ?? 0;
   const actions = (o: Objective) => (
     <ObjectiveRowActions
       objective={o}
@@ -419,9 +421,9 @@ export function DivisionObjectives({
             onOpenChange={setDeleteOpen}
             title={t`Delete objective “${deleteName}”?`}
             description={
-              toDelete.objective.kpis.length > 0
-                ? t`Delete its KPIs first.`
-                : t`This can’t be undone.`
+              kpiCount > 0
+                ? plural(kpiCount, { one: "Still has # KPI", other: "Still has # KPIs" })
+                : t`Can’t be undone`
             }
             confirmLabel={t`Delete objective`}
             onConfirm={async () => {

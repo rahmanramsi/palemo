@@ -220,6 +220,8 @@ FROM (
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
       AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
+      AND NOT (@without_pic::boolean AND progress_kpi_monitoring(k.tracking_only, k.target::float8))
+      AND NOT (@without_pic::boolean AND EXISTS (SELECT 1 FROM kpi_pics kn WHERE kn.tenant_id = k.tenant_id AND kn.kpi_id = k.id))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
@@ -285,6 +287,8 @@ FROM (
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
       AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
+      AND NOT (@without_pic::boolean AND progress_kpi_monitoring(k.tracking_only, k.target::float8))
+      AND NOT (@without_pic::boolean AND EXISTS (SELECT 1 FROM kpi_pics kn WHERE kn.tenant_id = k.tenant_id AND kn.kpi_id = k.id))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
@@ -332,6 +336,8 @@ FROM (
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
       AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
+      AND NOT (@without_pic::boolean AND progress_kpi_monitoring(k.tracking_only, k.target::float8))
+      AND NOT (@without_pic::boolean AND EXISTS (SELECT 1 FROM kpi_pics kn WHERE kn.tenant_id = k.tenant_id AND kn.kpi_id = k.id))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
@@ -385,6 +391,8 @@ FROM (
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
       AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
+      AND NOT (@without_pic::boolean AND progress_kpi_monitoring(k.tracking_only, k.target::float8))
+      AND NOT (@without_pic::boolean AND EXISTS (SELECT 1 FROM kpi_pics kn WHERE kn.tenant_id = k.tenant_id AND kn.kpi_id = k.id))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd

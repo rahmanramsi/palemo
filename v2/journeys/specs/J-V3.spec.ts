@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { taskActivity } from "../lib/detail";
-import { expect, test } from "../lib/journey";
+import { openTaskActivity } from "../lib/detail";
+import { closeActivity, expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
 import { choosePic } from "../lib/task-fields";
 import { shellRoot } from "../lib/shell";
@@ -113,11 +113,12 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
 
   await j.step(4, "Activity task mencatat perubahan penerima oleh Dev Supervisor", async () => {
     await j.reload();
-    const activity = taskActivity(main);
+    const activity = await openTaskActivity(main);
     const entry = activity.getByRole("listitem").filter({ hasText: "Dev Supervisor" }).filter({ hasText: RECIPIENT }).first();
     await expect(entry).toBeVisible();
     await expect(entry).toContainText("PIC");
     await expect(entry).toContainText("Dev Staff");
+    await closeActivity(page);
   });
 
   await j.step(5, "Workload minggu depan, muat ulang: Dev Staff −1, penerima +1, total tetap", async () => {

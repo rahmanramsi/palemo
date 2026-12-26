@@ -4,13 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import { loadProblemMessages, problemMessage } from "@/api/problem-messages";
+import { loadProblemMessages } from "@/api/problem-messages";
 import { useActiveDivisionId } from "@/app/active-division";
 import { toast } from "@/components/ui/toast-manager";
 import { createFromWordFile } from "@/features/knowledge/editor/api";
 import { templateKind, type DocumentTemplate } from "@/features/knowledge/editor/templates";
 import { rememberNewImport, wordFileIssue } from "@/features/knowledge/editor/word-file";
 import { useCreateKnowledge } from "@/features/knowledge/mutations";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { useIdempotencyKey } from "@/shared/forms/use-idempotency-key";
 
 export function useNewDocument() {
@@ -42,7 +43,7 @@ export function useNewDocument() {
       });
       return true;
     } catch (e) {
-      toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+      showErrorToast(i18n, e);
       return false;
     } finally {
       setPending(null);
@@ -73,7 +74,7 @@ export function useNewDocument() {
     } catch (e) {
       if (signal.aborted) return;
       await loadProblemMessages();
-      toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+      showErrorToast(i18n, e);
     } finally {
       setPending(null);
     }

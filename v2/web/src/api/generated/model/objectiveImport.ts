@@ -62,7 +62,7 @@ export interface ObjectiveImport {
   monitoring_objective_no: number | null;
   summary: ImportSummary;
   /**
-     * In file order: sheet "Visi Misi Objective", then "KPI Detail" (each KPI followed by its task), then "KPI Utama" (each KPI followed by its check-ins).
+     * In file order: sheet "Visi Misi Objective", then "KPI Detail" or the "KPI Detail <name>" sheets (each KPI or project followed by its tasks), then "KPI Utama" (each KPI followed by its check-ins).
      * @maxItems 10000
      */
   rows: ImportRow[];

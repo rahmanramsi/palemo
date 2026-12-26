@@ -120,6 +120,10 @@ generate.
 - Pencarian daftar yang diingat (`list-memory.ts`) disimpan di `sessionStorage` per tab. Isinya
   hanya filter, tidak pernah data record. Parameter overlay URL (dialog dan sheet) dibuang agar
   breadcrumb tidak pernah membuka ulang dialog.
+- Tahun halaman KPI ([ADR 0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)) ada di memori
+  (`shared/lib/chosen-year.ts`). `router.ts` mencatat tahun halaman yang dibuka, dan middleware
+  `carryChosenYear` di route Kinerja, Divisi, dan KPI saya menambahkannya ke tautan tanpa `year`. Tautan ke
+  tahun tertentu harus menulis `year`, juga untuk tahun berjalan; middleware menghapusnya dari URL.
 - Data itu dihapus saat keluar, saat redirect `401` ke halaman masuk, dan saat sinyal keluar dari
   tab lain.
 

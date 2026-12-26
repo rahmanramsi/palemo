@@ -37,10 +37,36 @@
   3. Muat ulang.
   4. Buka divisi peringkat teratas tahun itu.
   5. Kembali ke Performance lewat breadcrumb.
+  6. Buka My KPIs lewat menu.
 - **Kriteria berhasil:** di kedua tahun divisi berurutan dari nilai akhir tertinggi, dan divisi tanpa nilai di
   bawah menurut nama; tahun berjalan punya divisi bernilai; tabel mengikuti tahun terpilih; tahun dan urutan tetap setelah muat ulang; Ringkasan divisi terbuka di tahun yang sama dengan
-  capaian KPI sama dengan baris tabel; kembali ke Performance, tahun terpilih tetap.
+  capaian KPI sama dengan baris tabel; kembali ke Performance, tahun terpilih tetap;
+  My KPIs terbuka di tahun yang sama.
 - **Data:** divisi aktif tahun berjalan dan tahun depan (baca saja).
+- **Ponsel (360×780):** tidak
+
+## J-M7 — Menetapkan nilai akhir seseorang dari realisasi sampai terkunci
+
+- **Role:** Manager (`manager@palemo.test`); Supervisor membuat KPI dan memeriksa, Staff mengisi realisasi
+- **Tujuan:** Sebagai manager saya ingin menetapkan nilai akhir setiap orang dari data yang sudah diperiksa supaya
+  laporan akhir tahun memakai angka yang tidak berubah lagi.
+- **Titik awal:** Beranda (ruang Organization › Performance).
+- **Langkah:**
+  1. Supervisor membuat objective JRN di misi "Layanan andal" dan KPI bulanan (0 ke 100) dengan PIC Dev Staff; keluar.
+  2. Staff mengisi realisasi 80 di My KPIs, lalu membuka "Score details"; keluar.
+  3. Supervisor membuka Performance › Operations › People › Dev Staff, lalu "Mark as checked" dengan catatan; keluar.
+  4. Manager membuka orang yang sama lewat Performance, membaca catatan, lalu "Set score".
+  5. Muat ulang, lalu baca nilainya di daftar People.
+  6. "Unlock score" dengan alasan, lalu "Adjust score" menjadi 91.5 dengan alasan; keluar.
+  7. Staff membuka "Score details" lagi.
+- **Kriteria berhasil:** nilai akhir = capaian KPI + poin proyek; KPI JRN tampil 80%; Staff dan Supervisor tidak
+  punya aksi untuk menetapkan; angka yang ditetapkan manager sama dengan yang dilihat Staff; setelah ditetapkan
+  tanggalnya tampil di halaman orang dan di daftar People, dan tetap setelah muat ulang; setelah dibuka nilainya
+  "Not set" lagi; nilai yang disesuaikan tampil 91.5% dengan alasannya, juga untuk Staff; Staff tidak melihat catatan
+  supervisor.
+- **Data:** objective dan KPI JRN baru di Operations, tahun berjalan. Nilai baru bisa ditetapkan mulai 1 Desember
+  ([0075](../decisions/0075-nilai-akhir-per-orang.md)), jadi spec dilewati di bulan lain. Nilai Dev Staff tahun
+  berjalan terkunci setelah journey ini, sehingga database uji di-reset sebelum dijalankan lagi.
 - **Ponsel (360×780):** tidak
 
 ## J-R1 — Menindaklanjuti task terlambat sebuah divisi

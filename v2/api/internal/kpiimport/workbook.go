@@ -9,6 +9,8 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -27,6 +29,8 @@ const (
 	maxKeptBytes          = 16 << 20
 	ctxCheckRows          = 256
 	maxHeaderAndTitleRows = 20
+	maxMergedColumnSpans  = MaxRowsPerSheet * maxCols
+	maxSheetNameLen       = 64
 )
 
 var encryptedOrLegacyXLSMagic = []byte{0xD0, 0xCF, 0x11, 0xE0}
@@ -34,9 +38,9 @@ var encryptedOrLegacyXLSMagic = []byte{0xD0, 0xCF, 0x11, 0xE0}
 var (
 	errFileInvalid = apperr.New(apperr.ErrValidation, CodeImportFileInvalid,
 		"The file is not a readable .xlsx workbook.")
-	errFileEncrypted = apperr.New(apperr.ErrValidation, CodeImportFileInvalid,
+	errFileEncrypted = apperr.New(apperr.ErrValidation, CodeImportFileEncrypted,
 		"The file is encrypted or in the old .xls format; save it as an unprotected .xlsx workbook.")
-	errFileTooBig = apperr.New(apperr.ErrValidation, CodeImportFileInvalid,
+	errFileTooBig = apperr.New(apperr.ErrValidation, CodeImportFileTooBig,
 		"The workbook is too large when unpacked.")
 )
 
@@ -55,6 +59,45 @@ type sheet struct {
 	name     string
 	rows     [][]cell
 	overflow bool
+	merged   map[int][]rowSpan
+}
+
+type rowSpan struct{ first, last int }
+
+func (s *sheet) mergedFrom(row, col int) (int, bool) {
+	spans := s.merged[col]
+	i := sort.Search(len(spans), func(i int) bool { return spans[i].last >= row })
+	if i == len(spans) || row <= spans[i].first {
+		return 0, false
+	}
+	return spans[i].first, true
+}
+
+func (s *sheet) sortMerged() {
+	for _, spans := range s.merged {
+		slices.SortFunc(spans, func(a, b rowSpan) int { return a.first - b.first })
+	}
+}
+
+func (s *sheet) contentRows() int {
+	n := 0
+	for i := range s.rows {
+		if !s.blankRow(i) {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *sheet) atOrMerged(row, col int) cell {
+	c := s.at(row, col)
+	if !c.blank() {
+		return c
+	}
+	if top, ok := s.mergedFrom(row, col); ok {
+		return s.at(top, col)
+	}
+	return c
 }
 
 func (s *sheet) at(row, col int) cell {
@@ -77,7 +120,15 @@ func (s *sheet) blankRow(row int) bool {
 }
 
 type workbook struct {
-	sheets map[string]*sheet
+	sheets       map[string]*sheet
+	namedDetails []*sheet
+	ignored      []string
+}
+
+var namedDetailPrefix = strings.ToLower(SheetKPIDetail) + " "
+
+func isNamedDetail(name string) bool {
+	return strings.HasPrefix(norm(name), namedDetailPrefix)
 }
 
 func precheck(b []byte) (*zip.Reader, error) {
@@ -143,34 +194,87 @@ func readWorkbook(ctx context.Context, b []byte, want ...string) (*workbook, err
 	}
 	wb := &workbook{sheets: map[string]*sheet{}}
 	loaded := false
+	load := func(sh sheetRef, name string) (*sheet, error) {
+		target, ok := rels[sh.rid]
+		if !ok || r.files[target.path] == nil {
+			return nil, errFileInvalid
+		}
+		if !loaded {
+			if err := r.loadSharedStrings(rels); err != nil {
+				return nil, err
+			}
+			if err := r.loadStyles(rels); err != nil {
+				return nil, err
+			}
+			loaded = true
+		}
+		s, err := r.readSheet(ctx, target.path)
+		if err != nil {
+			return nil, err
+		}
+		s.name = name
+		return s, nil
+	}
 	for _, w := range want {
 		for _, sh := range sheets {
 			if !strings.EqualFold(strings.TrimSpace(sh.name), w) {
 				continue
 			}
-			target, ok := rels[sh.rid]
-			if !ok || r.files[target.path] == nil {
-				return nil, errFileInvalid
-			}
-			if !loaded {
-				if err := r.loadSharedStrings(rels); err != nil {
-					return nil, err
-				}
-				if err := r.loadStyles(rels); err != nil {
-					return nil, err
-				}
-				loaded = true
-			}
-			s, err := r.readSheet(ctx, target.path)
+			s, err := load(sh, w)
 			if err != nil {
 				return nil, err
 			}
-			s.name = w
 			wb.sheets[w] = s
 			break
 		}
 	}
+	if !slices.Contains(want, SheetKPIDetail) {
+		return wb, nil
+	}
+	rowsRead := 0
+	for _, sh := range sheets {
+		if !isNamedDetail(sh.name) {
+			continue
+		}
+		name := cut(strings.TrimSpace(sh.name), maxSheetNameLen)
+		if wb.sheets[SheetKPIDetail] != nil {
+			wb.ignored = append(wb.ignored, name)
+			continue
+		}
+		s, err := load(sh, name)
+		if err != nil {
+			return nil, err
+		}
+		wb.namedDetails = append(wb.namedDetails, s)
+		rowsRead += s.contentRows()
+		if s.overflow {
+			break
+		}
+		if rowsRead > MaxRowsPerSheet+maxHeaderAndTitleRows {
+			s.overflow = true
+			break
+		}
+	}
 	return wb, nil
+}
+
+func mergedColumnSpan(ref string) (col int, span rowSpan, ok bool) {
+	from, to, found := strings.Cut(ref, ":")
+	if !found {
+		return 0, rowSpan{}, false
+	}
+	rowOf := func(a string) int {
+		n, err := strconv.Atoi(strings.TrimLeft(strings.ToUpper(a), "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+		if err != nil {
+			return 0
+		}
+		return n
+	}
+	col, first, last := colIndex(from), rowOf(from), rowOf(to)
+	if col < 1 || col > maxCols || first < 1 || last <= first {
+		return 0, rowSpan{}, false
+	}
+	return col - 1, rowSpan{first: first - 1, last: last - 1}, true
 }
 
 func (r *xlsxReader) open(name string) (io.ReadCloser, error) {
@@ -469,6 +573,7 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 		phonetic     int
 		val          textBuf
 		cellHasValue bool
+		merges       int
 	)
 	finishRow := func() bool {
 		inRow = false
@@ -498,6 +603,20 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
+			case "mergeCell":
+				ref, _ := attr(t, "ref")
+				mergedCol, span, ok := mergedColumnSpan(ref)
+				if !ok {
+					continue
+				}
+				merges++
+				if merges > maxMergedColumnSpans {
+					return nil, errFileTooBig
+				}
+				if s.merged == nil {
+					s.merged = map[int][]rowSpan{}
+				}
+				s.merged[mergedCol] = append(s.merged[mergedCol], span)
 			case "row":
 				visited++
 				if visited%ctxCheckRows == 0 {
@@ -594,6 +713,7 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 		}
 	}
 	trimTrailingBlank(s)
+	s.sortMerged()
 	return s, nil
 }
 

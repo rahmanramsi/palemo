@@ -5,7 +5,6 @@ import { useEffect, useState, type RefObject } from "react";
 
 import type { KnowledgeConversionLoss } from "@/api/generated/model/knowledgeConversionLoss";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
-import { problemMessage } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
 import { lossLabel } from "@/features/knowledge/canvas/page/conversion-losses";
@@ -16,6 +15,7 @@ import {
   newImportLosses,
   wordFileIssue,
 } from "@/features/knowledge/editor/word-file";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { useFormat } from "@/shared/lib/format";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
@@ -55,7 +55,7 @@ export function useWordImport({
       if (losses.length === 0) toast.add({ type: "success", title: t`Word file imported` });
     } catch (e) {
       setState(null);
-      toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+      showErrorToast(i18n, e);
     }
   };
 

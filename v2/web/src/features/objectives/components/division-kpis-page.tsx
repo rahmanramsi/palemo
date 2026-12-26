@@ -48,6 +48,7 @@ function useDivisionKpis(divisionId: string | undefined, year: number) {
     limit: search.limit,
     risk: search.risk,
     needsCheckin: search.needs_checkin === true,
+    withoutPic: search.without_pic === true,
     cursor: search.cursor,
   });
 }
@@ -74,7 +75,7 @@ function CheckinFlag({ row }: { row: KpiWithObjective }) {
 function KpiNameCell({ row }: { row: KpiWithObjective }) {
   return (
     <span className="grid gap-1">
-      <KpiName kpi={row.kpi} plain />
+      <KpiName kpi={row.kpi} />
       {row.kpi.needs_checkin ? (
         <span className="flex flex-wrap gap-1.5">
           <CheckinFlag row={row} />
@@ -95,11 +96,11 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
   const search = routeApi.useSearch();
   const list = useListSearch();
   const query = useDivisionKpis(divisionId, year);
-  const filtered = Boolean(search.risk || search.needs_checkin);
+  const filtered = Boolean(search.risk || search.needs_checkin || search.without_pic);
   const emptyState = filtered ? (
     <EmptyState
       kind="no-results"
-      onClearFilters={() => list.clearFilters(["risk", "needs_checkin"])}
+      onClearFilters={() => list.clearFilters(["risk", "needs_checkin", "without_pic"])}
     />
   ) : (
     <EmptyState kind="no-data" title={t`No KPIs yet`} />
@@ -124,6 +125,9 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
             ...(search.needs_checkin
               ? [{ key: "needs_checkin", name: t`Period actual`, value: t`Needs actual` }]
               : []),
+            ...(search.without_pic
+              ? [{ key: "without_pic", name: t`Person in charge`, value: t`None` }]
+              : []),
           ],
           fields: (
             <>
@@ -133,6 +137,11 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
                 allLabel={t`All KPIs`}
                 options={[{ value: "needed", label: t`Needs actual` }]}
                 onChange={(value) => list.setFilters({ needs_checkin: value ? true : undefined })}
+              />
+              <FilterCheckbox
+                label={t`No person in charge`}
+                checked={search.without_pic === true}
+                onChange={(none) => list.setFilters({ without_pic: none ? true : undefined })}
               />
               <FilterCheckbox
                 label={t`Late`}

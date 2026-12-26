@@ -18,7 +18,6 @@ import {
 } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import type { TaskCreate } from "@/api/generated/model/taskCreate";
-import { problemMessage } from "@/api/problem-messages";
 import { holdRealtimeUpdates } from "@/app/realtime/stream";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
@@ -70,6 +69,7 @@ import { originalPlacement, submittedReviewId } from "@/features/tasks/undo/task
 import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
 import { openedFromBoard } from "@/features/tasks/opened-from";
 import { storeTask } from "@/features/tasks/queries";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { nextCursorParam } from "@/shared/data-table/load-more";
@@ -97,7 +97,7 @@ const ManageLabelsDialog = lazyWithRetry(
 const DRAG_TYPE = "application/x-palemo-task";
 
 const refuseMessages: Record<RefuseReason, MessageDescriptor> = {
-  no_permission: msg`You can’t move this task.`,
+  no_permission: msg`Can’t be moved`,
 };
 
 function laneKey(scope: BoardScope, lane: BoardLane, filters: TaskFilters) {
@@ -202,7 +202,7 @@ export default function TaskBoard({
   const refuse = (reason: RefuseReason) =>
     toast.add({ type: "error", title: i18n._(refuseMessages[reason]) });
 
-  const fail = (e: unknown) => toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+  const fail = (e: unknown) => showErrorToast(i18n, e);
 
   const laneName = (lane: BoardLane) => lane.name ?? i18n._(taskStatusLabels[lane.status]);
 

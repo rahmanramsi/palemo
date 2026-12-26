@@ -901,13 +901,13 @@ paths:
       operationId: previewObjectiveImport
       tags:
         - Objectives
-      summary: Dry run of an Excel import of missions, objectives, KPIs, tasks and check-ins
-      description: "Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Realisasi (also accepts Check-in)/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → period actuals (check-ins) in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived."
+      summary: Dry run of an Excel import of missions, objectives, KPIs, projects, tasks and check-ins
+      description: "Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Realisasi (also accepts Check-in)/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → period actuals (check-ins) in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by the code in front of both names (`K03`, warning `kpi_matched_by_code`), then by its words (warning `kpi_matched_by_words`); a leading number (`1. `) is ignored when no name is equal; a matched KPI with month values becomes `actual_source` `checkins`. A file without a sheet \"KPI Detail\" may have sheets \"KPI Detail <name>\", which are read together (at most 2000 rows in total). A \"KPI Detail\" row directly below a KPI with only a key activity belongs to that KPI and may carry its own PIC (\"PIC aktivitas\"). A row without an objective becomes a project from 1 January to 31 December of `year` with its key activities as tasks; this needs the right of `createProject`, otherwise the project and its tasks are `skipped` with warning `project_not_allowed`. A project is matched by its name among the division's projects that overlap `year`. A new objective without \"Misi\" takes the only mission, else the mission with the objective's number, else the first (warning `mission_defaulted`). Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name (titles such as Mas or Pak ignored), of an active member/supervisor of the division; several PICs are separated by `,`, `;`, `&` or `dan`; each name without a match (warning `pic_not_found`) or with several matches (warning `pic_ambiguous`) is not set (users are never created). A key activity over 200 characters keeps its first sentence as the title and the full text as the description. Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; project = division + name, overlapping `year`; task = KPI or project + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived."
       parameters:
         - $ref: "#/components/parameters/ImportYear"
         - $ref: "#/components/parameters/ImportMonitoringObjective"
       requestBody:
-        description: "The .xlsx file bytes (raw body, not multipart; at most 10485760 bytes = 10 MiB → 413). Content-Type `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` or `application/octet-stream`; anything else → 415. A file that is not a readable .xlsx → 422 `import_file_invalid`."
+        description: "The .xlsx file bytes (raw body, not multipart; at most 10485760 bytes = 10 MiB → 413). Content-Type `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` or `application/octet-stream`; anything else → 415. 422: `import_file_invalid` (not a readable .xlsx), `import_file_empty` (no bytes), `import_file_encrypted` (password-protected or the old .xls format), `import_file_too_big` (too large when unpacked), `import_data_too_big` (the division has too many records)."
         required: true
         content:
           application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
@@ -954,14 +954,14 @@ paths:
       operationId: commitObjectiveImport
       tags:
         - Objectives
-      summary: Import missions, objectives, KPIs, tasks and check-ins from Excel (all or nothing)
-      description: "Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Realisasi (also accepts Check-in)/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → period actuals (check-ins) in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived."
+      summary: Import missions, objectives, KPIs, projects, tasks and check-ins from Excel (all or nothing)
+      description: "Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Realisasi (also accepts Check-in)/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → period actuals (check-ins) in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by the code in front of both names (`K03`, warning `kpi_matched_by_code`), then by its words (warning `kpi_matched_by_words`); a leading number (`1. `) is ignored when no name is equal; a matched KPI with month values becomes `actual_source` `checkins`. A file without a sheet \"KPI Detail\" may have sheets \"KPI Detail <name>\", which are read together (at most 2000 rows in total). A \"KPI Detail\" row directly below a KPI with only a key activity belongs to that KPI and may carry its own PIC (\"PIC aktivitas\"). A row without an objective becomes a project from 1 January to 31 December of `year` with its key activities as tasks; this needs the right of `createProject`, otherwise the project and its tasks are `skipped` with warning `project_not_allowed`. A project is matched by its name among the division's projects that overlap `year`. A new objective without \"Misi\" takes the only mission, else the mission with the objective's number, else the first (warning `mission_defaulted`). Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name (titles such as Mas or Pak ignored), of an active member/supervisor of the division; several PICs are separated by `,`, `;`, `&` or `dan`; each name without a match (warning `pic_not_found`) or with several matches (warning `pic_ambiguous`) is not set (users are never created). A key activity over 200 characters keeps its first sentence as the title and the full text as the description. Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; project = division + name, overlapping `year`; task = KPI or project + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/ImportYear"
         - $ref: "#/components/parameters/ImportMonitoringObjective"
       requestBody:
-        description: "The .xlsx file bytes (raw body, not multipart; at most 10485760 bytes = 10 MiB → 413). Content-Type `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` or `application/octet-stream`; anything else → 415. A file that is not a readable .xlsx → 422 `import_file_invalid`."
+        description: "The .xlsx file bytes (raw body, not multipart; at most 10485760 bytes = 10 MiB → 413). Content-Type `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` or `application/octet-stream`; anything else → 415. 422: `import_file_invalid` (not a readable .xlsx), `import_file_empty` (no bytes), `import_file_encrypted` (password-protected or the old .xls format), `import_file_too_big` (too large when unpacked), `import_data_too_big` (the division has too many records)."
         required: true
         content:
           application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
@@ -2336,6 +2336,12 @@ paths:
         - name: needs_checkin
           in: query
           description: "`true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 \"Perlu check-in\"): KPIs whose `actual_source` is `checkins` (monitoring KPIs included); task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in."
+          required: false
+          schema:
+            type: boolean
+        - name: without_pic
+          in: query
+          description: "`true`: only scored KPIs without a PIC (monitoring KPIs left out), the KPIs behind `PersonalScoreList.kpis_without_pic`. `false` or absent = no such filter."
           required: false
           schema:
             type: boolean
@@ -3816,10 +3822,11 @@ paths:
       tags:
         - Tasks
       summary: Comments and activity of a task in one list
-      description: "The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set."
+      description: "The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set. `kind` limits the list to comments or to activity; `can_comment` is returned either way."
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/FeedLimit"
+        - $ref: "#/components/parameters/FeedKind"
       responses:
         "200":
           description: OK.
@@ -7691,9 +7698,9 @@ paths:
       operationId: getDashboardDivision
       tags:
         - Dashboard
-      summary: One division's achievement and risk with the top items (J-V4)
+      summary: One division's performance during the year and its report after it (J-V4, ADR 0077)
       description: |-
-        Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
+        Division score, KPI achievement per month against the expected achievement, every objective of the year with its KPIs, the counted projects, risk counts, at most 10 late active projects and the 10 most overdue open tasks. The people: `listDivisionPersonalScores`.
         Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
         Rate limited in the `expensive` class.
       parameters:
@@ -7716,6 +7723,237 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /dashboard/divisions/{division_id}/people:
+    parameters:
+      - $ref: "#/components/parameters/DivisionId"
+    get:
+      operationId: listDivisionPersonalScores
+      tags:
+        - Dashboard
+      summary: Final scores of the people of a division (ADR 0075)
+      description: |-
+        One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
+        Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+        Rate limited in the `expensive` class.
+      parameters:
+        - $ref: "#/components/parameters/DashboardYear"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalScoreList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /people/{user_id}/score:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: getPersonalScore
+      tags:
+        - Dashboard
+      summary: Final score of one person (ADR 0075)
+      description: |-
+        Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
+        Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
+        Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+      parameters:
+        - $ref: "#/components/parameters/DashboardYear"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalScore"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /people/{user_id}/score/check:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: checkPersonalScore
+      tags:
+        - Dashboard
+      summary: Mark a score as checked
+      description: |-
+        A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+        Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The decision."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalScoreCheckInput"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalScore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /people/{user_id}/score/set:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: setPersonalScore
+      tags:
+        - Dashboard
+      summary: Set and lock a score
+      description: |-
+        Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+        `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
+        Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The decision."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalScoreSetInput"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalScore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /people/{user_id}/score/unlock:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: unlockPersonalScore
+      tags:
+        - Dashboard
+      summary: Unlock a set score
+      description: |-
+        Manager or admin, never the own score (403 `own_score_forbidden`). Needs a `reason`. The stored copy is kept; the score is calculated again until it is set. 409 `personal_score_not_set` when nothing is set.
+        Requires `Idempotency-Key`. Audited as `personal_score.unlock` with the reason.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The decision."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalScoreUnlockInput"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalScore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -8372,6 +8610,16 @@ components:
         minimum: 1
         maximum: 50
         default: 20
+    FeedKind:
+      name: kind
+      in: query
+      required: false
+      description: "Return only comments or only activity; without it both. A cursor belongs to one `kind`: using it with another → 400 `invalid_cursor`."
+      schema:
+        type: string
+        enum:
+          - comment
+          - activity
     FeedLimit:
       name: limit
       in: query
@@ -8857,7 +9105,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Forbidden:
-      description: "Authenticated but not allowed. Codes e.g. `forbidden`, `self_review_forbidden`, `not_a_reviewer`, `timer_not_assignee` (only the task's assignee tracks time on it), `cross_origin_request`, `objective_year_closed` (objectives and KPIs of a past year are read-only except for admins; also approving a task under a KPI of a past year, unless admin), `platform_admin_required` (`/platform/*` without `platform_admin`), `workspace_not_ready` (Ecopa onboarding: the caller may not create the workspace), `account_disabled`, `app_access_revoked`."
+      description: "Authenticated but not allowed. Codes e.g. `forbidden`, `self_review_forbidden`, `not_a_reviewer`, `timer_not_assignee` (only the task's assignee tracks time on it), `cross_origin_request`, `objective_year_closed` (objectives and KPIs of a past year are read-only except for admins; also approving a task under a KPI of a past year, unless admin), `own_score_forbidden` (nobody checks, sets, adjusts or unlocks their own final score), `platform_admin_required` (`/platform/*` without `platform_admin`), `workspace_not_ready` (Ecopa onboarding: the caller may not create the workspace), `account_disabled`, `app_access_revoked`."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -8875,7 +9123,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Conflict:
-      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `document_export_too_large` (the generated Word file would exceed 50 MiB), `document_media_limit_reached` (the document already has 2000 pictures or 1 GiB of pictures), `comment_limit_reached` (the document already has 500 comments), `comment_group_taken` (the passage already has a comment thread), `nothing_to_version` (no saved content to keep as a version), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task that is not a sub-task is not done or rejected), `pin_limit_reached` (the caller already has 100 pins in the division), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), `task_prefix_taken` (another division of the organization already uses that task prefix), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
+      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `personal_score_changed` (the numbers changed after the caller looked at them), `personal_score_locked` (the final score is already set), `personal_score_not_set`, `personal_score_not_open` (scores of a year can be set from December 1), `personal_score_no_kpis` (the person has no scored KPI in the year), `document_export_too_large` (the generated Word file would exceed 50 MiB), `document_media_limit_reached` (the document already has 2000 pictures or 1 GiB of pictures), `comment_limit_reached` (the document already has 500 comments), `comment_group_taken` (the passage already has a comment thread), `nothing_to_version` (no saved content to keep as a version), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task that is not a sub-task is not done or rejected), `pin_limit_reached` (the caller already has 100 pins in the division), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), `task_prefix_taken` (another division of the organization already uses that task prefix), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -11437,9 +11685,10 @@ components:
         - mission
         - objective
         - kpi
+        - project
         - task
         - checkin
-      description: "Kind of record an import row maps to (`vision`: the division vision; `task`: a key activity under a KPI; `checkin`: one monthly value of a \"KPI Utama\" row)."
+      description: "Kind of record an import row maps to (`vision`: the division vision; `project`: a \"KPI Detail\" row without an objective; `task`: a key activity under a KPI or project; `checkin`: one monthly value of a \"KPI Utama\" row)."
     ImportRowStatus:
       type: string
       enum:
@@ -11447,13 +11696,94 @@ components:
         - update
         - unchanged
         - error
-      description: "Web labels: Baru / Diperbarui / Tidak berubah / Error."
+        - skipped
+      description: "Web labels: Baru / Diperbarui / Tidak berubah / Error / Dilewati. `skipped`: the row is left out and does not block the commit (a new project and its tasks when the caller may not create projects in the division, or a new task of a closed project)."
     ImportIssueSeverity:
       type: string
       enum:
         - error
         - warning
       description: "`error` blocks the commit; `warning` does not (e.g. `pic_not_found`, `percent_scaled`, `year_mismatch`)."
+    ImportIssueCode:
+      type: string
+      enum:
+        - sheet_missing
+        - sheets_missing
+        - header_missing
+        - months_header_missing
+        - sheet_too_many_rows
+        - file_too_many_records
+        - too_many_activities
+        - vision_too_long
+        - mission_too_long
+        - objective_name_too_long
+        - objective_statement_too_long
+        - project_name_too_long
+        - project_description_too_long
+        - kpi_name_too_long
+        - task_too_long
+        - unit_too_long
+        - definition_too_long
+        - mission_empty
+        - objective_empty
+        - kpi_empty
+        - mission_missing
+        - mission_number_duplicate
+        - objective_duplicate
+        - project_duplicate
+        - kpi_duplicate
+        - kpi_row_duplicate
+        - mission_limit_reached
+        - kpi_limit_reached
+        - monitoring_objective_missing
+        - period_not_started
+        - baseline_not_percent
+        - target_not_percent
+        - unknown_mission
+        - unknown_objective
+        - unknown_kpi
+        - invalid_number
+        - number_too_large
+        - weight_invalid
+        - direction_invalid
+        - frequency_invalid
+        - aggregation_invalid
+        - tracking_only_invalid
+        - source_invalid
+        - value_outside_period_start
+        - source_conflicts_with_values
+        - kpi_frequency_locked
+        - target_equals_baseline
+        - target_below_baseline
+        - target_above_baseline
+        - maximum_without_baseline
+        - sum_baseline_not_zero
+        - weights_not_100
+        - kpi_rule_broken
+        - kpi_matched_by_words
+        - kpi_matched_by_code
+        - objective_matched_by_code
+        - mission_defaulted
+        - actual_not_imported
+        - actual_differs_from_months
+        - weights_ignored
+        - percent_scaled
+        - frequency_as_monthly
+        - baseline_in_definition
+        - target_in_definition
+        - definition_shortened
+        - unit_from_percent
+        - sheet_ignored
+        - section_ignored
+        - project_not_allowed
+        - project_closed
+        - pic_not_imported
+        - pic_not_found
+        - pic_ambiguous
+        - pic_too_many
+        - year_mismatch
+        - division_mismatch
+      description: "One cause per code. `value` in `ImportIssue` carries the detail named below. Limits (`*_too_long`, `*_limit_reached`, `sheet_too_many_rows`, `file_too_many_records`, `too_many_activities`, `pic_too_many`): the limit. Unreadable cells (`invalid_number`, `number_too_large`, `*_invalid`): the cell text. `unknown_mission`, `unknown_objective`: the text in the file. `unknown_kpi`: the row of the \"KPI Detail\" sheet that has the error. `kpi_row_duplicate`: the row that already maps to the KPI. `monitoring_objective_missing`: the objective number. `target_equals_baseline`, `target_below_baseline`, `target_above_baseline`: the baseline. `sheets_missing` is an error (none of the three sheets exists); `sheet_missing` is a warning (one of them is missing). `maximum_without_baseline`: Arah is Maks and the KPI has no baseline. `kpi_rule_broken`: any other KPI rule of `createKpi`. `project_not_allowed` and `project_closed` are warnings on `skipped` rows. `division_mismatch` compares names after trimming, collapsing spaces and ignoring case, and never blocks the commit. The web has a text for every code."
     ImportIssue:
       type: object
       description: "A problem found in the file. `code` is stable (web translates it); `message` is English for logs."
@@ -11470,9 +11800,7 @@ components:
         severity:
           $ref: "#/components/schemas/ImportIssueSeverity"
         code:
-          type: string
-          maxLength: 64
-          description: "e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `actual_not_imported` (warning: a monthly or quarterly KPI has a number in \"Aktual\" but no period values in \"KPI Utama\"; the number is not stored. For a yearly KPI the number is imported as the actual of the year), `actual_differs_from_months` (warning: a yearly KPI has a number in \"Aktual\" that differs from its value in \"KPI Utama\"; the value in \"KPI Utama\" is used), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a \"KPI Utama\" row matches a \"KPI Detail\" row that has an error), `kpi_matched_by_words` (warning: a \"KPI Utama\" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`."
+          $ref: "#/components/schemas/ImportIssueCode"
         sheet:
           type:
             - string
@@ -11503,7 +11831,7 @@ components:
             - string
             - "null"
           maxLength: 200
-          description: "The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in \"Aktual\" as a plain decimal. Null for every other code."
+          description: "The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` and `pic_ambiguous` the names without exactly one match, `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in \"Aktual\" as a plain decimal, `kpi_matched_by_code` and `objective_matched_by_code` the matched name, `mission_defaulted` the mission used, `frequency_as_monthly` the frequency in the file, `baseline_in_definition` and `target_in_definition` the number moved, `unit_from_percent` the replaced unit, `sheet_ignored` the sheet, `section_ignored` the name of the section, `pic_not_imported` the PIC text; for the other codes see `ImportIssueCode`. Null when a code has no detail."
         message:
           type: string
           maxLength: 500
@@ -11538,7 +11866,7 @@ components:
         key:
           type: string
           maxLength: 1000
-          description: "Natural key, e.g. `mission:1`, `objective:2027:<name>`, `kpi:<objective name>/<kpi name>`, `task:<objective name>/<kpi name>/<title>`, `checkin:<objective name>/<kpi name>/2027-01`. Stable between preview and commit."
+          description: "Natural key, e.g. `mission:1`, `objective:2027:<name>`, `kpi:<objective name>/<kpi name>`, `project:2027:<project name>`, `task:<objective name>/<kpi name>/<title>` or `task:<project name>/<title>`, `checkin:<objective name>/<kpi name>/2027-01`. Stable between preview and commit."
         name:
           type: string
           maxLength: 4000
@@ -11554,7 +11882,7 @@ components:
             - string
             - "null"
           maxLength: 1000
-          description: "Natural key of the parent row (objective of a KPI, KPI of a task/check-in, mission of an objective)."
+          description: "Natural key of the parent row (objective of a KPI, KPI or project of a task, KPI of a check-in, mission of an objective)."
         changed_fields:
           type: array
           items:
@@ -11582,6 +11910,7 @@ components:
         - update
         - unchanged
         - error
+        - skipped
       properties:
         entity:
           $ref: "#/components/schemas/ImportEntity"
@@ -11601,6 +11930,11 @@ components:
           minimum: 0
           maximum: 100000
         error:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000
+        skipped:
           type: integer
           format: int32
           minimum: 0
@@ -11630,7 +11964,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ImportEntityCount"
-          maxItems: 6
+          maxItems: 7
           description: "One entry per entity kind present in the file, in `ImportEntity` order."
     ObjectiveImport:
       type: object
@@ -11688,7 +12022,7 @@ components:
           items:
             $ref: "#/components/schemas/ImportRow"
           maxItems: 10000
-          description: "In file order: sheet \"Visi Misi Objective\", then \"KPI Detail\" (each KPI followed by its task), then \"KPI Utama\" (each KPI followed by its check-ins)."
+          description: "In file order: sheet \"Visi Misi Objective\", then \"KPI Detail\" or the \"KPI Detail <name>\" sheets (each KPI or project followed by its tasks), then \"KPI Utama\" (each KPI followed by its check-ins)."
         issues:
           type: array
           items:
@@ -15741,6 +16075,7 @@ components:
         - knowledge_item
         - kpi
         - objective
+        - personal_score
         - project
         - project_template
         - recurring_series
@@ -16960,57 +17295,6 @@ components:
         truncated:
           type: boolean
           description: True when more than 500 divisions are visible (only the first 500 by name are listed).
-    DashboardKpiItem:
-      type: object
-      required:
-        - id
-        - name
-        - objective_id
-        - objective_name
-        - achievement
-        - risk
-        - pic
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          maxLength: 200
-        objective_id:
-          type: string
-          format: uuid
-        objective_name:
-          type: string
-          maxLength: 200
-        achievement:
-          $ref: "#/components/schemas/AchievementPercent"
-          description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-        risk:
-          $ref: "#/components/schemas/Risk"
-        pic:
-          oneOf:
-            - $ref: "#/components/schemas/UserSummary"
-            - type: "null"
-    DashboardObjectiveItem:
-      type: object
-      required:
-        - id
-        - name
-        - achievement
-        - risk
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          maxLength: 200
-        achievement:
-          $ref: "#/components/schemas/AchievementPercent"
-          description: Objective achievement with each KPI capped at 120. Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-        risk:
-          $ref: "#/components/schemas/Risk"
     DashboardProjectItem:
       type: object
       required:
@@ -17093,8 +17377,14 @@ components:
         - kpis
         - projects
         - overdue_task_count
-        - top_objectives
-        - top_kpis
+        - score
+        - project_points
+        - projects_on_time
+        - projects_counted
+        - months
+        - kpis_counted_from_tasks
+        - year_objectives
+        - year_projects
         - top_projects
         - top_overdue_tasks
       properties:
@@ -17124,18 +17414,50 @@ components:
           minimum: 0
           maximum: 2147483647
           description: "Open tasks (backlog, todo, in_progress, review, blocked) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`."
-        top_objectives:
+        score:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "As `DashboardDivisionSummary.score`."
+        project_points:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 20
+          description: "As `DashboardDivisionSummary.project_points`."
+        projects_on_time:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        projects_counted:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        months:
           type: array
+          minItems: 12
+          maxItems: 12
           items:
-            $ref: "#/components/schemas/DashboardObjectiveItem"
-          maxItems: 10
-          description: "Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`."
-        top_kpis:
+            $ref: "#/components/schemas/DashboardMonth"
+          description: "January to December. `achievement` ends at the last month with an actual, where it equals `objective_achievement`; `expected` covers the same KPIs and continues to December."
+        kpis_counted_from_tasks:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Measured, scored KPIs whose actual is counted from finished tasks. They have no history, so `months` holds them from the last measured month only."
+        year_objectives:
           type: array
+          maxItems: 5000
           items:
-            $ref: "#/components/schemas/DashboardKpiItem"
-          maxItems: 10
-          description: "KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`."
+            $ref: "#/components/schemas/DashboardYearObjective"
+          description: "Every objective of `year` with its KPIs, in name order."
+        year_projects:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/DashboardYearProject"
+          description: "The projects behind `projects_counted`, by due date."
         top_projects:
           type: array
           items:
@@ -17171,6 +17493,100 @@ components:
           minimum: 0
           maximum: 2147483647
           description: "Of `kpis_needing_checkin`: KPIs with `checkin_overdue`."
+    DashboardMonth:
+      type: object
+      required:
+        - month
+        - achievement
+        - expected
+      properties:
+        month:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 12
+        achievement:
+          $ref: "#/components/schemas/AchievementPercent"
+        expected:
+          $ref: "#/components/schemas/AchievementPercent"
+    DashboardYearKpi:
+      type: object
+      required:
+        - id
+        - name
+        - monitoring
+        - achievement
+        - expected
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 200
+        monitoring:
+          type: boolean
+        achievement:
+          $ref: "#/components/schemas/AchievementPercent"
+        expected:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "The achievement the KPI should have by now according to its schedule; null without an actual."
+    DashboardYearObjective:
+      type: object
+      required:
+        - id
+        - name
+        - achievement
+        - expected
+        - kpis
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 200
+        achievement:
+          $ref: "#/components/schemas/AchievementPercent"
+        expected:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "Over the same measured KPIs and weights as `achievement`."
+        kpis:
+          type: array
+          maxItems: 20000
+          items:
+            $ref: "#/components/schemas/DashboardYearKpi"
+    DashboardYearProject:
+      type: object
+      required:
+        - id
+        - name
+        - due_date
+        - completed_on
+        - on_time
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 200
+        due_date:
+          type: string
+          format: date
+          maxLength: 10
+          description: "The first end date that passed, else the end date (ADR 0067)."
+        completed_on:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+        on_time:
+          type: boolean
     WorkloadCounts:
       type: object
       required:
@@ -17196,6 +17612,391 @@ components:
           minimum: 0
           maximum: 2147483647
           description: Currently open tasks with `due_date` before today and not after the week's Sunday (for the current week this is the whole overdue backlog).
+    PersonalScoreRow:
+      type: object
+      required:
+        - person
+        - kpi_average
+        - project_points
+        - score
+        - missing_periods
+        - set_at
+      properties:
+        person:
+          $ref: "#/components/schemas/UserSummary"
+        kpi_average:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "Mean of the counted KPI achievements; null without a measured scored KPI."
+        project_points:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 20
+          description: "5 for each project finished on time, at most 20."
+        score:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "Final score when `set_at` is set, otherwise the calculated score so far. Null without a measured scored KPI."
+        missing_periods:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Periods that have ended without an actual, over all scored KPIs of the person."
+        set_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+          description: "When the score was set and locked; null while it is not final."
+    PersonalScoreList:
+      type: object
+      required:
+        - division
+        - year
+        - as_of
+        - items
+        - kpis_without_pic
+        - truncated
+      properties:
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+        as_of:
+          type: string
+          format: date
+          maxLength: 10
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/PersonalScoreRow"
+        kpis_without_pic:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Scored KPIs of the division and year without a PIC. They count toward nobody. The list: `GET /kpis?division_id=&year=&without_pic=true`."
+        truncated:
+          type: boolean
+    PersonalScoreKpi:
+      type: object
+      required:
+        - id
+        - name
+        - objective_name
+        - division
+        - achievement
+        - counted
+        - missing_periods
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 200
+        objective_name:
+          type: string
+          maxLength: 200
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+        achievement:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "The real achievement of the KPI, not clamped. Null without an actual."
+        counted:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out."
+        missing_periods:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+    PersonalScoreProject:
+      type: object
+      required:
+        - id
+        - name
+        - division
+        - due_date
+        - completed_on
+        - on_time
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 200
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+        due_date:
+          type: string
+          format: date
+          maxLength: 10
+          description: "The due date that counts (ADR 0067)."
+        completed_on:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+        on_time:
+          type: boolean
+    PersonalScoreOtherDivisions:
+      type: object
+      description: "Summary of the rows in divisions the caller does not supervise."
+      required:
+        - kpi_count
+        - kpi_average
+        - missing_periods
+        - project_count
+        - projects_on_time
+      properties:
+        kpi_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        kpi_average:
+          $ref: "#/components/schemas/AchievementPercent"
+        missing_periods:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        project_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        projects_on_time:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+    PersonalScoreCheck:
+      type: object
+      required:
+        - division
+        - note
+        - checked_by
+        - checked_at
+      properties:
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+        note:
+          type:
+            - string
+            - "null"
+          maxLength: 1000
+        checked_by:
+          $ref: "#/components/schemas/UserSummary"
+        checked_at:
+          type: string
+          format: date-time
+          maxLength: 35
+    PersonalScorePreview:
+      type: object
+      description: "The numbers a set would store now."
+      required:
+        - calculation
+        - kpi_average
+        - score
+        - unfilled_kpi_count
+      properties:
+        calculation:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: ^[0-9a-f]{64}$
+          description: "Identifies the numbers shown; send it back with `setPersonalScore`."
+        kpi_average:
+          $ref: "#/components/schemas/AchievementPercent"
+        score:
+          $ref: "#/components/schemas/AchievementPercent"
+        unfilled_kpi_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "KPIs without any actual that count as 0."
+    PersonalScorePermissions:
+      type: object
+      description: "Display hints; the server re-checks."
+      required:
+        - can_unlock
+        - check_divisions
+      properties:
+        can_unlock:
+          type: boolean
+        check_divisions:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/DivisionRef"
+          description: "Divisions for which the caller may mark the score as checked."
+    PersonalScore:
+      type: object
+      required:
+        - person
+        - year
+        - as_of
+        - kpi_average
+        - project_points
+        - calculated_score
+        - score
+        - adjustment_reason
+        - set_by
+        - set_at
+        - missing_periods
+        - kpis
+        - projects
+        - other_divisions
+        - checks
+        - if_set
+        - permissions
+      properties:
+        person:
+          $ref: "#/components/schemas/UserSummary"
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+        as_of:
+          type: string
+          format: date
+          maxLength: 10
+        kpi_average:
+          $ref: "#/components/schemas/AchievementPercent"
+        project_points:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 20
+          description: "5 for each project finished on time, at most 20."
+        calculated_score:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "The score before an adjustment."
+        score:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "Final score when `set_at` is set, otherwise the calculated score so far."
+        adjustment_reason:
+          type:
+            - string
+            - "null"
+          maxLength: 1000
+        set_by:
+          oneOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+        set_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+        missing_periods:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        kpis:
+          type: array
+          maxItems: 20000
+          items:
+            $ref: "#/components/schemas/PersonalScoreKpi"
+        projects:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/PersonalScoreProject"
+        other_divisions:
+          oneOf:
+            - $ref: "#/components/schemas/PersonalScoreOtherDivisions"
+            - type: "null"
+        checks:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/PersonalScoreCheck"
+        if_set:
+          oneOf:
+            - $ref: "#/components/schemas/PersonalScorePreview"
+            - type: "null"
+          description: "Present when the caller may set the score now; null otherwise."
+        permissions:
+          $ref: "#/components/schemas/PersonalScorePermissions"
+    PersonalScoreCheckInput:
+      type: object
+      additionalProperties: false
+      required:
+        - year
+        - division_id
+      properties:
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+        division_id:
+          type: string
+          format: uuid
+          maxLength: 36
+        note:
+          type: string
+          maxLength: 1000
+          description: "Trimmed; blank → omitted."
+    PersonalScoreSetInput:
+      type: object
+      additionalProperties: false
+      required:
+        - year
+        - calculation
+      properties:
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+        calculation:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: ^[0-9a-f]{64}$
+        final_score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 120
+          description: "The adjusted score, at most 1 decimal. Omit to set the calculated score."
+        reason:
+          type: string
+          maxLength: 1000
+          description: "Required with `final_score`, not allowed without it."
+    PersonalScoreUnlockInput:
+      type: object
+      additionalProperties: false
+      required:
+        - year
+        - reason
+      properties:
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
     DashboardWorkloadPerson:
       type: object
       required:

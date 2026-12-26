@@ -77,8 +77,7 @@ function useKpiCrumbs(objective: ObjectiveDetail | undefined): DetailCrumb[] {
   const divisionArea = useDivisionArea();
   const area = { label: i18n._(divisionArea.label), link: { to: divisionArea.to } };
   if (!objective) return [area];
-  const year = objective.year !== currentYear() ? objective.year : undefined;
-  const search = { division: objective.division_id, ...(year ? { year } : {}) };
+  const search = { division: objective.division_id, year: objective.year };
   const crumbs: DetailCrumb[] = [
     { label: objective.division_name, link: { to: "/division", search } },
     {
@@ -149,10 +148,7 @@ function KpiView({
             label: t`Delete KPI`,
             icon: Trash2Icon,
             destructive: true,
-            disabledReason:
-              (kpi.has_tasks ?? kpi.tasks_total > 0)
-                ? t`Delete or move its tasks first.`
-                : undefined,
+            disabledReason: (kpi.has_tasks ?? kpi.tasks_total > 0) ? t`Still has tasks` : undefined,
             onSelect: () => setDeleteOpen(true),
           } satisfies DetailAction,
         ]
@@ -327,7 +323,7 @@ function KpiView({
             open={deleteOpen}
             onOpenChange={setDeleteOpen}
             title={t`Delete KPI “${name}”?`}
-            description={t`The remaining weights are split evenly. This can’t be undone.`}
+            description={t`Weights are split evenly across the other KPIs. This can’t be undone.`}
             confirmLabel={t`Delete KPI`}
             onConfirm={async () => {
               await del.remove(kpi);

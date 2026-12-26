@@ -14,6 +14,7 @@ import { OtherKpis } from "@/features/my-kpis/components/other-kpis";
 import { canFill, withoutDueRow } from "@/features/my-kpis/entry-state";
 import { useDueKpis, useOtherKpis } from "@/features/my-kpis/queries";
 import { useEntrySheet } from "@/features/my-kpis/use-entry-sheet";
+import { MyScore } from "@/features/scores/components/my-score";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
@@ -21,12 +22,17 @@ import { cardClass } from "@/shared/components/card";
 import { PageFrame } from "@/shared/components/page-frame";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { useRememberListSearch } from "@/shared/lib/list-memory";
 import { cn } from "@/shared/lib/utils";
 import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
 
 const routeApi = getRouteApi("/_app/my-kpis");
-const rememberedParams = ["year"] as const;
+
+type YearLocation = { pathname: string; search: unknown };
+
+const yearOf = ({ search }: YearLocation) => (search as { year?: number }).year;
+
+const changesOnlyYear = (current: YearLocation, next: YearLocation) =>
+  current.pathname === next.pathname && yearOf(current) !== yearOf(next);
 
 export function MyKpisPage() {
   const inNav = useRoleHasArea("/my-kpis");
@@ -36,7 +42,6 @@ export function MyKpisPage() {
 
 function MyKpisContent() {
   const { year } = routeApi.useSearch();
-  useRememberListSearch(rememberedParams);
   const { t } = useLingui();
   const list = useListSearch();
   const thisYear = useThisYear();
@@ -53,11 +58,8 @@ function MyKpisContent() {
         />
       }
     >
-      <MyKpisSheet
-        key={`${divisionId}|${shownYear}`}
-        year={shownYear}
-        current={shownYear === thisYear}
-      />
+      <MyScore year={shownYear} />
+      <MyKpisSheet key={divisionId} year={shownYear} />
     </PageFrame>
   );
 }
@@ -107,9 +109,9 @@ function useLandOnRow({
   });
 }
 
-function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
+function MyKpisSheet({ year }: { year: number }) {
   const { t } = useLingui();
-  const dueQuery = useDueKpis(current ? undefined : year);
+  const dueQuery = useDueKpis();
   const otherQuery = useOtherKpis(year);
   const due = flattenPages(dueQuery.data);
   const others = [...withoutDueRow(due, year), ...flattenPages(otherQuery.data)];
@@ -124,12 +126,14 @@ function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
       }),
     onNothingLeft: () => headingRef.current?.focus(),
   });
-  const loading = dueQuery.isPending || otherQuery.isPending;
-  const replacing = dueQuery.isPlaceholderData || otherQuery.isPlaceholderData;
+  const nothingShown = sheet.rows.length === 0 && others.length === 0;
+  const loading =
+    dueQuery.isPending || otherQuery.isPending || (nothingShown && otherQuery.isPlaceholderData);
+  const othersReplaced = otherQuery.isPlaceholderData;
   const error = dueQuery.error ?? otherQuery.error;
   const failed = Boolean(error) && (!dueQuery.data || !otherQuery.data);
   useLandOnRow({
-    ready: !loading && !replacing && !failed,
+    ready: !loading && !othersReplaced && !failed,
     hasMore: dueQuery.hasNextPage || otherQuery.hasNextPage,
     loadMore: () => {
       if (dueQuery.hasNextPage && !dueQuery.isFetching) void dueQuery.fetchNextPage();
@@ -165,7 +169,7 @@ function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
       </>
     );
   }
-  if (sheet.rows.length === 0 && others.length === 0) {
+  if (nothingShown) {
     return <EmptyState title={t`No KPIs in ${year}`} />;
   }
   const usesPeriodActuals = others.some(
@@ -174,14 +178,9 @@ function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
   return (
     <div
       {...sheet.containerProps}
-      inert={replacing}
-      aria-busy={replacing || undefined}
-      className={cn(
-        "@container/kpis grid grid-cols-1 gap-4 transition-opacity [overflow-anchor:none]",
-        replacing ? "opacity-60" : null,
-      )}
+      className="@container/kpis grid grid-cols-1 gap-4 [overflow-anchor:none]"
     >
-      <EntryTable sheet={sheet} allFilled={current && usesPeriodActuals} headingRef={headingRef} />
+      <EntryTable sheet={sheet} allFilled={usesPeriodActuals} headingRef={headingRef} />
       <LoadMoreButton
         hasNextPage={dueQuery.hasNextPage}
         isFetchingNextPage={dueQuery.isFetchingNextPage}
@@ -189,21 +188,30 @@ function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
       >
         {t`Load more KPIs`}
       </LoadMoreButton>
-      <OtherKpis
-        items={others}
-        sheet={sheet}
-        more={
-          <LoadMoreButton
-            hasNextPage={otherQuery.hasNextPage}
-            isFetchingNextPage={otherQuery.isFetchingNextPage}
-            fetchNextPage={() => otherQuery.fetchNextPage()}
-          >
-            {t`Load more KPIs`}
-          </LoadMoreButton>
-        }
-      />
+      <div
+        inert={othersReplaced}
+        aria-busy={othersReplaced || undefined}
+        className={cn(
+          "grid grid-cols-1 transition-opacity empty:hidden",
+          othersReplaced ? "opacity-60" : null,
+        )}
+      >
+        <OtherKpis
+          items={others}
+          sheet={sheet}
+          more={
+            <LoadMoreButton
+              hasNextPage={otherQuery.hasNextPage}
+              isFetchingNextPage={otherQuery.isFetchingNextPage}
+              fetchNextPage={() => otherQuery.fetchNextPage()}
+            >
+              {t`Load more KPIs`}
+            </LoadMoreButton>
+          }
+        />
+      </div>
       {sheet.hasInputs ? <EntrySaveBar sheet={sheet} /> : null}
-      <DiscardChangesGuard dirty={sheet.dirty} />
+      <DiscardChangesGuard dirty={sheet.dirty} allows={changesOnlyYear} />
     </div>
   );
 }

@@ -173,7 +173,7 @@ function NewProjectContent() {
       <EmptyState
         kind="no-data"
         title={t`Not in a division`}
-        description={t`Ask an admin to add you to a division`}
+        description={t`Division members are managed by an admin`}
       />
     );
   }

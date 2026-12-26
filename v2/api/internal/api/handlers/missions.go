@@ -13,6 +13,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
+	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
 func missionOut(m org.Mission) gen.Mission {
@@ -113,7 +114,7 @@ func (h *OrgHandlers) GetDivisionMissionSummary(ctx context.Context, req gen.Get
 			ObjectiveRisk: gen.RiskCounts{OnTrack: it.OnTrack, Late: it.Late,
 				NotMeasured: it.NotMeasured, Total: it.OnTrack + it.Late + it.NotMeasured}}
 		if it.Achievement != nil {
-			out.Achievement = nullable.NewNullableWithValue(round1(*it.Achievement))
+			out.Achievement = nullable.NewNullableWithValue(progress.Round1(*it.Achievement))
 		}
 		return out
 	})}

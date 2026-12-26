@@ -26,7 +26,11 @@ func TestSplitActivities(t *testing.T) {
 		"  \n ":                            {},
 		"• Bullet a\n• Bullet b\n• bullet A   ": {"Bullet a", "Bullet b"},
 	} {
-		if got := splitActivities(in); !slices.Equal(got, want) {
+		got := []string{}
+		for _, a := range splitActivities([]fileActivity{{row: 1, text: in}}) {
+			got = append(got, a.text)
+		}
+		if !slices.Equal(got, want) {
 			t.Errorf("splitActivities(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -109,7 +113,7 @@ func TestLabels(t *testing.T) {
 
 func isFileInvalid(err error) bool {
 	var e *apperr.Error
-	return errors.As(err, &e) && e.Code == CodeImportFileInvalid
+	return errors.As(err, &e) && (e.Code == CodeImportFileInvalid || e.Code == CodeImportFileEncrypted || e.Code == CodeImportFileTooBig)
 }
 
 func TestReadWorkbookRejects(t *testing.T) {
@@ -152,7 +156,7 @@ func TestReadWorkbookRowLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := parseFile(wb)
-	if !wb.sheets[SheetKPIDetail].overflow || !slices.ContainsFunc(m.issues, func(i Issue) bool { return i.Code == "too_many_rows" }) {
+	if !wb.sheets[SheetKPIDetail].overflow || !slices.ContainsFunc(m.issues, func(i Issue) bool { return i.Code == codeSheetTooManyRows }) {
 		t.Fatalf("overflow not reported: %+v", m.issues)
 	}
 	if len(m.kpis) > MaxRowsPerSheet+20 {

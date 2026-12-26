@@ -216,15 +216,7 @@ export default function ReviewDecisionForm({
           if (!open && !deciding) setConfirming(null);
         }}
         title={approving ? t`Approve task “${taskTitle}”?` : t`Reject task “${taskTitle}”?`}
-        description={
-          approving
-            ? staysOnTask
-              ? t`The task is marked done.`
-              : t`The task is marked done. The next pending review opens.`
-            : staysOnTask
-              ? t`The task is closed and can’t be resubmitted.`
-              : t`The task is closed and can’t be resubmitted. The next pending review opens.`
-        }
+        description={approving ? t`Task marked done` : t`The task is closed`}
         confirmLabel={approving ? t`Approve task` : t`Reject task`}
         cancelLabel={t`Cancel`}
         destructive={!approving}

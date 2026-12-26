@@ -76,8 +76,8 @@ export function OnboardingWorkspacePage() {
             <WorkspaceForm onboarding={onboarding.data} />
           ) : (
             <SignInAgain
-              title={t`You can’t set up this organization`}
-              message={t`Only the Ecopa organization owner can set it up in Palemo. Ask them to sign in first.`}
+              title={t`No permission to set up the organization`}
+              message={t`Set up by the Ecopa organization owner`}
             />
           )}
         </div>
@@ -147,10 +147,7 @@ function WorkspaceForm({ onboarding }: { onboarding: EcopaOnboarding }) {
   return (
     <ApiForm form={form} formRef={errors.formRef} className="grid gap-4">
       <p className="text-sm text-muted-foreground">
-        <Trans>
-          Create <strong className="text-foreground">{organizationName}</strong> in Palemo. You
-          become its admin.
-        </Trans>
+        {t`Organization: ${organizationName} · Role: Admin`}
       </p>
       <RequiredNote />
       <FormErrorAlert error={errors.error} unmappedFieldErrors={errors.unmappedFieldErrors} />

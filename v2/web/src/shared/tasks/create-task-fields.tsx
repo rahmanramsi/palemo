@@ -46,8 +46,7 @@ export function DivisionField({
   if (options.length === 0) {
     return (
       <Alert>
-        <AlertTitle>{t`Not in a division`}</AlertTitle>
-        <AlertDescription>{t`Ask an admin to add you to a division or team.`}</AlertDescription>
+        <AlertTitle>{t`Not in a division yet`}</AlertTitle>
       </Alert>
     );
   }

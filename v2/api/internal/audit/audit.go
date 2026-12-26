@@ -28,6 +28,7 @@ const (
 	EntityKnowledgeItem   = "knowledge_item"
 	EntityKPI             = "kpi"
 	EntityObjective       = "objective"
+	EntityPersonalScore   = "personal_score"
 	EntityProject         = "project"
 	EntityProjectTemplate = "project_template"
 	EntityRecurringSeries = "recurring_series"
@@ -41,7 +42,7 @@ const (
 )
 
 var EntityTypes = []string{
-	EntityDivision, EntityKnowledgeItem, EntityKPI, EntityObjective, EntityProject,
+	EntityDivision, EntityKnowledgeItem, EntityKPI, EntityObjective, EntityPersonalScore, EntityProject,
 	EntityProjectTemplate, EntityRecurringSeries, EntityReview, EntityTask, EntityTaskComment, EntityTeam, EntityTenant, EntityTimeEntry, EntityUser,
 }
 

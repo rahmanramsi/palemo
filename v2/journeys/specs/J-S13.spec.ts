@@ -78,7 +78,7 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
 
     await j.step(6, "Staff: Inbox › buka baris task: komentar tersorot di halaman task", async () => {
       const inbox = await openInbox(j);
-      const row = inbox.getByRole("listitem").getByRole("link", { name: new RegExp(`Unread, ${title} Mentioned you · Dev Supervisor`) });
+      const row = inbox.getByRole("listitem").getByRole("link", { name: new RegExp(`Unread, ${title} Mentioned · Dev Supervisor`) });
       await expect(row).toBeVisible();
       await row.click();
       await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();

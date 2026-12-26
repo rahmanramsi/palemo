@@ -74,11 +74,7 @@ export function ReviewerScopeText({
 
 export function SharedQueueHelp() {
   const { t } = useLingui();
-  return (
-    <HelpPopover label={t`Shared queue`}>
-      {t`Anyone in the queue can decide. The first decision wins and the task leaves everyone’s queue.`}
-    </HelpPopover>
-  );
+  return <HelpPopover label={t`Shared queue`}>{t`One decision is enough`}</HelpPopover>;
 }
 
 export function NotDecidingReasonText({ reason }: { reason: NotDecidingReason }) {

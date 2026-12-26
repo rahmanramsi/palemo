@@ -36,6 +36,7 @@ import { Route as AppProjectsProjectIdRouteImport } from './routes/_app/projects
 import { Route as AppProjectsNewRouteImport } from './routes/_app/projects/new'
 import { Route as AppReviewsIndexRouteImport } from './routes/_app/reviews/index'
 import { Route as AppReviewsReviewIdRouteImport } from './routes/_app/reviews/$reviewId'
+import { Route as AppScoresUserIdRouteImport } from './routes/_app/scores/$userId'
 import { Route as AppTasksIndexRouteImport } from './routes/_app/tasks/index'
 import { Route as AppTasksTaskIdRouteImport } from './routes/_app/tasks/$taskId'
 import { Route as AppObjectivesObjectiveIdIndexRouteImport } from './routes/_app/objectives/$objectiveId/index'
@@ -180,6 +181,11 @@ const AppReviewsReviewIdRoute = AppReviewsReviewIdRouteImport.update({
   path: '/reviews/$reviewId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppScoresUserIdRoute = AppScoresUserIdRouteImport.update({
+  id: '/scores/$userId',
+  path: '/scores/$userId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTasksIndexRoute = AppTasksIndexRouteImport.update({
   id: '/tasks/',
   path: '/tasks/',
@@ -256,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/projects/new': typeof AppProjectsNewRoute
   '/reviews/$reviewId': typeof AppReviewsReviewIdRoute
+  '/scores/$userId': typeof AppScoresUserIdRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/division/': typeof AppDivisionIndexRoute
   '/knowledge/': typeof AppKnowledgeIndexRoute
@@ -293,6 +300,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/projects/new': typeof AppProjectsNewRoute
   '/reviews/$reviewId': typeof AppReviewsReviewIdRoute
+  '/scores/$userId': typeof AppScoresUserIdRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/division': typeof AppDivisionIndexRoute
   '/knowledge': typeof AppKnowledgeIndexRoute
@@ -333,6 +341,7 @@ export interface FileRoutesById {
   '/_app/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/_app/projects/new': typeof AppProjectsNewRoute
   '/_app/reviews/$reviewId': typeof AppReviewsReviewIdRoute
+  '/_app/scores/$userId': typeof AppScoresUserIdRoute
   '/_app/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/_app/division/': typeof AppDivisionIndexRoute
   '/_app/knowledge/': typeof AppKnowledgeIndexRoute
@@ -372,6 +381,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/new'
     | '/reviews/$reviewId'
+    | '/scores/$userId'
     | '/tasks/$taskId'
     | '/division/'
     | '/knowledge/'
@@ -409,6 +419,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/new'
     | '/reviews/$reviewId'
+    | '/scores/$userId'
     | '/tasks/$taskId'
     | '/division'
     | '/knowledge'
@@ -448,6 +459,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectId'
     | '/_app/projects/new'
     | '/_app/reviews/$reviewId'
+    | '/_app/scores/$userId'
     | '/_app/tasks/$taskId'
     | '/_app/division/'
     | '/_app/knowledge/'
@@ -664,6 +676,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReviewsReviewIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/scores/$userId': {
+      id: '/_app/scores/$userId'
+      path: '/scores/$userId'
+      fullPath: '/scores/$userId'
+      preLoaderRoute: typeof AppScoresUserIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/tasks/': {
       id: '/_app/tasks/'
       path: '/tasks'
@@ -755,6 +774,7 @@ interface AppRouteChildren {
   AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRoute
   AppProjectsNewRoute: typeof AppProjectsNewRoute
   AppReviewsReviewIdRoute: typeof AppReviewsReviewIdRoute
+  AppScoresUserIdRoute: typeof AppScoresUserIdRoute
   AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute
   AppDivisionIndexRoute: typeof AppDivisionIndexRoute
   AppKnowledgeIndexRoute: typeof AppKnowledgeIndexRoute
@@ -790,6 +810,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProjectsProjectIdRoute: AppProjectsProjectIdRoute,
   AppProjectsNewRoute: AppProjectsNewRoute,
   AppReviewsReviewIdRoute: AppReviewsReviewIdRoute,
+  AppScoresUserIdRoute: AppScoresUserIdRoute,
   AppTasksTaskIdRoute: AppTasksTaskIdRoute,
   AppDivisionIndexRoute: AppDivisionIndexRoute,
   AppKnowledgeIndexRoute: AppKnowledgeIndexRoute,

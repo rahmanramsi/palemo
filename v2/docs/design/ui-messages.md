@@ -5,14 +5,35 @@ tombol, menu, judul, serta progres, tenggat, dan tanda Terlambat.
 
 ## Teks kosong, error, konfirmasi, dan toast
 
-Pola umum: apa yang terjadi dan apa yang bisa dilakukan, paling banyak satu kalimat pendek dan satu
-aksi. Kapan memakai konfirmasi atau Urungkan diatur di
+Pola umum: sebutkan keadaannya, paling banyak satu kalimat pendek dan satu aksi
+([Sebutkan keadaannya](#sebutkan-keadaannya)). Kapan memakai konfirmasi atau Urungkan diatur di
 [Konfirmasi dan urungkan](interaction-and-motion.md#konfirmasi-dan-urungkan); waktu tampil error diatur di
 [Validasi](forms.md#validasi).
 
+### Sebutkan keadaannya
+
+Keputusan pemilik: [0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md).
+
+- **Lakukan**: fakta, lalu aksi singkat setelah titik tengah bila ada. Paling banyak satu kalimat.
+- **Jangan**: "dulu", akhiran "-nya", "sebentar lagi", atau penjelasan cara kerja sistem.
+
+| Jangan | Lakukan |
+|---|---|
+| Hapus KPI-nya dulu. | Masih ada 3 KPI |
+| Timer sudah berjalan. Hentikan dulu sebelum memulai yang lain. | Timer lain masih berjalan |
+| Permintaan tidak bisa dibaca. Muat ulang halaman lalu coba lagi. | Terjadi kesalahan · Muat ulang |
+| Bobot yang tersisa dibagi rata. Tindakan ini tidak bisa diurungkan. | Bobot dibagi rata ke KPI lain. Tidak bisa diurungkan. |
+
+- **Angka** hanya bila halaman mengetahui jumlah sebenarnya. Tanpa angka: `Masih ada tugas`.
+- **Akibat permanen** tetap disebut: `Tidak bisa diurungkan`.
+- **Aksi** seperti **Muat ulang** hanya disebut bila bisa dilakukan di tempat pesan itu tampil.
+  Toast (`showErrorToast`) dan `FormErrorAlert` menampilkan **Muat ulang** sebagai tombol, bukan teks.
+- **Cek**: `web/tests/audit-labels.test.ts` menolak "dulu", "berkas", dan "task" di katalog `id`.
+- **Status**: Aturan proyek
+
 ### Keadaan kosong berisi judul, satu kalimat, dan satu aksi
 
-- **Lakukan**: `No tasks yet · Create task` / `Belum ada task · Buat task`.
+- **Lakukan**: `No tasks yet · Create task` / `Belum ada tugas · Buat tugas`.
 - **Jangan**: beberapa paragraf; tiga tombol; keadaan kosong yang hanya berkata `Nothing here` /
   `Tidak ada apa-apa` tanpa jalan keluar.
 - **Cek**: setiap daftar kosong (data dev atau filter tanpa hasil) menampilkan judul, paling banyak
@@ -37,7 +58,7 @@ aksi. Kapan memakai konfirmasi atau Urungkan diatur di
 ### Kegagalan disebut spesifik, penyebab tidak dikarang
 
 - **Lakukan**: konten yang gagal dimuat diganti pesan spesifik dan aksi: `Tasks couldn’t be loaded ·
-  Try again` / `Task tidak bisa dimuat · Coba lagi`. Judul kegagalan adalah satu string terjemahan
+  Try again` / `Tugas tidak bisa dimuat · Coba lagi`. Judul kegagalan adalah satu string terjemahan
   utuh, bukan disusun dari caption.
 - **Jangan**: `There was a problem` / `Ada masalah`; penyebab karangan seperti `Server is busy` /
   `Server sedang sibuk`; kontrol yang dinonaktifkan diam-diam.
@@ -96,7 +117,7 @@ aksi. Kapan memakai konfirmasi atau Urungkan diatur di
   - Label yang sama dipakai di header dan menu (`Edit objective` / `Ubah objective`, bukan `Edit
     objective…`).
   - `…` hanya untuk status proses (`Saving…` / `Menyimpan…`) dan teks yang dipotong.
-  - Tombol muat lagi dan tombol buka-tutup menyebut objeknya (`Load more tasks` / `Muat task
+  - Tombol muat lagi dan tombol buka-tutup menyebut objeknya (`Load more tasks` / `Muat tugas
     lainnya`, `Show full text` / `Tampilkan teks lengkap`, `Hide full text` / `Sembunyikan teks lengkap`), bukan `Load more` atau `Show less`.
 - **Sumber**: [GOV.UK button](https://design-system.service.gov.uk/components/button/),
   [Primer saving](https://primer.style/product/ui-patterns/saving/).

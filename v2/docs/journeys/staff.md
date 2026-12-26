@@ -503,8 +503,8 @@
   dalam 5 detik angka belum dibaca di tautan "Inbox" panel Work Staff bertambah satu tanpa muat ulang dan
   panel memuat baris task itu sebagai belum dibaca (pengganti lonceng,
   [ADR 0051](../decisions/0051-blok-work-dan-kotak-masuk.md)); dalam 5 detik kartu Staff pindah ke In
-  progress dan tidak lagi di To do; di halaman Inbox baris task memuat "Unread", judul task, "Mentioned
-  you", dan "Dev Supervisor"; membuka baris membuka halaman task dengan `comment` di URL dan komentar
+  progress dan tidak lagi di To do; di halaman Inbox baris task memuat "Unread", judul task, "Mentioned",
+  dan "Dev Supervisor"; membuka baris membuka halaman task dengan `comment` di URL dan komentar
   Supervisor terlihat di layar; balasan Staff menaikkan angka "Inbox" Supervisor (pengikut task) dalam 5
   detik dan barisnya di halaman Inbox berlabel "New comment"; setelah muat ulang kedua komentar tetap ada
   dan tombol "Unfollow" tampil.
@@ -585,7 +585,7 @@
 - **Kriteria berhasil:** bagian "Inbox" panel menampilkan judul dengan angka belum dibaca, paling banyak 5
   baris, dan tautan "View all"; baris task teratas berlabel "Unread" dengan nomor `PREFIX-n` dan judul;
   klik baris membuka Detail task dengan `comment` di URL dan komentar Supervisor terlihat, lalu baris
-  panel tidak lagi "Unread"; di `/inbox` baris task memuat "Mentioned you · Dev Supervisor" dan angka
+  panel tidak lagi "Unread"; di `/inbox` baris task memuat "Mentioned · Dev Supervisor" dan angka
   tab "Inbox" sama dengan angka di panel; "Mark as unread" menambah angka satu dan tetap setelah muat
   ulang; "Archive" menampilkan toast "Archived" dengan "Undo", baris keluar dari tab "Inbox", dan angka
   berkurang satu; di tab "Archived" baris tetap "Unread" dan tab "Archived" tetap terbuka setelah muat
@@ -628,7 +628,7 @@
 - **Langkah:**
   1. Supervisor (jendela kedua): navigasi › Tasks; "Create task" dengan judul "JRN diikuti ‹waktu›" dan
      PIC Dev Supervisor.
-  2. Staff: navigasi › Tasks; cari judul; buka kartunya; di bagian "Activity" tekan "Follow".
+  2. Staff: navigasi › Tasks; cari judul; buka kartunya; di bagian "Comments" tekan "Follow".
   3. Staff: panel Work › "Followed"; cari judul; muat ulang.
   4. Supervisor: buka task itu dari kartunya; komentar "JRN pembaruan" › "Comment".
   5. Staff: panel "Inbox" › "View all"; tab "Inbox".

@@ -19,7 +19,7 @@ export default function SignOutAllDialog({
         if (!signOut.isPending) onOpenChange(next);
       }}
       title={t`Sign out of all devices?`}
-      description={t`Every session ends, including this one.`}
+      description={t`Including this device`}
       confirmLabel={t`Sign out of all devices`}
       destructive
       pending={signOut.isPending}

@@ -34,6 +34,7 @@ import { CalloutLabel } from "@/shared/lib/callout-label";
 import { calloutKinds, type CalloutKind } from "@/shared/lib/markdown-blocks";
 import { markdownClass } from "@/shared/lib/markdown-classes";
 import { cn } from "@/shared/lib/utils";
+import { useMediaQuery } from "@/shared/overlays/use-media-query";
 
 export type EditorStart = { x: number; y: number } | "end";
 export type EditorActions = {
@@ -41,7 +42,6 @@ export type EditorActions = {
   openToggles: () => boolean[];
 };
 
-const gutterPx = 56;
 const toggleSelector = "[data-type='details']";
 
 function moveBlock(step: -1 | 1) {
@@ -60,13 +60,6 @@ const blockShortcuts = Extension.create({
     "Alt-Shift-ArrowDown": moveBlock(1),
   }),
 });
-
-function hasGutter(host: HTMLElement): boolean {
-  if (!window.matchMedia("(pointer: fine)").matches) return false;
-  const column = host.closest("[data-task-column]");
-  if (!column) return false;
-  return host.getBoundingClientRect().left - column.getBoundingClientRect().left >= gutterPx;
-}
 
 export function RichEditor({
   ref,
@@ -104,8 +97,8 @@ export function RichEditor({
   const [ready, setReady] = useState<{
     editor: Editor;
     container: HTMLElement;
-    gutter: boolean;
   } | null>(null);
+  const hasMouse = useMediaQuery("(pointer: fine)");
   const label = t`Description`;
 
   const create = useEffectEvent((host: HTMLElement, container: HTMLElement) => {
@@ -166,8 +159,7 @@ export function RichEditor({
           return new Slice(schema.node("doc", null, lines).content, 1, 1);
         },
       },
-      onCreate: ({ editor: created }) =>
-        setReady({ editor: created, container, gutter: hasGutter(host) }),
+      onCreate: ({ editor: created }) => setReady({ editor: created, container }),
       onUpdate: ({ editor: changed }) => {
         const { doc } = changed.state;
         onChange(() => (openedRef.current ? composeDescription(openedRef.current, doc) : source));
@@ -274,7 +266,8 @@ export function RichEditor({
           <BlockHandle
             editor={ready.editor}
             container={ready.container}
-            compactSlot={ready.gutter ? null : slot}
+            besideLine={hasMouse}
+            slot={slot}
             onMenuOpenChange={onMenuOpenChange}
           />
         </>

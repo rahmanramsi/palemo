@@ -37,7 +37,7 @@ function useProblemText() {
       case "value_missing":
         return t`Enter the actual`;
       case "evidence_failed":
-        return t`Evidence couldn’t be uploaded, so the actual isn’t saved`;
+        return t`Actual not saved · Evidence couldn’t be uploaded`;
       case "several_columns":
         return t`Paste one column at a time`;
       case "request": {

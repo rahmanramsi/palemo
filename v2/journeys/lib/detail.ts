@@ -7,8 +7,16 @@ export async function openDetailInfo(scope: Locator): Promise<void> {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
-export function taskActivity(scope: Locator): Locator {
-  return scope.getByRole("region", { name: "Activity", exact: true });
+export function taskComments(scope: Locator): Locator {
+  return scope.getByRole("region", { name: "Comments", exact: true });
+}
+
+export async function openTaskActivity(scope: Locator): Promise<Locator> {
+  await scope.getByRole("button", { name: "More", exact: true }).first().click();
+  await scope.page().getByRole("menuitem", { name: "Activity", exact: true }).click();
+  const sheet = scope.page().getByRole("dialog", { name: "Activity", exact: true });
+  await expect(sheet).toBeVisible();
+  return sheet;
 }
 
 export function taskStatusControl(scope: Locator): Locator {

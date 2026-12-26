@@ -103,19 +103,18 @@ function crumbsFor(
     ];
   }
   if (origin === "overview") {
-    const remembered = recallListSearch<{ division?: unknown; year?: unknown }>("/overview", {});
+    const remembered = recallListSearch<{ division?: unknown }>("/overview", {});
     const divisionId = typeof remembered.division === "string" ? remembered.division : undefined;
-    const year = typeof remembered.year === "number" ? remembered.year : undefined;
     const overview: DetailCrumb = {
       label: areaLabel,
-      link: { to: "/overview", search: year ? { year } : {} },
+      link: { to: "/overview" },
     };
     if (!divisionId) return [overview];
     return [
       overview,
       {
         label: divisionOverviewLabel(division, divisionId, nameOf, i18n),
-        link: { to: "/overview", search: { division: divisionId, ...(year ? { year } : {}) } },
+        link: { to: "/overview", search: { division: divisionId } },
       },
     ];
   }

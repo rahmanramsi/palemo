@@ -5,7 +5,6 @@ import type { Task } from "../src/api/generated/model/task";
 import type { TaskDetail } from "../src/api/generated/model/taskDetail";
 import { getListTasksQueryKey } from "../src/api/generated/endpoints/tasks/tasks";
 import { claimNavigationFocus, takeNavigationFocus } from "../src/app/shell/navigation-focus";
-import { submissionNote } from "../src/features/collaboration/feed-model";
 import { removeFromBoards, showOnBoards } from "../src/features/tasks/board/board-cache";
 import {
   currentCards,
@@ -154,15 +153,4 @@ test("the card's number and title are known before the task loads", () => {
   expect(findKnownTask(client, "1")?.title).toBe("Task 1");
   expect(findKnownTask(client, "ope-1")?.key).toBe("OPE-1");
   expect(findKnownTask(client, "2")).toBeUndefined();
-});
-
-test("a submission row shows the note of its own review", () => {
-  const reviews = [
-    { id: "r2", submit_notes: "second" },
-    { id: "r1", submit_notes: null },
-  ];
-  const entry = (action: string, id: string) => ({ action, entity: { id } }) as never;
-  expect(submissionNote(entry("review.submit", "r2"), reviews)).toBe("second");
-  expect(submissionNote(entry("review.submit", "r1"), reviews)).toBeNull();
-  expect(submissionNote(entry("review.withdraw", "r2"), reviews)).toBeNull();
 });

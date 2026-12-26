@@ -6,8 +6,6 @@ import { createIdempotencyKey, isApiError, isProblem } from "@/api/client";
 import { useStartTimer, useStopTimer } from "@/api/generated/endpoints/time-tracking/time-tracking";
 import type { ActiveTimeEntry } from "@/api/generated/model/activeTimeEntry";
 import type { TimeEntry } from "@/api/generated/model/timeEntry";
-import { problemMessage } from "@/api/problem-messages";
-import { toast } from "@/components/ui/toast-manager";
 import {
   activeTimerKey,
   invalidateTimerQueries,
@@ -18,6 +16,7 @@ import {
   markEntryStopped,
   notifyTimerChanged,
 } from "@/features/time-tracking/sync";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 
 function isDefinitiveAnswerThatSpendsKey(error: unknown): boolean {
   if (!isApiError(error) || error.status < 400 || error.status >= 500) return false;
@@ -83,7 +82,7 @@ export function useStopActiveTimer() {
   const stop = () => {
     if (mutation.isPending) return;
     stopAsync().catch((error: unknown) => {
-      toast.add({ type: "error", title: i18n._(problemMessage(error)) });
+      showErrorToast(i18n, error);
     });
   };
   return { stop, stopAsync, isPending: mutation.isPending };

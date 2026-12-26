@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"math"
 
 	"github.com/oapi-codegen/nullable"
 
@@ -49,12 +48,21 @@ func (h *DashboardHandlers) GetDashboardDivision(ctx context.Context, req gen.Ge
 		Objectives:           s.Objectives, Kpis: s.Kpis, Projects: s.Projects, OverdueTaskCount: i32(d.OverdueTaskCount),
 		KpisNeedingCheckin: s.KpisNeedingCheckin, MeasuredKpiCount: s.MeasuredKpiCount, ScoredKpiCount: s.ScoredKpiCount,
 		KpisCheckinOverdue: i32(d.KPIsCheckinOverdue),
-		TopObjectives: mapItems(d.TopObjectives, func(o dashboard.ObjectiveItem) gen.DashboardObjectiveItem {
-			return gen.DashboardObjectiveItem{Id: o.ID, Name: o.Name, Achievement: dashPctOut(o.Achievement), Risk: gen.Risk(o.Risk)}
+		Score:              s.Score, ProjectPoints: s.ProjectPoints, ProjectsOnTime: s.ProjectsOnTime, ProjectsCounted: s.ProjectsCounted,
+		KpisCountedFromTasks: i32(d.KPIsFromTasks),
+		Months: mapItems(d.Months, func(p dashboard.MonthPoint) gen.DashboardMonth {
+			return gen.DashboardMonth{Month: i32(p.Month), Achievement: dashPctOut(p.Achievement), Expected: dashPctOut(p.Expected)}
 		}),
-		TopKpis: mapItems(d.TopKPIs, func(k dashboard.KPIItem) gen.DashboardKpiItem {
-			return gen.DashboardKpiItem{Id: k.ID, Name: k.Name, ObjectiveId: k.ObjectiveID, ObjectiveName: k.ObjectiveName,
-				Achievement: dashPctOut(k.Achievement), Risk: gen.Risk(k.Risk), Pic: dashPersonOut(k.PIC)}
+		YearObjectives: mapItems(d.YearObjectives, func(o dashboard.YearObjective) gen.DashboardYearObjective {
+			return gen.DashboardYearObjective{Id: o.ID, Name: o.Name, Achievement: dashPctOut(o.Achievement), Expected: dashPctOut(o.Expected),
+				Kpis: mapItems(o.KPIs, func(k dashboard.YearKPI) gen.DashboardYearKpi {
+					return gen.DashboardYearKpi{Id: k.ID, Name: k.Name, Monitoring: k.Monitoring,
+						Achievement: dashPctOut(k.Achievement), Expected: dashPctOut(k.Expected)}
+				})}
+		}),
+		YearProjects: mapItems(d.YearProjects, func(p dashboard.YearProject) gen.DashboardYearProject {
+			return gen.DashboardYearProject{Id: p.ID, Name: p.Name, DueDate: dateOut(p.DueDate),
+				CompletedOn: nullableDateOut(p.CompletedOn), OnTime: p.OnTime}
 		}),
 		TopProjects: mapItems(d.TopProjects, func(p dashboard.ProjectItem) gen.DashboardProjectItem {
 			return gen.DashboardProjectItem{Id: p.ID, Name: p.Name, StartDate: dateOut(p.StartDate), FinishDate: dateOut(p.Finish),
@@ -85,16 +93,6 @@ func (h *DashboardHandlers) GetDashboardWorkload(ctx context.Context, req gen.Ge
 		Headers: gen.GetDashboardWorkload200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-const floatNoiseScale = 1e6
-
-func round1(x float64) float64 {
-	return withoutNegativeZero(math.Round(dropFloatNoise(x)*10) / 10)
-}
-
-func dropFloatNoise(x float64) float64 { return math.Round(x*floatNoiseScale) / floatNoiseScale }
-
-func withoutNegativeZero(x float64) float64 { return x + 0 }
-
 func riskCountsOut(c dashboard.RiskCounts) gen.RiskCounts {
 	return gen.RiskCounts{OnTrack: i32(c.OnTrack), Late: i32(c.Late),
 		NotMeasured: i32(c.NotMeasured), Monitoring: i32(c.Monitoring), Total: i32(c.Total())}
@@ -104,7 +102,7 @@ func dashPctOut(v *float64) nullable.Nullable[gen.AchievementPercent] {
 	if v == nil {
 		return nullable.NewNullNullable[gen.AchievementPercent]()
 	}
-	return nullable.NewNullableWithValue(round1(*v))
+	return nullable.NewNullableWithValue(progress.Round1(*v))
 }
 
 func dashPersonOut(p *dashboard.Person) nullable.Nullable[gen.UserSummary] {
@@ -119,7 +117,7 @@ func divisionSummaryOut(s dashboard.Summary) gen.DashboardDivisionSummary {
 		ObjectiveAchievement: dashPctOut(s.ObjectiveAchievement),
 		Objectives:           riskCountsOut(s.Objectives), Kpis: riskCountsOut(s.KPIs), Projects: riskCountsOut(s.Projects),
 		KpisNeedingCheckin: i32(s.KPIsNeedingCheckin), MeasuredKpiCount: i32(s.MeasuredKPIs), ScoredKpiCount: i32(s.ScoredKPIs),
-		Score: divisionScoreOut(s), ProjectPoints: round1(progress.ProjectPoints(s.ProjectsOnTime, s.ProjectsCounted)),
+		Score: divisionScoreOut(s), ProjectPoints: progress.Round1(progress.ProjectPoints(s.ProjectsOnTime, s.ProjectsCounted)),
 		ProjectsOnTime: i32(s.ProjectsOnTime), ProjectsCounted: i32(s.ProjectsCounted)}
 }
 

@@ -2,13 +2,13 @@ import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 
 import { isProblem } from "@/api/client";
-import { problemMessage } from "@/api/problem-messages";
 import { toast } from "@/components/ui/toast-manager";
 import {
   isPictureType,
   storePicture,
   type StoredPicture,
 } from "@/features/knowledge/canvas/page/picture-upload";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 
 export function useAddPicture(knowledgeId: string): (file: File) => Promise<StoredPicture | null> {
   const { t } = useLingui();
@@ -22,10 +22,8 @@ export function useAddPicture(knowledgeId: string): (file: File) => Promise<Stor
       return await storePicture(knowledgeId, file);
     } catch (e) {
       const unreadable = e instanceof DOMException || isProblem(e, "file_type_not_allowed", 415);
-      toast.add({
-        type: "error",
-        title: unreadable ? t`Picture can’t be read` : i18n._(problemMessage(e)),
-      });
+      if (unreadable) toast.add({ type: "error", title: t`Picture can’t be read` });
+      else showErrorToast(i18n, e);
       return null;
     }
   };

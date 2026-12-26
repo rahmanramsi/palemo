@@ -45,7 +45,7 @@ function LeaveDialog({
         if (!next) onStay();
       }}
       title={commentOnly ? t`Leave without sending the comment?` : t`Leave without saving?`}
-      description={commentOnly ? undefined : t`Latest changes aren’t saved yet.`}
+      description={commentOnly ? undefined : t`Latest changes not saved`}
       cancelLabel={commentOnly ? t`Back to comment` : t`Keep editing`}
       confirmLabel={t`Leave`}
       destructive

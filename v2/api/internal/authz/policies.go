@@ -241,6 +241,12 @@ var Policies = map[string]Policy{
 	"getDashboardDivision": {Pattern: "GET /dashboard/divisions/{division_id}", Action: ActionDashboardDivision, Resource: ResDivisionPath, Scope: ScopeDivision},
 	"getDashboardWorkload": {Pattern: "GET /dashboard/workload", Action: ActionDashboardDivision, Resource: ResHandler, Scope: ScopeDivision},
 
+	"listDivisionPersonalScores": {Pattern: "GET /dashboard/divisions/{division_id}/people", Action: ActionDashboardDivision, Resource: ResDivisionPath, Scope: ScopeDivision},
+	"getPersonalScore":           {Pattern: "GET /people/{user_id}/score", Action: ActionPersonalScoreRead, Resource: ResHandler, Scope: ScopeCrossDivision},
+	"checkPersonalScore":         {Pattern: "POST /people/{user_id}/score/check", Action: ActionPersonalScoreCheck, Resource: ResHandler, Scope: ScopeDivision},
+	"setPersonalScore":           {Pattern: "POST /people/{user_id}/score/set", Action: ActionPersonalScoreSet, Resource: ResHandler, Scope: ScopeTenant},
+	"unlockPersonalScore":        {Pattern: "POST /people/{user_id}/score/unlock", Action: ActionPersonalScoreSet, Resource: ResHandler, Scope: ScopeTenant},
+
 	"reportClientError": {Pattern: "POST /client-errors", Auth: AuthOptional, Action: ActionTelemetry, Scope: ScopeTenant},
 }
 

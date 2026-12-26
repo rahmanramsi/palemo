@@ -51,6 +51,29 @@ WHERE tenant_id = @tenant_id AND division_id = @division_id AND kpi_id = ANY(@kp
 ORDER BY kpi_id, position, id
 LIMIT 50001;
 
+-- name: ImportListProjects :many
+SELECT id, name, status
+FROM projects
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND deleted_at IS NULL
+  AND start_date <= @year_end::date AND finish_date >= @year_start::date
+ORDER BY created_at, id
+LIMIT 5001;
+
+-- name: ImportShareProjects :many
+SELECT id, status
+FROM projects
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL
+ORDER BY id
+FOR SHARE;
+
+-- name: ImportListProjectTasks :many
+SELECT id, project_id, title, position
+FROM tasks
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND project_id = ANY(@project_ids::uuid[])
+  AND deleted_at IS NULL AND parent_task_id IS NULL
+ORDER BY project_id, position, id
+LIMIT 50001;
+
 -- name: ImportListCheckins :many
 SELECT c.id, c.kpi_id, c.period_start, c.value, c.note
 FROM kpi_checkins c

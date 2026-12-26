@@ -70,6 +70,7 @@ const areaAliases: readonly [prefix: string, candidates: readonly string[]][] = 
   ["/objectives/", ["/division", "/org"]],
   ["/kpis/", ["/division", "/org"]],
   ["/division", ["/division", "/org"]],
+  ["/scores/", ["/overview", "/my-kpis"]],
 ];
 export function aliasAreasFor(pathname: string): readonly string[] {
   return areaAliases.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? [];

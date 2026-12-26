@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { meQueryOptions } from "@/app/session";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
 import { toast } from "@/components/ui/toast-manager";
+import { forgetChosenYear } from "@/shared/lib/chosen-year";
 import { clearListSearches } from "@/shared/lib/list-memory-store";
 
 const meHash = JSON.stringify(meQueryOptions.queryKey);
@@ -37,6 +38,7 @@ export async function resetSessionCache(queryClient: QueryClient): Promise<void>
   queryClient.getMutationCache().clear();
   clearTenantDocumentsFromEditorStorage();
   clearListSearches();
+  forgetChosenYear();
   removeUserQueries(queryClient);
   await queryClient.resetQueries({ queryKey: meQueryOptions.queryKey });
 }

@@ -17,9 +17,12 @@ import (
 )
 
 const (
-	CodeImportFileInvalid = "import_file_invalid"
-	CodeImportHasErrors   = "import_has_errors"
-	CodeDivisionMismatch  = "division_mismatch"
+	CodeImportFileInvalid   = "import_file_invalid"
+	CodeImportFileEmpty     = "import_file_empty"
+	CodeImportFileEncrypted = "import_file_encrypted"
+	CodeImportFileTooBig    = "import_file_too_big"
+	CodeImportDataTooBig    = "import_data_too_big"
+	CodeImportHasErrors     = "import_has_errors"
 )
 
 const (
@@ -47,9 +50,10 @@ const (
 	EntityKPI       Entity = "kpi"
 	EntityTask      Entity = "task"
 	EntityCheckin   Entity = "checkin"
+	EntityProject   Entity = "project"
 )
 
-var Entities = []Entity{EntityVision, EntityMission, EntityObjective, EntityKPI, EntityTask, EntityCheckin}
+var Entities = []Entity{EntityVision, EntityMission, EntityObjective, EntityKPI, EntityProject, EntityTask, EntityCheckin}
 
 type Status string
 
@@ -58,6 +62,7 @@ const (
 	StatusUpdate    Status = "update"
 	StatusUnchanged Status = "unchanged"
 	StatusError     Status = "error"
+	StatusSkipped   Status = "skipped"
 )
 
 type Severity string
@@ -69,7 +74,7 @@ const (
 
 type Issue struct {
 	Severity Severity
-	Code     string
+	Code     IssueCode
 	Sheet    *string
 	Row      *int32
 	Column   *string
@@ -93,8 +98,8 @@ type Row struct {
 }
 
 type EntityCount struct {
-	Entity                            Entity
-	Create, Update, Unchanged, Errors int32
+	Entity                                     Entity
+	Create, Update, Unchanged, Errors, Skipped int32
 }
 
 type Summary struct {
@@ -178,7 +183,14 @@ func (s *Service) run(ctx context.Context, opts Options, file []byte, commit boo
 			return notFound(err)
 		}
 		pl := newPlanner(st, parseFile(wb), opts, today)
-		pl.build()
+		pl.canCreateProjects = authz.Can(p, authz.ActionProjectCreate, authz.Resource{DivisionID: opts.DivisionID})
+		pl.planObjectiveTable()
+		if names := pl.projectNames(); len(names) > 0 {
+			if err := loadProjects(ctx, qq, st, opts.Year, names, commit); err != nil {
+				return err
+			}
+		}
+		pl.planKPITables()
 		if !commit {
 			res = pl.result(true, false)
 			return nil

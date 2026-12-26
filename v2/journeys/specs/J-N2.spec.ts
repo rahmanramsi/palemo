@@ -20,7 +20,7 @@ test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async
   await j.step(2, "Menu akun di rail (ponsel: di laci navigasi) › Sign out", async () => {
     await j.account("Sign out");
     await expectSignedOutPage(page, taskTitle);
-    await expect(page.getByText("You’re signed out.")).toBeVisible();
+    await expect(page.getByText("Signed out", { exact: true })).toBeVisible();
   });
 
   await j.step(3, "Muat ulang: tetap di halaman masuk", async () => {

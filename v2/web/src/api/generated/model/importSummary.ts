@@ -41,7 +41,7 @@ export interface ImportSummary {
   warning_count: number;
   /**
      * One entry per entity kind present in the file, in `ImportEntity` order.
-     * @maxItems 6
+     * @maxItems 7
      */
   entities: ImportEntityCount[];
 }

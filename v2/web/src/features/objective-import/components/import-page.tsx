@@ -11,6 +11,7 @@ import {
   AlertTriangleIcon,
   CheckIcon,
   CircleAlertIcon,
+  CircleSlashIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
   Loader2Icon,
@@ -48,6 +49,7 @@ import { useExportObjectivesFile } from "@/features/objective-import/export";
 import { useObjectiveAccess } from "@/features/objectives/access";
 import { useDivisionDetail } from "@/features/objectives/queries";
 import { currentYear, yearOptions } from "@/features/objectives/year";
+import { showErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { RequestIdCopy } from "@/shared/async/request-id";
@@ -75,6 +77,7 @@ const entityLabels: Record<ImportEntity, MessageDescriptor> = {
   mission: msg`Mission`,
   objective: msg`Objective`,
   kpi: msg`KPI`,
+  project: msg`Project`,
   task: msg`Task`,
   checkin: msg`Period actual`,
 };
@@ -84,6 +87,7 @@ const statusLabels: Record<ImportRowStatus, MessageDescriptor> = {
   update: msg`Updated`,
   unchanged: msg`Unchanged`,
   error: msg`Error`,
+  skipped: msg`Skipped`,
 };
 
 const statusTone: Record<ImportRowStatus, StatusTone> = {
@@ -91,6 +95,7 @@ const statusTone: Record<ImportRowStatus, StatusTone> = {
   update: "warning",
   unchanged: "neutral",
   error: "danger",
+  skipped: "neutral",
 };
 
 const statusIcon = {
@@ -98,6 +103,7 @@ const statusIcon = {
   update: PencilIcon,
   unchanged: CheckIcon,
   error: CircleAlertIcon,
+  skipped: CircleSlashIcon,
 } as const;
 
 type FileProblem = "type" | "size";
@@ -115,8 +121,8 @@ function isXlsx(file: File) {
 }
 
 function uploadErrorMessage(error: unknown): MessageDescriptor {
-  if (isApiError(error) && error.status === 413) return msg`The file is larger than 10 MB.`;
-  if (isApiError(error) && error.status === 415) return msg`Upload an .xlsx file.`;
+  if (isApiError(error) && error.status === 413) return msg`File exceeds 10 MB`;
+  if (isApiError(error) && error.status === 415) return msg`.xlsx files only`;
   return problemMessage(error);
 }
 
@@ -266,55 +272,93 @@ function StatusChip({ status }: { status: ImportRowStatus }) {
   );
 }
 
+const summaryStatuses = ["create", "update", "unchanged", "error"] as const;
+
 function SummaryTable({ result }: { result: ObjectiveImport }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const format = useFormat();
+  const entities = result.summary.entities;
+  const hasSkipped = entities.some((e) => e.skipped > 0);
+  const columns: readonly ImportRowStatus[] = hasSkipped
+    ? [...summaryStatuses, "skipped"]
+    : summaryStatuses;
   const num = (n: number) =>
     n === 0 ? <span className="text-muted-foreground">0</span> : format.number(n);
   return (
-    <div
-      className={cn(
-        "relative max-w-3xl overflow-x-auto rounded-xl border bg-card",
-        framedTableClass,
-      )}
-    >
-      <table className="w-full text-sm">
-        <caption className="sr-only">{t`Rows per record type`}</caption>
-        <thead>
-          <tr className="border-b text-xs text-muted-foreground">
-            <th scope="col" className="px-3 py-2 text-left font-medium">
-              {t`Record`}
-            </th>
-            {(["create", "update", "unchanged", "error"] as const).map((s) => (
-              <th key={s} scope="col" className="px-1.5 py-2 text-right font-medium sm:px-3">
-                {i18n._(statusLabels[s])}
+    <>
+      <dl className="divide-y rounded-xl border bg-card text-sm sm:hidden">
+        {entities.map((e) => {
+          const filled = columns.filter((s) => e[s] > 0);
+          return (
+            <div key={e.entity} className="flex items-baseline justify-between gap-3 px-3 py-2">
+              <dt className="shrink-0">{i18n._(entityLabels[e.entity])}</dt>
+              <dd className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-muted-foreground">
+                {filled.length === 0 ? <span className="font-numeric">0</span> : null}
+                {filled.map((s) => (
+                  <span
+                    key={s}
+                    className={cn("whitespace-nowrap", s === "error" && "text-destructive")}
+                  >
+                    {i18n._(statusLabels[s])}{" "}
+                    <span
+                      className={cn(
+                        "font-numeric font-medium tabular-nums",
+                        s !== "error" && "text-foreground",
+                      )}
+                    >
+                      {format.number(e[s])}
+                    </span>
+                  </span>
+                ))}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      <div
+        className={cn(
+          "relative hidden max-w-3xl overflow-x-auto rounded-xl border bg-card sm:block",
+          framedTableClass,
+        )}
+      >
+        <table className="w-full text-sm">
+          <caption className="sr-only">{t`Rows per record type`}</caption>
+          <thead>
+            <tr className="border-b text-xs text-muted-foreground">
+              <th scope="col" className="px-3 py-2 text-left font-medium">
+                {t`Record`}
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="font-numeric tabular-nums">
-          {result.summary.entities.map((e) => (
-            <tr key={e.entity} className="border-b last:border-b-0">
-              <th scope="row" className="px-3 py-2 text-left font-normal">
-                {i18n._(entityLabels[e.entity])}
-              </th>
-              <td className="px-1.5 py-2 text-right sm:px-3">{num(e.create)}</td>
-              <td className="px-1.5 py-2 text-right sm:px-3">{num(e.update)}</td>
-              <td className="px-1.5 py-2 text-right sm:px-3">{num(e.unchanged)}</td>
-              <td
-                className={cn(
-                  "px-1.5 py-2 text-right sm:px-3",
-                  e.error > 0 && "font-semibold text-destructive",
-                )}
-              >
-                {num(e.error)}
-              </td>
+              {columns.map((s) => (
+                <th key={s} scope="col" className="px-3 py-2 text-right font-medium">
+                  {i18n._(statusLabels[s])}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody className="font-numeric tabular-nums">
+            {entities.map((e) => (
+              <tr key={e.entity} className="border-b last:border-b-0">
+                <th scope="row" className="px-3 py-2 text-left font-normal">
+                  {i18n._(entityLabels[e.entity])}
+                </th>
+                {columns.map((s) => (
+                  <td
+                    key={s}
+                    className={cn(
+                      "px-3 py-2 text-right",
+                      s === "error" && e.error > 0 && "font-semibold text-destructive",
+                    )}
+                  >
+                    {num(e[s])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -360,8 +404,10 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
       ? rows.filter((r) => r.issues.length > 0).length
       : rows.filter((r) => r.status === s).length;
   const issueCount = format.number(count("issues"));
+  const rowStatuses: ImportRowStatus[] = ["error", "create", "update", "unchanged"];
+  if (count("skipped") > 0) rowStatuses.push("skipped");
   const options: { value: RowFilter; label: string }[] = [
-    ...(["error", "create", "update", "unchanged"] as const).map((s) => {
+    ...rowStatuses.map((s) => {
       const n = format.number(count(s));
       const label = i18n._(statusLabels[s]);
       return { value: s, label: t`${label} (${n})` };
@@ -594,7 +640,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
     try {
       await downloadFile(getGetObjectiveImportTemplateUrl(divisionId), "import-template.xlsx");
     } catch (error) {
-      toast.add({ type: "error", title: i18n._(problemMessage(error)) });
+      showErrorToast(i18n, error);
     } finally {
       setTemplatePending(false);
     }
@@ -616,7 +662,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
           const key = query.queryKey[0];
           return (
             typeof key === "string" &&
-            /^\/api\/v1\/(objectives|kpis|divisions|dashboard|tasks|me)\b/.test(key)
+            /^\/api\/v1\/(objectives|kpis|projects|divisions|dashboard|tasks|me)\b/.test(key)
           );
         },
       });
@@ -629,7 +675,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
       });
       void navigate({
         to: "/division",
-        search: { year: result.year === thisYear ? undefined : result.year },
+        search: { year: result.year },
       });
     } catch (error) {
       setCommitError(error);
@@ -646,7 +692,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
     crumbs: [
       {
         label: divisionName ?? t`Objectives`,
-        link: { to: "/division", search: { year: search.year } },
+        link: { to: "/division", search: { year } },
       },
     ],
     actions: (
@@ -823,9 +869,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
             {fileProblem ? (
               <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
                 <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
-                {fileProblem === "type"
-                  ? t`Upload an .xlsx file.`
-                  : t`The file is larger than 10 MB.`}
+                {fileProblem === "type" ? t`.xlsx files only` : t`File exceeds 10 MB`}
               </p>
             ) : null}
             {fileObjectives.length > 1 || monitoringNo !== undefined ? (
@@ -1022,10 +1066,10 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                 </Button>
                 {!result.summary.can_commit ? (
                   <span className="text-sm text-muted-foreground">
-                    {t`Fix the errors in the file, then choose it again`}
+                    {t`The file still has errors`}
                   </span>
                 ) : yearUnconfirmed ? (
-                  <span className="text-sm text-muted-foreground">{t`Choose the year first`}</span>
+                  <span className="text-sm text-muted-foreground">{t`Year not chosen`}</span>
                 ) : noChanges ? (
                   <span className="text-sm text-muted-foreground">{t`No changes to import`}</span>
                 ) : null}

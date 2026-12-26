@@ -291,9 +291,7 @@ export function KpiForm({
             <Label htmlFor={`${field.name}-input`} className="font-normal">
               {t`Monitoring only`}
             </Label>
-            <HelpPopover label={t`Monitoring only`}>
-              {t`Not scored: no weight and not part of the objective achievement. A KPI without a target is always monitoring only.`}
-            </HelpPopover>
+            <HelpPopover label={t`Monitoring only`}>{t`Not counted in the score`}</HelpPopover>
           </div>
         )}
       </form.Field>
@@ -349,16 +347,7 @@ export function KpiForm({
                 field={field}
                 label={t`Frequency`}
                 disabled={frequencyLocked}
-                description={
-                  frequencyLocked ? (
-                    <span className="inline-flex items-center gap-1">
-                      {t`Locked`}
-                      <HelpPopover label={t`Frequency`}>
-                        {t`This KPI has period actuals. Delete them on the KPI page to change the frequency.`}
-                      </HelpPopover>
-                    </span>
-                  ) : undefined
-                }
+                description={frequencyLocked ? t`Locked · Has actuals` : undefined}
               >
                 {(control) => (
                   <SelectControl
@@ -419,7 +408,7 @@ export function KpiForm({
                   {t`Evidence required`}
                 </Label>
                 <HelpPopover label={t`Evidence required`}>
-                  {t`Every period actual needs at least one evidence item: a file, a link or a knowledge item.`}
+                  {t`At least 1 evidence item per period`}
                 </HelpPopover>
               </div>
             )}

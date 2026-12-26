@@ -40,7 +40,7 @@ func planFor(t *testing.T, divName string, missions []missionState, wb *workbook
 	return pl.result(true, false)
 }
 
-func hasIssue(is []Issue, code string) bool {
+func hasIssue(is []Issue, code IssueCode) bool {
 	for _, i := range is {
 		if i.Code == code {
 			return true

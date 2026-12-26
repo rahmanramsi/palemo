@@ -39,6 +39,7 @@ type KPIListParams struct {
 	PicMe        bool
 	PicID        *uuid.UUID
 	NeedsCheckin *bool
+	WithoutPic   bool
 	Q            string
 	Cursor       *string
 	Limit        int
@@ -88,6 +89,9 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 	if lp.NeedsCheckin != nil {
 		needs = pgtype.Bool{Bool: *lp.NeedsCheckin, Valid: true}
 		filters["needs_checkin"] = strconv.FormatBool(*lp.NeedsCheckin)
+	}
+	if lp.WithoutPic {
+		filters["without_pic"] = "true"
 	}
 	if lp.Q != "" {
 		filters["q"] = lp.Q
@@ -159,14 +163,14 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 				if backward {
 					rs, err := qq.ListKpisAcrossPageBefore(ctx, q.ListKpisAcrossPageBeforeParams{
 						Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, DivisionID: sc.DivisionID,
-						Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
+						Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, WithoutPic: lp.WithoutPic, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
 						BeforePosition: bp, BeforeID: id, RowLimit: limit,
 					})
 					return convRows(rs, func(r q.ListKpisAcrossPageBeforeRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
 				}
 				rs, err := qq.ListKpisAcrossPage(ctx, q.ListKpisAcrossPageParams{
 					Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, DivisionID: sc.DivisionID,
-					Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
+					Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, WithoutPic: lp.WithoutPic, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
 					AfterPosition: bp, AfterID: id, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListKpisAcrossPageRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
@@ -174,14 +178,14 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 			if backward {
 				rs, err := qq.ListKpisAcrossBefore(ctx, q.ListKpisAcrossBeforeParams{
 					Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, DivisionID: sc.DivisionID,
-					Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
+					Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, WithoutPic: lp.WithoutPic, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
 					BeforePosition: bp, BeforeID: id, Risk: risk, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListKpisAcrossBeforeRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
 			}
 			return qq.ListKpisAcross(ctx, q.ListKpisAcrossParams{
 				Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, DivisionID: sc.DivisionID,
-				Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
+				Year: year, ObjectiveID: lp.ObjectiveID, Q: lp.Q, PicID: pic, NeedsCheckin: needs, WithoutPic: lp.WithoutPic, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
 				AfterPosition: bp, AfterID: id, Risk: risk, RowLimit: limit,
 			})
 		}

@@ -225,17 +225,15 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 		Total       int `json:"total"`
 	}
 	var dash struct {
-		Objectives    counts `json:"objectives"`
-		KPIs          counts `json:"kpis"`
-		TopObjectives []any  `json:"top_objectives"`
-		TopKPIs       []any  `json:"top_kpis"`
+		Objectives counts `json:"objectives"`
+		KPIs       counts `json:"kpis"`
 	}
 	w := get("/api/v1/dashboard/divisions/"+divB.String(), f.cookie)
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &dash) != nil {
 		t.Fatalf("dashboard B = %d %s", w.Code, w.Body)
 	}
 	want := counts{NotMeasured: 1, Total: 1}
-	if dash.Objectives != want || dash.KPIs != want || len(dash.TopObjectives) != 0 || len(dash.TopKPIs) != 0 {
+	if dash.Objectives != want || dash.KPIs != want {
 		t.Errorf("dashboard B = %s", w.Body)
 	}
 	var ov struct {

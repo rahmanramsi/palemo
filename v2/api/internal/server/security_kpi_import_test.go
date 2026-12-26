@@ -23,7 +23,12 @@ import (
 type importResult struct {
 	DryRun    bool `json:"dry_run"`
 	Committed bool `json:"committed"`
-	Summary   struct {
+	Issues    []struct {
+		Severity string `json:"severity"`
+		Code     string `json:"code"`
+		Message  string `json:"message"`
+	} `json:"issues"`
+	Summary struct {
 		CanCommit  bool  `json:"can_commit"`
 		ErrorCount int32 `json:"error_count"`
 		Entities   []struct {
@@ -32,6 +37,7 @@ type importResult struct {
 			Update    int32  `json:"update"`
 			Unchanged int32  `json:"unchanged"`
 			Error     int32  `json:"error"`
+			Skipped   int32  `json:"skipped"`
 		} `json:"entities"`
 	} `json:"summary"`
 	Rows []struct {
@@ -202,9 +208,12 @@ func TestKpiImportExport(t *testing.T) {
 	for _, bad := range []string{"application/json", "text/plain"} {
 		problemOf(t, do(h, xlsxReq(http.MethodPost, preview, supC, bad, file)), http.StatusUnsupportedMediaType, httpx.CodeUnsupportedMedia)
 	}
-	for _, junk := range [][]byte{[]byte("not a workbook"), file[:len(file)/2], {0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3}} {
+	for _, junk := range [][]byte{[]byte("not a workbook"), file[:len(file)/2]} {
 		problemOf(t, do(h, xlsxReq(http.MethodPost, preview, supC, "application/octet-stream", junk)), http.StatusUnprocessableEntity, kpiimport.CodeImportFileInvalid)
 	}
+	encrypted := []byte{0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3}
+	problemOf(t, do(h, xlsxReq(http.MethodPost, preview, supC, "application/octet-stream", encrypted)), http.StatusUnprocessableEntity, kpiimport.CodeImportFileEncrypted)
+	problemOf(t, do(h, xlsxReq(http.MethodPost, preview, supC, "application/octet-stream", nil)), http.StatusUnprocessableEntity, kpiimport.CodeImportFileEmpty)
 
 	counts := func() string {
 		return strconv.Itoa(f.countRows(t, f.tenant, `SELECT count(*) FROM objectives`)) + "/" +

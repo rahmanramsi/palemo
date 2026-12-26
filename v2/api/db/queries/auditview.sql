@@ -160,7 +160,17 @@ WHERE ts.tenant_id = @tenant_id AND ts.id = ANY(@ids::uuid[])
 UNION ALL
 SELECT ki.id, 'knowledge_item'::text, ki.title
 FROM knowledge_items ki
-WHERE ki.tenant_id = @tenant_id AND ki.id = ANY(@ids::uuid[]);
+WHERE ki.tenant_id = @tenant_id AND ki.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT ps.id, 'personal_score'::text, pu.display_name
+FROM personal_scores ps
+JOIN users pu ON pu.tenant_id = ps.tenant_id AND pu.id = ps.user_id
+WHERE ps.tenant_id = @tenant_id AND ps.id = ANY(@ids::uuid[])
+UNION ALL
+SELECT pc.id, 'personal_score'::text, cu.display_name
+FROM personal_score_checks pc
+JOIN users cu ON cu.tenant_id = pc.tenant_id AND cu.id = pc.user_id
+WHERE pc.tenant_id = @tenant_id AND pc.id = ANY(@ids::uuid[]);
 
 -- name: ListAuditEventsByUser :many
 SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,

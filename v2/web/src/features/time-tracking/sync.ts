@@ -18,7 +18,7 @@ let lastEntryId: string | null = null;
 const entryIdsStoppedHereOrAnnounced = new Set<string>();
 const announced = new Set<string>();
 
-const autoStopMessage = msg`Your timer stopped automatically after 12 hours.`;
+const autoStopMessage = msg`Timer stopped automatically after 12 hours`;
 
 export function notifyTimerChanged() {
   try {

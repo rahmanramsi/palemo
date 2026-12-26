@@ -6,7 +6,7 @@ export const KPI_ACHIEVEMENT_CAP = 120;
 
 export function CappedAchievementRule() {
   const { t } = useLingui();
-  return <>{t`Each KPI counts at most ${KPI_ACHIEVEMENT_CAP}%.`}</>;
+  return <>{t`Each KPI counts at most ${KPI_ACHIEVEMENT_CAP}%`}</>;
 }
 
 export function CappedAchievementHelp({ className }: { className?: string }) {

@@ -47,7 +47,8 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 ### Isi utama dan panel metadata
 
-- **Lakukan**: isi utama satu kolom di tengah (daftar anak, lalu deskripsi), dan panel **Properti** 260 px di
+- **Lakukan**: isi utama satu kolom di tengah. Deskripsi objective ada di bawah judul, tanpa judul bagian, lalu daftar KPI
+  (keputusan pemilik, 2026-12-26). Di Detail project, deskripsi ada di bawah papan. Panel **Properti** 260 px di
   kanan yang bisa ditutup. Properti kosong tidak tampil. Di Detail task, properti kosong ada di **Tambah
   properti** ([0063](../decisions/0063-susunan-detail-task.md)). Papan project memakai seluruh lebar isi (lihat
   [Papan task](screen-patterns.md#papan-task)).

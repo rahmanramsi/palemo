@@ -3,6 +3,7 @@ package kpiimport
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -46,12 +47,16 @@ func kpiFields(v kpiVals) audit.Fields {
 		"frequency": string(v.Frequency), "aggregation": string(v.Aggregation), "tracking_only": v.TrackingOnly,
 	}
 	audit.PutText(f, "definition", v.Definition)
-	ids := make([]string, 0, len(v.PicIDs))
-	for _, id := range v.PicIDs {
-		ids = append(ids, id.String())
-	}
-	f["pic_ids"] = ids
+	f["pic_ids"] = idStrings(v.PicIDs)
 	return f
+}
+
+func idStrings(ids []uuid.UUID) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.String())
+	}
+	return out
 }
 
 func writePics(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, ids []uuid.UUID) error {
@@ -136,6 +141,9 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 		}
 	}
 	if err := p.applyWeights(ctx, tx, qq, touched); err != nil {
+		return err
+	}
+	if err := p.applyProjects(ctx, tx, qq, actor); err != nil {
 		return err
 	}
 	if err := p.applyTasks(ctx, tx, qq, actor); err != nil {
@@ -358,9 +366,44 @@ func (p *planner) applyWeights(ctx context.Context, tx pgx.Tx, qq *q.Queries, to
 	return nil
 }
 
+func (p *planner) applyProjects(ctx context.Context, tx pgx.Tx, qq *q.Queries, actor uuid.UUID) error {
+	start, finish := projectYear(p.opts.Year)
+	for _, pp := range p.projects {
+		if pp.ent.status() != StatusCreate {
+			continue
+		}
+		if !p.canCreateProjects {
+			return apperr.ErrForbidden
+		}
+		id, err := qq.CreateProject(ctx, q.CreateProjectParams{
+			TenantID: p.st.tenantID, DivisionID: p.st.divisionID, Name: pp.name, Description: pgText(pp.desc),
+			StartDate: pgDate(start), FinishDate: pgDate(finish), CreatedBy: actor,
+		})
+		if err != nil {
+			return err
+		}
+		pp.ent.id, pp.ent.created = &id, true
+		after := audit.Fields{
+			"division_id": p.st.divisionID.String(), "name": pp.name, "description": strAny(pp.desc), "status": "active",
+			"start_date": start.Format(time.DateOnly), "finish_date": finish.Format(time.DateOnly), "source": "manual",
+		}
+		if err := audit.Record(ctx, tx, audit.Event{Action: "project.create", EntityType: audit.EntityProject, EntityID: id, After: after}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (tp *taskPlan) parent() *entity {
+	if tp.project != nil {
+		return tp.project.ent
+	}
+	return tp.kpi.ent
+}
+
 func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, actor uuid.UUID) error {
 	t, d := p.st.tenantID, p.st.divisionID
-	next := map[*kpiPlan]int32{}
+	next := map[*entity]int32{}
 	creates := 0
 	for _, tp := range p.tasks {
 		if tp.ent.status() == StatusCreate {
@@ -378,31 +421,45 @@ func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, acto
 		if tp.ent.status() != StatusCreate {
 			continue
 		}
-		kp := tp.kpi
-		if kp.ent.id == nil {
+		parent := tp.parent()
+		if parent.id == nil {
 			return errStale
 		}
-		pos, ok := next[kp]
-		if !ok && kp.existing != nil {
-			for _, x := range kp.existing.tasks {
+		pos, ok := next[parent]
+		if !ok {
+			for _, x := range tp.siblings {
 				pos = max(pos, x.position+1)
 			}
 		}
-		next[kp] = pos + 1
+		next[parent] = pos + 1
+		var kpiID, projectID, assignee *uuid.UUID
+		if tp.project != nil {
+			projectID = parent.id
+		} else {
+			kpiID = parent.id
+		}
+		if len(tp.assignees) > 0 {
+			assignee = &tp.assignees[0]
+		}
 		id, err := qq.CreateTask(ctx, q.CreateTaskParams{
-			TenantID: t, DivisionID: d, KpiID: kp.ent.id, Title: tp.title, Priority: "normal", Position: pos, CreatedBy: actor,
-			Status: "todo", Number: number,
+			TenantID: t, DivisionID: d, KpiID: kpiID, ProjectID: projectID, Title: tp.title, Description: pgText(tp.desc),
+			AssigneeID: assignee, Priority: "normal", Position: pos, CreatedBy: actor, Status: "todo", Number: number,
 		})
 		if err != nil {
 			return err
 		}
+		if len(tp.assignees) > 1 {
+			if _, err := qq.InsertTaskSecondaryAssignees(ctx, q.InsertTaskSecondaryAssigneesParams{TenantID: t, TaskID: id, UserIds: tp.assignees[1:]}); err != nil {
+				return err
+			}
+		}
 		tp.ent.id, tp.ent.created = &id, true
 		after := audit.Fields{
-			"division_id": d.String(), "kpi_id": kp.ent.id.String(), "project_id": nil, "title": tp.title, "number": number,
-			"status": "todo", "priority": "normal", "assignee_id": nil, "start_date": nil, "due_date": nil,
+			"division_id": d.String(), "kpi_id": idStr(kpiID), "project_id": idStr(projectID), "title": tp.title, "number": number,
+			"status": "todo", "priority": "normal", "assignee_id": idStr(assignee), "assignee_ids": idStrings(tp.assignees), "start_date": nil, "due_date": nil,
 			"position": pos, "version": 1, "review_required": false,
 		}
-		audit.PutText(after, "description", nil)
+		audit.PutText(after, "description", tp.desc)
 		if err := audit.Record(ctx, tx, audit.Event{Action: "task.create", EntityType: audit.EntityTask, EntityID: id, After: after}); err != nil {
 			return err
 		}
@@ -415,7 +472,7 @@ func (p *planner) auditSummary(ctx context.Context, tx pgx.Tx) error {
 	res := p.result(false, true)
 	counts := audit.Fields{}
 	for _, c := range res.Summary.Entities {
-		counts[string(c.Entity)] = audit.Fields{"create": c.Create, "update": c.Update, "unchanged": c.Unchanged}
+		counts[string(c.Entity)] = audit.Fields{"create": c.Create, "update": c.Update, "unchanged": c.Unchanged, "skipped": c.Skipped}
 	}
 	return audit.Record(ctx, tx, audit.Event{
 		Action: "division.import_objectives", EntityType: audit.EntityDivision, EntityID: p.st.divisionID,

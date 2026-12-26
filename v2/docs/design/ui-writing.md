@@ -19,7 +19,7 @@ sebagai paragraf permanen di layar utama.
 - **Jangan**:
   - `This division has reached 95% so far this year.` / `Divisi ini telah mencapai 95% sejauh ini
     pada tahun berjalan.`;
-  - `This task is due on March 14` / `Task ini jatuh tempo pada tanggal 14 Maret`;
+  - `This task is due on March 14` / `Tugas ini jatuh tempo pada tanggal 14 Maret`;
   - baris metadata naratif yang merangkai klausa dengan titik tengah, mis. `As of Dec 12, 2026 ·
     94.8% of 2026 elapsed` (tulis `Per 12 Des` dan `Tahun berjalan 95%`).
 - **Cek**: baca semua teks yang bukan input, pesan, atau konten user. Kalimat lengkap (subjek dan
@@ -147,7 +147,7 @@ sebagai paragraf permanen di layar utama.
 
 ### Angka berupa numeral dan disembunyikan bila datanya tidak ada
 
-- **Lakukan**: `1,234 tasks` / `1.234 task`; `3 of 8 KPIs` / `3 dari 8 KPI`. Bila data tidak
+- **Lakukan**: `1,234 tasks` / `1.234 tugas`; `3 of 8 KPIs` / `3 dari 8 KPI`. Bila data tidak
   tersedia, angkanya tidak ditampilkan.
 - **Jangan**: `three of eight KPIs` / `tiga dari delapan KPI`; `0` saat data gagal dimuat atau belum
   ada.
@@ -237,6 +237,13 @@ memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 - **Sumber**: turunan dari Microsoft top 10 tips dan Atlassian voice and tone. Ini aturan proyek;
   tidak ada pedoman resmi yang menyebut tulisan mesin.
 - **Status**: S
+
+### Keadaan, bukan perintah
+
+- **Lakukan**: `Year closed · Admins only` / `Tahun ditutup · Hanya admin`.
+- **Jangan**: `Delete its KPIs first.` / `Hapus KPI-nya dulu.`
+- **Cek**: aturan dan contoh ada di [Sebutkan keadaannya](ui-messages.md#sebutkan-keadaannya).
+- **Status**: Aturan proyek
 
 ### Tidak lucu, kata pendek dan polos
 

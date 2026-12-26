@@ -4,12 +4,10 @@ import type { ReactNode } from "react";
 
 import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
-import type { DashboardKpiItem } from "@/api/generated/model/dashboardKpiItem";
-import { KpiLink } from "@/shared/display/kpi-link";
-import type { DashboardObjectiveItem } from "@/api/generated/model/dashboardObjectiveItem";
 import type { DashboardProjectItem } from "@/api/generated/model/dashboardProjectItem";
 import type { DashboardTaskItem } from "@/api/generated/model/dashboardTaskItem";
 import { asListQuery } from "@/features/dashboard/list-adapter";
+import { SectionHeading } from "@/features/dashboard/components/section-heading";
 import { cardClass } from "@/shared/components/card";
 import { DataTable } from "@/shared/data-table/data-table";
 import type { DataTableColumn } from "@/shared/data-table/types";
@@ -19,7 +17,7 @@ import { TaskStatusMark } from "@/shared/display/task-status";
 import { completionPercent, useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-type QueryState = {
+export type QueryState = {
   error: unknown;
   isPending: boolean;
   isPlaceholderData: boolean;
@@ -29,7 +27,7 @@ type QueryState = {
 const linkClass =
   "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
 
-function Section<T>({
+export function Section<T>({
   id,
   title,
   query,
@@ -55,14 +53,7 @@ function Section<T>({
   const { t } = useLingui();
   return (
     <section aria-labelledby={id} className="grid min-w-0 content-start gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="font-heading text-lg font-semibold">
-          {title}
-        </h2>
-        {more ? (
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">{more}</div>
-        ) : null}
-      </div>
+      <SectionHeading id={id} title={title} more={more} />
       <DataTable<T>
         caption={title}
         errorTitle={t`Division performance couldn’t be loaded`}
@@ -86,25 +77,13 @@ function Section<T>({
 export function DivisionTopLists({
   query,
   data,
-  yearEnded,
 }: {
   query: QueryState;
   data: DashboardDivision | undefined;
-  yearEnded: boolean;
 }) {
   const { t } = useLingui();
   const format = useFormat();
 
-  const objectiveLink = (o: { id: string; name: string }) => (
-    <Link
-      to="/objectives/$objectiveId"
-      params={{ objectiveId: o.id }}
-      search={{ from: "overview" }}
-      className={linkClass}
-    >
-      {o.name}
-    </Link>
-  );
   const projectLink = (p: DashboardProjectItem) => (
     <Link to="/projects/$projectId" params={{ projectId: p.id }} className={linkClass}>
       {p.name}
@@ -132,32 +111,13 @@ export function DivisionTopLists({
       </span>
     );
   };
-  const pic = (k: DashboardKpiItem) =>
-    k.pic ? k.pic.name : <span className="text-muted-foreground">{t`None`}</span>;
-  const picLine = (k: DashboardKpiItem) =>
-    k.pic ? k.pic.name : <span className="text-muted-foreground">{t`No person in charge`}</span>;
   const assignee = (task: DashboardTaskItem) =>
     task.assignee ? task.assignee.name : <span className="text-muted-foreground">{t`No PIC`}</span>;
 
-  let objectivesMore: ReactNode = null;
   let projectsMore: ReactNode = null;
-  let kpisMore: ReactNode = null;
   let tasksMore: ReactNode = null;
   if (data) {
     const divisionId = data.division.id;
-    if (data.objectives.late > data.top_objectives.length) {
-      const late = format.number(data.objectives.late);
-      objectivesMore = (
-        <ActiveDivisionLink
-          divisionId={divisionId}
-          to="/division"
-          search={{ from: "overview", year: data.year, risk: "late" }}
-          className="font-medium text-foreground underline underline-offset-4"
-        >
-          {t`All late (${late})`}
-        </ActiveDivisionLink>
-      );
-    }
     if (data.projects.late > data.top_projects.length) {
       const late = format.number(data.projects.late);
       projectsMore = (
@@ -165,19 +125,6 @@ export function DivisionTopLists({
           divisionId={divisionId}
           to="/projects"
           search={{ from: "overview", status: "active", risk: "late" }}
-          className="font-medium text-foreground underline underline-offset-4"
-        >
-          {t`All late (${late})`}
-        </ActiveDivisionLink>
-      );
-    }
-    if (data.kpis.late > data.top_kpis.length) {
-      const late = format.number(data.kpis.late);
-      kpisMore = (
-        <ActiveDivisionLink
-          divisionId={divisionId}
-          to="/division/kpis"
-          search={{ from: "overview", year: data.year, risk: "late" }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {t`All late (${late})`}
@@ -201,209 +148,114 @@ export function DivisionTopLists({
 
   return (
     <div className="grid gap-6">
-      {yearEnded ? (
-        <>
-          <Section<DashboardObjectiveItem>
-            id="top-objectives"
-            title={t`Late objectives`}
-            query={query}
-            data={data}
-            pick={(d) => d.top_objectives}
-            getRowKey={(o) => o.id}
-            empty={t`No objective is late`}
-            more={objectivesMore}
-            columns={[
-              {
-                id: "name",
-                header: t`Objective`,
-                rowHeader: true,
-                minWidth: "12rem",
-                cell: objectiveLink,
-              },
-              {
-                id: "achievement",
-                header: t`Achievement`,
-                width: "10rem",
-                grow: 22,
-                cell: (o) => <ProgressBar value={o.achievement} label={t`Achievement`} />,
-              },
-            ]}
-            card={(o) => (
-              <>
-                {objectiveLink(o)}
-                <ProgressBar value={o.achievement} label={t`Achievement`} />
-              </>
-            )}
-          />
-          {data ? (
-            <Section<DashboardKpiItem>
-              id="top-kpis"
-              title={t`Late KPIs`}
-              query={query}
-              data={data}
-              pick={(d) => d.top_kpis}
-              getRowKey={(k) => k.id}
-              empty={t`No KPI is late`}
-              more={kpisMore}
-              columns={[
-                {
-                  id: "name",
-                  header: t`KPI`,
-                  rowHeader: true,
-                  minWidth: "12rem",
-                  cell: (k) => (
-                    <span className="grid gap-2">
-                      <KpiLink kpiId={k.id} className="font-medium">
-                        {k.name}
-                      </KpiLink>
-                      <span className="text-xs text-muted-foreground">
-                        {objectiveLink({ id: k.objective_id, name: k.objective_name })}
-                      </span>
-                    </span>
-                  ),
-                },
-                {
-                  id: "pic",
-                  header: t`Person in charge`,
-                  width: "9rem",
-                  grow: 18,
-                  cell: pic,
-                },
-                {
-                  id: "achievement",
-                  header: t`Achievement`,
-                  width: "10rem",
-                  grow: 22,
-                  cell: (k) => <ProgressBar value={k.achievement} label={t`Achievement`} />,
-                },
-              ]}
-              card={(k) => (
-                <>
-                  <KpiLink kpiId={k.id} className="font-medium">
-                    {k.name}
-                  </KpiLink>
-                  <span className="text-xs text-muted-foreground">
-                    {objectiveLink({ id: k.objective_id, name: k.objective_name })} · {picLine(k)}
-                  </span>
-                  <ProgressBar value={k.achievement} label={t`Achievement`} />
-                </>
-              )}
-            />
-          ) : null}
-        </>
-      ) : null}
-      {data || !yearEnded ? (
-        <Section<DashboardProjectItem>
-          id="top-projects"
-          title={t`Late projects`}
-          query={query}
-          data={data}
-          pick={(d) => d.top_projects}
-          getRowKey={(p) => p.id}
-          empty={t`No active project is late`}
-          more={projectsMore}
-          columns={[
-            {
-              id: "name",
-              header: t`Project`,
-              rowHeader: true,
-              minWidth: "12rem",
-              cell: projectLink,
-            },
-            {
-              id: "progress",
-              header: t`Progress`,
-              width: "10rem",
-              grow: 22,
-              cell: (p) => (
-                <ProgressBar
-                  value={p.task_count > 0 ? completionPercent(p.done_count, p.task_count) : null}
-                  label={t`Progress`}
-                />
-              ),
-            },
-            {
-              id: "tasks",
-              header: t`Tasks`,
-              width: "8.5rem",
-              grow: 14,
-              cell: (p) => doneOf(p, true),
-            },
-            {
-              id: "finish",
-              header: t`End date`,
-              width: "8rem",
-              grow: 12,
-              cell: (p) => (
-                <span className="font-numeric tabular-nums">{format.date(p.finish_date)}</span>
-              ),
-            },
-          ]}
-          card={(p) => (
-            <>
-              {projectLink(p)}
+      <Section<DashboardProjectItem>
+        id="top-projects"
+        title={t`Late projects`}
+        query={query}
+        data={data}
+        pick={(d) => d.top_projects}
+        getRowKey={(p) => p.id}
+        empty={t`No active project is late`}
+        more={projectsMore}
+        columns={[
+          {
+            id: "name",
+            header: t`Project`,
+            rowHeader: true,
+            minWidth: "12rem",
+            cell: projectLink,
+          },
+          {
+            id: "progress",
+            header: t`Progress`,
+            width: "10rem",
+            grow: 22,
+            cell: (p) => (
               <ProgressBar
                 value={p.task_count > 0 ? completionPercent(p.done_count, p.task_count) : null}
                 label={t`Progress`}
               />
-              <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
-                {doneOf(p)}
-                <span>
-                  {t`End date`}{" "}
-                  <span className="font-numeric text-foreground tabular-nums">
-                    {format.date(p.finish_date)}
-                  </span>
+            ),
+          },
+          {
+            id: "tasks",
+            header: t`Tasks`,
+            width: "8.5rem",
+            grow: 14,
+            cell: (p) => doneOf(p, true),
+          },
+          {
+            id: "finish",
+            header: t`End date`,
+            width: "8rem",
+            grow: 12,
+            cell: (p) => (
+              <span className="font-numeric tabular-nums">{format.date(p.finish_date)}</span>
+            ),
+          },
+        ]}
+        card={(p) => (
+          <>
+            {projectLink(p)}
+            <ProgressBar
+              value={p.task_count > 0 ? completionPercent(p.done_count, p.task_count) : null}
+              label={t`Progress`}
+            />
+            <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+              {doneOf(p)}
+              <span>
+                {t`End date`}{" "}
+                <span className="font-numeric text-foreground tabular-nums">
+                  {format.date(p.finish_date)}
                 </span>
               </span>
-            </>
-          )}
-        />
-      ) : null}
-      {data ? (
-        <Section<DashboardTaskItem>
-          id="top-overdue"
-          title={t`Most overdue tasks`}
-          query={query}
-          data={data}
-          pick={(d) => d.top_overdue_tasks}
-          getRowKey={(task) => task.id}
-          empty={t`No open task is overdue`}
-          more={tasksMore}
-          columns={[
-            { id: "title", header: t`Task`, rowHeader: true, minWidth: "12rem", cell: taskLink },
-            {
-              id: "assignee",
-              header: t`PIC`,
-              width: "9rem",
-              grow: 18,
-              cell: assignee,
-            },
-            {
-              id: "due",
-              header: t`Due`,
-              width: "9.5rem",
-              grow: 14,
-              cell: (task) => <DueDate dueDate={task.due_date} label={false} overdueAs="text" />,
-            },
-            {
-              id: "status",
-              header: t`Status`,
-              width: "8rem",
-              grow: 12,
-              skeletonWidth: "5rem",
-              cell: (task) => <TaskStatusMark status={task.status} showTodo />,
-            },
-          ]}
-          card={(task) => (
-            <>
-              {taskLink(task)}
-              <span className="text-sm text-muted-foreground">{assignee(task)}</span>
-              <DueDate dueDate={task.due_date} overdueAs="text" className="text-sm" />
-              <TaskStatusMark status={task.status} showTodo />
-            </>
-          )}
-        />
-      ) : null}
+            </span>
+          </>
+        )}
+      />
+      <Section<DashboardTaskItem>
+        id="top-overdue"
+        title={t`Most overdue tasks`}
+        query={query}
+        data={data}
+        pick={(d) => d.top_overdue_tasks}
+        getRowKey={(task) => task.id}
+        empty={t`No open task is overdue`}
+        more={tasksMore}
+        columns={[
+          { id: "title", header: t`Task`, rowHeader: true, minWidth: "12rem", cell: taskLink },
+          {
+            id: "assignee",
+            header: t`PIC`,
+            width: "9rem",
+            grow: 18,
+            cell: assignee,
+          },
+          {
+            id: "due",
+            header: t`Due`,
+            width: "9.5rem",
+            grow: 14,
+            cell: (task) => <DueDate dueDate={task.due_date} label={false} overdueAs="text" />,
+          },
+          {
+            id: "status",
+            header: t`Status`,
+            width: "8rem",
+            grow: 12,
+            skeletonWidth: "5rem",
+            cell: (task) => <TaskStatusMark status={task.status} showTodo />,
+          },
+        ]}
+        card={(task) => (
+          <>
+            {taskLink(task)}
+            <span className="text-sm text-muted-foreground">{assignee(task)}</span>
+            <DueDate dueDate={task.due_date} overdueAs="text" className="text-sm" />
+            <TaskStatusMark status={task.status} showTodo />
+          </>
+        )}
+      />
     </div>
   );
 }

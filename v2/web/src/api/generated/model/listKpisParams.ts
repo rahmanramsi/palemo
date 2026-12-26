@@ -56,6 +56,8 @@ export type ListKpisParams = {
   pic_id?: string;
   /** `true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source` is `checkins` (monitoring KPIs included); task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in. */
   needs_checkin?: boolean;
+  /** `true`: only scored KPIs without a PIC (monitoring KPIs left out), the KPIs behind `PersonalScoreList.kpis_without_pic`. `false` or absent = no such filter. */
+  without_pic?: boolean;
   /**
    * Case-insensitive substring match on the KPI name and the name of its objective (1–100 characters after trimming; 400 `invalid_parameter` otherwise). Part of the cursor filter set.
    * @minLength 1

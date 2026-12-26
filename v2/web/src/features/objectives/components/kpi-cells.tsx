@@ -1,10 +1,8 @@
-import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { BotIcon, ClockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
-import { directionLabels } from "@/features/objectives/labels";
 import { KpiTrendIndicator } from "@/features/objectives/components/kpi-trend";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { KpiLink } from "@/shared/display/kpi-link";
@@ -75,10 +73,13 @@ export function KpiAchievement({ kpi }: { kpi: Kpi }) {
   );
 }
 
-export function KpiScore({ kpi }: { kpi: Kpi }) {
+export function KpiNotScored() {
   const { t } = useLingui();
-  if (kpi.monitoring) return <span className="sr-only">{t`Not scored`}</span>;
-  return <KpiAchievement kpi={kpi} />;
+  return <span className="sr-only">{t`Not scored`}</span>;
+}
+
+export function KpiScore({ kpi }: { kpi: Kpi }) {
+  return kpi.monitoring ? <KpiNotScored /> : <KpiAchievement kpi={kpi} />;
 }
 
 export function isKpiLate(kpi: Pick<Kpi, "monitoring" | "risk_status">): boolean {
@@ -94,60 +95,17 @@ export function KpiActualCompact({ kpi }: { kpi: Kpi }) {
   );
 }
 
-export function KpiName({
-  kpi,
-  withMeta = false,
-  plain = false,
-  weightSlot,
-  link = true,
-}: {
-  kpi: Kpi;
-  withMeta?: boolean;
-  plain?: boolean;
-  weightSlot?: ReactNode;
-  link?: boolean;
-}) {
-  const { i18n } = useLinguiRuntime();
-  const { t } = useLingui();
-  const format = useFormat();
-  const weight = format.percent(kpi.weight);
+export function KpiName({ kpi, link = true }: { kpi: Kpi; link?: boolean }) {
   return (
-    <span className="grid min-w-0 gap-0.5">
-      <span className={nameWithBadgeClass}>
-        {link ? (
-          <KpiLink kpiId={kpi.id} className="font-medium">
-            {kpi.name}
-          </KpiLink>
-        ) : (
-          <span className="font-medium [overflow-wrap:anywhere]">{kpi.name}</span>
-        )}
-        {isKpiLate(kpi) ? <LateBadge /> : null}
-      </span>
-      {plain ? null : (
-        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs font-normal text-muted-foreground">
-          <span>{i18n._(directionLabels[kpi.direction])}</span>
-          {withMeta ? (
-            <>
-              {kpi.monitoring
-                ? null
-                : (weightSlot ?? (
-                    <span className="whitespace-nowrap">
-                      {t`Weight`}{" "}
-                      <span className="font-numeric text-foreground tabular-nums">{weight}</span>
-                    </span>
-                  ))}
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {t`Person in charge`}{" "}
-                {kpi.pics.length > 0 ? (
-                  <PicAvatars people={kpi.pics} withName className="text-foreground" />
-                ) : (
-                  t`None`
-                )}
-              </span>
-            </>
-          ) : null}
-        </span>
+    <span className={nameWithBadgeClass}>
+      {link ? (
+        <KpiLink kpiId={kpi.id} className="font-medium">
+          {kpi.name}
+        </KpiLink>
+      ) : (
+        <span className="font-medium [overflow-wrap:anywhere]">{kpi.name}</span>
       )}
+      {isKpiLate(kpi) ? <LateBadge /> : null}
     </span>
   );
 }
@@ -230,11 +188,13 @@ export function KpiCard({
   kpi,
   actions,
   weightSlot,
+  editingWeights = false,
   checkinAction,
 }: {
   kpi: Kpi;
   actions?: ReactNode;
   weightSlot?: ReactNode;
+  editingWeights?: boolean;
   checkinAction?: ReactNode;
 }) {
   const { t } = useLingui();
@@ -242,8 +202,8 @@ export function KpiCard({
   return (
     <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
-        <KpiName kpi={kpi} plain />
-        {actions}
+        <KpiName kpi={kpi} />
+        {weightSlot ?? <div className={cn(editingWeights && "invisible")}>{actions}</div>}
       </div>
       <KpiScore kpi={kpi} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -255,14 +215,10 @@ export function KpiCard({
         <dd className="min-w-0 text-right">
           <KpiTargetValue kpi={kpi} />
         </dd>
-        {weightSlot ? (
-          <>
-            <dt className="self-center text-muted-foreground">{t`Weight`}</dt>
-            <dd className="flex min-w-0 justify-end text-right">{weightSlot}</dd>
-          </>
-        ) : null}
       </dl>
-      {checkinAction ? <div className="flex justify-end">{checkinAction}</div> : null}
+      {checkinAction ? (
+        <div className={cn("flex justify-end", editingWeights && "invisible")}>{checkinAction}</div>
+      ) : null}
     </div>
   );
 }

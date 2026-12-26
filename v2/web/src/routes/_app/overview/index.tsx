@@ -2,6 +2,7 @@ import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { DashboardOverviewPage } from "@/features/dashboard/components/overview-page";
+import { carryChosenYear } from "@/shared/lib/chosen-year";
 import {
   type InferSearch,
   listSearchMiddlewares,
@@ -21,7 +22,9 @@ type OverviewSearch = InferSearch<typeof searchSchema>;
 
 export const Route = createFileRoute("/_app/overview/")({
   validateSearch: searchSchema,
-  search: { middlewares: listSearchMiddlewares<OverviewSearch>() },
+  search: {
+    middlewares: [...listSearchMiddlewares<OverviewSearch>(), carryChosenYear<OverviewSearch>()],
+  },
   staticData: { title },
   component: DashboardOverviewPage,
 });
