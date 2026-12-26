@@ -2,14 +2,8 @@ import type { ReactNode, Ref } from "react";
 
 import { cn } from "@/shared/lib/utils";
 
-export const settingsPageClass = "grid min-w-0 grid-cols-1";
-
-export function SettingsPage({ children }: { children: ReactNode }) {
-  return <div className={settingsPageClass}>{children}</div>;
-}
-
 export function SettingsSections({ children }: { children: ReactNode }) {
-  return <div className="grid min-w-0 max-w-3xl grid-cols-1 gap-6">{children}</div>;
+  return <div className="grid min-w-0 max-w-3xl grid-cols-1 gap-4">{children}</div>;
 }
 
 export function SettingsCard({

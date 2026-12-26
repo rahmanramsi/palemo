@@ -157,7 +157,7 @@
   5. Buka KPI itu, lalu kembali ke objective lewat breadcrumb.
   6. Buka KPI milik orang lain ("Skor kepuasan pelanggan"), lalu kembali ke objective.
 - **Kriteria berhasil:** menu "More" di bar atas divisi hanya berisi "Activity" dan "Export Excel"; baris
-  objective menampilkan capaian (%) dan status risiko, dan panahnya menampilkan KPI saya; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
+  objective menampilkan capaian (%), dan panahnya menampilkan KPI saya; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
   orang lain; Detail KPI saya menampilkan Person in charge "Dev Staff" dan bobot (%), Detail KPI orang lain
   tidak menyebut "Dev Staff" sebagai PIC; tidak ada kontrol "Add objective", "Edit objective",
   "Delete objective", "Add KPI", "Edit KPI", "Delete KPI", "Edit vision and missions", "Add mission", atau

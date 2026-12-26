@@ -32,6 +32,7 @@ export type DataTableColumn<T> = {
   headerHidden?: boolean;
   className?: string;
   width?: string;
+  grow?: number;
   minWidth?: string;
   skeletonWidth?: string;
 };

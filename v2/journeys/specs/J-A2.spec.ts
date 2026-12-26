@@ -79,7 +79,7 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
     await row.getByRole("button", { name: `Aksi untuk ${user.name}` }).click();
     await page.getByRole("menuitem", { name: "Aktivitas" }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Log audit" })).toBeVisible();
-    await expect(main.getByText(user.name, { exact: true }).first()).toBeVisible();
+    await expect(main.getByRole("button", { name: `Hapus filter Pengguna: ${user.name}` })).toBeVisible();
     await j.settle();
     const roleChange = events().getByRole("button", { name: "Peran anggota divisi diubah", exact: true });
     await expect(roleChange.first()).toBeVisible();

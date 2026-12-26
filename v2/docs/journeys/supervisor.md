@@ -67,7 +67,7 @@
      of m" hanya tampil selama ada KPI yang belum terukur.
   2. Ubah satu KPI: centang "Tracking only" (hanya dipantau), simpan.
   3. Kembali ke objective.
-- **Kriteria berhasil:** KPI bertanda "Monitoring" tanpa capaian; capaian objective berubah sesuai
+- **Kriteria berhasil:** KPI tampil tanpa capaian; capaian objective berubah sesuai
   dan teks "Measured" tidak tampil, karena semua KPI yang dinilai sudah terukur; tetap setelah muat ulang.
 - **Data:** objective/KPI JRN (buat di journey bila perlu) supaya data seed tidak berubah.
 - **Ponsel (360×780):** tidak
@@ -161,25 +161,25 @@
   hari ini dari journey lain.
 - **Ponsel (360×780):** ya
 
-## J-V4 — Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-nya
+## J-V4 — Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya
 
 - **Role:** Supervisor (`supervisor@palemo.test`) dan PIC KPI
-- **Tujuan:** Sebagai supervisor saya ingin menemukan KPI berisiko yang realisasinya belum diisi lalu
-  menugaskan tindak lanjut ke PIC-nya supaya risikonya ditangani sebelum periode ditutup.
+- **Tujuan:** Sebagai supervisor saya ingin menemukan KPI yang realisasinya belum diisi lalu
+  menugaskan tindak lanjut ke PIC-nya supaya realisasinya lengkap sebelum periode ditutup.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Siapkan data: rail › My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
      Nov 2026 lewat "Edit" › "Delete actual" bila sudah terisi.
-  2. Rail › My division (pilih Operations lewat "Switch division" bila perlu) › tab KPIs: Risk "At risk"
-     dan Period actual "Needs actual".
-  3. Buka "Laporan audit internal selesai"; baca PIC, risiko, dan grafik tren.
+  2. Rail › My division (pilih Operations lewat "Switch division" bila perlu) › tab KPIs: Period actual
+     "Needs actual".
+  3. Buka "Laporan audit internal selesai"; baca PIC, tanda realisasi yang belum diisi, dan grafik tren.
   4. Di bagian Tasks Detail KPI, "Create task" "JRN tindak lanjut V4 ‹waktu›" untuk PIC dengan tenggat
      2 hari lagi.
   5. Muat ulang Detail KPI, lalu buka task itu dari bagian Tasks.
   6. PIC membuka Tasks › View "Assigned to me" dan mencari judul task (keluar dan masuk sebagai PIC bila
      PIC bukan supervisor sendiri).
 - **Kriteria berhasil:** Oct 2026 dan Nov 2026 menampilkan "Record actual"; daftar hanya berisi KPI
-  "At risk" dengan "Actual overdue" atau "Actual due" dan memuat KPI yang disiapkan; setelah muat ulang task
+  dengan "Actual overdue" atau "Actual due" dan memuat KPI yang disiapkan; setelah muat ulang task
   tampil di bagian Tasks KPI dengan penerima PIC dan tenggatnya, dan judulnya membuka Detail task; PIC melihat kartu task di kolom To do papan Tasks
   dengan asal "KPI ‹nama KPI›" dan tenggat yang sama.
 - **Data:** KPI seed Operations "Laporan audit internal selesai" (PIC Dev Supervisor). Langkah 1
@@ -419,7 +419,7 @@
 - **Langkah:**
   1. "Create project" "JRN project T3 ‹waktu›" di Operations.
   2. "Create task" di project; View "Board".
-  3. "Edit columns"; "Add column"; isi Column name baris baru dengan "JRN Uji"; "Save".
+  3. "Board options", "Edit columns"; "Add column"; isi Column name baris baru dengan "JRN Uji"; "Save".
   4. Seret kartu ke kolom "JRN Uji" (gulir papan ke samping sambil menyeret).
   5. Muat ulang.
 - **Kriteria berhasil:** kartu tidak punya tombol "Move to…"; kartu mula-mula ada di kolom To do; kolom

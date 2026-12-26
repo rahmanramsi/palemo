@@ -1864,7 +1864,7 @@ paths:
             maximum: 2100
         - name: risk
           in: query
-          description: "Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late; `at_risk` never includes them."
+          description: "Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late."
           required: false
           schema:
             $ref: "#/components/schemas/RiskStatus"
@@ -2299,7 +2299,7 @@ paths:
       tags:
         - KPIs
       summary: List KPIs across objectives with achievement, risk and their objective
-      description: "Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`)."
+      description: "Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=late`)."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - name: objective_id
@@ -2321,7 +2321,7 @@ paths:
             maximum: 2100
         - name: risk
           in: query
-          description: "Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late; `at_risk` never includes them."
+          description: "Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late."
           required: false
           schema:
             $ref: "#/components/schemas/RiskStatus"
@@ -7551,7 +7551,7 @@ paths:
         - Dashboard
       summary: Division overview for a year (J-M1)
       description: |-
-        Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+        Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
         Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
         Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
         Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -7588,7 +7588,7 @@ paths:
         - Dashboard
       summary: One division's achievement and risk with the top items (J-V4)
       description: |-
-        Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+        Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
         Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
         Rate limited in the `expensive` class.
       parameters:
@@ -9016,17 +9016,15 @@ components:
       type: string
       enum:
         - on_track
-        - at_risk
         - late
-      description: "Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs."
+      description: "Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs."
     RiskStatus:
       type: string
       enum:
         - on_track
-        - at_risk
         - late
         - not_measured
-      description: "Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as \"Dipantau\" (monitored) from the flag, not from this value. KPIs with `actual_source_v2` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged."
+      description: "Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise `on_track`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as \"Dipantau\" (monitored) from the flag, not from this value. KPIs with `actual_source_v2` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged."
     TimeZone:
       type: string
       minLength: 1
@@ -16733,21 +16731,15 @@ components:
           maxLength: 200
     RiskCounts:
       type: object
-      description: "Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects."
+      description: "Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects."
       required:
         - monitoring
         - on_track
-        - at_risk
         - late
         - not_measured
         - total
       properties:
         on_track:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 2147483647
-        at_risk:
           type: integer
           format: int32
           minimum: 0
@@ -16768,7 +16760,7 @@ components:
           format: int32
           minimum: 0
           maximum: 2147483647
-          description: "All counted items: on_track + at_risk + late + not_measured."
+          description: "All counted items: on_track + late + not_measured."
         monitoring:
           type: integer
           format: int32
@@ -16849,7 +16841,6 @@ components:
       required:
         - year
         - as_of
-        - year_elapsed_percent
         - divisions
         - truncated
         - totals
@@ -16864,12 +16855,6 @@ components:
           format: date
           maxLength: 10
           description: Today in the organization time zone.
-        year_elapsed_percent:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 100
-          description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
         divisions:
           type: array
           items:
@@ -17000,7 +16985,7 @@ components:
           $ref: "#/components/schemas/TaskStatus"
     DashboardDivision:
       type: object
-      description: "Top lists hold at most 10 items whose risk is `late` or `at_risk` (late first, then the largest gap between elapsed time and progress); counts cover everything."
+      description: "Top lists hold at most 10 items whose risk is `late`, lowest progress first; counts cover everything."
       required:
         - kpis_needing_checkin
         - kpis_checkin_overdue
@@ -17009,7 +16994,6 @@ components:
         - division
         - year
         - as_of
-        - year_elapsed_percent
         - objective_achievement
         - kpi_achievement
         - objectives
@@ -17032,12 +17016,6 @@ components:
           type: string
           format: date
           maxLength: 10
-        year_elapsed_percent:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 100
-          description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
         objective_achievement:
           $ref: "#/components/schemas/AchievementPercent"
           description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
@@ -17061,13 +17039,13 @@ components:
           items:
             $ref: "#/components/schemas/DashboardObjectiveItem"
           maxItems: 10
-          description: "Objectives of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /objectives?division_id=&year=&risk=`."
+          description: "Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`."
         top_kpis:
           type: array
           items:
             $ref: "#/components/schemas/DashboardKpiItem"
           maxItems: 10
-          description: "KPIs of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /kpis?division_id=&year=&risk=`."
+          description: "KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`."
         top_projects:
           type: array
           items:

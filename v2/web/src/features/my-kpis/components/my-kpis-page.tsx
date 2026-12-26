@@ -17,8 +17,8 @@ import { useEntrySheet } from "@/features/my-kpis/use-entry-sheet";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
-import { PageHeaderLead } from "@/shared/components/page-header-lead";
+import { cardClass } from "@/shared/components/card";
+import { PageFrame } from "@/shared/components/page-frame";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
@@ -43,36 +43,22 @@ function MyKpisContent() {
   const divisionId = useActiveDivisionId() ?? "";
   const shownYear = year ?? thisYear;
   return (
-    <div
-      data-slot="my-kpis-frame"
-      className="-mx-4 -mt-6 min-w-0 md:-mx-[clamp(28px,5vw,72px)] md:-mt-9"
-    >
-      <div
-        data-slot="my-kpis-top-bar"
-        className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4"
-      >
-        <PageHeaderLead />
-        <h1
-          id={PAGE_HEADING_ID}
-          tabIndex={-1}
-          className="line-clamp-1 min-w-0 flex-1 text-sm/5 font-semibold sm:text-base"
-        >
-          {t`My KPIs`}
-        </h1>
+    <PageFrame
+      title={t`My KPIs`}
+      controls={
         <YearSelect
           year={shownYear}
           onChange={(next) => list.setFilters({ year: next, kpi: undefined, checkin: undefined })}
           className="w-24 shrink-0"
         />
-      </div>
-      <div className="px-4 pt-4">
-        <MyKpisSheet
-          key={`${divisionId}|${shownYear}`}
-          year={shownYear}
-          current={shownYear === thisYear}
-        />
-      </div>
-    </div>
+      }
+    >
+      <MyKpisSheet
+        key={`${divisionId}|${shownYear}`}
+        year={shownYear}
+        current={shownYear === thisYear}
+      />
+    </PageFrame>
   );
 }
 
@@ -171,9 +157,9 @@ function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
   if (loading) {
     return (
       <>
-        <div className="grid max-w-[67.5rem] gap-4" aria-hidden="true">
-          <SkeletonBlock className="h-7 w-32 rounded-lg" />
-          <SkeletonBlock className="h-64 w-full rounded-lg" />
+        <div className={cn(cardClass, "grid gap-4 p-4")} aria-hidden="true">
+          <SkeletonBlock className="h-6 w-32 rounded-lg" />
+          <SkeletonBlock className="h-56 w-full rounded-lg" />
         </div>
         <LoadingStatus label={t`Loading KPIs…`} />
       </>
@@ -191,7 +177,7 @@ function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
       inert={replacing}
       aria-busy={replacing || undefined}
       className={cn(
-        "grid max-w-[67.5rem] grid-cols-1 gap-8 transition-opacity [overflow-anchor:none]",
+        "@container/kpis grid grid-cols-1 gap-4 transition-opacity [overflow-anchor:none]",
         replacing ? "opacity-60" : null,
       )}
     >

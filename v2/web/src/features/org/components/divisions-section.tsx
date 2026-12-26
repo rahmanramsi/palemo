@@ -24,9 +24,11 @@ import {
 import { divisionRowActions, opensDivisionRecord } from "@/features/org/division-row-actions";
 import { useRestoreDivision } from "@/features/org/use-restore-division";
 import { EmptyState } from "@/shared/async/empty-state";
-import { CollapsibleFilters } from "@/shared/data-table/collapsible-filters";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
+import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
+import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import type { DataTableColumn, ListQueryState } from "@/shared/data-table/types";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { StatusBadge } from "@/shared/display/status-badge";
@@ -160,18 +162,24 @@ function DivisionRowActions({
   );
 }
 
-function AddDivisionButton({ secondary = false }: { secondary?: boolean }) {
+function AddDivisionButton({ inBar = false }: { inBar?: boolean }) {
   const { t } = useLingui();
   const overlay = useOverlayParam("new");
   return (
     <Button
       type="button"
-      variant={secondary ? "outline" : "default"}
-      className="pointer-coarse:h-11"
+      variant={inBar ? "default" : "outline"}
+      className={inBar ? barActionSizeClass : "pointer-coarse:h-11"}
       onClick={() => overlay.open("division")}
     >
-      <PlusIcon aria-hidden="true" data-icon="inline-start" />
-      {t`Create division`}
+      {inBar ? (
+        <BarActionLabel icon={PlusIcon} label={t`Create division`} />
+      ) : (
+        <>
+          <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          {t`Create division`}
+        </>
+      )}
     </Button>
   );
 }
@@ -237,7 +245,7 @@ export function DivisionsSection({
   const overlay = useOverlayParam("new");
   const open = overlay.value === "division";
   const mounted = useMountAfterFirstOpen(open);
-  const addButton = canManage ? <AddDivisionButton secondary /> : null;
+  const addButton = canManage ? <AddDivisionButton /> : null;
   const listRef = useRef<HTMLDivElement>(null);
 
   const [renameTarget, setRenameTarget] = useState<Division | null>(null);
@@ -295,21 +303,22 @@ export function DivisionsSection({
       id: "name",
       header: t`Name`,
       rowHeader: true,
-      cell: (d) => (
-        <div className="max-w-96 min-w-40">
-          <DivisionLink division={d} />
-        </div>
-      ),
+      minWidth: "12rem",
+      cell: (d) => <DivisionLink division={d} />,
     },
     {
       id: "supervisors",
       header: t`Supervisors`,
+      width: "13rem",
+      grow: archived ? 28 : 36,
       cell: (d) => <SupervisorNames people={d.supervisors} />,
       skeletonWidth: "16rem",
     },
     {
       id: "team_count",
       header: t`Teams`,
+      width: "5rem",
+      grow: 8,
       align: "end",
       skeletonWidth: "2rem",
       cell: (d) => d.team_count,
@@ -319,6 +328,8 @@ export function DivisionsSection({
           {
             id: "archived_at",
             header: t`Archived`,
+            width: "8rem",
+            grow: 14,
             skeletonWidth: "6rem",
             className: "whitespace-nowrap",
             cell: (d: Division) => (
@@ -332,86 +343,86 @@ export function DivisionsSection({
       header: t`Actions`,
       headerHidden: true,
       align: "end",
-      className: archived ? "w-32" : "w-14",
+      width: archived ? "8.5rem" : "4rem",
+      skeletonWidth: "2rem",
       cell: actions,
     },
   ];
 
   return (
-    <div ref={listRef} tabIndex={-1} className="grid gap-4 outline-none">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <CollapsibleFilters
-          label={t`Filter divisions`}
-          search={<ListSearchBox q={q} placeholder={t`Division name`} />}
-          activeCount={archived ? 1 : 0}
-          className="max-md:w-full md:flex-1 md:grid-cols-[minmax(0,24rem)_minmax(0,12rem)]"
-        >
-          <SelectField
-            label={t`Status`}
-            value={status}
-            options={[
-              { value: "active", label: t`Active` },
-              { value: "archived", label: t`Archived` },
-            ]}
-            onChange={(value) =>
-              list.setFilters({ archived: value === "archived" ? true : undefined })
-            }
-          />
-        </CollapsibleFilters>
-        {canManage ? (
-          <div className="ms-auto">
-            <AddDivisionButton />
-          </div>
-        ) : null}
-      </div>
-      <DataTable
-        caption={archived ? t`Archived divisions` : t`Divisions`}
-        errorTitle={t`Divisions couldn’t be loaded`}
-        query={query}
-        getRowKey={(d) => d.id}
-        paginationLabel={t`Divisions pages`}
-        columns={columns}
-        renderCard={(d) => {
-          const date = archivedDate(d);
-          return (
-            <div className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3">
-              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
-                <DivisionLink division={d} />
-                <p className="text-sm">
-                  <SupervisorNames people={d.supervisors} />
-                </p>
-                <p className="font-numeric text-sm text-muted-foreground tabular-nums">
-                  <Plural value={d.team_count} one="# team" other="# teams" />
-                </p>
-                {date !== null ? (
-                  <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <StatusBadge tone="neutral" icon={ArchiveIcon}>
-                      {t`Archived`}
-                    </StatusBadge>
-                    <span className="font-numeric tabular-nums">{date}</span>
-                  </p>
-                ) : null}
-              </div>
-              {actions(d)}
-            </div>
-          );
-        }}
-        cardSkeletonClassName={archived ? "h-32" : "h-24"}
-        skeletonRows={3}
-        empty={
-          q ? (
-            <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(["q"])} />
-          ) : archived ? (
-            <EmptyState
-              kind="no-data"
-              icon={<ArchiveIcon aria-hidden="true" className="size-5" />}
-              title={t`No archived divisions`}
+    <PageFrame title={t`Divisions`} actions={canManage ? <AddDivisionButton inBar /> : null}>
+      <ListToolbar
+        label={t`Filter divisions`}
+        search={<ListSearchBox q={q} placeholder={t`Division name`} />}
+        filter={{
+          title: t`Filter divisions`,
+          chips: archived ? [{ key: "archived", name: t`Status`, value: t`Archived` }] : [],
+          fields: (
+            <SelectField
+              label={t`Status`}
+              value={status}
+              options={[
+                { value: "active", label: t`Active` },
+                { value: "archived", label: t`Archived` },
+              ]}
+              onChange={(value) =>
+                list.setFilters({ archived: value === "archived" ? true : undefined })
+              }
             />
-          ) : (
-            <EmptyState kind="no-data" title={t`No divisions yet`} action={addButton} />
-          )
-        }
+          ),
+        }}
       />
+      <div ref={listRef} tabIndex={-1} className="outline-none">
+        <DataTable
+          cardsBelow="container"
+          caption={archived ? t`Archived divisions` : t`Divisions`}
+          errorTitle={t`Divisions couldn’t be loaded`}
+          query={query}
+          getRowKey={(d) => d.id}
+          paginationLabel={t`Divisions pages`}
+          columns={columns}
+          renderCard={(d) => {
+            const date = archivedDate(d);
+            return (
+              <div className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3">
+                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
+                  <DivisionLink division={d} />
+                  <p className="text-sm">
+                    <SupervisorNames people={d.supervisors} />
+                  </p>
+                  <p className="font-numeric text-sm text-muted-foreground tabular-nums">
+                    <Plural value={d.team_count} one="# team" other="# teams" />
+                  </p>
+                  {date !== null ? (
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <StatusBadge tone="neutral" icon={ArchiveIcon}>
+                        {t`Archived`}
+                      </StatusBadge>
+                      <span className="font-numeric tabular-nums">{date}</span>
+                    </p>
+                  ) : null}
+                </div>
+                {actions(d)}
+              </div>
+            );
+          }}
+          cardSkeletonClassName={archived ? "h-32" : "h-24"}
+          skeletonRows={3}
+          empty={
+            q ? (
+              <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(["q"])} />
+            ) : archived ? (
+              <EmptyState
+                kind="no-data"
+                icon={<ArchiveIcon aria-hidden="true" className="size-5" />}
+                title={t`No archived divisions`}
+              />
+            ) : (
+              <EmptyState kind="no-data" title={t`No divisions yet`} action={addButton} />
+            )
+          }
+        />
+      </div>
       {mounted && canManage ? (
         <Suspense fallback={null}>
           <CreateDivisionDialog open={open} onClose={overlay.close} />
@@ -443,6 +454,6 @@ export function DivisionsSection({
           />
         </Suspense>
       ) : null}
-    </div>
+    </PageFrame>
   );
 }

@@ -18,7 +18,7 @@ const title = msg`KPIs`;
 const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
   year: yearParam,
-  risk: optionalEnum(["on_track", "at_risk", "late", "not_measured"]),
+  risk: optionalEnum(["late"]),
   needs_checkin: optionalBoolean,
   about: optionalEnum(["mission", "vision", "division"]),
   editMission: uuid,

@@ -13,14 +13,14 @@ import { Suspense, useState } from "react";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { usePinDetailAction } from "@/app/shell/pins-section/pin-menu";
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { useProjectAccess } from "@/features/projects/access";
 import {
   DateRange,
   DivisionName,
   ProjectStatusBadge,
-  showsProjectStatus,
+  isProjectLate,
   TaskCount,
 } from "@/features/projects/components/project-cells";
 import {
@@ -31,15 +31,14 @@ import {
 import type { ProjectStatusAction } from "@/features/projects/components/project-status-dialog";
 import { ProjectTasksSection } from "@/features/projects/components/project-tasks-section";
 import { projectRoute, useProject } from "@/features/projects/queries";
+import { BarActionLabel, barActionClass } from "@/shared/components/bar-action";
 import type { DetailAction } from "@/shared/detail/detail-actions";
-import { PeopleSection } from "@/shared/detail/people-section";
 import { isRecordId } from "@/shared/detail/detail-nav";
 import { DetailPage } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { RiskHelp } from "@/shared/display/risk-help";
-import { RiskBadge } from "@/shared/display/status-badge";
+import { ProjectLateHelp } from "@/shared/display/late-help";
 import { completionPercent, useFormat } from "@/shared/lib/format";
 import { useRecordDivisionLookup } from "@/shared/lookups/divisions";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
@@ -148,6 +147,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     </Button>
   ) : null;
   const board = search.view === "board";
+  const late = isProjectLate(project);
   const tasksSection = (
     <ProjectTasksSection
       projectId={project.id}
@@ -164,24 +164,15 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     <DetailPage
       title={project.name}
       module={t`Projects`}
-      metaLinesOnPhone={2}
       crumbs={[
         {
           label: t`Projects`,
           link: { to: "/projects", search: recallListSearch("/projects", {}) },
         },
       ]}
-      status={
-        <>
-          {showsProjectStatus(project) ? <ProjectStatusBadge status={project.status} /> : null}
-          {active ? (
-            <span className="inline-flex items-center gap-1">
-              <RiskBadge risk={project.risk} />
-              <RiskHelp kind="project" />
-            </span>
-          ) : null}
-        </>
-      }
+      late={late}
+      help={late ? <ProjectLateHelp /> : null}
+      status={late ? null : <ProjectStatusBadge status={project.status} />}
       meta={
         project.pics.length > 0 ? (
           <span className="inline-flex min-w-0 items-center gap-1.5" data-project-pics="">
@@ -195,10 +186,9 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           <Link
             to="/projects/$projectId/edit"
             params={{ projectId: project.id }}
-            className={buttonVariants({ className: "pointer-coarse:h-11" })}
+            className={barActionClass}
           >
-            <PencilIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Edit project`}
+            <BarActionLabel icon={PencilIcon} label={t`Edit project`} />
           </Link>
         ) : null
       }
@@ -242,16 +232,14 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           recordName={project.name}
         />
       }
-      sectionNav={board ? tasksSection : undefined}
+      board={board ? tasksSection : undefined}
       childList={board ? undefined : tasksSection}
-      aside={
-        <PeopleSection
-          id="project-people-heading"
-          members={project.people.filter((p) => p.role === "member").map((p) => p.user)}
-          reviewers={project.people.filter((p) => p.role === "reviewer").map((p) => p.user)}
-          onManage={canEditPeople ? () => people.open("edit") : undefined}
-        />
-      }
+      people={{
+        id: "project-people-heading",
+        members: project.people.filter((p) => p.role === "member").map((p) => p.user),
+        reviewers: project.people.filter((p) => p.role === "reviewer").map((p) => p.user),
+        onManage: canEditPeople ? () => people.open("edit") : undefined,
+      }}
       info={{
         createdBy: project.created_by_user,
         createdAt: project.created_at,
@@ -318,7 +306,6 @@ export function ProjectDetailPage() {
   return (
     <DetailFallback
       actions={perms?.create_projects === true ? "row" : false}
-      metaLinesOnPhone={2}
       query={query}
       validId={isRecordId(projectId)}
       objectName={t`Project`}

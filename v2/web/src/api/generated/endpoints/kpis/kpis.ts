@@ -596,7 +596,7 @@ export const useCreateKpi = <TError = ErrorType<BadRequestResponse | Unauthorize
 }
 
 /**
- * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export const listKpis = async (params: ListKpisParams, options?: Parameters<typeof apiFetch>[1]): Promise<KpiWithObjectiveList> => {
@@ -644,7 +644,7 @@ export type ListKpisQueryError = ErrorType<InvalidCursorResponse | UnauthorizedR
 
 
 /**
- * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -658,7 +658,7 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -672,7 +672,7 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -680,7 +680,7 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

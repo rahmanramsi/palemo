@@ -16,7 +16,7 @@ import type { Kpi } from "../src/api/generated/model/kpi";
 import type { KpiCheckin } from "../src/api/generated/model/kpiCheckin";
 import type { KpiPeriodValue } from "../src/api/generated/model/kpiPeriodValue";
 import { SessionProvider } from "../src/app/session";
-import { KpiCard, KpiScore } from "../src/features/objectives/components/kpi-cells";
+import { KpiCard } from "../src/features/objectives/components/kpi-cells";
 import {
   KpiDetailPage,
   kpiActualFacts,
@@ -105,7 +105,7 @@ const measured = (patch: Partial<Kpi> = {}) =>
   kpiOf({
     actual: 72,
     achievement: 76,
-    risk_status: "at_risk",
+    risk_status: "late",
     last_checkin_at: "2026-02-03T03:00:00Z",
     last_checkin_period: { label: "2026-01", start: "2026-01-01", end: "2026-01-31" },
     ...patch,
@@ -177,10 +177,10 @@ describe("KPI detail", () => {
   test("K-06 and K-07: empty facts wait for the first actual", async () => {
     const empty = await detail(kpiOf());
     expect(empty).not.toContain("No actuals yet");
-    expect(empty).not.toContain(">Achievement</dt>");
+    expect(empty).toContain(">Achievement</dt>");
     expect(empty).not.toContain(">Actual to date</dt>");
     expect(empty).not.toContain(">Last actual</dt>");
-    expect(empty).toContain("Not measured");
+    expect(empty).not.toContain("Not measured");
     expect(empty).toContain(">Target</dt>");
     expect(empty).toContain(">Person in charge</dt>");
     const filled = await detail(measured());
@@ -192,8 +192,7 @@ describe("KPI detail", () => {
     const fromTasks = { actual_source: "tasks_done" } as const;
     expect(kpiActualFacts(kpiOf(fromTasks)).actual).toBe(false);
     expect(kpiActualFacts(kpiOf({ ...fromTasks, monitoring: true })).actual).toBe(true);
-    expect(kpiActualFacts(kpiOf({ ...fromTasks, risk_status: "late" })).actual).toBe(true);
-    expect(kpiActualFacts(kpiOf({ risk_status: "late" })).actual).toBe(false);
+    expect(kpiActualFacts(kpiOf({ monitoring: true })).actual).toBe(false);
   });
 
   test("K-08: the tasks section follows the count and the create right", async () => {
@@ -210,11 +209,20 @@ describe("KPI detail", () => {
     expect(mismatch).toContain("No tasks yet");
   });
 
-  test("K-09: a monitoring KPI has one label", async () => {
+  test("K-09: monitoring only is a property of the KPI", async () => {
     const html = await detail(measured({ monitoring: true, risk_status: "not_measured" }));
-    expect(html).toContain("Monitoring");
+    expect(html).toContain("Monitoring only");
     expect(html).not.toContain("Not scored");
-    expect(html).not.toContain(">Achievement</dt>");
+    expect(html).not.toContain("How to read");
+  });
+
+  test("Late shows beside the title only when the KPI is late", async () => {
+    expect(await detail(measured())).toContain("Late<");
+    for (const status of ["on_track", "not_measured"] as const) {
+      const html = await detail(measured({ risk_status: status }));
+      expect(html).not.toContain("Late<");
+      expect(html).not.toContain("On track");
+    }
   });
 });
 
@@ -309,19 +317,20 @@ describe("KPI periods", () => {
   });
 });
 
-describe("K-09: Not scored", () => {
-  const monitoring = kpiOf({ monitoring: true });
-
-  test("is for screen readers next to the Monitoring label", () => {
-    expect(renderHtml(<KpiScore kpi={monitoring} />)).toContain('class="sr-only"');
+describe("KPI card", () => {
+  test("a monitoring KPI is empty, with a text for screen readers", async () => {
+    const html = await renderPage(() => (
+      <KpiCard kpi={kpiOf({ monitoring: true, risk_status: "late" })} />
+    ));
+    expect(html).toContain('<span class="sr-only">Not scored</span>');
+    expect(html).not.toContain("Monitoring");
+    expect(html).not.toContain("Late<");
   });
 
-  test("stays visible where the Monitoring label is not shown", async () => {
-    const labelled = await renderPage(() => <KpiCard kpi={monitoring} />);
-    expect(labelled).toContain("Monitoring");
-    expect(labelled).toContain('<span class="sr-only">Not scored</span>');
-    const alone = await renderPage(() => <KpiCard kpi={monitoring} showRisk={false} />);
-    expect(alone).not.toContain("Monitoring");
-    expect(alone).toContain('<span class="text-sm text-muted-foreground">Not scored</span>');
+  test("Late follows the name, and nothing replaces it otherwise", async () => {
+    expect(await renderPage(() => <KpiCard kpi={measured()} />)).toContain("Late<");
+    const html = await renderPage(() => <KpiCard kpi={kpiOf()} />);
+    expect(html).not.toContain("Late<");
+    expect(html).not.toContain("Not measured");
   });
 });

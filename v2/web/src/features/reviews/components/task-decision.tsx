@@ -41,7 +41,7 @@ import {
 import { isEscalatedScope } from "@/features/reviews/labels";
 import { useSession } from "@/app/session";
 import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 
 const ReviewDecisionForm = lazyWithRetry(

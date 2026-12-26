@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+ * Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -48,9 +48,6 @@ export const getDashboardOverviewResponseYearMax = 2100;
 
 export const getDashboardOverviewResponseAsOfMax = 10;
 
-export const getDashboardOverviewResponseYearElapsedPercentMin = 0;
-export const getDashboardOverviewResponseYearElapsedPercentMax = 100;
-
 export const getDashboardOverviewResponseDivisionsItemDivisionNameMax = 200;
 
 export const getDashboardOverviewResponseDivisionsItemObjectiveAchievementMin = -1000000000000;
@@ -58,9 +55,6 @@ export const getDashboardOverviewResponseDivisionsItemObjectiveAchievementMax = 
 
 export const getDashboardOverviewResponseDivisionsItemObjectivesOnTrackMin = 0;
 export const getDashboardOverviewResponseDivisionsItemObjectivesOnTrackMax = 2147483647;
-
-export const getDashboardOverviewResponseDivisionsItemObjectivesAtRiskMin = 0;
-export const getDashboardOverviewResponseDivisionsItemObjectivesAtRiskMax = 2147483647;
 
 export const getDashboardOverviewResponseDivisionsItemObjectivesLateMin = 0;
 export const getDashboardOverviewResponseDivisionsItemObjectivesLateMax = 2147483647;
@@ -77,9 +71,6 @@ export const getDashboardOverviewResponseDivisionsItemObjectivesMonitoringMax = 
 export const getDashboardOverviewResponseDivisionsItemKpisOnTrackMin = 0;
 export const getDashboardOverviewResponseDivisionsItemKpisOnTrackMax = 2147483647;
 
-export const getDashboardOverviewResponseDivisionsItemKpisAtRiskMin = 0;
-export const getDashboardOverviewResponseDivisionsItemKpisAtRiskMax = 2147483647;
-
 export const getDashboardOverviewResponseDivisionsItemKpisLateMin = 0;
 export const getDashboardOverviewResponseDivisionsItemKpisLateMax = 2147483647;
 
@@ -94,9 +85,6 @@ export const getDashboardOverviewResponseDivisionsItemKpisMonitoringMax = 214748
 
 export const getDashboardOverviewResponseDivisionsItemProjectsOnTrackMin = 0;
 export const getDashboardOverviewResponseDivisionsItemProjectsOnTrackMax = 2147483647;
-
-export const getDashboardOverviewResponseDivisionsItemProjectsAtRiskMin = 0;
-export const getDashboardOverviewResponseDivisionsItemProjectsAtRiskMax = 2147483647;
 
 export const getDashboardOverviewResponseDivisionsItemProjectsLateMin = 0;
 export const getDashboardOverviewResponseDivisionsItemProjectsLateMax = 2147483647;
@@ -138,7 +126,6 @@ export const getDashboardOverviewResponseDivisionsMax = 500;
 export const GetDashboardOverviewResponse = zod.object({
   "year": zod.int().min(getDashboardOverviewResponseYearMin).max(getDashboardOverviewResponseYearMax),
   "as_of": zod.iso.date().max(getDashboardOverviewResponseAsOfMax).describe('Today in the organization time zone.'),
-  "year_elapsed_percent": zod.number().min(getDashboardOverviewResponseYearElapsedPercentMin).max(getDashboardOverviewResponseYearElapsedPercentMax).describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
   "divisions": zod.array(zod.object({
   "division": zod.object({
   "id": zod.uuid(),
@@ -147,28 +134,25 @@ export const GetDashboardOverviewResponse = zod.object({
   "objective_achievement": zod.number().min(getDashboardOverviewResponseDivisionsItemObjectiveAchievementMin).max(getDashboardOverviewResponseDivisionsItemObjectiveAchievementMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
   "objectives": zod.object({
   "on_track": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesOnTrackMin).max(getDashboardOverviewResponseDivisionsItemObjectivesOnTrackMax),
-  "at_risk": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesAtRiskMin).max(getDashboardOverviewResponseDivisionsItemObjectivesAtRiskMax),
   "late": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesLateMin).max(getDashboardOverviewResponseDivisionsItemObjectivesLateMax),
   "not_measured": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesNotMeasuredMin).max(getDashboardOverviewResponseDivisionsItemObjectivesNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesTotalMin).max(getDashboardOverviewResponseDivisionsItemObjectivesTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesTotalMin).max(getDashboardOverviewResponseDivisionsItemObjectivesTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardOverviewResponseDivisionsItemObjectivesMonitoringMin).max(getDashboardOverviewResponseDivisionsItemObjectivesMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "kpis": zod.object({
   "on_track": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisOnTrackMin).max(getDashboardOverviewResponseDivisionsItemKpisOnTrackMax),
-  "at_risk": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisAtRiskMin).max(getDashboardOverviewResponseDivisionsItemKpisAtRiskMax),
   "late": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisLateMin).max(getDashboardOverviewResponseDivisionsItemKpisLateMax),
   "not_measured": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisNotMeasuredMin).max(getDashboardOverviewResponseDivisionsItemKpisNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisTotalMin).max(getDashboardOverviewResponseDivisionsItemKpisTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisTotalMin).max(getDashboardOverviewResponseDivisionsItemKpisTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisMonitoringMin).max(getDashboardOverviewResponseDivisionsItemKpisMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "projects": zod.object({
   "on_track": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsOnTrackMin).max(getDashboardOverviewResponseDivisionsItemProjectsOnTrackMax),
-  "at_risk": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsAtRiskMin).max(getDashboardOverviewResponseDivisionsItemProjectsAtRiskMax),
   "late": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsLateMin).max(getDashboardOverviewResponseDivisionsItemProjectsLateMax),
   "not_measured": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsNotMeasuredMin).max(getDashboardOverviewResponseDivisionsItemProjectsNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsTotalMin).max(getDashboardOverviewResponseDivisionsItemProjectsTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsTotalMin).max(getDashboardOverviewResponseDivisionsItemProjectsTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardOverviewResponseDivisionsItemProjectsMonitoringMin).max(getDashboardOverviewResponseDivisionsItemProjectsMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "kpis_needing_checkin": zod.int().min(getDashboardOverviewResponseDivisionsItemKpisNeedingCheckinMin).max(getDashboardOverviewResponseDivisionsItemKpisNeedingCheckinMax).describe('KPIs of `year` with `needs_checkin` (check-in due or overdue; check-in KPIs only, monitoring KPIs included, same rule as `Kpi.needs_checkin`). The list: `GET /kpis?division_id=&year=&needs_checkin=true`.'),
   "measured_kpi_count": zod.int().min(getDashboardOverviewResponseDivisionsItemMeasuredKpiCountMin).max(getDashboardOverviewResponseDivisionsItemMeasuredKpiCountMax).describe('Scored KPIs of `year` with an achievement.'),
   "scored_kpi_count": zod.int().min(getDashboardOverviewResponseDivisionsItemScoredKpiCountMin).max(getDashboardOverviewResponseDivisionsItemScoredKpiCountMax).describe('Non-monitoring KPIs of `year`.'),
@@ -181,7 +165,7 @@ export const GetDashboardOverviewResponse = zod.object({
 }).describe('`objective_achievement` = mean of the division\'s objective achievements (each the KPI-weighted average, Q8, with every KPI capped at 120), objectives without any measured KPI excluded.\nObjectives and KPIs of `year`; projects = active projects (any year).')
 
 /**
- * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
@@ -210,17 +194,11 @@ export const getDashboardDivisionResponseYearMax = 2100;
 
 export const getDashboardDivisionResponseAsOfMax = 10;
 
-export const getDashboardDivisionResponseYearElapsedPercentMin = 0;
-export const getDashboardDivisionResponseYearElapsedPercentMax = 100;
-
 export const getDashboardDivisionResponseObjectiveAchievementMin = -1000000000000;
 export const getDashboardDivisionResponseObjectiveAchievementMax = 1000000000000;
 
 export const getDashboardDivisionResponseObjectivesOnTrackMin = 0;
 export const getDashboardDivisionResponseObjectivesOnTrackMax = 2147483647;
-
-export const getDashboardDivisionResponseObjectivesAtRiskMin = 0;
-export const getDashboardDivisionResponseObjectivesAtRiskMax = 2147483647;
 
 export const getDashboardDivisionResponseObjectivesLateMin = 0;
 export const getDashboardDivisionResponseObjectivesLateMax = 2147483647;
@@ -237,9 +215,6 @@ export const getDashboardDivisionResponseObjectivesMonitoringMax = 2147483647;
 export const getDashboardDivisionResponseKpisOnTrackMin = 0;
 export const getDashboardDivisionResponseKpisOnTrackMax = 2147483647;
 
-export const getDashboardDivisionResponseKpisAtRiskMin = 0;
-export const getDashboardDivisionResponseKpisAtRiskMax = 2147483647;
-
 export const getDashboardDivisionResponseKpisLateMin = 0;
 export const getDashboardDivisionResponseKpisLateMax = 2147483647;
 
@@ -254,9 +229,6 @@ export const getDashboardDivisionResponseKpisMonitoringMax = 2147483647;
 
 export const getDashboardDivisionResponseProjectsOnTrackMin = 0;
 export const getDashboardDivisionResponseProjectsOnTrackMax = 2147483647;
-
-export const getDashboardDivisionResponseProjectsAtRiskMin = 0;
-export const getDashboardDivisionResponseProjectsAtRiskMax = 2147483647;
 
 export const getDashboardDivisionResponseProjectsLateMin = 0;
 export const getDashboardDivisionResponseProjectsLateMax = 2147483647;
@@ -349,46 +321,42 @@ export const GetDashboardDivisionResponse = zod.object({
 }),
   "year": zod.int().min(getDashboardDivisionResponseYearMin).max(getDashboardDivisionResponseYearMax),
   "as_of": zod.iso.date().max(getDashboardDivisionResponseAsOfMax),
-  "year_elapsed_percent": zod.number().min(getDashboardDivisionResponseYearElapsedPercentMin).max(getDashboardDivisionResponseYearElapsedPercentMax).describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
   "objective_achievement": zod.number().min(getDashboardDivisionResponseObjectiveAchievementMin).max(getDashboardDivisionResponseObjectiveAchievementMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
   "objectives": zod.object({
   "on_track": zod.int().min(getDashboardDivisionResponseObjectivesOnTrackMin).max(getDashboardDivisionResponseObjectivesOnTrackMax),
-  "at_risk": zod.int().min(getDashboardDivisionResponseObjectivesAtRiskMin).max(getDashboardDivisionResponseObjectivesAtRiskMax),
   "late": zod.int().min(getDashboardDivisionResponseObjectivesLateMin).max(getDashboardDivisionResponseObjectivesLateMax),
   "not_measured": zod.int().min(getDashboardDivisionResponseObjectivesNotMeasuredMin).max(getDashboardDivisionResponseObjectivesNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDashboardDivisionResponseObjectivesTotalMin).max(getDashboardDivisionResponseObjectivesTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDashboardDivisionResponseObjectivesTotalMin).max(getDashboardDivisionResponseObjectivesTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardDivisionResponseObjectivesMonitoringMin).max(getDashboardDivisionResponseObjectivesMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "kpis": zod.object({
   "on_track": zod.int().min(getDashboardDivisionResponseKpisOnTrackMin).max(getDashboardDivisionResponseKpisOnTrackMax),
-  "at_risk": zod.int().min(getDashboardDivisionResponseKpisAtRiskMin).max(getDashboardDivisionResponseKpisAtRiskMax),
   "late": zod.int().min(getDashboardDivisionResponseKpisLateMin).max(getDashboardDivisionResponseKpisLateMax),
   "not_measured": zod.int().min(getDashboardDivisionResponseKpisNotMeasuredMin).max(getDashboardDivisionResponseKpisNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDashboardDivisionResponseKpisTotalMin).max(getDashboardDivisionResponseKpisTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDashboardDivisionResponseKpisTotalMin).max(getDashboardDivisionResponseKpisTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardDivisionResponseKpisMonitoringMin).max(getDashboardDivisionResponseKpisMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "projects": zod.object({
   "on_track": zod.int().min(getDashboardDivisionResponseProjectsOnTrackMin).max(getDashboardDivisionResponseProjectsOnTrackMax),
-  "at_risk": zod.int().min(getDashboardDivisionResponseProjectsAtRiskMin).max(getDashboardDivisionResponseProjectsAtRiskMax),
   "late": zod.int().min(getDashboardDivisionResponseProjectsLateMin).max(getDashboardDivisionResponseProjectsLateMax),
   "not_measured": zod.int().min(getDashboardDivisionResponseProjectsNotMeasuredMin).max(getDashboardDivisionResponseProjectsNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDashboardDivisionResponseProjectsTotalMin).max(getDashboardDivisionResponseProjectsTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDashboardDivisionResponseProjectsTotalMin).max(getDashboardDivisionResponseProjectsTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardDivisionResponseProjectsMonitoringMin).max(getDashboardDivisionResponseProjectsMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "overdue_task_count": zod.int().min(getDashboardDivisionResponseOverdueTaskCountMin).max(getDashboardDivisionResponseOverdueTaskCountMax).describe('Open tasks (backlog, todo, in_progress, review, blocked) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.'),
   "top_objectives": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopObjectivesItemNameMax),
   "achievement": zod.number().min(getDashboardDivisionResponseTopObjectivesItemAchievementMin).max(getDashboardDivisionResponseTopObjectivesItemAchievementMax).nullable().describe('Objective achievement with each KPI capped at 120. Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.')
-})).max(getDashboardDivisionResponseTopObjectivesMax).describe('Objectives of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /objectives?division_id=&year=&risk=`.'),
+  "risk": zod.enum(['on_track', 'late']).describe('Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.')
+})).max(getDashboardDivisionResponseTopObjectivesMax).describe('Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`.'),
   "top_kpis": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemNameMax),
   "objective_id": zod.uuid(),
   "objective_name": zod.string().max(getDashboardDivisionResponseTopKpisItemObjectiveNameMax),
   "achievement": zod.number().min(getDashboardDivisionResponseTopKpisItemAchievementMin).max(getDashboardDivisionResponseTopKpisItemAchievementMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
+  "risk": zod.enum(['on_track', 'late']).describe('Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneNameMax).describe('Display name.'),
@@ -399,14 +367,14 @@ export const GetDashboardDivisionResponse = zod.object({
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneTeamsItemNameMax)
 })).max(getDashboardDivisionResponseTopKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()])
-})).max(getDashboardDivisionResponseTopKpisMax).describe('KPIs of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /kpis?division_id=&year=&risk=`.'),
+})).max(getDashboardDivisionResponseTopKpisMax).describe('KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`.'),
   "top_projects": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopProjectsItemNameMax),
   "start_date": zod.iso.date().max(getDashboardDivisionResponseTopProjectsItemStartDateMax),
   "finish_date": zod.iso.date().max(getDashboardDivisionResponseTopProjectsItemFinishDateMax),
   "progress": zod.number().min(getDashboardDivisionResponseTopProjectsItemProgressMin).max(getDashboardDivisionResponseTopProjectsItemProgressMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
+  "risk": zod.enum(['on_track', 'late']).describe('Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
   "task_count": zod.int().min(getDashboardDivisionResponseTopProjectsItemTaskCountMin).max(getDashboardDivisionResponseTopProjectsItemTaskCountMax),
   "done_count": zod.int().min(getDashboardDivisionResponseTopProjectsItemDoneCountMin).max(getDashboardDivisionResponseTopProjectsItemDoneCountMax)
 })).max(getDashboardDivisionResponseTopProjectsMax),
@@ -430,7 +398,7 @@ export const GetDashboardDivisionResponse = zod.object({
   "measured_kpi_count": zod.int().min(getDashboardDivisionResponseMeasuredKpiCountMin).max(getDashboardDivisionResponseMeasuredKpiCountMax).describe('Scored KPIs of `year` with an achievement.'),
   "scored_kpi_count": zod.int().min(getDashboardDivisionResponseScoredKpiCountMin).max(getDashboardDivisionResponseScoredKpiCountMax).describe('Non-monitoring KPIs of `year`.'),
   "kpis_checkin_overdue": zod.int().min(getDashboardDivisionResponseKpisCheckinOverdueMin).max(getDashboardDivisionResponseKpisCheckinOverdueMax).describe('Of `kpis_needing_checkin`: KPIs with `checkin_overdue`.')
-}).describe('Top lists hold at most 10 items whose risk is `late` or `at_risk` (late first, then the largest gap between elapsed time and progress); counts cover everything.')
+}).describe('Top lists hold at most 10 items whose risk is `late`, lowest progress first; counts cover everything.')
 
 /**
  * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.

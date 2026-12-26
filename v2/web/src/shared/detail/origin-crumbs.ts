@@ -6,7 +6,7 @@ import { areaOfOrigin, listPathOfOrigin, type NavigationOrigin } from "@/app/nav
 import { useSession } from "@/app/session";
 import { areasFor, type Area } from "@/app/shell/shell-model";
 import { useNavigationOrigin } from "@/app/shell/use-page-title";
-import type { DetailCrumb } from "@/shared/detail/detail-page";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 import { recallListSearch } from "@/shared/lib/list-memory";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 

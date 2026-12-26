@@ -1,7 +1,7 @@
 # Pesan, tombol, dan status
 
 Bagian ini melengkapi [Penulisan UI](ui-writing.md) untuk teks kosong, error, konfirmasi, toast,
-tombol, menu, judul, serta progres, tenggat, dan risiko.
+tombol, menu, judul, serta progres, tenggat, dan tanda Terlambat.
 
 ## Teks kosong, error, konfirmasi, dan toast
 
@@ -128,62 +128,58 @@ aksi. Kapan memakai konfirmasi atau Urungkan diatur di
   [Primer content](https://primer.style/product/getting-started/foundations/content/).
 - **Status**: V
 
-## Progres, tenggat, dan risiko
+## Progres, tenggat, dan tanda Terlambat
 
-### Progres dan risiko adalah dua elemen terpisah
+### Progres dan Terlambat adalah dua elemen terpisah
 
 - **Lakukan**: progres berupa angka dengan satuan dan target (`3 of 8 KPIs` / `3 dari 8 KPI`,
-  `62%`). Risiko berupa badge kata tetap dengan ikon di sebelahnya.
-- **Jangan**: `62% (at risk)` / `62% (berisiko)` sebagai satu teks; bar progres merah sebagai
-  satu-satunya tanda risiko.
-- **Cek**: di kartu objective dan project, progres dan risiko bisa dibaca terpisah, dan risiko tetap
+  `62%`). **Terlambat** berupa badge dengan ikon di samping nama.
+- **Jangan**: `62% (late)` / `62% (terlambat)` sebagai satu teks; bar progres merah sebagai
+  satu-satunya tanda terlambat.
+- **Cek**: di kartu objective dan project, progres dan Terlambat bisa dibaca terpisah, dan Terlambat tetap
   terbaca dalam mode grayscale.
 - **Sumber**: [Asana progress and status](https://help.asana.com/s/article/progress-status-and-connecting-work-to-goals?language=en_US),
   Linear updates, [Atlassian lozenge](https://atlassian.design/components/lozenge/usage).
 - **Status**: V
 
-### Set kata risiko kecil dan tetap
+### Hanya tanda Terlambat
 
-- **Lakukan**: hanya `On track` / `Sesuai rencana`, `At risk` / `Berisiko`, dan `Late` / `Terlambat`,
-  selalu berupa kata, warna, dan ikon: centang untuk sesuai rencana, segitiga peringatan untuk
-  berisiko, jam untuk terlambat, dan garis datar untuk belum terukur (`risk-counts.tsx` di
-  `src/features/dashboard`). Keadaan tanpa data memakai label netral abu-abu `Not measured
-  yet` / `Belum terukur`.
-- **Jangan**: label baru per layar (`Critical` / `Kritis`, `Warning` / `Waspada`); warna tanpa kata.
-- **Cek**: kumpulkan semua label risiko di dashboard, divisi, objective, dan project; hanya set yang
-  sama yang dipakai.
-- **Sumber**: Linear updates, Asana progress and status,
-  [Atlassian goal status](https://support.atlassian.com/platform-experiences/docs/use-goal-status-to-track-objectives-and-key-results/),
-  [15Five objectives status report](https://success.15five.com/hc/en-us/articles/360037230592-Objectives-dashboard-reports).
-- **Status**: V
+- **Lakukan**: KPI, objective, dan proyek yang terlambat memakai `Late` / `Terlambat` di samping nama, berupa
+  kata, warna, dan ikon jam (`LateBadge` di `src/shared/display/status-badge.tsx`). Yang tidak terlambat tidak
+  memakai tanda. Capaian yang belum terukur tampil sebagai "–"
+  ([0071](../decisions/0071-tanpa-tanda-berisiko.md)).
+- **Jangan**: kata untuk keadaan baik (`On track` / `Sesuai rencana`); kolom `Risk` / `Risiko`; label baru per
+  layar (`Critical` / `Kritis`, `Warning` / `Waspada`); warna tanpa kata.
+- **Cek**: di dashboard, divisi, objective, dan project, satu-satunya tanda adalah **Terlambat**.
+- **Status**: Aturan proyek
 
-### Cara hitung risiko dan tenggat ada di bantuan
+### Cara hitung Terlambat dan tenggat ada di bantuan
 
 - **Lakukan**: ambang, pita nilai, dan jendela waktu (mis. "segera jatuh tempo" = N hari) ditulis di
   popover **?** atau halaman bantuan (lihat
   [Aturan sistem di tooltip, popover, atau halaman bantuan](ui-writing.md#aturan-sistem-di-tooltip-popover-atau-halaman-bantuan)),
   dengan angka yang sama dengan yang dipakai API.
 - **Jangan**: aturan hitung sebagai kalimat permanen di kartu atau dashboard.
-- **Cek**: setiap badge risiko dan chip tenggat punya jalan ke aturannya, dan tidak ada paragraf
+- **Cek**: setiap layar dengan badge Terlambat atau chip tenggat punya jalan ke aturannya, dan tidak ada paragraf
   aturan di layar.
 - **Sumber**: Atlassian goal status, Atlassian Focus insights, Linear updates.
 - **Status**: V
 
-### State tanggal dipisah dari status risiko
+### Tenggat tugas dipisah dari tanda Terlambat
 
 - **Lakukan**: `Overdue by 3 days` / `Terlambat 3 hari` dan `No update` / `Belum diperbarui` sebagai
   chip tanggal tersendiri, dengan jendela tetap yang didokumentasikan.
-- **Jangan**: menggabungkan state tanggal ke status risiko tanpa aturan yang diumumkan.
-- **Cek**: filter tanggal dan filter risiko adalah kontrol terpisah; chip tanggal tidak memakai warna
-  badge risiko.
+- **Jangan**: menggabungkan state tanggal ke tanda Terlambat tanpa aturan yang diumumkan.
+- **Cek**: filter tanggal dan filter Terlambat adalah kontrol terpisah; chip tanggal tidak memakai warna
+  badge Terlambat.
 - **Sumber**: Linear updates,
   [15Five navigate the objectives tab](https://success.15five.com/hc/en-us/articles/360032868252-Navigate-the-Objectives-tab),
   Atlassian Focus insights.
 - **Status**: V
 
-Enum risiko API (`on_track`, `at_risk`, `late`) memasukkan "terlambat" ke status risiko, dan nilainya
-dihitung sistem, bukan dipilih user. Selama enum itu dipakai, aturan hitungnya wajib
-tersedia di bantuan, dan kata `Terlambat` dipakai untuk dua konsep: tenggat task dan risiko.
+API menghitung nilai `late` (`risk` dan `risk_status`); web hanya menampilkan nilai itu. Kata `Terlambat` dipakai
+untuk dua konsep: tenggat tugas, dan KPI, objective, atau proyek yang lewat akhir tanpa selesai. Aturannya ada di
+bantuan.
 
 ### Pengingat berisi jumlah dan satu aksi
 

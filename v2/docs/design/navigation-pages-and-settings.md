@@ -178,6 +178,28 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 
 ## Konsistensi antarlayar
 
+### Satu susunan halaman
+
+Keputusan: [0070](../decisions/0070-satu-susunan-untuk-semua-halaman.md). Dokumen Pengetahuan yang terbuka
+di editor dan halaman masuk punya susunan sendiri.
+
+- **Lakukan**: setiap halaman memakai `PageFrame` (`src/shared/components/page-frame.tsx`).
+  - **Bar** 48 px yang menempel di atas: tombol navigasi (bila ada), tautan kembali, dan judul di kiri;
+    pilihan (mis. **Tahun**), tombol panel, aksi utama, dan **⋯** di kanan. Di ponsel aksi utama berupa ikon
+    dengan nama aksesibel yang sama.
+  - **Tab** halaman saudara tepat di bawah bar.
+  - **Isi** selebar layar dengan jarak tepi 16 px. Form dan pengaturan paling lebar 768 px, rata kiri dengan
+    judul. Detail project, objective, dan KPI satu kolom di tengah, paling lebar 1.152 px. Papan memakai
+    seluruh lebar.
+  - **Daftar dan tabel** dalam kartu putih. Papan task langsung di latar halaman.
+  - **Baris alat**: pencarian di kiri dan satu tombol **Filter** di kanan (`ListToolbar`). Filter aktif tampil
+    sebagai chip di bawahnya.
+- **Jangan**: `<h1>` atau jarak tepi buatan sendiri; deretan pilihan filter; tabel dua kolom yang
+  direntangkan sampai nilainya jauh dari namanya; judul halaman di atas pesan **Halaman tidak tersedia**.
+- **Cek**: buka dua halaman bergantian. Judul, tepi isi, dan tombol **Filter** ada di tempat yang sama. ESLint
+  menolak `<h1>` di luar berkas bingkai.
+- **Status**: Aturan proyek
+
 ### Hal yang sama memakai pola yang sama
 
 - **Lakukan**: halaman sejenis (daftar, detail, pengaturan) memakai kerangka yang sama: posisi

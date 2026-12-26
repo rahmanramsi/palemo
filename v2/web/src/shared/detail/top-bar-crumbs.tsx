@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
-import type { DetailCrumb } from "@/shared/detail/detail-page";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 
 export function TopBarCrumbs({
   crumbs,

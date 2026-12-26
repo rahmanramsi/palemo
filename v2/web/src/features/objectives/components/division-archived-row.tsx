@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast-manager";
 import { unarchiveDivisionAction } from "@/features/org/mutations";
 import { fetchLatestDivision, invalidateDivisionLists } from "@/features/org/queries";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { ArchivedBadge } from "@/shared/display/archived-badge";
 
 export function ArchivedRow({ division }: { division: Division }) {

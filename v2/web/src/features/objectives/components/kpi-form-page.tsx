@@ -1,5 +1,3 @@
-import { msg } from "@lingui/core/macro";
-import type { MessageDescriptor } from "@lingui/core";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
@@ -19,15 +17,10 @@ import { useActiveDivisionId } from "@/app/active-division";
 import { HelpPopover, LabelValue } from "@/shared/display/help-popover";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
-import { BackLink } from "@/shared/components/back-link";
-import { PageHeader } from "@/shared/components/page";
+import { PageFrame } from "@/shared/components/page-frame";
 import { formColumnClass } from "@/shared/forms/form-page";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
-import {
-  isRecordId,
-  isUnavailableError,
-  useRecordPageDocumentTitle,
-} from "@/shared/detail/detail-nav";
+import { isRecordId, isUnavailableError } from "@/shared/detail/detail-nav";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
 import { useDivisionArea } from "@/features/objectives/division-area";
 
@@ -36,23 +29,32 @@ const editRoute = getRouteApi("/_app/objectives/$objectiveId/kpis/$kpiId/edit");
 
 function Frame({
   title,
+  documentTitle,
   objectiveId,
   objectiveName,
   children,
 }: {
-  title: MessageDescriptor;
+  title: string;
+  documentTitle?: string | undefined;
   objectiveId: string;
   objectiveName?: string | undefined;
   children: ReactNode;
 }) {
+  const { t } = useLingui();
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <BackLink to="/objectives/$objectiveId" params={{ objectiveId }} className="mb-0">
-        {objectiveName ?? <Trans>Objective</Trans>}
-      </BackLink>
-      <PageHeader title={title} />
+    <PageFrame
+      title={title}
+      documentTitle={documentTitle}
+      crumbs={[
+        {
+          label: objectiveName ?? t`Objective`,
+          link: { to: "/objectives/$objectiveId", params: { objectiveId } },
+        },
+      ]}
+      width="form"
+    >
       {children}
-    </div>
+    </PageFrame>
   );
 }
 
@@ -93,9 +95,6 @@ function Unavailable({ kpi = false }: { kpi?: boolean }) {
   );
 }
 
-const createTitle = msg`Add KPI`;
-const editTitle = msg`Edit KPI`;
-
 export function KpiCreatePage() {
   const { t } = useLingui();
   const { objectiveId } = newRoute.useParams();
@@ -108,7 +107,7 @@ export function KpiCreatePage() {
   if (!isRecordId(objectiveId) || isUnavailableError(objective.error)) return <Unavailable />;
   const o = objective.data;
   return (
-    <Frame title={createTitle} objectiveId={objectiveId} objectiveName={o?.name}>
+    <Frame title={t`Add KPI`} objectiveId={objectiveId} objectiveName={o?.name}>
       {objective.isPending ? (
         <FormSkeleton />
       ) : !o ? (
@@ -175,7 +174,6 @@ export function KpiEditPage() {
   const query = useKpi(kpiId);
   const objective = useObjective(objectiveId);
   const update = useUpdateKpi();
-  useRecordPageDocumentTitle(query.data?.name, t`Edit`, t`KPIs`);
 
   const error = query.error ?? objective.error;
   const kpi = query.data;
@@ -184,7 +182,12 @@ export function KpiEditPage() {
   if (!isRecordId(objectiveId) || isUnavailableError(objective.error)) return <Unavailable />;
   if (!isRecordId(kpiId) || isUnavailableError(query.error) || mismatch) return <Unavailable kpi />;
   return (
-    <Frame title={editTitle} objectiveId={objectiveId} objectiveName={o?.name}>
+    <Frame
+      title={t`Edit KPI`}
+      documentTitle={kpi ? [kpi.name, t`Edit`, t`KPIs`].join(" – ") : undefined}
+      objectiveId={objectiveId}
+      objectiveName={o?.name}
+    >
       {query.isPending || objective.isPending ? (
         <FormSkeleton />
       ) : !kpi || !o ? (

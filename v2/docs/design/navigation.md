@@ -191,7 +191,8 @@ Format penyimpanannya ada di
 ### Sidebar dua level dan breadcrumb di level ketiga
 
 - **Lakukan**: panel paling banyak dua level hierarki dan tidak disembunyikan secara default di
-  desktop. Halaman yang lebih dalam dari dua level menampilkan breadcrumb di atas judul halaman.
+  desktop. Halaman yang lebih dalam dari dua level menampilkan breadcrumb di kiri judul
+  di bar, atau tautan kembali di bawah `lg`.
 - **Jangan**: grup di dalam grup di panel; halaman level ketiga tanpa breadcrumb.
 - **Cek**: buka semua bagian panel. Buka satu halaman level ketiga (mis. Project › nama project ›
   task): breadcrumb ada dan setiap segmen bisa dipilih.
@@ -222,10 +223,11 @@ Format penyimpanannya ada di
 
 ### Tautan Kembali di halaman buat dan ubah
 
-- **Lakukan**: route `new` dan `edit` menampilkan tautan Kembali di atas `<h1>`, dengan satu komponen
-  `BackLink` dan label "Kembali ke ‹halaman›" di semua formulir ([temuan UI #23](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+- **Lakukan**: route `new` dan `edit` menampilkan halaman induk di kiri judul bar (`crumbs` di `PageFrame`):
+  breadcrumb mulai `lg`, panah kembali dengan nama halaman induk untuk pembaca layar di bawahnya
+  ([0070](../decisions/0070-satu-susunan-untuk-semua-halaman.md)).
 - **Jangan**: hanya mengandalkan tombol Back browser atau tombol Batal di bawah form.
-- **Cek**: buka setiap route `new` dan `edit`; tautan Kembali terlihat tanpa scroll.
+- **Cek**: buka setiap route `new` dan `edit`; tautan ke induk terlihat tanpa scroll.
 - **Sumber**: [GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/).
 - **Status**: V
 

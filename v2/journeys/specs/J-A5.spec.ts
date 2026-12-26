@@ -5,13 +5,19 @@ test("J-A5 Mengarsipkan dan memulihkan divisi", async ({ j, page }) => {
   const division = j.uid("arsip");
   const list = () => page.getByRole("table", { name: "Divisi" });
   const row = () => list().getByRole("row").filter({ hasText: division });
-  const status = () => page.getByRole("search", { name: "Filter divisi" }).getByRole("combobox", { name: "Status" });
+  const filterButton = () => page.getByRole("search", { name: "Filter divisi" }).getByRole("button", { name: /^Filter(,|$)/ });
+  const filterPanel = () => page.getByRole("dialog", { name: "Filter divisi" });
+  const status = () => filterPanel().getByRole("combobox", { name: "Status" });
   const search = () => page.getByRole("search", { name: "Filter divisi" }).getByRole("searchbox", { name: "Cari" });
   const setStatus = async (label: "Aktif" | "Diarsipkan") => {
-    if ((await status().textContent())?.startsWith(label)) return;
-    await status().click();
-    await page.getByRole("option", { name: label, exact: true }).click();
-    await expect(status()).toHaveText(new RegExp(`^${label}`));
+    await filterButton().click();
+    if (!(await status().textContent())?.startsWith(label)) {
+      await status().click();
+      await page.getByRole("option", { name: label, exact: true }).click();
+      await expect(status()).toHaveText(new RegExp(`^${label}`));
+    }
+    await page.keyboard.press("Escape");
+    await expect(filterPanel()).toBeHidden();
   };
 
   await j.step(1, `Buat divisi "${division}"`, async () => {

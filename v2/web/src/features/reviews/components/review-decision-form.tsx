@@ -28,7 +28,7 @@ import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
 import { apiFormOptions, useApiFormErrors } from "@/shared/forms/use-api-form-errors";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
 

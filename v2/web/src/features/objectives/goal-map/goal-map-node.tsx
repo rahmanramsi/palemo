@@ -7,7 +7,7 @@ import { createContext, memo, use, type FocusEvent, type ReactNode } from "react
 import type { KpiSummary } from "@/api/generated/model/kpiSummary";
 import type { Objective } from "@/api/generated/model/objective";
 import { Button } from "@/components/ui/button";
-import { Achievement, ObjectiveRisk } from "@/features/objectives/components/objective-cells";
+import { Achievement } from "@/features/objectives/components/objective-cells";
 import type {
   GoalLayoutNode,
   KpiTreeNode,
@@ -16,9 +16,9 @@ import type {
   VisionTreeNode,
 } from "@/features/objectives/goal-map/layout";
 import type { GoalCard } from "@/features/objectives/goal-map/motion";
-import { monitoringLabel } from "@/features/objectives/labels";
+import { isKpiLate } from "@/features/objectives/components/kpi-cells";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { RiskStatusBadge, riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
+import { LateBadge, StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -221,10 +221,8 @@ function MissionNode({ node, item }: { node: GoalLayoutNode; item: MissionTreeNo
   const onAdd = actions.onAddObjective;
   const count = summary?.objective_count ?? item.children.length;
   const late = summary?.objective_risk.late ?? 0;
-  const atRisk = summary?.objective_risk.at_risk ?? 0;
   const countText = format.number(count);
   const lateText = format.number(late);
-  const atRiskText = format.number(atRisk);
   const achievement = summary?.achievement ?? null;
   return (
     <NodeFrame node={node} name={number === null ? text : `${label} · ${text}`} foldLabel={label}>
@@ -248,19 +246,10 @@ function MissionNode({ node, item }: { node: GoalLayoutNode; item: MissionTreeNo
       {summary && count > 0 ? (
         <ProgressBar value={achievement} label={t`Achievement of ${name}`} />
       ) : null}
-      {late > 0 || atRisk > 0 ? (
-        <div className="flex flex-col items-start gap-1">
-          {late > 0 ? (
-            <StatusBadge tone="late" icon={ClockIcon}>
-              {t`${lateText} of ${countText} late`}
-            </StatusBadge>
-          ) : null}
-          {atRisk > 0 ? (
-            <StatusBadge tone="at_risk" icon={AlertTriangleIcon}>
-              {t`${atRiskText} of ${countText} at risk`}
-            </StatusBadge>
-          ) : null}
-        </div>
+      {late > 0 ? (
+        <StatusBadge tone="late" icon={ClockIcon}>
+          {t`${lateText} of ${countText} late`}
+        </StatusBadge>
       ) : null}
     </NodeFrame>
   );
@@ -288,28 +277,13 @@ function ObjectiveNode({ node, item }: { node: GoalLayoutNode; item: ObjectiveTr
             {objective.name}
           </span>
         )}
+        {objective.risk_status === "late" ? <LateBadge /> : null}
         {onAdd && actions.canAddKpi(objective) ? (
           <AddButton label={t`Add KPI`} onClick={() => onAdd(objective.id)} />
         ) : null}
       </div>
       <Achievement objective={objective} />
-      <div className="flex">
-        <ObjectiveRisk objective={objective} />
-      </div>
     </NodeFrame>
-  );
-}
-
-function KpiRiskMarker({ kpi }: { kpi: KpiSummary }) {
-  const { i18n } = useLinguiRuntime();
-  if (kpi.monitoring)
-    return <span className="text-sm text-muted-foreground">{i18n._(monitoringLabel)}</span>;
-  if (kpi.risk_status === "late" || kpi.risk_status === "at_risk")
-    return <RiskStatusBadge status={kpi.risk_status} />;
-  return (
-    <span className="text-sm text-muted-foreground">
-      {i18n._(riskStatusLabels[kpi.risk_status])}
-    </span>
   );
 }
 
@@ -319,13 +293,15 @@ function KpiNode({ node, item }: { node: GoalLayoutNode; item: KpiTreeNode }) {
   const name = kpi.name;
   return (
     <NodeFrame node={node} name={name}>
-      <p className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{name}</p>
+      <div className="flex items-start gap-1">
+        <p className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
+          {name}
+        </p>
+        {isKpiLate(kpi) ? <LateBadge /> : null}
+      </div>
       {kpi.monitoring ? null : (
         <ProgressBar value={kpi.achievement} label={t`Achievement of ${name}`} />
       )}
-      <div className="flex">
-        <KpiRiskMarker kpi={kpi} />
-      </div>
     </NodeFrame>
   );
 }

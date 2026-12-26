@@ -69,7 +69,7 @@ function ShellLayout({ slots, children }: { slots: ShellFrameSlots; children: Re
         <main
           id="main"
           tabIndex={-1}
-          className="flex-1 px-4 pt-6 pb-[calc(var(--shell-bottom-h)+1.5rem)] outline-none md:px-[clamp(28px,5vw,72px)] md:pt-9 md:pb-16"
+          className="flex-1 outline-none [&:not(:has([data-slot=page-frame]))]:px-4 [&:not(:has([data-slot=page-frame]))]:pt-6 [&:not(:has([data-slot=page-frame]))]:pb-16"
         >
           <PageHeaderLeadProvider value={lead}>{children}</PageHeaderLeadProvider>
         </main>
@@ -91,7 +91,7 @@ function PageBar({ inHeader }: { inHeader: boolean }) {
     >
       <RoutePendingBar />
       {toggle ? (
-        <div className="flex h-(--shell-header-bar-h) items-center px-4 md:px-[clamp(28px,5vw,72px)]">
+        <div className="flex h-(--shell-header-bar-h) items-center px-4">
           <ShellPanelButton className="-ms-2" />
         </div>
       ) : null}

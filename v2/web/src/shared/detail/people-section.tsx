@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { initialsOf } from "@/shared/lib/initials";
 
 type Person = { id: string; name: string };
@@ -32,11 +32,13 @@ export function PeopleSection({
   members,
   reviewers,
   onManage,
+  card = false,
 }: {
   id: string;
   members: readonly Person[];
   reviewers: readonly Person[];
   onManage?: (() => void) | undefined;
+  card?: boolean;
 }) {
   const { t } = useLingui();
   const hasPeople = members.length > 0 || reviewers.length > 0;
@@ -45,7 +47,8 @@ export function PeopleSection({
     <DetailSection
       id={id}
       title={t`Members and reviewers`}
-      card
+      card={card}
+      small={!card}
       action={
         onManage ? (
           <Button

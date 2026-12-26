@@ -22,8 +22,8 @@ export const labelColors = [
 const labelTones: Record<LabelColor, StatusTone> = {
   gray: "neutral",
   blue: "info",
-  green: "on_track",
-  yellow: "at_risk",
+  green: "success",
+  yellow: "warning",
   orange: "late",
   red: "danger",
 };

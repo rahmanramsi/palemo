@@ -244,7 +244,7 @@ func kpiFrom(r kpiRow, year int, today time.Time, loc *time.Location) KPI {
 	}
 	k.Actual = progress.ActualOf(src, int(r.TasksDone), int(r.TasksTotal), ckActual)
 	k.Achievement = progress.KPIAchievementOf(baseline, target, k.Actual)
-	k.Risk = progress.KPIRiskOf(k.Achievement, year, today, k.Monitoring, src, agg, freq)
+	k.Risk = progress.KPIRisk(k.Achievement, year, today, k.Monitoring)
 	if r.Unit.Valid {
 		k.Unit = r.Unit.String
 	}

@@ -149,7 +149,7 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
           id={messageId}
           className="absolute inset-x-0 -bottom-0.5 flex h-3.5 flex-wrap justify-between gap-x-3 gap-y-1 overflow-hidden text-xs/3 whitespace-nowrap"
         >
-          <span className="text-status-at-risk">{t`Attach evidence`}</span>
+          <span className="text-status-warning">{t`Attach evidence`}</span>
           {readText ? <span className="text-muted-foreground">{readText}</span> : null}
         </p>
       ) : (
@@ -188,7 +188,7 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
               className={cn(
                 "relative",
                 lacksEvidence
-                  ? "bg-status-at-risk-bg text-status-at-risk hover:bg-status-at-risk-bg hover:text-status-at-risk aria-expanded:bg-status-at-risk-bg aria-expanded:text-status-at-risk"
+                  ? "bg-status-warning-bg text-status-warning hover:bg-status-warning-bg hover:text-status-warning aria-expanded:bg-status-warning-bg aria-expanded:text-status-warning"
                   : extras > 0
                     ? "text-tone-text"
                     : "text-muted-foreground",

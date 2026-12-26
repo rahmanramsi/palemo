@@ -106,7 +106,6 @@ agg AS (
            count(*) AS objective_count,
            avg(ob.ach) AS achievement,
            count(*) FILTER (WHERE ob.risk = 'on_track') AS on_track,
-           count(*) FILTER (WHERE ob.risk = 'at_risk') AS at_risk,
            count(*) FILTER (WHERE ob.risk = 'late') AS late,
            count(*) FILTER (WHERE ob.risk = 'not_measured') AS not_measured,
            sum(ob.kpis) AS kpis, sum(ob.scored) AS scored, sum(ob.measured) AS measured
@@ -117,7 +116,6 @@ SELECT m.id, m.position, m.text, m.archived_at,
        coalesce(agg.objective_count, 0)::integer AS objective_count,
        agg.achievement,
        coalesce(agg.on_track, 0)::integer AS on_track,
-       coalesce(agg.at_risk, 0)::integer AS at_risk,
        coalesce(agg.late, 0)::integer AS late,
        coalesce(agg.not_measured, 0)::integer AS not_measured,
        coalesce(agg.kpis, 0)::integer AS kpi_count,
@@ -149,7 +147,6 @@ type DivisionMissionSummaryRow struct {
 	ObjectiveCount   int32
 	Achievement      pgtype.Float8
 	OnTrack          int32
-	AtRisk           int32
 	Late             int32
 	NotMeasured      int32
 	KpiCount         int32
@@ -181,7 +178,6 @@ func (q *Queries) DivisionMissionSummary(ctx context.Context, arg DivisionMissio
 			&i.ObjectiveCount,
 			&i.Achievement,
 			&i.OnTrack,
-			&i.AtRisk,
 			&i.Late,
 			&i.NotMeasured,
 			&i.KpiCount,

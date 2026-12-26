@@ -34,7 +34,7 @@ supervisor divisi, manager, dan admin. Setiap perubahan tetap tercatat di audit.
 |---|---|
 | Tujuan | Memastikan pekerjaan divisinya benar dan KPI divisi tercapai. |
 | Dari task | Membagi dan memindahkan beban kerja, memeriksa hasil yang perlu diperiksa, dan melihat task terlambat. |
-| Dari KPI | Menyusun objective dan KPI divisi, melihat KPI berisiko, memberi umpan balik pada realisasi, dan mewajibkan bukti bila perlu. |
+| Dari KPI | Menyusun objective dan KPI divisi, melihat KPI yang belum diisi atau terlambat, memberi umpan balik pada realisasi, dan mewajibkan bukti bila perlu. |
 | Yang mengganggu | Angka progres yang tidak mencerminkan kenyataan, review yang menumpuk, dan tidak tahu siapa yang kelebihan beban. |
 | Journey | J-V2 sampai J-V7, J-K1, J-K5, J-K6, J-K11, J-T1 sampai J-T3 |
 
@@ -43,7 +43,7 @@ supervisor divisi, manager, dan admin. Setiap perubahan tetap tercatat di audit.
 | Aspek | Isi |
 |---|---|
 | Tujuan | Melihat kinerja semua divisi dan bertindak lebih awal bila ada risiko. |
-| Dari task | Tidak mengurus task harian; hanya menindaklanjuti yang terlambat atau berisiko. |
+| Dari task | Tidak mengurus task harian; hanya menindaklanjuti yang terlambat. |
 | Dari KPI | Angka capaian yang bisa dipercaya dan dibandingkan antardivisi dan antartahun, serta impor atau revisi target secara massal. |
 | Yang mengganggu | Angka yang bisa naik tanpa verifikasi, dan notifikasi yang terlalu banyak. |
 | Journey | J-M1 sampai J-M3, J-M6, J-R1, J-R2, J-K2, J-K9 |

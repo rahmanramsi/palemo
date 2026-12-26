@@ -130,7 +130,7 @@ export const getGetDashboardOverviewUrl = (params?: GetDashboardOverviewParams,)
 }
 
 /**
- * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+ * Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -181,7 +181,7 @@ export type GetDashboardOverviewQueryError = ErrorType<InvalidCursorResponse | U
 
 
 /**
- * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+ * Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -198,7 +198,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+ * Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -215,7 +215,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+ * Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -226,7 +226,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
+ * Per visible division: objective and KPI achievement and on_track/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
@@ -266,7 +266,7 @@ export const getGetDashboardDivisionUrl = (divisionId: string,
 }
 
 /**
- * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
@@ -319,7 +319,7 @@ export type GetDashboardDivisionQueryError = ErrorType<InvalidCursorResponse | U
 
 
 /**
- * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
@@ -336,7 +336,7 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
@@ -353,7 +353,7 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
@@ -364,7 +364,7 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
+ * Achievement, risk counts and the top (at most 10 each) late KPIs, objectives and active projects, plus the most overdue open tasks.
  * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)

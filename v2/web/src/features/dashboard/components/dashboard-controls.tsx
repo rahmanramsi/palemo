@@ -46,11 +46,7 @@ export function YearSelect({
   );
 }
 
-export function AsOfLine({
-  data,
-}: {
-  data: { as_of: string; year: number; year_elapsed_percent: number } | undefined;
-}) {
+export function AsOfLine({ data }: { data: { as_of: string; year: number } | undefined }) {
   const { t } = useLingui();
   const format = useFormat();
   if (!data || data.as_of === todayInZone(format.timeZone))

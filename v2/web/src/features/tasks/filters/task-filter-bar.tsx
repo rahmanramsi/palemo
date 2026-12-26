@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 
 import type { TaskDue, TaskSort } from "@/features/tasks/filters/filter-model";
 import { FilterButton } from "@/shared/data-table/filter-button";
-import { FilterChips, type FilterChip } from "@/shared/data-table/filter-chips";
+import type { FilterChip } from "@/shared/data-table/filter-chips";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
+import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { SelectField } from "@/shared/forms/select-field";
 
@@ -40,19 +41,22 @@ export function TaskFilterBar({
 }) {
   const { t } = useLingui();
   return (
-    <div role="search" aria-label={label} className="grid gap-2" data-task-filters="">
-      <div className="flex flex-wrap items-end gap-2">
-        {leading}
-        <ListSearchBox
-          q={q}
-          maxLength={200}
-          placeholder={t`Title or number`}
-          className="grid min-w-0 flex-1 basis-48 gap-1.5 sm:max-w-xs"
-        />
-        <TaskFilterButton count={chips.length} panel={panel} />
-        {trailing}
-      </div>
-      <FilterChips chips={chips} />
+    <div data-task-filters="">
+      <ListToolbar
+        label={label}
+        leading={leading}
+        trailing={trailing}
+        search={<ListSearchBox q={q} maxLength={200} placeholder={t`Title or number`} />}
+        filter={{
+          title: t`Filter tasks`,
+          chips,
+          fields: (
+            <div className="contents" data-task-filter-panel="">
+              {panel}
+            </div>
+          ),
+        }}
+      />
     </div>
   );
 }

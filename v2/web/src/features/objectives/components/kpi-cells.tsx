@@ -1,15 +1,15 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { BotIcon, ClockIcon, EyeIcon } from "lucide-react";
+import { BotIcon, ClockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
-import { directionLabels, monitoringLabel } from "@/features/objectives/labels";
+import { directionLabels } from "@/features/objectives/labels";
 import { KpiTrendIndicator } from "@/features/objectives/components/kpi-trend";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { RiskStatusBadge, riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
+import { LateBadge, nameWithBadgeClass, StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { PicAvatars } from "@/shared/display/pic-avatars";
@@ -60,20 +60,11 @@ export function KpiCheckinState({ kpi, className }: { kpi: Kpi; className?: stri
     );
   if (kpi.needs_checkin)
     return (
-      <StatusBadge tone="at_risk" icon={ClockIcon} {...(className ? { className } : {})}>
+      <StatusBadge tone="warning" icon={ClockIcon} {...(className ? { className } : {})}>
         {t`Actual due`}
       </StatusBadge>
     );
   return null;
-}
-
-export function MonitoringBadge({ className }: { className?: string }) {
-  const { i18n } = useLinguiRuntime();
-  return (
-    <StatusBadge tone="neutral" icon={EyeIcon} {...(className ? { className } : {})}>
-      {i18n._(monitoringLabel)}
-    </StatusBadge>
-  );
 }
 
 export function KpiAchievement({ kpi }: { kpi: Kpi }) {
@@ -84,39 +75,14 @@ export function KpiAchievement({ kpi }: { kpi: Kpi }) {
   );
 }
 
-export function KpiScore({
-  kpi,
-  monitoringLabelVisible = true,
-}: {
-  kpi: Kpi;
-  monitoringLabelVisible?: boolean;
-}) {
+export function KpiScore({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
-  if (kpi.monitoring)
-    return (
-      <span className={monitoringLabelVisible ? "sr-only" : "text-sm text-muted-foreground"}>
-        {t`Not scored`}
-      </span>
-    );
+  if (kpi.monitoring) return <span className="sr-only">{t`Not scored`}</span>;
   return <KpiAchievement kpi={kpi} />;
 }
 
-export function KpiRisk({ kpi, className }: { kpi: Kpi; className?: string }) {
-  if (kpi.monitoring) return <MonitoringBadge {...(className ? { className } : {})} />;
-  return <RiskStatusBadge status={kpi.risk_status} />;
-}
-
-export function KpiRiskMark({ kpi }: { kpi: Kpi }) {
-  const { i18n } = useLinguiRuntime();
-  if (kpi.monitoring)
-    return <span className="text-sm text-muted-foreground">{i18n._(monitoringLabel)}</span>;
-  if (kpi.risk_status === "late" || kpi.risk_status === "at_risk")
-    return <RiskStatusBadge status={kpi.risk_status} />;
-  return (
-    <span className="text-sm text-muted-foreground">
-      {i18n._(riskStatusLabels[kpi.risk_status])}
-    </span>
-  );
+export function isKpiLate(kpi: Pick<Kpi, "monitoring" | "risk_status">): boolean {
+  return !kpi.monitoring && kpi.risk_status === "late";
 }
 
 export function KpiActualCompact({ kpi }: { kpi: Kpi }) {
@@ -147,13 +113,16 @@ export function KpiName({
   const weight = format.percent(kpi.weight);
   return (
     <span className="grid min-w-0 gap-0.5">
-      {link ? (
-        <KpiLink kpiId={kpi.id} className="font-medium">
-          {kpi.name}
-        </KpiLink>
-      ) : (
-        <span className="font-medium [overflow-wrap:anywhere]">{kpi.name}</span>
-      )}
+      <span className={nameWithBadgeClass}>
+        {link ? (
+          <KpiLink kpiId={kpi.id} className="font-medium">
+            {kpi.name}
+          </KpiLink>
+        ) : (
+          <span className="font-medium [overflow-wrap:anywhere]">{kpi.name}</span>
+        )}
+        {isKpiLate(kpi) ? <LateBadge /> : null}
+      </span>
       {plain ? null : (
         <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs font-normal text-muted-foreground">
           <span>{i18n._(directionLabels[kpi.direction])}</span>
@@ -262,24 +231,21 @@ export function KpiCard({
   actions,
   weightSlot,
   checkinAction,
-  showRisk = true,
 }: {
   kpi: Kpi;
   actions?: ReactNode;
   weightSlot?: ReactNode;
   checkinAction?: ReactNode;
-  showRisk?: boolean;
 }) {
   const { t } = useLingui();
   const checkins = kpi.actual_source === "checkins";
-  const risk = showRisk ? <KpiRiskMark kpi={kpi} /> : null;
   return (
     <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
         <KpiName kpi={kpi} plain />
         {actions}
       </div>
-      <KpiScore kpi={kpi} monitoringLabelVisible={showRisk} />
+      <KpiScore kpi={kpi} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">{checkins ? t`Actual to date` : t`Actual`}</dt>
         <dd className="min-w-0 text-right">
@@ -296,12 +262,7 @@ export function KpiCard({
           </>
         ) : null}
       </dl>
-      {risk || checkinAction ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {risk}
-          {checkinAction}
-        </div>
-      ) : null}
+      {checkinAction ? <div className="flex justify-end">{checkinAction}</div> : null}
     </div>
   );
 }

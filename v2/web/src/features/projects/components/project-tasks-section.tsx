@@ -4,6 +4,7 @@ import { EllipsisIcon, UserPlusIcon } from "lucide-react";
 import { Suspense, useRef, useState, type ReactNode } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { useListBoardColumns } from "@/api/generated/endpoints/projects/projects";
 import type { Task } from "@/api/generated/model/task";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import {
   PROJECT_TASKS_PREVIEW,
   useProjectTasks,
 } from "@/features/projects/queries";
+import { useDivisionLabels } from "@/features/tasks/labels/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
 import type { FilterChip } from "@/shared/data-table/filter-chips";
@@ -28,6 +30,8 @@ import type { PageSize } from "@/shared/lib/search";
 import { cn } from "@/shared/lib/utils";
 import { ViewAllLabel, viewAllLinkClass } from "@/shared/detail/view-all-link";
 import { PicAvatars } from "@/shared/display/pic-avatars";
+import { TaskBoardMenu } from "@/features/tasks/board/board-menu";
+import type { BoardBarDialog } from "@/features/tasks/board/board-model";
 import { TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
 import { TaskStatus } from "@/api/generated/model/taskStatus";
 import type { UserSummary } from "@/api/generated/model/userSummary";
@@ -164,6 +168,9 @@ export function ProjectTasksSection({
 }) {
   const { t, i18n } = useLingui();
   const board = search.view === "board";
+  const [boardDialog, setBoardDialog] = useState<BoardBarDialog | null>(null);
+  const labels = useDivisionLabels(board ? divisionId : undefined);
+  const columns = useListBoardColumns(projectId, { query: { enabled: board } });
   const labelDivisions = [divisionId];
   const picName = usePicName(search.pic, people);
   const labelName = useLabelName(labelDivisions, search.label);
@@ -212,6 +219,17 @@ export function ProjectTasksSection({
           label={t`Filter tasks`}
           q={search.q}
           leading={<TaskViewSwitch view={board ? "board" : "list"} />}
+          trailing={
+            board ? (
+              <TaskBoardMenu
+                label={t`Board options`}
+                showRejected={search.rejected === "show"}
+                canManageLabels={labels.data?.can_manage === true}
+                canEditColumns={assignable && columns.data?.can_manage === true}
+                onDialog={setBoardDialog}
+              />
+            ) : null
+          }
           panel={
             <>
               <PicFilterField value={search.pic} people={people} />
@@ -232,6 +250,7 @@ export function ProjectTasksSection({
             scope={{ division_id: divisionId, project_id: projectId }}
             label={t`Tasks of this project`}
             showRejected={search.rejected === "show"}
+            bar={{ dialog: boardDialog, onClose: () => setBoardDialog(null) }}
             filters={filters}
           />
         ) : null}
@@ -242,33 +261,37 @@ export function ProjectTasksSection({
             errorTitle={t`Tasks couldn’t be loaded`}
             query={tableQuery}
             getRowKey={(task) => task.id}
+            skeletonRows={Math.max(1, Math.min(total, PROJECT_TASKS_PREVIEW))}
             paginationLabel={t`Task pages`}
             columns={[
               {
                 id: "title",
                 header: t`Task`,
-                width: "20rem",
+                minWidth: "14rem",
                 rowHeader: true,
                 cell: (task) => <TaskLink task={task} />,
               },
               {
                 id: "status",
                 header: t`Status`,
-                width: "10rem",
+                width: "7.5rem",
+                grow: 12,
                 skeletonWidth: "5rem",
                 cell: (task) => <TaskStatusMark status={task.status} showTodo />,
               },
               {
                 id: "assignee",
                 header: t`PIC`,
-                width: "10rem",
+                width: "11rem",
+                grow: 20,
                 skeletonWidth: "6rem",
                 cell: (task) => <AssigneeCell task={task} assignable={assignable} />,
               },
               {
                 id: "due",
                 header: t`Due`,
-                width: "7.5rem",
+                width: "11.5rem",
+                grow: 16,
                 skeletonWidth: "6rem",
                 cell: (task) => (
                   <DueDate

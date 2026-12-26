@@ -11,10 +11,8 @@ import { useDivisionDetail } from "@/features/objectives/queries";
 import { currentYear } from "@/features/objectives/year";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
-import { PageTitleRow } from "@/shared/components/page-header-lead";
+import { PageFrame } from "@/shared/components/page-frame";
 import { isUnavailableError } from "@/shared/detail/detail-nav";
-import { detailHeadingClass } from "@/shared/detail/detail-page";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
 
 const routeApi = getRouteApi("/_app/division/");
@@ -46,14 +44,7 @@ export function DivisionPageProblem({
     );
   }
   return (
-    <div className="grid gap-6 md:gap-8">
-      <header className="grid min-w-0 grid-cols-1 gap-2">
-        <PageTitleRow>
-          <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
-            {areaName}
-          </h1>
-        </PageTitleRow>
-      </header>
+    <PageFrame title={areaName}>
       {!divisionId ? (
         <EmptyState kind="no-data" title={t`No division yet`} />
       ) : (
@@ -63,7 +54,7 @@ export function DivisionPageProblem({
           onRetry={() => void division.refetch()}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }
 

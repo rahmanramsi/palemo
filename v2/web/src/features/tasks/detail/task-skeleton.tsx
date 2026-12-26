@@ -5,7 +5,7 @@ import { TaskFrame } from "@/features/tasks/detail/task-frame";
 import { titleClass } from "@/features/tasks/inline/task-title-editor";
 import type { KnownTask } from "@/features/tasks/known-task";
 import { useOpenedFromBack } from "@/features/tasks/opened-from";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { noteSkeletonHeadingFocus } from "@/shared/detail/detail-nav";
 import { cn } from "@/shared/lib/utils";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";

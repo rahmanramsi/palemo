@@ -53,15 +53,19 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
     await zone.getByRole("button", { name: "Simpan zona waktu" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Ubah zona waktu menjadi ${ZONES[id]!.title}?` });
     await expect(confirm).toBeVisible();
-    await expect(confirm.getByText("Tanggal hari ini, tenggat, tampilan mingguan, dan risiko mengikuti zona baru untuk semua orang sampai diubah kembali.")).toBeVisible();
+    await expect(confirm.getByText("Tanggal hari ini, tenggat, tampilan mingguan, dan tanda Terlambat mengikuti zona baru untuk semua orang sampai diubah kembali.")).toBeVisible();
     await confirm.getByRole("button", { name: "Simpan zona waktu" }).click();
     await expect(confirm).toBeHidden();
   };
   const openOrgAuditEvents = async () => {
     await j.nav("Log audit");
     await expect(page.getByRole("heading", { level: 1, name: "Log audit" })).toBeVisible();
-    await page.getByRole("search", { name: "Filter peristiwa audit" }).getByRole("combobox", { name: "Tipe entitas" }).click();
+    await page.getByRole("search", { name: "Filter peristiwa audit" }).getByRole("button", { name: /^Filter(,|$)/ }).click();
+    const filterPanel = page.getByRole("dialog", { name: "Filter peristiwa audit" });
+    await filterPanel.getByRole("combobox", { name: "Tipe entitas" }).click();
     await page.getByRole("option", { name: "Organisasi", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(filterPanel).toBeHidden();
     await j.settle();
     await expect(settingsEvents().first()).toBeVisible();
   };

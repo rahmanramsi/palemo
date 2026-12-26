@@ -136,7 +136,7 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 		{"not_measured A", inA + "&risk=not_measured", f.cookie, sortedStrings(kpiA1)},
 		{"not_measured B", inB + "&risk=not_measured", f.cookie, sortedStrings(kpiB)},
 		{"on_track", inA + "&risk=on_track", f.cookie, sortedStrings(kpiA2)},
-		{"at_risk excludes unmeasured", inA + "&risk=at_risk", f.cookie, []string{}},
+		{"late excludes unmeasured", inA + "&risk=late", f.cookie, []string{}},
 		{"staff not_measured", inA + "&risk=not_measured", staffC, sortedStrings(kpiA1)},
 	}
 	for _, tc := range cases {
@@ -220,7 +220,6 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	}
 	type counts struct {
 		OnTrack     int `json:"on_track"`
-		AtRisk      int `json:"at_risk"`
 		Late        int `json:"late"`
 		NotMeasured int `json:"not_measured"`
 		Total       int `json:"total"`
@@ -252,7 +251,7 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	var kpis, kpisNotMeasured, objectives int
 	for _, d := range ov.Divisions {
 		for _, c := range []counts{d.Objectives, d.KPIs} {
-			if c.Total != c.OnTrack+c.AtRisk+c.Late+c.NotMeasured {
+			if c.Total != c.OnTrack+c.Late+c.NotMeasured {
 				t.Errorf("total is not the sum of the counts: %+v", c)
 			}
 		}

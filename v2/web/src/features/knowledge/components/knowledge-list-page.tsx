@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
@@ -36,20 +35,21 @@ import {
 import { useKnowledgeList, useRecentKnowledge } from "@/features/knowledge/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { LoadingStatus } from "@/shared/async/skeletons";
-import { PageHeader } from "@/shared/components/page";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
+import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
+import { cn } from "@/shared/lib/utils";
 
-const title = msg`Knowledge`;
-
-function NewDocumentButton() {
+function NewDocumentButton({ inBar = false }: { inBar?: boolean }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const { start, importWord, cancelImport, pending } = useNewDocument();
   const trigger = useRef<HTMLButtonElement>(null);
   const wordFile = useRef<HTMLInputElement>(null);
   const importing = pending === "word";
+  const label = importing ? t`Importing…` : pending ? t`Creating…` : t`New document`;
   return (
     <>
       {importing ? (
@@ -69,12 +69,25 @@ function NewDocumentButton() {
         <DropdownMenuTrigger
           ref={trigger}
           render={
-            <Button className="pointer-coarse:h-11" aria-disabled={pending !== null || undefined} />
+            <Button
+              className={inBar ? barActionSizeClass : "pointer-coarse:h-11"}
+              aria-disabled={pending !== null || undefined}
+            />
           }
         >
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
-          {importing ? t`Importing…` : pending ? t`Creating…` : t`New document`}
-          <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
+          {inBar ? (
+            <BarActionLabel icon={PlusIcon} label={label} />
+          ) : (
+            <>
+              <PlusIcon aria-hidden="true" data-icon="inline-start" />
+              {label}
+            </>
+          )}
+          <ChevronDownIcon
+            aria-hidden="true"
+            data-icon="inline-end"
+            className={cn(inBar && "max-sm:hidden")}
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           {documentTemplates.map((template) => (
@@ -206,102 +219,106 @@ export function KnowledgeListPage() {
   );
 
   return (
-    <>
-      <PageHeader title={title} actions={access.canWrite ? writeButton : undefined} />
-
-      <div className="grid gap-4">
-        <RecentDocuments />
-        <KnowledgeFilters showDrafts={access.canWrite} />
-        {noDivision ? (
-          <EmptyState kind="no-data" title={t`No division yet`} />
-        ) : (
-          <DataTable<KnowledgeItem>
-            caption={t`Knowledge`}
-            errorTitle={t`Knowledge couldn’t be loaded`}
-            query={query}
-            getRowKey={(k) => `${rowKeyResultSet}:${k.id}`}
-            paginationLabel={t`Knowledge pages`}
-            columns={[
-              {
-                id: "title",
-                header: t`Title`,
-                rowHeader: true,
-                className: "min-w-48 md:min-w-64 max-w-96",
-                cell: (k) => (
-                  <span className="flex min-w-0 items-start gap-2">
-                    <KnowledgeLink item={k} />
-                    {k.status === "draft" ? <DraftBadge /> : null}
-                    <OpenCommentsBadge count={k.open_comment_count} />
-                  </span>
-                ),
-              },
-              {
-                id: "kind",
-                header: t`Kind`,
-                className: "xl:w-28",
-                skeletonWidth: "4rem",
-                cell: (k) => <KindBadge kind={k.kind} />,
-              },
-              ...(showDivision
-                ? [
-                    {
-                      id: "division",
-                      header: t`Division`,
-                      className: "max-w-48 wrap-anywhere xl:w-48",
-                      skeletonWidth: "6rem",
-                      cell: (k: KnowledgeItem) => <span dir="auto">{k.division_name}</span>,
-                    },
-                  ]
-                : []),
-              {
-                id: "author",
-                header: t`Created by`,
-                className: "max-w-48 wrap-anywhere xl:w-48",
-                skeletonWidth: "6rem",
-                cell: (k) => <span dir="auto">{k.author.name}</span>,
-              },
-              {
-                id: "shared",
-                header: t`Sharing`,
-                className: "xl:w-48",
-                skeletonWidth: "6rem",
-                cell: (k) => <SharedCount count={k.shares_count} />,
-              },
-              {
-                id: "updated",
-                header: t`Updated`,
-                className: "xl:w-40",
-                skeletonWidth: "5rem",
-                cell: (k) => <UpdatedAt value={k.updated_at} />,
-              },
-            ]}
-            renderCard={(k) => (
-              <div className="relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-                <div className="flex min-w-0 items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <KnowledgeLink item={k} stretched />
-                  </div>
-                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                    {k.status === "draft" ? <DraftBadge /> : null}
-                    <OpenCommentsBadge count={k.open_comment_count} />
-                    <KindBadge kind={k.kind} />
-                  </span>
+    <PageFrame title={t`Knowledge`} actions={access.canWrite ? <NewDocumentButton inBar /> : null}>
+      <RecentDocuments />
+      <KnowledgeFilters showDrafts={access.canWrite} />
+      {noDivision ? (
+        <EmptyState kind="no-data" title={t`No division yet`} />
+      ) : (
+        <DataTable<KnowledgeItem>
+          cardsBelow="container"
+          caption={t`Knowledge`}
+          errorTitle={t`Knowledge couldn’t be loaded`}
+          query={query}
+          getRowKey={(k) => `${rowKeyResultSet}:${k.id}`}
+          paginationLabel={t`Knowledge pages`}
+          columns={[
+            {
+              id: "title",
+              header: t`Title`,
+              rowHeader: true,
+              minWidth: "14rem",
+              cell: (k) => (
+                <span className="flex min-w-0 items-start gap-2">
+                  <KnowledgeLink item={k} />
+                  {k.status === "draft" ? <DraftBadge /> : null}
+                  <OpenCommentsBadge count={k.open_comment_count} />
+                </span>
+              ),
+            },
+            {
+              id: "kind",
+              header: t`Kind`,
+              width: "7rem",
+              grow: 9,
+              skeletonWidth: "4rem",
+              cell: (k) => <KindBadge kind={k.kind} />,
+            },
+            ...(showDivision
+              ? [
+                  {
+                    id: "division",
+                    header: t`Division`,
+                    width: "9rem",
+                    grow: 14,
+                    className: "wrap-anywhere",
+                    skeletonWidth: "6rem",
+                    cell: (k: KnowledgeItem) => <span dir="auto">{k.division_name}</span>,
+                  },
+                ]
+              : []),
+            {
+              id: "author",
+              header: t`Created by`,
+              width: "9rem",
+              grow: 15,
+              className: "wrap-anywhere",
+              skeletonWidth: "6rem",
+              cell: (k) => <span dir="auto">{k.author.name}</span>,
+            },
+            {
+              id: "shared",
+              header: t`Sharing`,
+              width: "8.5rem",
+              grow: 13,
+              skeletonWidth: "6rem",
+              cell: (k) => <SharedCount count={k.shares_count} />,
+            },
+            {
+              id: "updated",
+              header: t`Updated`,
+              width: "7.5rem",
+              grow: 11,
+              skeletonWidth: "5rem",
+              cell: (k) => <UpdatedAt value={k.updated_at} />,
+            },
+          ]}
+          renderCard={(k) => (
+            <div className="relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <KnowledgeLink item={k} stretched />
                 </div>
-                <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
-                  <span className="min-w-0 truncate">
-                    {showDivision ? `${k.division_name} · ` : null}
-                    {k.author.name}
-                  </span>
-                  <SharedCount count={k.shares_count} />
-                  <UpdatedAt value={k.updated_at} className="relative z-10" />
-                </p>
+                <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                  {k.status === "draft" ? <DraftBadge /> : null}
+                  <OpenCommentsBadge count={k.open_comment_count} />
+                  <KindBadge kind={k.kind} />
+                </span>
               </div>
-            )}
-            cardSkeletonClassName="h-[5.5rem]"
-            empty={empty}
-          />
-        )}
-      </div>
-    </>
+              <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
+                <span className="min-w-0 truncate">
+                  {showDivision ? `${k.division_name} · ` : null}
+                  {k.author.name}
+                </span>
+                <SharedCount count={k.shares_count} />
+                <UpdatedAt value={k.updated_at} className="relative z-10" />
+              </p>
+            </div>
+          )}
+          cardSkeletonClassName="h-[5.5rem]"
+          empty={empty}
+        />
+      )}
+    </PageFrame>
   );
 }

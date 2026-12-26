@@ -18,7 +18,7 @@ import {
   useTaskSnooze,
 } from "@/features/collaboration/snooze";
 import { markerUntil, readsTaskSnooze } from "@/features/tasks/snooze/snooze-marker-model";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { useFormat } from "@/shared/lib/format";
 

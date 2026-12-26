@@ -137,38 +137,29 @@ func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testin
 			}
 		}
 	}
-	type kr struct {
-		ach   *float64
-		year  int
-		today time.Time
-		mon   bool
-		src   progress.Source
-		agg   kpiperiod.Aggregation
-		freq  kpiperiod.Frequency
-	}
-	var kpiRisks []kr
-	for _, today := range []time.Time{progress.Date(2027, time.January, 10), progress.Date(2027, time.April, 2),
-		progress.Date(2027, time.July, 15), progress.Date(2027, time.December, 31), progress.Date(2028, time.January, 1)} {
-		for _, ach := range []*float64{nil, f(0), f(20), f(41), f(70), f(95), f(100), f(130)} {
-			for _, src := range []progress.Source{progress.SourceCheckins, progress.SourceTasksDone, progress.SourceTasksDonePercent} {
-				for _, agg := range []kpiperiod.Aggregation{kpiperiod.Sum, kpiperiod.Average, kpiperiod.Latest} {
-					for _, fr := range []kpiperiod.Frequency{kpiperiod.Monthly, kpiperiod.Quarterly, kpiperiod.Yearly} {
-						kpiRisks = append(kpiRisks, kr{ach, 2027, today, false, src, agg, fr})
-					}
+	for _, today := range []time.Time{progress.Date(2027, time.January, 10), progress.Date(2027, time.December, 31),
+		progress.Date(2028, time.January, 1)} {
+		for _, ach := range []*float64{nil, f(0), f(41), f(95), f(100), f(130)} {
+			for _, mon := range []bool{false, true} {
+				var got string
+				if err := d.App.QueryRow(ctx, `SELECT progress_kpi_risk($1, $2, $3, $4)`, ach, 2027, today, mon).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if want := progress.KPIRisk(ach, 2027, today, mon); got != string(want) {
+					t.Errorf("kpi risk(%v, %s, mon=%v): sql %s, go %s", str(ach), today.Format(time.DateOnly), mon, got, want)
 				}
 			}
-			kpiRisks = append(kpiRisks, kr{ach, 2027, today, true, progress.SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly})
 		}
 	}
-	for _, c := range kpiRisks {
-		var got string
-		if err := d.App.QueryRow(ctx, `SELECT progress_kpi_risk($1, $2, $3, $4, $5, $6, $7)`,
-			c.ach, c.year, c.today, c.mon, string(c.src), string(c.agg), string(c.freq)).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		if want := progress.KPIRiskOf(c.ach, c.year, c.today, c.mon, c.src, c.agg, c.freq); got != string(want) {
-			t.Errorf("kpi risk(%v, %s, mon=%v, %s/%s/%s): sql %s, go %s", str(c.ach), c.today.Format(time.DateOnly),
-				c.mon, c.src, c.agg, c.freq, got, want)
+	for _, p := range []*float64{nil, f(0), f(99.9), f(100)} {
+		for _, pastEnd := range []bool{false, true} {
+			var got string
+			if err := d.App.QueryRow(ctx, `SELECT progress_risk($1, $2)`, p, pastEnd).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if want := progress.Rule(p, pastEnd); got != string(want) {
+				t.Errorf("risk(%v, %v): sql %s, go %s", str(p), pastEnd, got, want)
+			}
 		}
 	}
 

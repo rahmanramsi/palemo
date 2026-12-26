@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import {
+  chooseKnowledgeFilter,
   closeEditor,
   closeSheet,
   documentCanvas,
@@ -73,11 +74,7 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
 
   await j.step(4, "Penulis: Knowledge › filter Comments = Has open comments, badge 1 comment", async () => {
     await j.nav("Knowledge");
-    const more = main.getByRole("search", { name: "Search knowledge" }).getByRole("button", { name: /^Filters\b/ });
-    await expect(more).toHaveAttribute("aria-expanded", "false");
-    await more.click();
-    await main.getByRole("combobox", { name: "Comments" }).click();
-    await page.getByRole("option", { name: "Has open comments" }).click();
+    await chooseKnowledgeFilter(page, "Comments", "Has open comments");
     const row = main.getByRole("row", { name: new RegExp(title) });
     await expect(row).toBeVisible();
     await expect(row.getByText("1 comment", { exact: true })).toBeVisible();

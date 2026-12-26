@@ -16,8 +16,8 @@ import { SessionProvider } from "../src/app/session";
 import InboxPanelSection from "../src/app/shell/inbox-section/inbox-panel-section";
 import { INBOX_PANEL_ROWS } from "../src/features/collaboration/queries";
 import { ReadingGuide } from "../src/features/objectives/components/reading-guide";
-import { DetailBreadcrumb } from "../src/shared/detail/detail-page";
 import { PeopleSection } from "../src/shared/detail/people-section";
+import { TopBarCrumbs } from "../src/shared/detail/top-bar-crumbs";
 import { DueDate } from "../src/shared/display/due-date";
 import { ProgressBar } from "../src/shared/display/progress-bar";
 import { renderHtml } from "./components/render";
@@ -58,14 +58,14 @@ describe("detail breadcrumb", () => {
   const templates = { label: "Templates", link: { to: "/projects/templates" as const } };
 
   test("keeps the current page for screen readers only", () => {
-    const html = renderInApp(<DetailBreadcrumb crumbs={[projects]} current="Website" />);
+    const html = renderInApp(<TopBarCrumbs crumbs={[projects]} current="Website" />);
     expect(html).toMatch(/<li class="sr-only" aria-current="page">Website<\/li>/);
-    expect(html).not.toContain("lucide-chevron-right");
   });
 
-  test("separates parents and leaves no chevron after the last one", () => {
-    const html = renderInApp(<DetailBreadcrumb crumbs={[projects, templates]} current="Website" />);
-    expect(count(html, "lucide-chevron-right")).toBe(1);
+  test("offers one back link to the closest parent", () => {
+    const html = renderInApp(<TopBarCrumbs crumbs={[projects, templates]} current="Website" />);
+    expect(count(html, 'aria-label="Templates"')).toBe(1);
+    expect(count(html, 'aria-label="Projects"')).toBe(0);
   });
 });
 

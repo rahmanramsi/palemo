@@ -49,11 +49,11 @@ Katalog journey yang berlaku ada di [User journey](../journeys/README.md).
 - J-V2 Memutuskan review: `POST /reviews/{id}/decision` `{approve|request_revision|reject, notes}`.
   Hanya reviewer yang berhak; tidak boleh mereview pekerjaannya sendiri; `notes` wajib untuk revisi/tolak.
 - J-V3 Beban kerja divisi per minggu: `GET /dashboard/workload?division_id=&week=` (task selesai, terbuka, terlambat per orang).
-- J-V4 KPI, objective, dan project berisiko di divisinya: `GET /objectives?risk=…`, `GET /projects?risk=at_risk|late`.
+- J-V4 KPI yang belum diisi, serta objective dan project terlambat di divisinya: `GET /kpis?needs_checkin=true`, `GET /objectives?risk=late`, `GET /projects?risk=late`.
 - J-V5 Menetapkan anggota dan reviewer: `PUT /objectives/{id}/people`, `PUT /projects/{id}/people`.
 
 ## Manager (global) — semua divisi berjalan sesuai rencana
-- J-M1 Ringkasan semua divisi: pencapaian objective/KPI, yang berisiko, project berisiko:
+- J-M1 Ringkasan semua divisi: pencapaian objective/KPI, yang terlambat, project terlambat:
   `GET /dashboard/overview?year=`.
 - J-M2 Membuat project dengan tanggal yang benar: `POST /projects` `{start_date, finish_date, ...}`. Pembuatan dari template dihapus oleh [0058](../decisions/0058-dua-belas-pemangkasan-fitur.md).
 - J-M3 Mereview task milik supervisor lewat antrean bersama semua manager: `GET /me/reviews?status=pending`.

@@ -10,7 +10,7 @@ import { TASK_REVIEWS_HEADING_ID } from "@/features/reviews/components/task-revi
 import { fetchLatestTask, useSubmitForReview } from "@/features/reviews/mutations";
 import { useReviewerSummary } from "@/features/tasks/components/task-reviewer";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 
 const NOTES_MAX = 4000;

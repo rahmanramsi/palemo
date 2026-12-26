@@ -70,7 +70,6 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   reviewer_pool: msg`Reviewers`,
   revoked_at: msg`Revoked`,
   revoked_sessions: msg`Sessions ended`,
-  risk: msg`Risk`,
   role: msg`Role`,
   tenant_role: msg`Organization role`,
   sessions_revoked: msg`Sessions ended`,

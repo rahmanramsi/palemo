@@ -1059,9 +1059,6 @@ export const getDivisionMissionSummaryResponseItemsItemAchievementMax = 10000000
 export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskOnTrackMin = 0;
 export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskOnTrackMax = 2147483647;
 
-export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskAtRiskMin = 0;
-export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskAtRiskMax = 2147483647;
-
 export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskLateMin = 0;
 export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskLateMax = 2147483647;
 
@@ -1100,12 +1097,11 @@ export const GetDivisionMissionSummaryResponse = zod.object({
   "achievement": zod.number().min(getDivisionMissionSummaryResponseItemsItemAchievementMin).max(getDivisionMissionSummaryResponseItemsItemAchievementMax).nullable().describe('Average achievement (percent, 1 decimal) of those objectives that have one; null when none does. Uses the capped objective achievement (each KPI contributes at most 120, see `Objective.achievement`).'),
   "objective_risk": zod.object({
   "on_track": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskOnTrackMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskOnTrackMax),
-  "at_risk": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskAtRiskMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskAtRiskMax),
   "late": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskLateMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskLateMax),
   "not_measured": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskNotMeasuredMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
-  "total": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
+  "total": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMax).describe('All counted items: on_track + late + not_measured.'),
   "monitoring": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskMonitoringMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
-}).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
   "kpi_count": zod.int().min(getDivisionMissionSummaryResponseItemsItemKpiCountMin).max(getDivisionMissionSummaryResponseItemsItemKpiCountMax).describe('All non-deleted KPIs of the objectives counted in `objective_count`, monitoring KPIs included. Summed over the items it equals the number of KPIs `GET /kpis?division_id=&year=` lists without other filters.'),
   "measured_kpi_count": zod.int().min(getDivisionMissionSummaryResponseItemsItemMeasuredKpiCountMin).max(getDivisionMissionSummaryResponseItemsItemMeasuredKpiCountMax).describe('Measured scored KPIs over the objectives counted in `objective_count`.'),
   "scored_kpi_count": zod.int().min(getDivisionMissionSummaryResponseItemsItemScoredKpiCountMin).max(getDivisionMissionSummaryResponseItemsItemScoredKpiCountMax).describe('Scored (non-monitoring) KPIs over those objectives.')

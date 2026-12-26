@@ -171,7 +171,7 @@ function ReviewEntry({
               className={cn(
                 "[overflow-wrap:anywhere] whitespace-pre-line",
                 revision && highlightRevision
-                  ? "rounded-lg bg-status-at-risk-bg p-2 font-medium text-foreground"
+                  ? "rounded-lg bg-status-warning-bg p-2 font-medium text-foreground"
                   : null,
               )}
             >

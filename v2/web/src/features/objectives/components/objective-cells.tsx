@@ -1,10 +1,8 @@
-import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 
 import type { Objective } from "@/api/generated/model/objective";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { riskStatusLabels, RiskStatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 
 export function ObjectiveLink({ objective }: { objective: Objective }) {
@@ -17,13 +15,6 @@ export function ObjectiveLink({ objective }: { objective: Objective }) {
       {objective.name}
     </Link>
   );
-}
-
-export function ObjectiveRisk({ objective }: { objective: Objective }) {
-  const { i18n } = useLinguiRuntime();
-  const status = objective.risk_status;
-  if (status === "late" || status === "at_risk") return <RiskStatusBadge status={status} />;
-  return <span className="text-sm text-muted-foreground">{i18n._(riskStatusLabels[status])}</span>;
 }
 
 export function CoverageText({

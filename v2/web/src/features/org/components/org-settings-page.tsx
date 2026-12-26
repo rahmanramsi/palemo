@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
@@ -9,10 +8,8 @@ import { TimeZoneSection } from "@/features/org/components/time-zone-section";
 import { useTenant } from "@/features/org/queries";
 import { useCanManageTenant } from "@/features/org/use-can-manage-org";
 import { ErrorState } from "@/shared/async/error-state";
-import { PageHeader } from "@/shared/components/page";
-import { SettingsPage, SettingsSections } from "@/shared/components/settings-frame";
-
-const title = msg`Settings`;
+import { PageFrame } from "@/shared/components/page-frame";
+import { SettingsSections } from "@/shared/components/settings-frame";
 
 export function OrgSettingsPage() {
   const canManageTenant = useCanManageTenant();
@@ -21,14 +18,14 @@ export function OrgSettingsPage() {
 }
 
 function OrgSettingsContent() {
+  const { t } = useLingui();
   const tenant = useTenant();
   if (isForbiddenError(tenant.error))
     return <Forbidden embedded requestId={tenant.error.requestId} />;
   return (
-    <SettingsPage>
-      <PageHeader title={title} />
+    <PageFrame title={t`Settings`} width="form">
       <OrgSettingsSections />
-    </SettingsPage>
+    </PageFrame>
   );
 }
 

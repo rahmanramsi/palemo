@@ -5,7 +5,6 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
 import { useActiveDivisionId } from "@/app/active-division";
 import { useAreaLabel } from "@/app/shell/use-page-title";
-import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Navigate, useNavigate } from "@tanstack/react-router";
 import {
@@ -52,8 +51,8 @@ import { currentYear, yearOptions } from "@/features/objectives/year";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { RequestIdCopy } from "@/shared/async/request-id";
-import { BackLink } from "@/shared/components/back-link";
-import { PageHeader } from "@/shared/components/page";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
+import { PageFrame, type PageFrameProps } from "@/shared/components/page-frame";
 import { StatusBadge, type StatusTone } from "@/shared/display/status-badge";
 import { SelectField } from "@/shared/forms/select-field";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
@@ -89,7 +88,7 @@ const statusLabels: Record<ImportRowStatus, MessageDescriptor> = {
 
 const statusTone: Record<ImportRowStatus, StatusTone> = {
   create: "info",
-  update: "at_risk",
+  update: "warning",
   unchanged: "neutral",
   error: "danger",
 };
@@ -128,7 +127,13 @@ function UploadError({ error, titleText }: { error: unknown; titleText: string }
     ref.current?.focus();
   }, [error]);
   return (
-    <Alert ref={ref} tabIndex={-1} variant="destructive" role="alert" className="outline-none">
+    <Alert
+      ref={ref}
+      tabIndex={-1}
+      variant="destructive"
+      role="alert"
+      className="max-w-3xl outline-none"
+    >
       <CircleAlertIcon aria-hidden="true" />
       <AlertTitle>{titleText}</AlertTitle>
       <AlertDescription>
@@ -176,7 +181,7 @@ function IssueLine({ issue, showPlace = true }: { issue: ImportIssue; showPlace?
       ) : (
         <AlertTriangleIcon
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-status-at-risk"
+          className="mt-0.5 size-4 shrink-0 text-status-warning"
         />
       )}
       <span className="grid min-w-0 gap-0.5">
@@ -222,7 +227,7 @@ function DivisionMismatchAlert({
     <Alert
       role={announce ? "alert" : "group"}
       aria-labelledby={announce ? undefined : "import-division-mismatch-title"}
-      className="border-status-at-risk/50 *:[svg]:text-status-at-risk"
+      className="max-w-3xl border-status-warning/50 *:[svg]:text-status-warning"
     >
       <AlertTriangleIcon aria-hidden="true" />
       <AlertTitle id={announce ? undefined : "import-division-mismatch-title"}>
@@ -268,7 +273,12 @@ function SummaryTable({ result }: { result: ObjectiveImport }) {
   const num = (n: number) =>
     n === 0 ? <span className="text-muted-foreground">0</span> : format.number(n);
   return (
-    <div className={cn("relative overflow-x-auto rounded-xl border bg-card", framedTableClass)}>
+    <div
+      className={cn(
+        "relative max-w-3xl overflow-x-auto rounded-xl border bg-card",
+        framedTableClass,
+      )}
+    >
       <table className="w-full text-sm">
         <caption className="sr-only">{t`Rows per record type`}</caption>
         <thead>
@@ -277,7 +287,7 @@ function SummaryTable({ result }: { result: ObjectiveImport }) {
               {t`Record`}
             </th>
             {(["create", "update", "unchanged", "error"] as const).map((s) => (
-              <th key={s} scope="col" className="px-2 py-2 text-right font-medium sm:px-3">
+              <th key={s} scope="col" className="px-1.5 py-2 text-right font-medium sm:px-3">
                 {i18n._(statusLabels[s])}
               </th>
             ))}
@@ -289,12 +299,12 @@ function SummaryTable({ result }: { result: ObjectiveImport }) {
               <th scope="row" className="px-3 py-2 text-left font-normal">
                 {i18n._(entityLabels[e.entity])}
               </th>
-              <td className="px-2 py-2 text-right sm:px-3">{num(e.create)}</td>
-              <td className="px-2 py-2 text-right sm:px-3">{num(e.update)}</td>
-              <td className="px-2 py-2 text-right sm:px-3">{num(e.unchanged)}</td>
+              <td className="px-1.5 py-2 text-right sm:px-3">{num(e.create)}</td>
+              <td className="px-1.5 py-2 text-right sm:px-3">{num(e.update)}</td>
+              <td className="px-1.5 py-2 text-right sm:px-3">{num(e.unchanged)}</td>
               <td
                 className={cn(
-                  "px-2 py-2 text-right sm:px-3",
+                  "px-1.5 py-2 text-right sm:px-3",
                   e.error > 0 && "font-semibold text-destructive",
                 )}
               >
@@ -420,13 +430,16 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
               <caption className="sr-only">{t`Rows of the file`}</caption>
               <thead>
                 <tr className="border-b text-xs text-muted-foreground">
-                  <th scope="col" className="px-3 py-2 text-left font-medium whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-left w-44 font-medium whitespace-nowrap"
+                  >
                     {t`Sheet and row`}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                  <th scope="col" className="w-1/3 px-3 py-2 text-left font-medium">
                     {t`Record`}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                  <th scope="col" className="w-36 px-3 py-2 text-left font-medium">
                     {t`Status`}
                   </th>
                   <th scope="col" className="min-w-64 px-3 py-2 text-left font-medium">
@@ -498,11 +511,11 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   const exportFile = useExportObjectivesFile(divisionId, year);
   const canImport = access.canManage(division.data);
   const areaLabel = useAreaLabel();
-  useRecordPageDocumentTitle(
-    division.data?.name,
-    i18n._(title),
-    areaLabel ? i18n._(areaLabel) : undefined,
-  );
+  const documentTitle = division.data
+    ? [division.data.name, i18n._(title), areaLabel ? i18n._(areaLabel) : undefined]
+        .filter(Boolean)
+        .join(" – ")
+    : undefined;
 
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -627,47 +640,47 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   };
 
   const divisionName = division.data?.name;
-  const header = (
-    <>
-      <BackLink to="/division" search={{ year: search.year }}>
-        {divisionName ?? t`Objectives`}
-      </BackLink>
-      <PageHeader
-        title={title}
-        eyebrow={divisionName}
-        actions={
-          <Button
-            variant="outline"
-            onClick={() => void exportFile.run()}
-            aria-busy={exportFile.pending || undefined}
-            className="pointer-coarse:h-11"
-          >
-            {exportFile.pending ? (
-              <Loader2Icon
-                aria-hidden="true"
-                data-icon="inline-start"
-                className="animate-spin motion-reduce:animate-none"
-              />
-            ) : (
-              <DownloadIcon aria-hidden="true" data-icon="inline-start" />
-            )}
-            {t`Export Excel ${year}`}
-          </Button>
-        }
-      />
-    </>
-  );
+  const frame = {
+    title: i18n._(title),
+    documentTitle,
+    crumbs: [
+      {
+        label: divisionName ?? t`Objectives`,
+        link: { to: "/division", search: { year: search.year } },
+      },
+    ],
+    actions: (
+      <Button
+        variant="outline"
+        onClick={() => void exportFile.run()}
+        aria-busy={exportFile.pending || undefined}
+        className={barActionSizeClass}
+      >
+        {exportFile.pending ? (
+          <>
+            <Loader2Icon
+              aria-hidden="true"
+              data-icon="inline-start"
+              className="animate-spin motion-reduce:animate-none"
+            />
+            <span className="max-sm:sr-only">{t`Export Excel ${year}`}</span>
+          </>
+        ) : (
+          <BarActionLabel icon={DownloadIcon} label={t`Export Excel ${year}`} />
+        )}
+      </Button>
+    ),
+  } satisfies Partial<PageFrameProps>;
 
   if (division.isError) {
     return (
-      <div>
-        {header}
+      <PageFrame {...frame} width="form">
         <ErrorState
           error={division.error}
           title={t`Division couldn’t be loaded`}
           onRetry={() => void division.refetch()}
         />
-      </div>
+      </PageFrame>
     );
   }
 
@@ -692,11 +705,10 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   const warningCount = result?.summary.warning_count ?? 0;
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-      <div>{header}</div>
+    <PageFrame {...frame} bodyClassName="gap-6">
       {canImport === undefined ? (
         <>
-          <SkeletonBlock className="h-64 w-full rounded-xl" />
+          <SkeletonBlock className="h-80 w-full max-w-3xl rounded-xl" />
           <LoadingStatus />
         </>
       ) : canImport === false ? (
@@ -705,7 +717,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
         <>
           <section
             aria-labelledby="import-file-heading"
-            className="grid gap-4 rounded-xl border bg-card p-4 md:p-6"
+            className="grid max-w-3xl gap-4 rounded-xl border bg-card p-4 md:p-6"
           >
             <h2 id="import-file-heading" className="font-heading text-lg font-semibold">
               {t`File`}
@@ -841,7 +853,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
           </section>
 
           {preview.status === "loading" ? (
-            <div aria-busy="true" className="grid gap-3">
+            <div aria-busy="true" className="grid max-w-3xl gap-3">
               <SkeletonBlock className="h-40 w-full rounded-xl" />
               <LoadingStatus label={t`Checking the file…`} />
             </div>
@@ -868,7 +880,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                   </StatusBadge>
                 ) : null}
                 {warningCount > 0 ? (
-                  <StatusBadge tone="at_risk" icon={AlertTriangleIcon}>
+                  <StatusBadge tone="warning" icon={AlertTriangleIcon}>
                     <Plural value={warningCount} one="# warning" other="# warnings" />
                   </StatusBadge>
                 ) : null}
@@ -923,7 +935,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                 <ReplacedStatements replacements={replacements} counts={linkedCounts} />
               ) : null}
               {fileIssues.length > 0 ? (
-                <section aria-labelledby="import-issues-heading" className="grid gap-2">
+                <section aria-labelledby="import-issues-heading" className="grid max-w-3xl gap-2">
                   <h3 id="import-issues-heading" className="font-heading text-base font-semibold">
                     {t`File issues`}
                   </h3>
@@ -1022,6 +1034,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
           ) : null}
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }

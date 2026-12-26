@@ -235,13 +235,13 @@ function RowContent({
       <span
         aria-hidden="true"
         className={cn(
-          "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground",
+          "mt-0.5 grid size-8 shrink-0 @4xl/inbox:mt-0 place-items-center rounded-full bg-muted text-muted-foreground",
           unread && "bg-primary/10 text-primary",
         )}
       >
         <Icon className="size-4" />
       </span>
-      <span className="grid min-w-0 flex-1 gap-0.5">
+      <span className="grid min-w-0 flex-1 gap-0.5 @4xl/inbox:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl/inbox:items-center @4xl/inbox:gap-x-6">
         <span className="flex min-w-0 items-baseline gap-2">
           {taskKey ? <TaskNumber value={taskKey} className="shrink-0" /> : null}
           <span
@@ -290,10 +290,10 @@ function RowFrame({
 }) {
   const { t } = useLingui();
   const rowFocusClass =
-    "flex min-w-0 flex-1 items-start gap-3 rounded-none py-3 ps-4 focus-visible:-outline-offset-2";
+    "flex min-w-0 flex-1 items-start gap-3 rounded-none py-3 ps-4 @4xl/inbox:items-center focus-visible:-outline-offset-2";
   return (
     <div
-      className="flex items-start gap-1 pe-2 hover:bg-muted/50 focus-within:bg-muted/50"
+      className="flex items-start gap-1 pe-2 @4xl/inbox:items-center hover:bg-muted/50 focus-within:bg-muted/50"
       data-slot="inbox-row"
       data-subject-id={subjectId}
     >
@@ -307,14 +307,18 @@ function RowFrame({
         </div>
       )}
       <div className="flex min-h-11 shrink-0 items-center gap-0.5 py-2">
-        <span className="pe-1 text-xs text-muted-foreground">{time}</span>
+        <span className="pe-1 text-xs text-muted-foreground @4xl/inbox:min-w-24 @4xl/inbox:text-end">
+          {time}
+        </span>
         {facts.unread ? (
           <span
             aria-hidden="true"
             data-slot="unread-dot"
             className="me-1 size-2 shrink-0 rounded-full bg-primary"
           />
-        ) : null}
+        ) : (
+          <span aria-hidden="true" className="me-1 hidden size-2 shrink-0 @4xl/inbox:block" />
+        )}
         <RowMoreMenu
           label={t`Actions for ${name}`}
           actions={inboxMenuActions(tab, facts)}

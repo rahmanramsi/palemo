@@ -18,8 +18,8 @@ export const registrationLabels: Record<EcopaRegistrationStatus, MessageDescript
 
 export const registrationTones: Record<EcopaRegistrationStatus, StatusTone> = {
   none: "neutral",
-  pending: "at_risk",
-  active: "on_track",
+  pending: "warning",
+  active: "success",
   rejected: "danger",
 };
 
@@ -39,8 +39,8 @@ export const runStateTones: Record<EcopaReconcileRunState, StatusTone> = {
   available: "neutral",
   scheduled: "neutral",
   running: "info",
-  retryable: "at_risk",
-  completed: "on_track",
+  retryable: "warning",
+  completed: "success",
   cancelled: "neutral",
   discarded: "danger",
 };

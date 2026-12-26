@@ -44,9 +44,9 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-type RiskCounts struct{ OnTrack, AtRisk, Late, NotMeasured, Monitoring int }
+type RiskCounts struct{ OnTrack, Late, NotMeasured, Monitoring int }
 
-func (c RiskCounts) Total() int { return c.OnTrack + c.AtRisk + c.Late + c.NotMeasured }
+func (c RiskCounts) Total() int { return c.OnTrack + c.Late + c.NotMeasured }
 
 type DivisionRef struct {
 	ID   uuid.UUID
@@ -62,11 +62,10 @@ type Summary struct {
 }
 
 type Overview struct {
-	Year        int
-	AsOf        time.Time
-	YearElapsed float64
-	Divisions   []Summary
-	Truncated   bool
+	Year      int
+	AsOf      time.Time
+	Divisions []Summary
+	Truncated bool
 }
 
 type Person struct {
@@ -112,7 +111,6 @@ type Division struct {
 	Summary
 	Year             int
 	AsOf             time.Time
-	YearElapsed      float64
 	OverdueTaskCount int
 	TopObjectives    []ObjectiveItem
 	TopKPIs          []KPIItem
@@ -209,9 +207,9 @@ func summaryOf(r q.DashboardDivisionSummariesRow) Summary {
 	return Summary{
 		Division:             DivisionRef{ID: r.ID, Name: r.Name},
 		ObjectiveAchievement: optF(r.ObjectiveAchievement),
-		Objectives:           RiskCounts{int(r.ObjOnTrack), int(r.ObjAtRisk), int(r.ObjLate), int(r.ObjNotMeasured), 0},
-		KPIs:                 RiskCounts{int(r.KpiOnTrack), int(r.KpiAtRisk), int(r.KpiLate), int(r.KpiNotMeasured), int(r.KpiMonitoring)},
-		Projects:             RiskCounts{int(r.PrjOnTrack), int(r.PrjAtRisk), int(r.PrjLate), 0, 0},
+		Objectives:           RiskCounts{int(r.ObjOnTrack), int(r.ObjLate), int(r.ObjNotMeasured), 0},
+		KPIs:                 RiskCounts{int(r.KpiOnTrack), int(r.KpiLate), int(r.KpiNotMeasured), int(r.KpiMonitoring)},
+		Projects:             RiskCounts{int(r.PrjOnTrack), int(r.PrjLate), 0, 0},
 		ScoredKPIs:           int(r.KpiScored),
 		MeasuredKPIs:         int(r.KpiMeasured),
 		KPIsNeedingCheckin:   int(r.KpiNeedsCheckin),
@@ -237,7 +235,7 @@ func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 	if !ci.p.SeesAllDivisions() {
 		scope = ci.p.SupervisedDivisions()
 	}
-	out := Overview{Year: y, AsOf: ci.today, YearElapsed: progress.YearElapsed(y, ci.today),
+	out := Overview{Year: y, AsOf: ci.today,
 		Divisions: []Summary{}}
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		qs := q.New(tx)
@@ -271,7 +269,7 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 	if err := authz.Require(ctx, authz.ActionDashboardDivision, authz.Resource{DivisionID: divisionID}); err != nil {
 		return Division{}, err
 	}
-	out := Division{Year: y, AsOf: ci.today, YearElapsed: progress.YearElapsed(y, ci.today),
+	out := Division{Year: y, AsOf: ci.today,
 		TopObjectives: []ObjectiveItem{}, TopKPIs: []KPIItem{}, TopProjects: []ProjectItem{},
 		TopOverdueTasks: []TaskItem{}}
 	today := pgDate(ci.today)

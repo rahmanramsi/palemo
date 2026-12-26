@@ -1,23 +1,16 @@
 package progress
 
-import (
-	"time"
-
-	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
-)
+import "time"
 
 type Risk string
 
 const (
 	OnTrack     Risk = "on_track"
-	AtRisk      Risk = "at_risk"
 	Late        Risk = "late"
 	NotMeasured Risk = "not_measured"
 )
 
-func (r Risk) Valid() bool { return r == OnTrack || r == AtRisk || r == Late || r == NotMeasured }
-
-const Tolerance = 10.0
+func (r Risk) Valid() bool { return r == OnTrack || r == Late || r == NotMeasured }
 
 var Location = time.FixedZone("Asia/Jakarta", 7*60*60)
 
@@ -37,30 +30,11 @@ func Days(a, b time.Time) int {
 	return int(b.Sub(a).Hours() / 24)
 }
 
-func Rule(progress *float64, elapsed float64, pastEnd bool) Risk {
-	p := 0.0
-	if progress != nil {
-		p = *progress
-	}
-	switch {
-	case pastEnd && p < 100:
+func Rule(progress *float64, pastEnd bool) Risk {
+	if pastEnd && (progress == nil || *progress < 100) {
 		return Late
-	case p < elapsed-Tolerance:
-		return AtRisk
-	default:
-		return OnTrack
 	}
-}
-
-func YearElapsed(year int, today time.Time) float64 {
-	first, last := Date(year, time.January, 1), Date(year, time.December, 31)
-	switch {
-	case today.Before(first):
-		return 0
-	case today.After(last):
-		return 100
-	}
-	return float64(Days(first, today)+1) / float64(Days(first, last)+1) * 100
+	return OnTrack
 }
 
 func YearPastEnd(year int, today time.Time) bool {
@@ -68,16 +42,6 @@ func YearPastEnd(year int, today time.Time) bool {
 }
 
 func IsPastYear(year int, today time.Time) bool { return year < today.Year() }
-
-func SpanElapsed(start, finish, today time.Time) float64 {
-	switch {
-	case !today.After(start):
-		return 0
-	case !today.Before(finish):
-		return 100
-	}
-	return float64(Days(start, today)) / float64(Days(start, finish)) * 100
-}
 
 func SpanPastEnd(finish, today time.Time) bool { return today.After(finish) }
 
@@ -139,10 +103,17 @@ func CappedKPIAchievement(achievement *float64) *float64 {
 }
 
 func YearRisk(achievement *float64, year int, today time.Time) Risk {
-	return RiskAt(achievement, YearElapsed(year, today), year, today)
+	pastEnd := YearPastEnd(year, today)
+	if achievement == nil && !pastEnd {
+		return NotMeasured
+	}
+	return Rule(achievement, pastEnd)
 }
 
-func KPIRisk(achievement *float64, year int, today time.Time) Risk {
+func KPIRisk(achievement *float64, year int, today time.Time, monitoring bool) Risk {
+	if monitoring {
+		return NotMeasured
+	}
 	return YearRisk(achievement, year, today)
 }
 
@@ -197,27 +168,8 @@ func KPIAchievementOf(baseline, target, actual *float64) *float64 {
 	return KPIAchievement(b, *target, actual)
 }
 
-func RiskAt(achievement *float64, expected float64, year int, today time.Time) Risk {
-	pastEnd := YearPastEnd(year, today)
-	if achievement == nil && !pastEnd {
-		return NotMeasured
-	}
-	return Rule(achievement, expected, pastEnd)
-}
-
-func KPIRiskOf(achievement *float64, year int, today time.Time, monitoring bool, src Source,
-	agg kpiperiod.Aggregation, freq kpiperiod.Frequency) Risk {
-	switch {
-	case monitoring:
-		return NotMeasured
-	case src != SourceCheckins:
-		return YearRisk(achievement, year, today)
-	}
-	return RiskAt(achievement, kpiperiod.ExpectedPercent(agg, freq, year, today), year, today)
-}
-
 func ObjectiveRisk(achievement *float64, year int, today time.Time) Risk {
-	return KPIRisk(achievement, year, today)
+	return YearRisk(achievement, year, today)
 }
 
 func ProjectProgress(done, total int) float64 {
@@ -227,7 +179,7 @@ func ProjectProgress(done, total int) float64 {
 	return float64(done) / float64(total) * 100
 }
 
-func ProjectRisk(done, total int, start, finish, today time.Time) Risk {
+func ProjectRisk(done, total int, finish, today time.Time) Risk {
 	p := ProjectProgress(done, total)
-	return Rule(&p, SpanElapsed(start, finish, today), SpanPastEnd(finish, today))
+	return Rule(&p, SpanPastEnd(finish, today))
 }

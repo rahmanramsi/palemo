@@ -170,7 +170,7 @@ func TestProjectListFilters(t *testing.T) {
 		if empty := projListGet(t, h, f.cookie, s.div, "&fields=compact&q=zzz"); empty.Fields != "compact" || len(empty.Items) != 0 {
 			t.Errorf("empty compact page = %+v", empty)
 		}
-		for _, q := range []string{"&fields=compact&risk=on_track", "&fields=compact&risk=at_risk", "&fields=bogus"} {
+		for _, q := range []string{"&fields=compact&risk=on_track", "&fields=compact&risk=late", "&fields=bogus"} {
 			problemOf(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+s.div.String()+q, f.cookie, "")),
 				http.StatusBadRequest, httpx.CodeInvalidParameter)
 		}

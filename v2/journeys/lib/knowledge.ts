@@ -241,19 +241,17 @@ export async function shareDocument(page: Page, opts: { publish: boolean; with?:
 
 export async function knowledgeFilter(page: Page, name: string): Promise<Locator> {
   const search = page.getByRole("main").getByRole("search", { name: "Search knowledge" });
-  const box = search.getByRole("combobox", { name, exact: true });
-  if (!(await box.isVisible())) {
-    const toggle = search.getByRole("button", { name: /^Filters/ });
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  }
+  const box = page.getByRole("dialog", { name: "Filter knowledge" }).getByRole("combobox", { name, exact: true });
+  if (!(await box.isVisible())) await search.getByRole("button", { name: /^Filter\b/ }).click();
   await expect(box).toBeVisible();
   return box;
 }
 
-export async function chooseKnowledgeFilter(page: Page, name: string, option: string): Promise<Locator> {
+export async function chooseKnowledgeFilter(page: Page, name: string, option: string): Promise<void> {
   const box = await knowledgeFilter(page, name);
   await box.click();
   await page.getByRole("option", { name: option, exact: true }).click();
   await expect(box).toHaveText(new RegExp(option));
-  return box;
+  await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
 }

@@ -1,4 +1,3 @@
-import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ClockIcon } from "lucide-react";
@@ -11,7 +10,6 @@ import {
   KpiLastCheckinTrend,
   KpiName,
   KpiPic,
-  KpiRiskMark,
   KpiScore,
 } from "@/features/objectives/components/kpi-cells";
 import { DivisionPageProblem } from "@/features/objectives/components/division-page";
@@ -20,14 +18,14 @@ import { useDivisionDetail } from "@/features/objectives/queries";
 import { currentYear } from "@/features/objectives/year";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
+import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
-import { riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
-import { FilterLabels } from "@/shared/forms/filter-labels";
+import { StatusBadge } from "@/shared/display/status-badge";
+import { FilterCheckbox } from "@/shared/data-table/filter-checkbox";
 import { SelectField } from "@/shared/forms/select-field";
 
 const routeApi = getRouteApi("/_app/division/kpis");
-const riskOptions = ["late", "at_risk", "on_track", "not_measured"] as const;
 
 const linkClass =
   "[overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
@@ -65,7 +63,7 @@ function CheckinFlag({ row }: { row: KpiWithObjective }) {
   }
   if (row.kpi.checkin_due) {
     return (
-      <StatusBadge tone="at_risk" icon={ClockIcon}>
+      <StatusBadge tone="warning" icon={ClockIcon}>
         {t`Actual due`}
       </StatusBadge>
     );
@@ -94,7 +92,6 @@ function LastCheckinCell({ row }: { row: KpiWithObjective }) {
 
 function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
   const { t } = useLingui();
-  const { i18n } = useLinguiRuntime();
   const search = routeApi.useSearch();
   const list = useListSearch();
   const query = useDivisionKpis(divisionId, year);
@@ -108,34 +105,44 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
     <EmptyState kind="no-data" title={t`No KPIs yet`} />
   );
   return (
-    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <FilterLabels hidden>
-        <div className="flex flex-wrap items-center gap-3">
-          <SelectField
-            label={t`Risk`}
-            className="w-48 max-w-full"
-            value={search.risk}
-            allLabel={t`All risks`}
-            options={riskOptions.map((value) => ({
-              value,
-              label: i18n._(riskStatusLabels[value]),
-            }))}
-            onChange={(value) => list.setFilters({ risk: value })}
-          />
-          <SelectField
-            label={t`Period actual`}
-            className="w-48 max-w-full"
-            value={search.needs_checkin ? "needed" : undefined}
-            allLabel={t`All KPIs`}
-            options={[{ value: "needed", label: t`Needs actual` }]}
-            onChange={(value) => list.setFilters({ needs_checkin: value ? true : undefined })}
-          />
-          <ReadingGuide topics={["achievement", "risk"]} className="ms-auto" />
-        </div>
-      </FilterLabels>
+    <section
+      aria-labelledby="kpis-heading"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
+    >
       <h2 id="kpis-heading" className="sr-only">
         {t`KPIs ${year}`}
       </h2>
+      <ListToolbar
+        label={t`Filter KPIs`}
+        help={
+          <ReadingGuide topics={year < currentYear() ? ["achievement", "late"] : ["achievement"]} />
+        }
+        filter={{
+          title: t`Filter KPIs`,
+          chips: [
+            ...(search.risk ? [{ key: "risk", value: t`Late` }] : []),
+            ...(search.needs_checkin
+              ? [{ key: "needs_checkin", name: t`Period actual`, value: t`Needs actual` }]
+              : []),
+          ],
+          fields: (
+            <>
+              <SelectField
+                label={t`Period actual`}
+                value={search.needs_checkin ? "needed" : undefined}
+                allLabel={t`All KPIs`}
+                options={[{ value: "needed", label: t`Needs actual` }]}
+                onChange={(value) => list.setFilters({ needs_checkin: value ? true : undefined })}
+              />
+              <FilterCheckbox
+                label={t`Late`}
+                checked={search.risk === "late"}
+                onChange={(late) => list.setFilters({ risk: late ? "late" : undefined })}
+              />
+            </>
+          ),
+        }}
+      />
       <DataTable<KpiWithObjective>
         caption={t`KPIs ${year}`}
         errorTitle={t`KPIs couldn’t be loaded`}
@@ -161,26 +168,22 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
             id: "pic",
             header: t`Person in charge`,
             width: "9.5rem",
+            grow: 12,
             cell: (row) => <KpiPic kpi={row.kpi} />,
           },
           {
             id: "achievement",
             header: t`Achievement`,
             width: "10rem",
+            grow: 15,
             cell: (row) => <KpiScore kpi={row.kpi} />,
           },
           {
             id: "last_checkin",
             header: t`Last actual`,
             width: "8.5rem",
+            grow: 11,
             cell: (row) => <LastCheckinCell row={row} />,
-          },
-          {
-            id: "risk",
-            header: t`Risk`,
-            width: "10rem",
-            skeletonWidth: "5rem",
-            cell: (row) => <KpiRiskMark kpi={row.kpi} />,
           },
         ]}
         renderCard={(row) => (
@@ -196,12 +199,9 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
                 <LastCheckinCell row={row} />
               </span>
             ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <KpiRiskMark kpi={row.kpi} />
-              <span className="min-w-0 text-muted-foreground">
-                {t`Person in charge`} <KpiPic kpi={row.kpi} />
-              </span>
-            </div>
+            <span className="min-w-0 text-sm text-muted-foreground">
+              {t`Person in charge`} <KpiPic kpi={row.kpi} />
+            </span>
           </div>
         )}
         empty={emptyState}

@@ -31,8 +31,8 @@ const tones: Record<TaskStatus, StatusTone> = {
   todo: "neutral",
   in_progress: "info",
   review: "info",
-  blocked: "at_risk",
-  done: "on_track",
+  blocked: "warning",
+  done: "success",
   rejected: "danger",
 };
 

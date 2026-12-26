@@ -18,7 +18,7 @@ WITH kr AS (
            r.ach, r.mon,
            CASE WHEN r.mon THEN NULL
                 WHEN r.ach > $6::float8 THEN $6::float8 ELSE r.ach END AS cach,
-           progress_kpi_risk(r.ach, o.year, $7::date, r.mon, k.actual_source, k.aggregation, k.frequency) AS risk,
+           progress_kpi_risk(r.ach, o.year, $7::date, r.mon) AS risk,
            kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $7::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($8::text, k.created_at)::date),
                                   ck.has_due, ck.overdue_have) AS needs,
            kpi_checkin_overdue_from(k.actual_source, k.frequency, o.year, $7::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($8::text, k.created_at)::date),
@@ -57,7 +57,6 @@ WITH kr AS (
 ka AS (
     SELECT kr.division_id,
            count(*) FILTER (WHERE kr.risk = 'on_track') AS on_track,
-           count(*) FILTER (WHERE kr.risk = 'at_risk') AS at_risk,
            count(*) FILTER (WHERE kr.risk = 'late') AS late,
            count(*) FILTER (WHERE kr.risk = 'not_measured') AS not_measured,
            count(*) FILTER (WHERE kr.mon) AS monitoring,
@@ -71,7 +70,6 @@ ka AS (
 oa AS (
     SELECT ob.division_id,
            count(*) FILTER (WHERE r.risk = 'on_track') AS on_track,
-           count(*) FILTER (WHERE r.risk = 'at_risk') AS at_risk,
            count(*) FILTER (WHERE r.risk = 'late') AS late,
            count(*) FILTER (WHERE r.risk = 'not_measured') AS not_measured,
            avg(w.ach) AS ach
@@ -96,7 +94,6 @@ oa AS (
 pa AS (
     SELECT p.division_id,
            count(*) FILTER (WHERE r.risk = 'on_track') AS on_track,
-           count(*) FILTER (WHERE r.risk = 'at_risk') AS at_risk,
            count(*) FILTER (WHERE r.risk = 'late') AS late
     FROM projects p
     CROSS JOIN LATERAL (
@@ -107,7 +104,6 @@ pa AS (
     CROSS JOIN LATERAL (
         SELECT progress_risk(
                    CASE WHEN c.total = 0 THEN 0::float8 ELSE c.done::float8 / c.total::float8 * 100 END,
-                   progress_span_elapsed(p.start_date, p.finish_date, $7::date),
                    $7::date > p.finish_date) AS risk
     ) r
     WHERE p.tenant_id = $1
@@ -139,11 +135,9 @@ po AS (
 SELECT d.id, d.name,
        oa.ach AS objective_achievement,
        coalesce(oa.on_track, 0)::integer AS obj_on_track,
-       coalesce(oa.at_risk, 0)::integer AS obj_at_risk,
        coalesce(oa.late, 0)::integer AS obj_late,
        coalesce(oa.not_measured, 0)::integer AS obj_not_measured,
        coalesce(ka.on_track, 0)::integer AS kpi_on_track,
-       coalesce(ka.at_risk, 0)::integer AS kpi_at_risk,
        coalesce(ka.late, 0)::integer AS kpi_late,
        coalesce(ka.not_measured, 0)::integer AS kpi_not_measured,
        coalesce(ka.monitoring, 0)::integer AS kpi_monitoring,
@@ -152,7 +146,6 @@ SELECT d.id, d.name,
        coalesce(ka.needs, 0)::integer AS kpi_needs_checkin,
        coalesce(ka.overdue, 0)::integer AS kpi_checkin_overdue,
        coalesce(pa.on_track, 0)::integer AS prj_on_track,
-       coalesce(pa.at_risk, 0)::integer AS prj_at_risk,
        coalesce(pa.late, 0)::integer AS prj_late,
        coalesce(po.on_time, 0)::integer AS prj_on_time,
        coalesce(po.counted, 0)::integer AS prj_counted,
@@ -188,11 +181,9 @@ type DashboardDivisionSummariesRow struct {
 	Name                 string
 	ObjectiveAchievement pgtype.Float8
 	ObjOnTrack           int32
-	ObjAtRisk            int32
 	ObjLate              int32
 	ObjNotMeasured       int32
 	KpiOnTrack           int32
-	KpiAtRisk            int32
 	KpiLate              int32
 	KpiNotMeasured       int32
 	KpiMonitoring        int32
@@ -201,7 +192,6 @@ type DashboardDivisionSummariesRow struct {
 	KpiNeedsCheckin      int32
 	KpiCheckinOverdue    int32
 	PrjOnTrack           int32
-	PrjAtRisk            int32
 	PrjLate              int32
 	PrjOnTime            int32
 	PrjCounted           int32
@@ -232,11 +222,9 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 			&i.Name,
 			&i.ObjectiveAchievement,
 			&i.ObjOnTrack,
-			&i.ObjAtRisk,
 			&i.ObjLate,
 			&i.ObjNotMeasured,
 			&i.KpiOnTrack,
-			&i.KpiAtRisk,
 			&i.KpiLate,
 			&i.KpiNotMeasured,
 			&i.KpiMonitoring,
@@ -245,7 +233,6 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 			&i.KpiNeedsCheckin,
 			&i.KpiCheckinOverdue,
 			&i.PrjOnTrack,
-			&i.PrjAtRisk,
 			&i.PrjLate,
 			&i.PrjOnTime,
 			&i.PrjCounted,
@@ -352,10 +339,7 @@ func (q *Queries) DashboardOverdueTasks(ctx context.Context, arg DashboardOverdu
 const dashboardTopKpis = `-- name: DashboardTopKpis :many
 WITH x AS (
     SELECT k.id, k.name, k.objective_id, o.name AS objective_name, k.pic_id, a.ach,
-           progress_kpi_risk(a.ach, o.year, $3::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk,
-           CASE WHEN k.actual_source = 'checkins'
-                THEN progress_kpi_expected_percent(k.aggregation, k.frequency, o.year, $3::date)
-                ELSE progress_year_elapsed($4::smallint, $3::date) END - coalesce(a.ach, 0) AS gap
+           progress_kpi_risk(a.ach, o.year, $3::date, a.mon) AS risk
     FROM kpis k
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $4::smallint
@@ -387,8 +371,8 @@ SELECT x.id, x.name, x.objective_id, x.objective_name,
        u.id AS pic_id, u.display_name AS pic_name
 FROM x
 LEFT JOIN users u ON u.tenant_id = $1 AND u.id = x.pic_id
-WHERE x.risk IN ('late', 'at_risk')
-ORDER BY (x.risk = 'late') DESC, x.gap DESC, x.name, x.id
+WHERE x.risk = 'late'
+ORDER BY coalesce(x.ach, 0), x.name, x.id
 LIMIT $2
 `
 
@@ -481,8 +465,7 @@ WITH kr AS (
 ),
 x AS (
     SELECT ob.id, ob.name, w.ach,
-           progress_year_risk(w.ach, $3::smallint, $6::date) AS risk,
-           progress_year_elapsed($3::smallint, $6::date) - coalesce(w.ach, 0) AS gap
+           progress_year_risk(w.ach, $3::smallint, $6::date) AS risk
     FROM objectives ob
     LEFT JOIN (
         SELECT kr.objective_id,
@@ -498,8 +481,8 @@ x AS (
 SELECT x.id, x.name, (x.ach IS NOT NULL)::boolean AS measured, coalesce(x.ach, 0)::float8 AS achievement,
        x.risk::text AS risk
 FROM x
-WHERE x.risk IN ('late', 'at_risk')
-ORDER BY (x.risk = 'late') DESC, x.gap DESC, x.name, x.id
+WHERE x.risk = 'late'
+ORDER BY coalesce(x.ach, 0), x.name, x.id
 LIMIT $1
 `
 
@@ -557,7 +540,6 @@ const dashboardTopProjects = `-- name: DashboardTopProjects :many
 WITH x AS (
     SELECT p.id, p.name, p.start_date, p.finish_date, c.total, c.done,
            CASE WHEN c.total = 0 THEN 0::float8 ELSE c.done::float8 / c.total::float8 * 100 END AS progress,
-           progress_span_elapsed(p.start_date, p.finish_date, $2::date) AS elapsed,
            $2::date > p.finish_date AS past_end
     FROM projects p
     CROSS JOIN LATERAL (
@@ -571,14 +553,14 @@ WITH x AS (
       AND p.status = 'active'
 ),
 y AS (
-    SELECT x.id, x.name, x.start_date, x.finish_date, x.total, x.done, x.progress, x.elapsed, x.past_end, progress_risk(x.progress, x.elapsed, x.past_end) AS risk
+    SELECT x.id, x.name, x.start_date, x.finish_date, x.total, x.done, x.progress, x.past_end, progress_risk(x.progress, x.past_end) AS risk
     FROM x
 )
 SELECT y.id, y.name, y.start_date, y.finish_date, y.total::integer AS task_count, y.done::integer AS done_count,
        y.progress::float8 AS progress, y.risk::text AS risk
 FROM y
-WHERE y.risk IN ('late', 'at_risk')
-ORDER BY (y.risk = 'late') DESC, (y.elapsed - y.progress) DESC, y.name, y.id
+WHERE y.risk = 'late'
+ORDER BY y.progress, y.name, y.id
 LIMIT $1
 `
 

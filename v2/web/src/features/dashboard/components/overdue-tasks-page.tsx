@@ -9,11 +9,8 @@ import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { useListTasks } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import { EmptyState } from "@/shared/async/empty-state";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
-import { PageTitleRow } from "@/shared/components/page-header-lead";
+import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
-import { DetailBreadcrumb, detailHeadingClass } from "@/shared/detail/detail-page";
-import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 import { DueDate } from "@/shared/display/due-date";
 import { TaskParent } from "@/shared/display/task-parent";
 import { TaskStatusMark } from "@/shared/display/task-status";
@@ -38,7 +35,6 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
   const search = routeApi.useSearch();
   const name = useDivisionLookup().data?.byId.get(divisionId)?.name;
   const title = t`Overdue tasks`;
-  useRecordPageDocumentTitle(name, title, t`Performance`);
   const query = useListTasks(
     {
       division_id: divisionId,
@@ -56,25 +52,22 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
   );
   const assignee = (task: Task) => <PicCell people={task.assignees} />;
   return (
-    <div className="grid gap-6">
-      <header className="grid gap-2">
-        <DetailBreadcrumb
-          crumbs={[
-            { label: t`Performance`, link: { to: "/overview" } },
-            {
-              label: name !== undefined ? t`${name} performance` : t`Division performance`,
-              link: { to: "/overview", search: { division: divisionId } },
-            },
-          ]}
-          current={title}
-        />
-        <PageTitleRow>
-          <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
-            {title}
-          </h1>
-        </PageTitleRow>
-        <p className="min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">{name}</p>
-      </header>
+    <PageFrame
+      title={title}
+      documentTitle={name ? [name, title, t`Performance`].join(" – ") : undefined}
+      crumbs={[
+        { label: t`Performance`, link: { to: "/overview" } },
+        {
+          label: name !== undefined ? t`${name} performance` : t`Division performance`,
+          link: { to: "/overview", search: { division: divisionId } },
+        },
+      ]}
+      leading={
+        <span title={name} className="min-w-0 truncate text-sm text-muted-foreground lg:hidden">
+          {name}
+        </span>
+      }
+    >
       <DataTable<Task>
         caption={t`Overdue tasks, oldest due date first`}
         errorTitle={t`Overdue tasks couldn’t be loaded`}
@@ -123,6 +116,6 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
         )}
         empty={<EmptyState kind="no-data" title={t`No open task is overdue`} />}
       />
-    </div>
+    </PageFrame>
   );
 }

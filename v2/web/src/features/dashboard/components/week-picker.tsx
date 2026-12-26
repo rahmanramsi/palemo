@@ -30,7 +30,7 @@ export function WeekPicker({
           {t`Week`}
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
         <Button
           type="button"
           variant="outline"
@@ -43,7 +43,7 @@ export function WeekPicker({
         </Button>
         <p
           aria-live="polite"
-          className="font-numeric order-first basis-full text-sm tabular-nums sm:order-none sm:min-w-[15rem] sm:basis-auto"
+          className="font-numeric order-first basis-full text-sm tabular-nums sm:order-none sm:min-w-[12.5rem] sm:basis-auto sm:text-center"
         >
           {dates}
         </p>

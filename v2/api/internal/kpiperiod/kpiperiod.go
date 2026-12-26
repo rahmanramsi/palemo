@@ -374,14 +374,3 @@ func Expected(a Aggregation, f Frequency, year int, baseline, target *float64) [
 	}
 	return out
 }
-
-func ExpectedPercent(a Aggregation, f Frequency, year int, today time.Time) float64 {
-	if a != Sum {
-		return 100
-	}
-	n := f.Count()
-	if n == 0 {
-		return 0
-	}
-	return float64(Completed(f, year, today)) / float64(n) * 100
-}

@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import {
+  chooseKnowledgeFilter,
   closeEditor,
   documentMore,
   closeSheet,
@@ -34,11 +35,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
   }
 
   async function showMyDrafts() {
-    const openFilters = main.getByRole("button", { name: /^Filters?\b/ });
-    if (j.isMobile && (await openFilters.isVisible())) await openFilters.click();
-    await page.getByRole("combobox", { name: "Show" }).filter({ visible: true }).click();
-    await page.getByRole("option", { name: "My drafts", exact: true }).click();
-    if (j.isMobile && (await page.getByRole("dialog", { name: /Filter/ }).isVisible())) await page.keyboard.press("Escape");
+    await chooseKnowledgeFilter(page, "Show", "My drafts");
     await expect(page).toHaveURL(/[?&]status=draft\b/);
     await j.settle();
   }

@@ -14,21 +14,17 @@ func TestSQLMirrorParity(t *testing.T) {
 	ctx := t.Context()
 	const year = 2027
 	type row struct {
-		Freq                               string
-		Today                              time.Time
-		Start, End                         time.Time
-		Completed, Overdue                 int32
-		Due                                *time.Time
-		ExpectedSum, ExpectedAvg, Expected float64
+		Freq               string
+		Today              time.Time
+		Start, End         time.Time
+		Completed, Overdue int32
+		Due                *time.Time
 	}
 	for _, f := range []kpiperiod.Frequency{kpiperiod.Monthly, kpiperiod.Quarterly, kpiperiod.Yearly} {
 		rows, err := db.App.Query(ctx, `
 			SELECT g::date, kpi_period_start($1, g::date), kpi_period_end($1, kpi_period_start($1, g::date)),
 			       kpi_periods_completed($1, $2, g::date), kpi_periods_overdue($1, $2, g::date),
-			       kpi_checkin_due_period($1, $2, g::date),
-			       progress_kpi_expected_percent('sum', $1, $2, g::date),
-			       progress_kpi_expected_percent('average', $1, $2, g::date),
-			       progress_kpi_expected_percent('latest', $1, $2, g::date)
+			       kpi_checkin_due_period($1, $2, g::date)
 			  FROM generate_series('2026-01-01'::date, '2028-12-31'::date, interval '1 day') AS g`, string(f), year)
 		if err != nil {
 			t.Fatal(err)
@@ -36,7 +32,7 @@ func TestSQLMirrorParity(t *testing.T) {
 		n := 0
 		for rows.Next() {
 			var r row
-			if err := rows.Scan(&r.Today, &r.Start, &r.End, &r.Completed, &r.Overdue, &r.Due, &r.ExpectedSum, &r.ExpectedAvg, &r.Expected); err != nil {
+			if err := rows.Scan(&r.Today, &r.Start, &r.End, &r.Completed, &r.Overdue, &r.Due); err != nil {
 				t.Fatal(err)
 			}
 			n++
@@ -54,12 +50,6 @@ func TestSQLMirrorParity(t *testing.T) {
 			dp, ok := kpiperiod.DuePeriod(f, year, today)
 			if ok != (r.Due != nil) || (ok && !dp.Start.Equal(r.Due.UTC())) {
 				t.Errorf("%s %s: due sql %v go %v/%v", f, today.Format(time.DateOnly), r.Due, ok, dp.Start)
-			}
-			if got := kpiperiod.ExpectedPercent(kpiperiod.Sum, f, year, today); got != r.ExpectedSum {
-				t.Errorf("%s %s: expected sum sql %v go %v", f, today.Format(time.DateOnly), r.ExpectedSum, got)
-			}
-			if r.ExpectedAvg != 100 || r.Expected != 100 {
-				t.Errorf("%s: expected average/latest = %v/%v", f, r.ExpectedAvg, r.Expected)
 			}
 		}
 		if err := rows.Err(); err != nil {

@@ -6,7 +6,6 @@ export type DivisionRow = {
   name: string;
   score: number | null;
   achievement: string;
-  kpisAtRisk: number;
 };
 
 export function divisionsRegion(page: Page, year: number): Locator {
@@ -27,12 +26,10 @@ export async function readDivisionRows(j: Journey, page: Page, year: number): Pr
       const bar = item.getByRole("img", { name: /^Final score/ });
       const label = (await bar.count()) ? ((await bar.getAttribute("aria-label")) ?? "") : "";
       const parts = label.match(/^Final score (\d+)%: KPI achievement (\d+%), project points \+\d+(\.\d)?$/);
-      const atRisk = ((await item.textContent()) ?? "").match(/(\d+) KPIs? at risk/);
       rows.push({
         name: ((await item.getByRole("link").first().textContent()) ?? "").trim(),
         score: parts ? Number(parts[1]) : null,
         achievement: parts?.[2] ?? "–",
-        kpisAtRisk: Number(atRisk?.[1] ?? 0),
       });
     }
     if (!(await next.isVisible()) || !(await next.isEnabled())) break;

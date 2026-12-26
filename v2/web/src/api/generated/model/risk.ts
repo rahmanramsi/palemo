@@ -26,13 +26,12 @@
  */
 
 /**
- * Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+ * Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
  */
 export type Risk = typeof Risk[keyof typeof Risk];
 
 
 export const Risk = {
   on_track: 'on_track',
-  at_risk: 'at_risk',
   late: 'late',
 } as const;

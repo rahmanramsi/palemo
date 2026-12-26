@@ -62,11 +62,6 @@ msgstr "{0, plural, one {# day ago} other {# days ago}}"
 msgid "{0, plural, one {# hour ago} other {# hours ago}}"
 msgstr "{0, plural, one {# hour ago} other {# hours ago}}"
 
-#. placeholder {0}: kpis.at_risk
-#: src/features/dashboard/components/overview-page.tsx
-msgid "{0, plural, one {# KPI at risk} other {# KPIs at risk}}"
-msgstr "{0, plural, one {# KPI at risk} other {# KPIs at risk}}"
-
 #. placeholder {0}: kpis.late
 #: src/features/dashboard/components/overview-page.tsx
 msgid "{0, plural, one {# KPI late} other {# KPIs late}}"
@@ -109,18 +104,6 @@ msgstr "{added, plural, one {# new notification} other {# new notifications}}"
 #: src/features/audit/components/record-activity.tsx
 msgid "{addedCount} added"
 msgstr "{addedCount} added"
-
-#: src/features/dashboard/components/division-dashboard-page.tsx
-msgid "{atRisk} at risk"
-msgstr "{atRisk} at risk"
-
-#: src/features/objectives/components/mission-section.tsx
-msgid "{atRiskText} at risk"
-msgstr "{atRiskText} at risk"
-
-#: src/features/objectives/goal-map/goal-map-node.tsx
-msgid "{atRiskText} of {countText} at risk"
-msgstr "{atRiskText} of {countText} at risk"
 
 #: src/shared/data-table/data-table.tsx
 msgid "{caption}. Columns with buttons can be sorted."
@@ -243,10 +226,6 @@ msgstr "{minutes} min"
 #: src/shared/tasks/recurrence.tsx
 msgid "{n, plural, one {# day later} other {# days later}}"
 msgstr "{n, plural, one {# day later} other {# days later}}"
-
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "{n} of {all} shown"
-msgstr "{n} of {all} shown"
 
 #: src/features/users/components/user-action-dialog.tsx
 msgid "{name} activated"
@@ -533,7 +512,7 @@ msgstr "Account disabled through Ecopa"
 msgid "Account enabled through Ecopa"
 msgstr "Account enabled through Ecopa"
 
-#: src/features/ecopa/components/ecopa-section-nav.tsx
+#: src/features/ecopa/components/ecopa-frame.tsx
 #: src/routes/_app/platform/ecopa/sync.tsx
 msgid "Account sync"
 msgstr "Account sync"
@@ -559,6 +538,7 @@ msgid "Achievement"
 msgstr "Achievement"
 
 #: src/features/objectives/components/kpi-cells.tsx
+#: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/objective-cells.tsx
 #: src/features/objectives/components/objective-table.tsx
 #: src/features/objectives/goal-map/goal-map-node.tsx
@@ -622,10 +602,6 @@ msgstr "Active filters"
 #: src/features/dashboard/components/division-dashboard-page.tsx
 msgid "Active projects"
 msgstr "Active projects"
-
-#: src/shared/display/risk-help.tsx
-msgid "Active projects only"
-msgstr "Active projects only"
 
 #: src/features/tasks/recurring/recurring-series-list-dialog.tsx
 msgid "Active recurring series"
@@ -944,10 +920,6 @@ msgstr "All actuals are filled in"
 msgid "All admins (shared)"
 msgstr "All admins (shared)"
 
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "All at risk ({atRisk})"
-msgstr "All at risk ({atRisk})"
-
 #: src/features/knowledge/canvas/table-tools.tsx
 msgid "All borders"
 msgstr "All borders"
@@ -973,10 +945,6 @@ msgstr "All kinds"
 msgid "All KPIs"
 msgstr "All KPIs"
 
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "All KPIs ({all})"
-msgstr "All KPIs ({all})"
-
 #: src/features/tasks/labels/label-filter.tsx
 msgid "All labels"
 msgstr "All labels"
@@ -998,22 +966,12 @@ msgid "All missions"
 msgstr "All missions"
 
 #: src/features/dashboard/components/division-top-lists.tsx
-msgid "All objectives ({all})"
-msgstr "All objectives ({all})"
-
-#: src/features/dashboard/components/division-top-lists.tsx
 msgid "All overdue tasks ({all})"
 msgstr "All overdue tasks ({all})"
 
 #: src/features/tasks/filters/filter-fields.tsx
 msgid "All projects"
 msgstr "All projects"
-
-#: src/features/objectives/components/division-kpis-page.tsx
-#: src/features/objectives/components/division-objectives.tsx
-#: src/features/projects/components/projects-filters.tsx
-msgid "All risks"
-msgstr "All risks"
 
 #: src/features/users/components/users-filters.tsx
 msgid "All roles"
@@ -1173,8 +1131,7 @@ msgstr "approved the task"
 msgid "Archive"
 msgstr "Archive"
 
-#: src/features/tasks/board/task-board.tsx
-#: src/features/tasks/team/tasks-bar.tsx
+#: src/features/tasks/board/board-menu.tsx
 msgctxt "board archived cards"
 msgid "Archive"
 msgstr "Archive"
@@ -1284,22 +1241,6 @@ msgstr "At most {BOARD_COLUMNS_MAX} columns"
 msgid "At most {MISSIONS_MAX} missions"
 msgstr "At most {MISSIONS_MAX} missions"
 
-#: src/shared/display/status-badge.tsx
-msgid "At risk"
-msgstr "At risk"
-
-#: src/shared/display/risk-help.tsx
-msgid "At risk: achievement more than 10 points behind the time elapsed"
-msgstr "At risk: achievement more than 10 points behind the time elapsed"
-
-#: src/shared/display/time-elapsed-help.tsx
-msgid "At risk: achievement more than 10 points below this"
-msgstr "At risk: achievement more than 10 points below this"
-
-#: src/shared/display/risk-help.tsx
-msgid "At risk: tasks done more than 10 points behind the time elapsed"
-msgstr "At risk: tasks done more than 10 points behind the time elapsed"
-
 #: src/features/objectives/components/kpi-form.tsx
 msgid "At the start of the year"
 msgstr "At the start of the year"
@@ -1403,10 +1344,6 @@ msgstr "Average of the periods, for example percentages or scores"
 msgid "Back"
 msgstr "Back"
 
-#: src/shared/components/back-link.tsx
-msgid "Back to {page}"
-msgstr "Back to {page}"
-
 #: src/features/knowledge/editor/document-screen-parts.tsx
 msgid "Back to comment"
 msgstr "Back to comment"
@@ -1480,6 +1417,10 @@ msgstr "Board column"
 msgid "Board columns changed"
 msgstr "Board columns changed"
 
+#: src/features/projects/components/project-tasks-section.tsx
+msgid "Board options"
+msgstr "Board options"
+
 #: src/features/objective-import/components/issue-text.tsx
 msgid "Bobot ignored"
 msgstr "Bobot ignored"
@@ -1506,7 +1447,6 @@ msgstr "Borders"
 msgid "Bottom"
 msgstr "Bottom"
 
-#: src/shared/detail/detail-page.tsx
 #: src/shared/detail/top-bar-crumbs.tsx
 msgid "Breadcrumb"
 msgstr "Breadcrumb"
@@ -1893,10 +1833,7 @@ msgstr "Clear date"
 msgid "Clear dates"
 msgstr "Clear dates"
 
-#: src/features/audit/components/audit-filters.tsx
-#: src/features/users/components/users-filters.tsx
 #: src/shared/async/empty-state.tsx
-#: src/shared/data-table/collapsible-filters.tsx
 msgid "Clear filters"
 msgstr "Clear filters"
 
@@ -2062,7 +1999,7 @@ msgstr "Complete project “{name}”?"
 msgid "Completed"
 msgstr "Completed"
 
-#: src/features/ecopa/components/ecopa-section-nav.tsx
+#: src/features/ecopa/components/ecopa-frame.tsx
 #: src/routes/_app/platform/ecopa/index.tsx
 msgid "Configuration"
 msgstr "Configuration"
@@ -2247,10 +2184,6 @@ msgstr "Days"
 #: src/shared/tasks/recurrence.tsx
 msgid "Days 29–31 fall on the last day of shorter months"
 msgstr "Days 29–31 fall on the last day of shorter months"
-
-#: src/shared/display/time-elapsed-help.tsx
-msgid "Days of {year} passed ÷ days in {year}"
-msgstr "Days of {year} passed ÷ days in {year}"
 
 #: src/shared/pickers/date-field.tsx
 msgid "DD/MM/YYYY"
@@ -2711,7 +2644,6 @@ msgstr "Division supervisors changed"
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/division-area.ts
 #: src/features/org/components/divisions-section.tsx
-#: src/features/org/components/org-page.tsx
 #: src/features/users/components/users-page.tsx
 #: src/routes/_app/division/index.tsx
 #: src/routes/_app/org/index.tsx
@@ -2937,9 +2869,7 @@ msgstr "Ecopa address"
 
 #: src/app/shell/recent-pages/names.ts
 #: src/app/shell/shell-model.ts
-#: src/features/ecopa/components/ecopa-section-nav.tsx
-#: src/features/ecopa/components/platform-page.tsx
-#: src/features/ecopa/components/sync-page.tsx
+#: src/features/ecopa/components/ecopa-frame.tsx
 msgid "Ecopa integration"
 msgstr "Ecopa integration"
 
@@ -3006,7 +2936,7 @@ msgid "Edit actual for {label}"
 msgstr "Edit actual for {label}"
 
 #: src/features/tasks/board/board-columns-dialog.tsx
-#: src/features/tasks/board/task-board.tsx
+#: src/features/tasks/board/board-menu.tsx
 msgid "Edit columns"
 msgstr "Edit columns"
 
@@ -3302,6 +3232,7 @@ msgid "Entered {entered}"
 msgstr "Entered {entered}"
 
 #: src/features/audit/components/audit-event-sheet.tsx
+#: src/features/audit/components/audit-filters.tsx
 #: src/features/audit/components/audit-page.tsx
 msgid "Entity"
 msgstr "Entity"
@@ -3331,7 +3262,7 @@ msgstr "Evenly split"
 msgid "Event"
 msgstr "Event"
 
-#: src/features/audit/components/audit-user-filter.tsx
+#: src/features/audit/components/audit-filters.tsx
 msgid "Events about this user and events by this user"
 msgstr "Events about this user and events by this user"
 
@@ -3468,8 +3399,7 @@ msgstr "Fill in {period}, {name}"
 msgid "Fill in the months of the KPI in sheet “KPI Utama”, or record the actual per period in Palemo."
 msgstr "Fill in the months of the KPI in sheet “KPI Utama”, or record the actual per period in Palemo."
 
-#: src/features/tasks/team/tasks-bar.tsx
-#: src/features/users/components/users-filters.tsx
+#: src/features/tasks/board/board-menu.tsx
 #: src/shared/data-table/filter-button.tsx
 msgid "Filter"
 msgstr "Filter"
@@ -3481,6 +3411,14 @@ msgstr "Filter audit events"
 #: src/features/org/components/divisions-section.tsx
 msgid "Filter divisions"
 msgstr "Filter divisions"
+
+#: src/features/knowledge/components/knowledge-filters.tsx
+msgid "Filter knowledge"
+msgstr "Filter knowledge"
+
+#: src/features/objectives/components/division-kpis-page.tsx
+msgid "Filter KPIs"
+msgstr "Filter KPIs"
 
 #: src/features/collaboration/components/inbox-page.tsx
 msgid "Filter notifications"
@@ -3494,9 +3432,13 @@ msgstr "Filter objectives"
 msgid "Filter projects"
 msgstr "Filter projects"
 
+#: src/features/reviews/components/reviews-page.tsx
+msgid "Filter reviews"
+msgstr "Filter reviews"
+
 #: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/board/board-menu.tsx
 #: src/features/tasks/filters/task-filter-bar.tsx
-#: src/features/tasks/team/tasks-bar.tsx
 #: src/features/tasks/team/tasks-page.tsx
 msgid "Filter tasks"
 msgstr "Filter tasks"
@@ -3505,20 +3447,9 @@ msgstr "Filter tasks"
 msgid "Filter users"
 msgstr "Filter users"
 
-#: src/features/users/components/users-filters.tsx
 #: src/shared/data-table/filter-button.tsx
 msgid "Filter, {count} active"
 msgstr "Filter, {count} active"
-
-#: src/features/audit/components/audit-filters.tsx
-#: src/shared/data-table/collapsible-filters.tsx
-msgid "Filters"
-msgstr "Filters"
-
-#: src/features/audit/components/audit-filters.tsx
-#: src/shared/data-table/collapsible-filters.tsx
-msgid "Filters, {moreActiveCount} active"
-msgstr "Filters, {moreActiveCount} active"
 
 #: src/features/dashboard/components/overview-page.tsx
 #: src/features/objectives/components/reading-guide.tsx
@@ -3950,8 +3881,7 @@ msgstr "Inside borders"
 
 #: src/app/shell/rail.tsx
 #: src/app/shell/shell-model.ts
-#: src/features/ecopa/components/platform-page.tsx
-#: src/features/ecopa/components/sync-page.tsx
+#: src/features/ecopa/components/ecopa-frame.tsx
 msgid "Installation"
 msgstr "Installation"
 
@@ -4257,10 +4187,6 @@ msgstr "KPIs couldn’t be loaded"
 msgid "KPIs needing actuals"
 msgstr "KPIs needing actuals"
 
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "KPIs needing attention"
-msgstr "KPIs needing attention"
-
 #: src/features/objectives/components/objective-table.tsx
 msgid "KPIs of {name}, {count}"
 msgstr "KPIs of {name}, {count}"
@@ -4292,12 +4218,11 @@ msgstr "Label created"
 msgid "Label deleted"
 msgstr "Label deleted"
 
-#: src/features/tasks/board/task-board.tsx
+#: src/features/tasks/board/board-menu.tsx
 #: src/features/tasks/detail/task-properties.tsx
 #: src/features/tasks/labels/label-chips.tsx
 #: src/features/tasks/labels/label-picker.tsx
 #: src/features/tasks/labels/manage-labels-dialog.tsx
-#: src/features/tasks/team/tasks-bar.tsx
 msgid "Labels"
 msgstr "Labels"
 
@@ -4338,17 +4263,27 @@ msgstr "Last"
 msgid "Last actual"
 msgstr "Last actual"
 
+#: src/features/objectives/components/division-kpis-page.tsx
+#: src/features/objectives/components/division-objectives.tsx
+#: src/features/objectives/components/reading-guide.tsx
+#: src/features/projects/components/projects-filters.tsx
+#: src/shared/display/late-help.tsx
 #: src/shared/display/status-badge.tsx
 msgid "Late"
 msgstr "Late"
 
-#: src/shared/display/risk-help.tsx
-msgid "Late: past the finish date with open tasks"
-msgstr "Late: past the finish date with open tasks"
+#: src/features/dashboard/components/division-top-lists.tsx
+msgid "Late KPIs"
+msgstr "Late KPIs"
 
-#: src/shared/display/risk-help.tsx
-msgid "Late: the year has ended below 100%"
-msgstr "Late: the year has ended below 100%"
+#: src/features/dashboard/components/division-top-lists.tsx
+msgid "Late objectives"
+msgstr "Late objectives"
+
+#: src/features/dashboard/components/division-top-lists.tsx
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Late projects"
+msgstr "Late projects"
 
 #: src/features/objectives/labels.ts
 msgid "Latest"
@@ -4768,18 +4703,13 @@ msgstr "MM/DD/YYYY"
 msgid "Moderate"
 msgstr "Moderate"
 
-#: src/features/my-kpis/components/other-kpis.tsx
-#: src/features/objectives/labels.ts
-msgid "Monitoring"
-msgstr "Monitoring"
-
 #: src/features/audit/field-labels.ts
 msgid "Monitoring objective"
 msgstr "Monitoring objective"
 
 #: src/features/audit/field-labels.ts
+#: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form.tsx
-#: src/features/objectives/components/objective-page.tsx
 msgid "Monitoring only"
 msgstr "Monitoring only"
 
@@ -4791,7 +4721,7 @@ msgstr "Monthly"
 #: src/app/shell/rail.tsx
 #: src/features/collaboration/components/inbox-page.tsx
 #: src/features/knowledge/phone/phone-menu.tsx
-#: src/features/tasks/team/tasks-bar.tsx
+#: src/features/tasks/board/board-menu.tsx
 #: src/shared/detail/detail-actions.tsx
 msgid "More"
 msgstr "More"
@@ -4990,8 +4920,8 @@ msgid "No"
 msgstr "No"
 
 #: src/features/dashboard/components/division-top-lists.tsx
-msgid "No active project is late or at risk"
-msgstr "No active project is late or at risk"
+msgid "No active project is late"
+msgstr "No active project is late"
 
 #: src/features/tasks/recurring/recurring-series-list-dialog.tsx
 msgid "No active recurring series"
@@ -5114,8 +5044,8 @@ msgid "No knowledge yet"
 msgstr "No knowledge yet"
 
 #: src/features/dashboard/components/division-top-lists.tsx
-msgid "No KPI is late or at risk"
-msgstr "No KPI is late or at risk"
+msgid "No KPI is late"
+msgstr "No KPI is late"
 
 #: src/features/my-kpis/components/my-kpis-page.tsx
 msgid "No KPIs in {year}"
@@ -5168,8 +5098,8 @@ msgid "No notifications"
 msgstr "No notifications"
 
 #: src/features/dashboard/components/division-top-lists.tsx
-msgid "No objective is late or at risk"
-msgstr "No objective is late or at risk"
+msgid "No objective is late"
+msgstr "No objective is late"
 
 #: src/api/problem-codes.ts
 msgid "No one can review this task yet. Ask your supervisor to assign a reviewer."
@@ -5395,13 +5325,8 @@ msgid "Not linked"
 msgstr "Not linked"
 
 #: src/features/dashboard/components/stat-tile.tsx
-#: src/shared/display/status-badge.tsx
 msgid "Not measured yet"
 msgstr "Not measured yet"
-
-#: src/shared/display/risk-help.tsx
-msgid "Not measured yet: no actual entered"
-msgstr "Not measured yet: no actual entered"
 
 #: src/features/ecopa/labels.ts
 msgid "Not registered"
@@ -5429,10 +5354,6 @@ msgstr "Not set"
 #: src/app/shell/user-summary.tsx
 msgid "Not signed in"
 msgstr "Not signed in"
-
-#: src/features/objectives/components/reading-guide.tsx
-msgid "Not started"
-msgstr "Not started"
 
 #: src/features/audit/field-labels.ts
 #: src/features/knowledge/labels.ts
@@ -5514,6 +5435,7 @@ msgstr "Numbered list"
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
 #: src/features/dashboard/components/division-top-lists.tsx
+#: src/features/my-kpis/components/entry-table.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-form-page.tsx
@@ -5591,10 +5513,6 @@ msgstr "Objectives imported from Excel"
 msgid "Objectives linked {n}"
 msgstr "Objectives linked {n}"
 
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "Objectives needing attention"
-msgstr "Objectives needing attention"
-
 #: src/features/objectives/components/division-objectives.tsx
 msgid "Objectives of {text}"
 msgstr "Objectives of {text}"
@@ -5630,10 +5548,6 @@ msgstr "On"
 #: src/features/objectives/components/reading-guide.tsx
 msgid "On time: finished by the due date"
 msgstr "On time: finished by the due date"
-
-#: src/shared/display/status-badge.tsx
-msgid "On track"
-msgstr "On track"
 
 #: src/features/objectives/labels.ts
 msgid "One value per period from the person in charge"
@@ -5844,6 +5758,11 @@ msgstr "Part of"
 #: src/features/dashboard/components/overview-page.tsx
 msgid "Parts of the final score"
 msgstr "Parts of the final score"
+
+#: src/features/objectives/components/reading-guide.tsx
+#: src/shared/display/late-help.tsx
+msgid "Past the finish date with open tasks"
+msgstr "Past the finish date with open tasks"
 
 #: src/features/knowledge/canvas/editor-texts.ts
 msgid "Paste"
@@ -6197,11 +6116,6 @@ msgstr "Project reactivated"
 msgid "Project reviewers"
 msgstr "Project reviewers"
 
-#: src/features/objectives/components/reading-guide.tsx
-#: src/shared/display/risk-help.tsx
-msgid "Project risk"
-msgstr "Project risk"
-
 #: src/features/projects/components/edit-project-page.tsx
 msgid "Project saved"
 msgstr "Project saved"
@@ -6243,16 +6157,14 @@ msgstr "Projects"
 msgid "Projects couldn’t be loaded"
 msgstr "Projects couldn’t be loaded"
 
-#: src/features/dashboard/components/division-top-lists.tsx
-msgid "Projects needing attention"
-msgstr "Projects needing attention"
-
 #: src/features/projects/components/projects-page.tsx
 msgid "Projects pages"
 msgstr "Projects pages"
 
 #: src/features/tasks/components/task-page.tsx
 #: src/features/tasks/detail/task-frame.tsx
+#: src/shared/detail/detail-page.tsx
+#: src/shared/detail/detail-states.tsx
 msgid "Properties"
 msgstr "Properties"
 
@@ -6366,7 +6278,7 @@ msgctxt "SOP section"
 msgid "Records"
 msgstr "Records"
 
-#: src/features/tasks/team/tasks-bar.tsx
+#: src/features/tasks/board/board-menu.tsx
 msgid "Recurring"
 msgstr "Recurring"
 
@@ -6472,7 +6384,6 @@ msgstr "Reject<0> task</0>"
 
 #: src/features/ecopa/labels.ts
 #: src/features/reviews/labels.ts
-#: src/features/tasks/board/rejected-toggle.tsx
 #: src/shared/display/task-status.tsx
 msgid "Rejected"
 msgstr "Rejected"
@@ -6539,15 +6450,9 @@ msgstr "Remove evidence?"
 msgid "Remove file"
 msgstr "Remove file"
 
-#. placeholder {0}: chip.name
-#. placeholder {1}: chip.value
 #: src/shared/data-table/filter-chips.tsx
-msgid "Remove filter {0}: {1}"
-msgstr "Remove filter {0}: {1}"
-
-#: src/features/audit/components/audit-filters.tsx
-msgid "Remove filter: {label}"
-msgstr "Remove filter: {label}"
+msgid "Remove filter {text}"
+msgstr "Remove filter {text}"
 
 #: src/features/objectives/components/division-members-page.tsx
 msgid "Remove from division"
@@ -6571,10 +6476,6 @@ msgstr "Remove mission {position}"
 #: src/features/projects/components/project-people-sheet.tsx
 msgid "Remove people until there are at most 200"
 msgstr "Remove people until there are at most 200"
-
-#: src/features/audit/components/audit-user-filter.tsx
-msgid "Remove user filter"
-msgstr "Remove user filter"
 
 #: src/features/audit/components/audit-diff.tsx
 #: src/features/audit/components/record-activity.tsx
@@ -6961,17 +6862,6 @@ msgstr "Revoked"
 msgid "Right"
 msgstr "Right"
 
-#: src/features/audit/field-labels.ts
-#: src/features/objectives/components/division-kpis-page.tsx
-#: src/features/objectives/components/division-objectives.tsx
-#: src/features/objectives/components/kpi-section.tsx
-#: src/features/objectives/components/objective-table.tsx
-#: src/features/objectives/components/reading-guide.tsx
-#: src/features/projects/components/projects-filters.tsx
-#: src/shared/display/risk-help.tsx
-msgid "Risk"
-msgstr "Risk"
-
 #: src/features/audit/components/record-activity.tsx
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/add-member-dialog.tsx
@@ -7229,7 +7119,6 @@ msgid "Selected entity"
 msgstr "Selected entity"
 
 #: src/features/audit/components/audit-filters.tsx
-#: src/features/audit/components/audit-user-filter.tsx
 msgid "Selected user"
 msgstr "Selected user"
 
@@ -7436,13 +7325,9 @@ msgstr "Show people"
 msgid "Show recent periods"
 msgstr "Show recent periods"
 
-#: src/features/tasks/team/tasks-bar.tsx
+#: src/features/tasks/board/board-menu.tsx
 msgid "Show Rejected"
 msgstr "Show Rejected"
-
-#: src/features/audit/components/audit-filters.tsx
-msgid "Show results"
-msgstr "Show results"
 
 #: src/features/tasks/subtasks/parent-dialog.tsx
 msgid "Show tasks"
@@ -7459,10 +7344,6 @@ msgstr "Showing first 500 divisions"
 #: src/features/dashboard/components/workload-page.tsx
 msgid "Showing first 500 people · Totals include everyone"
 msgstr "Showing first 500 people · Totals include everyone"
-
-#: src/shared/detail/detail-page.tsx
-msgid "Side panel"
-msgstr "Side panel"
 
 #: src/app/shell/shell-frame.tsx
 msgid "Sidebar"
@@ -8187,8 +8068,8 @@ msgid "The board changed. Reload and try again."
 msgstr "The board changed. Reload and try again."
 
 #: src/features/org/components/time-zone-section.tsx
-msgid "The current date, due dates, weekly views and risk follow the new zone for everyone until it’s changed back."
-msgstr "The current date, due dates, weekly views and risk follow the new zone for everyone until it’s changed back."
+msgid "The current date, due dates, weekly views and Late marks follow the new zone for everyone until it’s changed back."
+msgstr "The current date, due dates, weekly views and Late marks follow the new zone for everyone until it’s changed back."
 
 #: src/app/error-pages.tsx
 msgid "The error has been reported. Try again."
@@ -8277,6 +8158,10 @@ msgstr "The task is marked done. The next pending review opens."
 msgid "The value in sheet “KPI Utama” is different and is the one imported."
 msgstr "The value in sheet “KPI Utama” is different and is the one imported."
 
+#: src/features/objectives/components/reading-guide.tsx
+msgid "The year has ended below 100%"
+msgstr "The year has ended below 100%"
+
 #: src/app/shell/preference-controls.tsx
 #: src/features/audit/field-labels.ts
 #: src/features/settings/components/settings-page.tsx
@@ -8288,10 +8173,6 @@ msgstr "Theme"
 #: src/app/shell/preference-controls.tsx
 msgid "Theme: {current}"
 msgstr "Theme: {current}"
-
-#: src/features/audit/components/audit-page.tsx
-msgid "These filters can’t be combined. Fix the highlighted fields and apply them again."
-msgstr "These filters can’t be combined. Fix the highlighted fields and apply them again."
 
 #: src/features/knowledge/components/delete-knowledge-dialog.tsx
 #: src/features/objectives/components/division-objectives.tsx
@@ -8557,15 +8438,6 @@ msgstr "This year is closed. Its objectives and KPIs can only be changed by an a
 msgid "Time"
 msgstr "Time"
 
-#: src/features/objectives/components/reading-guide.tsx
-#: src/shared/display/time-elapsed-help.tsx
-msgid "Time elapsed"
-msgstr "Time elapsed"
-
-#: src/features/objectives/components/reading-guide.tsx
-msgid "Time elapsed: {elapsed}"
-msgstr "Time elapsed: {elapsed}"
-
 #: src/features/audit/labels.ts
 msgid "Time entry"
 msgstr "Time entry"
@@ -8799,6 +8671,7 @@ msgstr "Unfollowed and archived"
 msgid "Unit"
 msgstr "Unit"
 
+#: src/features/objectives/components/division-objectives.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/tasks/labels/label-filter.tsx
 #: src/features/tasks/team/tasks-page.tsx
@@ -8912,7 +8785,7 @@ msgstr "Use the email or the exact name of an active member of the division. The
 msgid "Use their text"
 msgstr "Use their text"
 
-#: src/features/audit/components/audit-user-filter.tsx
+#: src/features/audit/components/audit-filters.tsx
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
 msgid "User"

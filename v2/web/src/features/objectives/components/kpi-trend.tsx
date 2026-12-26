@@ -11,7 +11,7 @@ const INLINE_UNIT_MAX = 8;
 const DECIMALS = 2;
 
 const toneClass = {
-  good: "text-status-on-track",
+  good: "text-status-success",
   bad: "text-status-late",
   neutral: "text-muted-foreground",
 } as const;

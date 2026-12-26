@@ -109,7 +109,7 @@ Prinsip berikut berlaku untuk setiap layar:
 | [Halaman detail](detail-pages.md) | Struktur, bagian dan tab, serta mengedit di detail. |
 | [Data terkait, navigasi, dan state halaman detail](detail-pages-data-and-navigation.md) | Data terkait, navigasi, ponsel, state, dan kerangka `DetailPage`. |
 | [Penulisan UI](ui-writing.md) | Label, penjelasan sistem, presisi, nada, serta bahasa, tanggal, dan angka. |
-| [Pesan, tombol, dan status](ui-messages.md) | Teks kosong, error, konfirmasi, toast, tombol, menu, judul, progres, dan risiko. |
+| [Pesan, tombol, dan status](ui-messages.md) | Teks kosong, error, konfirmasi, toast, tombol, menu, judul, progres, dan tanda Terlambat. |
 | [Glosarium dan istilah](glossary.md) | Satu istilah per konsep dan glosarium `en` / `id`. |
 | [Checklist review](review-checklist.md) | Checklist umum, kejelasan layar, per layar, dan cara menghitung ulang kontras. |
 

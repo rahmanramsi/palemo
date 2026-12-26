@@ -188,7 +188,7 @@ FROM (
            k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
            o.year AS objective_year, o.name AS objective_name,
-           progress_kpi_risk(a.ach, o.year, @today::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk
+           progress_kpi_risk(a.ach, o.year, @today::date, a.mon) AS risk
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
@@ -253,7 +253,7 @@ FROM (
            k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
            o.year AS objective_year, o.name AS objective_name,
-           progress_kpi_risk(a.ach, o.year, @today::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk
+           progress_kpi_risk(a.ach, o.year, @today::date, a.mon) AS risk
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id

@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi } from "@tanstack/react-router";
 import {
@@ -53,18 +52,20 @@ import { snoozeVariables, useSnoozeTask } from "@/features/collaboration/snooze/
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
-import { LoadingStatus } from "@/shared/async/skeletons";
-import { PageHeader } from "@/shared/components/page";
+import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
+import { cardClass } from "@/shared/components/card";
+import { PageFrame } from "@/shared/components/page-frame";
 import { ViewToggle } from "@/shared/components/view-toggle";
+import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { FilterLabels } from "@/shared/forms/filter-labels";
 import { SelectField } from "@/shared/forms/select-field";
 import { useIdempotencyKey } from "@/shared/forms/use-idempotency-key";
+import { cn } from "@/shared/lib/utils";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 
 const routeApi = getRouteApi("/_app/inbox");
-const title = msg`Inbox`;
+const inboxListClass = cn(cardClass, "divide-y overflow-hidden outline-none");
 const UNDO_MS = 10_000;
 const FOCUS_WAIT_FRAMES = 120;
 
@@ -247,7 +248,7 @@ export function InboxPage() {
       />
     );
   } else if (!query.data) {
-    body = <LoadingStatus />;
+    body = <InboxSkeleton />;
   } else if (groups.length === 0) {
     body = (
       <EmptyState
@@ -265,12 +266,7 @@ export function InboxPage() {
   } else {
     body = (
       <div>
-        <ul
-          ref={listRef}
-          tabIndex={-1}
-          className="divide-y rounded-xl border outline-none"
-          data-slot="inbox-list"
-        >
+        <ul ref={listRef} tabIndex={-1} className={inboxListClass} data-slot="inbox-list">
           {groups.map((group) => (
             <li key={group.subject_id}>
               <InboxRow
@@ -299,44 +295,45 @@ export function InboxPage() {
   }
 
   return (
-    <>
-      <PageHeader
-        title={title}
-        actions={
-          tab === "active" ? (
-            <BulkMenu
-              onError={onError}
-              onUndo={(token) => undo.mutate({ token, restoresFollow: false }, { onError })}
-            />
-          ) : null
+    <PageFrame
+      title={t`Inbox`}
+      actions={
+        tab === "active" ? (
+          <BulkMenu
+            onError={onError}
+            onUndo={(token) => undo.mutate({ token, restoresFollow: false }, { onError })}
+          />
+        ) : null
+      }
+    >
+      <ListToolbar
+        label={t`Filter notifications`}
+        leading={<InboxTabs tab={tab} onChange={setTab} />}
+        filter={
+          snoozed
+            ? undefined
+            : {
+                title: t`Filter notifications`,
+                chips:
+                  filter === "unread" ? [{ key: "filter", name: t`Show`, value: t`Unread` }] : [],
+                fields: (
+                  <SelectField<InboxFilter>
+                    label={t`Show`}
+                    value={filter}
+                    options={[
+                      { value: "all", label: t`All` },
+                      { value: "unread", label: t`Unread` },
+                    ]}
+                    onChange={(value) =>
+                      list.setFilters({ filter: value === "unread" ? "unread" : undefined })
+                    }
+                  />
+                ),
+              }
         }
       />
-      <div className="grid gap-4">
-        <div className="flex flex-wrap items-end gap-2">
-          <InboxTabs tab={tab} onChange={setTab} />
-          <div
-            role="search"
-            aria-label={t`Filter notifications`}
-            className={snoozed ? "hidden" : "w-full sm:w-56"}
-          >
-            <FilterLabels hidden>
-              <SelectField<InboxFilter>
-                label={t`Show`}
-                value={filter}
-                options={[
-                  { value: "all", label: t`All` },
-                  { value: "unread", label: t`Unread` },
-                ]}
-                onChange={(value) =>
-                  list.setFilters({ filter: value === "unread" ? "unread" : undefined })
-                }
-              />
-            </FilterLabels>
-          </div>
-        </div>
-        <div ref={areaRef} tabIndex={-1} className="outline-none">
-          {body}
-        </div>
+      <div ref={areaRef} tabIndex={-1} className="@container/inbox min-w-0 outline-none">
+        {body}
       </div>
       {snoozeDialog.node}
       <UnfollowArchiveDialog
@@ -348,6 +345,22 @@ export function InboxPage() {
           if (unfollowFor) runUnfollow(unfollowFor, withSubtasks);
         }}
       />
+    </PageFrame>
+  );
+}
+
+function InboxSkeleton() {
+  return (
+    <>
+      <div aria-hidden="true" className={cn(cardClass, "divide-y")}>
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="flex h-[3.9375rem] items-center gap-3 px-4 @4xl/inbox:h-14">
+            <SkeletonBlock className="size-8 shrink-0 rounded-full" />
+            <SkeletonText width="16rem" className="h-5" />
+          </div>
+        ))}
+      </div>
+      <LoadingStatus />
     </>
   );
 }
@@ -372,7 +385,7 @@ function SnoozedList({
   const failure = query.error ? (
     <ErrorState title={t`Snoozed tasks couldn’t be loaded`} error={query.error} onRetry={retry} />
   ) : null;
-  if (!query.data) return failure ?? <LoadingStatus />;
+  if (!query.data) return failure ?? <InboxSkeleton />;
   if (items.length === 0 && !failure)
     return (
       <EmptyState
@@ -384,12 +397,7 @@ function SnoozedList({
   return (
     <div className="grid gap-4">
       {items.length > 0 ? (
-        <ul
-          ref={listRef}
-          tabIndex={-1}
-          className="divide-y rounded-xl border outline-none"
-          data-slot="inbox-list"
-        >
+        <ul ref={listRef} tabIndex={-1} className={inboxListClass} data-slot="inbox-list">
           {items.map((snooze) => (
             <li key={snooze.task_id}>
               <SnoozedInboxRow
@@ -427,7 +435,6 @@ function InboxTabs({ tab, onChange }: { tab: InboxTab; onChange: (tab: InboxTab)
     <ViewToggle
       label={t`Notifications`}
       compact
-      className="w-full sm:w-fit"
       value={tab}
       onChange={onChange}
       options={inboxTabs.map((id) => {
@@ -486,7 +493,7 @@ function BulkMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button type="button" variant="outline" size="icon" aria-label={t`More`} />}
+          render={<Button type="button" variant="ghost" size="icon" aria-label={t`More`} />}
         >
           <MoreHorizontalIcon aria-hidden="true" />
         </DropdownMenuTrigger>

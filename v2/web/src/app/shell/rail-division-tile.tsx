@@ -19,7 +19,7 @@ export default function ActiveDivisionTile() {
         <TooltipTrigger render={<Link to="/tasks" aria-label={name} className={railTileClass} />}>
           <span
             aria-hidden="true"
-            className="grid size-9 place-items-center rounded-md bg-sidebar-active font-numeric text-[0.6875rem] font-bold text-sidebar-active-foreground ring-1 ring-sidebar-border"
+            className="grid h-9 w-11 place-items-center rounded-md bg-sidebar-active font-numeric text-[0.6875rem] font-bold text-sidebar-active-foreground ring-1 ring-sidebar-border"
           >
             {prefix ?? ""}
           </span>

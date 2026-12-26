@@ -43,12 +43,11 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     await expect(menu).toBeHidden();
   });
 
-  await j.step(2, `Temukan objective "${OBJECTIVE}" di misinya, dengan capaian dan risiko; buka KPI-nya di daftar`, async () => {
+  await j.step(2, `Temukan objective "${OBJECTIVE}" di misinya, dengan capaian; buka KPI-nya di daftar`, async () => {
     const mission = missionSection(page, "Layanan andal");
     const row = mission.getByRole("row").filter({ has: page.getByRole("link", { name: OBJECTIVE, exact: true }) });
     await expect(row).toBeVisible();
     await expect(row.getByRole("progressbar", { name: `Achievement of ${OBJECTIVE}` })).toHaveAttribute("aria-valuetext", /\d+%/);
-    await expect(row.getByRole("cell").nth(1)).toHaveText(/^(On track|At risk|Late|Not measured yet)$/);
     const toggle = row.getByRole("button", { name: new RegExp(`^KPIs of ${OBJECTIVE}, \\d+$`) });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();

@@ -91,10 +91,10 @@
   --color-ring: var(--ring);
   --color-placeholder: var(--placeholder);
   --color-surface-subtle: var(--surface-subtle);
-  --color-status-on-track: var(--status-on-track);
-  --color-status-on-track-bg: var(--status-on-track-bg);
-  --color-status-at-risk: var(--status-at-risk);
-  --color-status-at-risk-bg: var(--status-at-risk-bg);
+  --color-status-success: var(--status-success);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-bg: var(--status-warning-bg);
   --color-status-late: var(--status-late);
   --color-status-late-bg: var(--status-late-bg);
   --color-info: var(--info);

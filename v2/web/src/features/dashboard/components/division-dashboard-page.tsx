@@ -4,20 +4,21 @@ import { getRouteApi, Link, useNavigate, type LinkOptions } from "@tanstack/reac
 import { UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Forbidden } from "@/app/access-pages";
 import { ActiveDivisionLink } from "@/app/active-division";
-import type { Risk } from "@/api/generated/model/risk";
 import type { RiskCounts } from "@/api/generated/model/riskCounts";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
   AsOfLine,
   DashboardError,
+  isPageForbidden,
   useThisYear,
 } from "@/features/dashboard/components/dashboard-controls";
 import { DivisionTopLists } from "@/features/dashboard/components/division-top-lists";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { OverviewFrame } from "@/features/dashboard/components/overview-frame";
-import { RiskLine } from "@/features/dashboard/components/risk-counts";
+import { LateLine } from "@/features/dashboard/components/late-line";
 import { NotMeasured, StatTile } from "@/features/dashboard/components/stat-tile";
 import { prefetchWorkload, useDashboardDivision } from "@/features/dashboard/queries";
 import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
@@ -52,6 +53,7 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
     { label: t`Performance`, link: { to: "/overview", search: { year: search.year } } },
   ];
 
+  if (isPageForbidden(query.error, data !== undefined)) return <Forbidden embedded />;
   if (query.error && !data)
     return (
       <OverviewFrame year={year} title={t`Division performance`} crumbs={crumbs}>
@@ -86,9 +88,12 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
       crumbs={crumbs}
       guide={
         <ReadingGuide
-          topics={["division-achievement", "kpi-actuals", "risk", "project-risk", "time-elapsed"]}
-          year={year}
-          elapsedPercent={data?.year_elapsed_percent}
+          topics={[
+            "division-achievement",
+            "kpi-actuals",
+            ...(year < thisYear ? (["late"] as const) : []),
+            "late-projects",
+          ]}
         />
       }
       actions={
@@ -179,13 +184,13 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             }
             note={
               data ? (
-                <AttentionNote
+                <LateNote
                   divisionId={divisionId}
                   counts={data.kpis}
-                  link={(risk) => ({
+                  link={{
                     to: "/division/kpis",
-                    search: { from: "overview", year: search.year, risk },
-                  })}
+                    search: { from: "overview", year: search.year, risk: "late" },
+                  }}
                 />
               ) : null
             }
@@ -212,19 +217,15 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             }
             note={
               data ? (
-                <AttentionNote
+                <LateNote
                   divisionId={divisionId}
                   counts={data.projects}
                   link={
                     projectsArea
-                      ? (risk) => ({
+                      ? {
                           to: "/projects",
-                          search: {
-                            from: "overview",
-                            status: "active",
-                            risk,
-                          },
-                        })
+                          search: { from: "overview", status: "active", risk: "late" },
+                        }
                       : undefined
                   }
                 />
@@ -233,7 +234,7 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             busy={busy}
           />
         </div>
-        <DivisionTopLists query={query} data={data} />
+        <DivisionTopLists query={query} data={data} yearEnded={year < thisYear} />
       </div>
     </OverviewFrame>
   );
@@ -259,32 +260,24 @@ function TileLink({
   );
 }
 
-function AttentionNote({
+function LateNote({
   counts,
   link,
   divisionId,
 }: {
   counts: RiskCounts;
-  link?: ((risk: Risk) => LinkOptions) | undefined;
+  link: LinkOptions | undefined;
   divisionId: string;
 }) {
   const { t } = useLingui();
   const format = useFormat();
   const late = format.number(counts.late);
-  const atRisk = format.number(counts.at_risk);
-  if (counts.late === 0 && counts.at_risk === 0) return null;
+  if (counts.late === 0) return null;
   return (
-    <span className="flex flex-wrap gap-x-3 text-sm">
-      {counts.late > 0 ? (
-        <RiskLine status="late" link={link?.("late")} divisionId={divisionId}>
-          {t`${late} late`}
-        </RiskLine>
-      ) : null}
-      {counts.at_risk > 0 ? (
-        <RiskLine status="at_risk" link={link?.("at_risk")} divisionId={divisionId}>
-          {t`${atRisk} at risk`}
-        </RiskLine>
-      ) : null}
+    <span className="flex text-sm">
+      <LateLine link={link} divisionId={divisionId}>
+        {t`${late} late`}
+      </LateLine>
     </span>
   );
 }

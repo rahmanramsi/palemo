@@ -9,7 +9,7 @@ Keputusan yang membentuk domain dicatat sebagai ADR:
 | Topik | ADR |
 |---|---|
 | Struktur divisi, misi, objective, KPI, project, dan task; bobot dan sumber realisasi KPI | [0016](../decisions/0016-struktur-kerja-divisi-objective-kpi-task.md) |
-| Aturan risiko `on_track`, `at_risk`, dan `late` | [0021](../decisions/0021-satu-aturan-risiko-bawaan.md) |
+| Aturan terlambat (`risk`: `on_track` atau `late`; hanya `late` yang tampil) | [0021](../decisions/0021-satu-aturan-risiko-bawaan.md), [0071](../decisions/0071-tanpa-tanda-berisiko.md) |
 | Supervisor, manager, review per task, dan urutan reviewer | [0022](../decisions/0022-supervisor-per-divisi-manager-global-review-per-task.md) |
 | Siapa yang boleh membuat dan mengubah objective, KPI, project, dan task | [0023](../decisions/0023-hak-akses-struktur-kerja.md) |
 | Banyak PIC dan reviewer per task | [0024](../decisions/0024-banyak-pic-dan-reviewer-task.md) |
@@ -357,7 +357,7 @@ Bagian ini mencatat aturan implementasi (migrasi `000044`).
   `done` langsung mengisi `completed_at`. Kartu baru mendapat rank bawaan trigger, jadi masuk ke bawah.
 - **Label**: `task_labels` per divisi, nama unik per divisi tanpa membedakan huruf besar dan kecil,
   warna `gray`, `blue`, `green`, `yellow`, `orange`, atau `red` (di web dipetakan ke tone `neutral`,
-  `info`, `on_track`, `at_risk`, `late`, dan `danger`). Membuat label mengambil advisory lock per
+  `info`, `success`, `warning`, `late`, dan `danger`). Membuat label mengambil advisory lock per
   divisi (`task_labels:<division>`) sebelum menghitung batas 30. Mengubah label memakai `If-Match`
   pada `version`. Menghapus label menghapus semua tautannya (`ON DELETE CASCADE`) dan audit mencatat
   jumlah task yang terkena. `POST /tasks/{id}/labels` (`ActionTaskSetLabels`)

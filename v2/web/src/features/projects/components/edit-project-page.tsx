@@ -1,9 +1,8 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
 import type { ProjectUpdate } from "@/api/generated/model/projectUpdate";
@@ -20,15 +19,14 @@ import { fetchLatestProject, useProject } from "@/features/projects/queries";
 import { projectFieldsSchema, textOrNull } from "@/features/projects/schemas";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
-import { BackLink } from "@/shared/components/back-link";
 import { CancelLink } from "@/shared/forms/form-actions";
 import { recallListSearch } from "@/shared/lib/list-memory";
-import { PageHeader } from "@/shared/components/page";
+import { PageFrame } from "@/shared/components/page-frame";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 import { isRecordId, isUnavailableError } from "@/shared/detail/detail-nav";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
-import { formColumnClass } from "@/shared/forms/form-page";
 import { RequiredNote } from "@/shared/forms/required";
 import { SubmitButton } from "@/shared/forms/submit-button";
 import {
@@ -38,9 +36,7 @@ import {
 } from "@/shared/forms/use-api-form-errors";
 import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
-import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 
-const title = msg`Edit project`;
 const routeApi = getRouteApi("/_app/projects/$projectId_/edit");
 
 type Values = {
@@ -116,7 +112,7 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
   const finishDateMoved = useStore(form.store, (s) => s.values.finish_date !== project.finish_date);
 
   return (
-    <ApiForm form={form} formRef={errors.formRef} className={formColumnClass}>
+    <ApiForm form={form} formRef={errors.formRef} className="grid content-start gap-5">
       <RequiredNote />
       <FormErrorAlert
         error={errors.error}
@@ -172,12 +168,44 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
   );
 }
 
+function EditProjectFrame({
+  projectId,
+  name,
+  pending = false,
+  children,
+}: {
+  projectId: string;
+  name: string;
+  pending?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useLingui();
+  const projects: DetailCrumb = {
+    label: t`Projects`,
+    link: { to: "/projects", search: recallListSearch("/projects", {}) },
+  };
+  const project: DetailCrumb = {
+    label: name,
+    link: { to: "/projects/$projectId", params: { projectId } },
+  };
+  return (
+    <PageFrame
+      title={t`Edit project`}
+      pending={pending}
+      documentTitle={pending ? undefined : [name, t`Edit`, t`Projects`].join(" – ")}
+      crumbs={pending ? [projects] : [projects, project]}
+      width="form"
+    >
+      {children}
+    </PageFrame>
+  );
+}
+
 export function EditProjectPage() {
   const { t } = useLingui();
   const { projectId } = routeApi.useParams();
   const query = useProject(projectId);
   const access = useProjectAccess();
-  useRecordPageDocumentTitle(query.data?.name, t`Edit`, t`Projects`);
   const [opened, setOpened] = useState<ProjectDetail | undefined>(undefined);
   const record = opened?.id === projectId ? opened : undefined;
   const openable = (p: ProjectDetail) => access.canManage(p) && p.status === "active";
@@ -185,13 +213,9 @@ export function EditProjectPage() {
 
   if (record) {
     return (
-      <div>
-        <BackLink to="/projects/$projectId" params={{ projectId }}>
-          {record.name}
-        </BackLink>
-        <PageHeader title={title} />
+      <EditProjectFrame projectId={projectId} name={record.name}>
         <ProjectForm key={record.id} project={record} />
-      </div>
+      </EditProjectFrame>
     );
   }
 
@@ -210,20 +234,13 @@ export function EditProjectPage() {
   if (project && !openable(project)) return <Forbidden embedded />;
 
   return (
-    <div>
-      <BackLink to="/projects/$projectId" params={{ projectId }}>
-        {query.isPending ? (
-          <>
-            <span className="sr-only">{t`Project`}</span>
-            <SkeletonText width="8rem" className="inline-block align-middle" />
-          </>
-        ) : (
-          (project?.name ?? t`Project`)
-        )}
-      </BackLink>
-      <PageHeader title={title} />
+    <EditProjectFrame
+      projectId={projectId}
+      name={project?.name ?? t`Project`}
+      pending={query.isPending}
+    >
       {query.isPending ? (
-        <div className={formColumnClass}>
+        <div className="grid content-start gap-5">
           <SkeletonBlock className="h-16 rounded-lg" />
           <SkeletonBlock className="h-32 rounded-lg" />
           <SkeletonBlock className="h-16 rounded-lg" />
@@ -238,6 +255,6 @@ export function EditProjectPage() {
           onRetry={() => void query.refetch()}
         />
       )}
-    </div>
+    </EditProjectFrame>
   );
 }

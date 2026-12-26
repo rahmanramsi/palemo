@@ -174,7 +174,7 @@ export function useWeightEditor({
           className={cn(
             "flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             totalOk
-              ? "bg-status-on-track-bg text-status-on-track"
+              ? "bg-status-success-bg text-status-success"
               : submitted
                 ? "bg-destructive/10 text-destructive"
                 : "bg-muted",

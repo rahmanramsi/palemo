@@ -19,8 +19,6 @@ export const projectStatusLabels: Record<ProjectStatus, MessageDescriptor> = {
 
 export const projectStatusTone: Record<ProjectStatus, { tone: StatusTone; icon: LucideIcon }> = {
   active: { tone: "info", icon: CircleDotIcon },
-  completed: { tone: "on_track", icon: CheckCheckIcon },
+  completed: { tone: "success", icon: CheckCheckIcon },
   cancelled: { tone: "neutral", icon: BanIcon },
 };
-
-export const riskOptions = ["on_track", "at_risk", "late"] as const;

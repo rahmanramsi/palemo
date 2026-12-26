@@ -5,6 +5,7 @@ import { Suspense, useRef, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { ActivityRecordType } from "@/features/audit/components/record-activity";
 import { LoadingStatus } from "@/shared/async/skeletons";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { PanelSheet } from "@/shared/overlays/panel-sheet";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
@@ -65,10 +66,9 @@ export function RecordActivityButton(record: ActivityRecord) {
         aria-haspopup="dialog"
         aria-expanded={activity.isOpen}
         onClick={activity.open}
-        className="pointer-coarse:h-11"
+        className={barActionSizeClass}
       >
-        <HistoryIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Activity`}
+        <BarActionLabel icon={HistoryIcon} label={t`Activity`} />
       </Button>
       <RecordActivitySheet {...record} finalFocus={triggerRef} />
     </>

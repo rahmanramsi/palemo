@@ -186,15 +186,15 @@ describe("division teams", () => {
     expect(html).toContain("Create team");
   });
 
-  test("the action row exists only for a manager or while access loads", async () => {
-    expect(await render({ canManage: false })).not.toContain("min-h-9");
-    expect(await render({ canManage: false, reserveActions: true })).toContain("min-h-9");
+  test("the create button keeps its place only while access loads", async () => {
+    expect(await render({ canManage: false })).not.toContain("w-32");
+    expect(await render({ canManage: false, reserveActions: true })).toContain("w-32");
   });
 
   test("the table cell is a number and the phone card keeps the unit", async () => {
     const html = await render({ canManage: false });
     const table = html.slice(html.indexOf("<table"), html.indexOf("</table>"));
-    expect(table).toMatch(/<td[^>]*>4<\/td>/);
+    expect(table).toMatch(/<td[^>]*><span[^>]*>4<\/span><\/td>/);
     expect(table).not.toContain("4 members");
     expect(html.slice(html.indexOf("</table>"))).toContain("4 members");
   });

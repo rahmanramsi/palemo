@@ -348,7 +348,7 @@ func (h *ObjectiveHandlers) ListObjectives(ctx context.Context, req gen.ListObje
 	if req.Params.Risk != nil {
 		r := progress.Risk(*req.Params.Risk)
 		if !req.Params.Risk.Valid() || !r.Valid() {
-			return nil, errParam("risk", "risk must be on_track, at_risk, late or not_measured.")
+			return nil, errParam("risk", "risk must be on_track, late or not_measured.")
 		}
 		lp.Risk = &r
 	}
@@ -375,7 +375,7 @@ func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisReques
 	if pr.Risk != nil {
 		r := progress.Risk(*pr.Risk)
 		if !pr.Risk.Valid() || !r.Valid() {
-			return nil, errParam("risk", "risk must be on_track, at_risk, late or not_measured.")
+			return nil, errParam("risk", "risk must be on_track, late or not_measured.")
 		}
 		lp.Risk = &r
 	}

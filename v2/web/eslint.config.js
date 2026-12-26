@@ -57,6 +57,21 @@ const fieldGuard = [
   })),
 ];
 
+const pageHeadingGuard = {
+  selector: "JSXOpeningElement[name.name='h1']",
+  message:
+    "Pages get their title and bar from PageFrame (src/shared/components/page-frame.tsx). See v2/docs/design/navigation-pages-and-settings.md.",
+};
+const PAGE_HEADING_FILES = [
+  "src/shared/components/page-frame.tsx",
+  "src/shared/detail/detail-{page,states}.tsx",
+  "src/features/tasks/detail/task-skeleton.tsx",
+  "src/features/tasks/inline/task-title-editor.tsx",
+  "src/features/knowledge/{canvas/page,phone}/*.tsx",
+  "src/features/ecopa/components/{login,onboarding}-page.tsx",
+  "src/app/{access,error}-pages.tsx",
+];
+
 export default defineConfig([
   globalIgnores([
     "dist/**",
@@ -89,6 +104,20 @@ export default defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/components/ui/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        noDangerousHtml,
+        noReactLazyImport,
+        noReactLazyCall,
+        noReactLazyDestructure,
+        ...fieldGuard,
+        pageHeadingGuard,
+      ],
+    },
+  },
+  {
+    files: PAGE_HEADING_FILES,
     rules: {
       "no-restricted-syntax": [
         "error",

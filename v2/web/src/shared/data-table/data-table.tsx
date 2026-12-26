@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
+import { cardClass } from "@/shared/components/card";
 import { CursorPagination } from "@/shared/data-table/cursor-pagination";
 import { framedTableClass } from "@/shared/data-table/framed-table";
 import { SortableHeader } from "@/shared/data-table/sortable-header";
@@ -61,6 +62,11 @@ function typicalContentWidth(col: {
 }): string {
   if (col.rowHeader) return col.minWidth ?? "10rem";
   return col.align === "end" ? "3rem" : "6rem";
+}
+
+function columnWidthStyle({ width, grow }: { width?: string; grow?: number }) {
+  if (!width) return undefined;
+  return { width: grow ? `max(${width}, ${grow}cqi)` : width };
 }
 
 const alignClass = (align: "start" | "end" | undefined) =>
@@ -148,7 +154,8 @@ export function DataTable<T>({
         ? { tabIndex: 0, role: "region", "aria-labelledby": captionId }
         : {})}
       className={cn(
-        "relative w-full overflow-x-auto rounded-xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        cardClass,
+        "relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         framedTableClass,
         renderCard && (cardsBelow === "md" ? "hidden md:block" : "hidden @3xl/datatable:block"),
       )}
@@ -175,7 +182,7 @@ export function DataTable<T>({
         {fixedLayout ? (
           <colgroup>
             {columns.map((col) => (
-              <col key={col.id} style={col.width ? { width: col.width } : undefined} />
+              <col key={col.id} style={columnWidthStyle(col)} />
             ))}
           </colgroup>
         ) : null}
@@ -302,7 +309,7 @@ export function DataTable<T>({
   ) : null;
 
   return (
-    <div className={cn("min-w-0", cardsBelow === "container" && "@container/datatable", className)}>
+    <div className={cn("@container/datatable min-w-0", className)}>
       {loading ? <LoadingStatus /> : null}
       {table}
       {cards}

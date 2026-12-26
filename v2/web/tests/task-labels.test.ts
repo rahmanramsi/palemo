@@ -30,8 +30,8 @@ describe("labelToneClass", () => {
     expect(labelColors.map((c) => labelTone(c))).toEqual([
       "neutral",
       "info",
-      "on_track",
-      "at_risk",
+      "success",
+      "warning",
       "late",
       "danger",
     ]);
@@ -40,8 +40,8 @@ describe("labelToneClass", () => {
   test("reuses the status badge classes", () => {
     expect(labelToneClass("gray")).toBe(statusToneClass("neutral"));
     expect(labelToneClass("blue")).toBe(statusToneClass("info"));
-    expect(labelToneClass("green")).toBe(statusToneClass("on_track"));
-    expect(labelToneClass("yellow")).toBe(statusToneClass("at_risk"));
+    expect(labelToneClass("green")).toBe(statusToneClass("success"));
+    expect(labelToneClass("yellow")).toBe(statusToneClass("warning"));
     expect(labelToneClass("orange")).toBe(statusToneClass("late"));
     expect(labelToneClass("red")).toBe(statusToneClass("danger"));
   });

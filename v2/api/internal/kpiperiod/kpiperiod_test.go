@@ -171,12 +171,6 @@ func TestValues(t *testing.T) {
 	if kpiperiod.Expected(kpiperiod.Sum, kpiperiod.Monthly, 2027, nil, nil)[5] != nil {
 		t.Error("no target → nil expected")
 	}
-	if got := kpiperiod.ExpectedPercent(kpiperiod.Sum, kpiperiod.Quarterly, 2027, d(2027, 7, 1)); got != 50 {
-		t.Errorf("expected percent = %v", got)
-	}
-	if got := kpiperiod.ExpectedPercent(kpiperiod.Latest, kpiperiod.Quarterly, 2027, d(2027, 1, 1)); got != 100 {
-		t.Errorf("expected percent latest = %v", got)
-	}
 }
 
 func TestOnlyTheLastPeriodStaysOpenUntilSixJanuary(t *testing.T) {

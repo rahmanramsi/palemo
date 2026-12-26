@@ -274,92 +274,85 @@
 }
 #boot-shell .boot-main {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
-  inset-inline: 1rem;
+  top: env(safe-area-inset-top, 0px);
+  inset-inline: 0;
+}
+#boot-shell .b-bar {
+  display: flex;
+  align-items: center;
+  height: 3rem;
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+#boot-shell .b-bar i {
+  width: 9rem;
+  height: 1.25rem;
+}
+#boot-shell .b-tabs {
+  display: none;
+  align-items: center;
+  gap: 1.5rem;
+  height: 2.5rem;
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+#boot-shell .b-tabs i {
+  width: 4.5rem;
+  height: 1rem;
+}
+:root[data-boot-page="division"] #boot-shell .b-tabs {
+  display: flex;
+}
+#boot-shell .b-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
 }
-#boot-shell .b-crumb,
+#boot-shell .b-title,
 #boot-shell .b-meta,
-#boot-shell .b-facts,
-#boot-shell .b-aside {
+:root[data-boot-shape="detail"] #boot-shell .b-toolbar {
   display: none;
 }
-#boot-shell .b-title {
-  width: min(70%, 16rem);
-  height: calc(clamp(1.75rem, 3vw, 2.25rem) * 1.5);
-  margin-bottom: 1.5rem;
-  border-radius: 0.5rem;
-}
 #boot-shell .b-toolbar {
-  width: min(100%, 30rem);
-  height: 3.625rem;
-  margin-bottom: 1rem;
+  width: min(100%, 24rem);
+  height: 2.25rem;
   border-radius: 0.5rem;
 }
 #boot-shell .b-body {
   height: 20rem;
   border-radius: 0.75rem;
 }
-:root[data-boot-shape="detail"] #boot-shell .b-toolbar {
-  display: none;
-}
-:root[data-boot-shape="detail"] #boot-shell .b-crumb {
-  display: block;
-  width: 6rem;
-  height: 1.75rem;
-  margin-bottom: 0.75rem;
+:root[data-boot-shape="detail"] #boot-shell .b-page {
+  gap: 0.5rem;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-top: 1.25rem;
 }
 :root[data-boot-shape="detail"] #boot-shell .b-title {
+  display: block;
   width: min(75%, 36rem);
-  height: calc(clamp(1.75rem, 3vw, 2.25rem) * 1.25);
-  margin-bottom: 0.5rem;
+  height: 1.875rem;
+  border-radius: 0.5rem;
 }
 :root[data-boot-shape="detail"] #boot-shell .b-meta {
   display: block;
   width: 10rem;
   height: 1.5rem;
-  margin-bottom: 0.75rem;
-}
-:root[data-boot-shape="detail"] #boot-shell .b-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem 1.5rem;
-  margin-bottom: 1.5rem;
-  padding-block: 1rem;
-  border-block: 1px solid var(--border);
-}
-#boot-shell .b-facts span {
-  display: grid;
-  gap: 0.25rem;
-}
-#boot-shell .b-facts span:nth-child(n + 3) {
-  display: none;
-}
-#boot-shell .b-facts i:first-child {
-  width: 5rem;
-  height: 1rem;
-}
-#boot-shell .b-facts i:last-child {
-  width: 7rem;
-  height: 1.25rem;
 }
 :root[data-boot-shape="detail"] #boot-shell .b-body {
   height: 10rem;
+  margin-top: 1rem;
 }
-:root[data-boot-shape="detail"] #boot-shell .b-aside {
-  display: block;
-  height: 14rem;
-  margin-top: 2rem;
-  border-radius: 0.75rem;
-}
-@media (pointer: coarse), (width < 48rem) {
-  :root[data-boot-shape="detail"] #boot-shell .b-crumb {
+@media (pointer: coarse) {
+  #boot-shell .b-toolbar,
+  #boot-shell .b-tabs {
     height: 2.75rem;
   }
-  :root[data-boot-shape="detail"] #boot-shell .b-meta {
-    height: 2rem;
+}
+@media (width >= 40rem) {
+  :root[data-boot-shape="detail"] #boot-shell .b-page {
+    padding-top: 2rem;
   }
 }
 @media (width >= 48rem) {
@@ -380,18 +373,7 @@
     display: flex;
   }
   #boot-shell .boot-main {
-    top: 2.25rem;
-    inset-inline: calc(var(--boot-aside-w) + clamp(28px, 5vw, 72px)) clamp(28px, 5vw, 72px);
-  }
-  #boot-shell .b-title {
-    margin-bottom: 2rem;
-  }
-  #boot-shell .b-facts span:nth-child(3) {
-    display: grid;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .b-facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-bottom: 2rem;
+    inset-inline: var(--boot-aside-w) 0;
   }
 }
 @media (width >= 64rem) {
@@ -401,181 +383,6 @@
   :root[data-boot-panel="work"] #boot-shell .boot-work,
   :root[data-boot-panel="org"] #boot-shell .boot-org {
     display: flex;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .b-crumb {
-    width: 14rem;
-    height: 1.25rem;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .b-facts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  #boot-shell .b-facts span:nth-child(4) {
-    display: grid;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .boot-main {
-    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
-    column-gap: 2rem;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .boot-main > :not(.b-body, .b-aside) {
-    grid-column: 1 / -1;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .b-body {
-    height: 16rem;
-  }
-  :root[data-boot-shape="detail"] #boot-shell .b-aside {
-    margin-top: 0;
-  }
-}
-#boot-shell .b-actions,
-#boot-shell .b-statements,
-#boot-shell .b-tabs,
-#boot-shell .b-controls,
-#boot-shell .b-cards,
-#boot-shell .b-heading {
-  display: none;
-}
-:root[data-boot-page^="division"] #boot-shell .boot-main {
-  grid-template-columns: minmax(0, 1fr);
-}
-:root[data-boot-page^="division"][data-boot-role="staff"] #boot-shell .b-crumb,
-:root[data-boot-page^="division"] #boot-shell .b-aside {
-  display: none;
-}
-:root[data-boot-page="division"] #boot-shell .b-meta {
-  margin-bottom: 1.5rem;
-}
-:root[data-boot-page^="division"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
-  display: block;
-  height: 2.25rem;
-  margin-bottom: 0.75rem;
-}
-:root[data-boot-page^="division"] #boot-shell .b-facts {
-  margin-bottom: 0.75rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-:root[data-boot-page^="division"] #boot-shell .b-facts span {
-  min-height: 2.625rem;
-}
-:root[data-boot-page^="division"] #boot-shell .b-facts span:nth-child(n + 3) {
-  display: none;
-}
-:root[data-boot-page^="division"][data-boot-role="admin"] #boot-shell .b-facts span:nth-child(3) {
-  display: grid;
-}
-:root[data-boot-page^="division"] #boot-shell .b-statements {
-  display: block;
-  width: 12rem;
-  height: 1.75rem;
-  margin-bottom: 1.5rem;
-}
-:root[data-boot-page^="division"] #boot-shell .b-tabs {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  height: 2.75rem;
-  margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--border);
-}
-#boot-shell .b-tabs i {
-  width: 5rem;
-  height: 1rem;
-}
-#boot-shell .b-tabs i + i {
-  width: 4.5rem;
-}
-:root[data-boot-page^="division"] #boot-shell .b-toolbar {
-  display: block;
-  height: 3.5rem;
-}
-:root[data-boot-page="objective"] #boot-shell .b-facts span:nth-child(-n + 4) {
-  display: grid;
-}
-@media (width < 40rem) {
-  :root[data-boot-page="objective"] #boot-shell .b-meta {
-    height: 4.5rem;
-  }
-  :root[data-boot-page="objective"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
-    display: block;
-    height: 2.75rem;
-    margin-bottom: 0.75rem;
-  }
-  :root[data-boot-page="objective"] #boot-shell .b-facts span {
-    min-height: 3rem;
-  }
-}
-:root[data-boot-page="overview"] #boot-shell .b-title {
-  height: calc(clamp(1.75rem, 3vw, 2.25rem) * 1.25);
-}
-:root[data-boot-page="overview"] #boot-shell .b-toolbar {
-  display: none;
-}
-:root[data-boot-page="overview"] #boot-shell .b-controls {
-  display: block;
-  width: 100%;
-  height: 6.25rem;
-  margin-bottom: 1.5rem;
-}
-:root[data-boot-page="overview"] #boot-shell .b-cards {
-  display: grid;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
-}
-#boot-shell .b-cards i {
-  height: 13rem;
-  border-radius: 0.875rem;
-}
-:root[data-boot-page="overview"] #boot-shell .b-heading {
-  display: block;
-  width: 10rem;
-  height: 1.75rem;
-  margin-bottom: 0.75rem;
-}
-@media (pointer: coarse), (width < 48rem) {
-  :root[data-boot-page^="division"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
-    height: 2.75rem;
-  }
-  :root[data-boot-page^="division"] #boot-shell .b-statements {
-    height: 2.75rem;
-  }
-}
-@media (width >= 40rem) {
-  :root[data-boot-page="overview"] #boot-shell .b-controls {
-    width: min(100%, 22rem);
-    height: 3.5rem;
-  }
-  :root[data-boot-page="overview"] #boot-shell .b-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  :root[data-boot-page^="division"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
-    display: none;
-  }
-}
-@media (width >= 48rem) {
-  :root[data-boot-page^="division"] #boot-shell .b-facts {
-    margin-bottom: 0.75rem;
-  }
-  :root[data-boot-page^="division"][data-boot-role="admin"] #boot-shell .b-facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  :root[data-boot-page^="division"] #boot-shell .b-statements {
-    width: 100%;
-    height: 6.5rem;
-    margin-bottom: 2rem;
-  }
-  :root[data-boot-page^="division"] #boot-shell .b-tabs {
-    height: 2.25rem;
-    margin-bottom: 2rem;
-  }
-  :root[data-boot-page="overview"] #boot-shell .b-title {
-    margin-bottom: 2rem;
-  }
-}
-@media (width >= 64rem) {
-  :root[data-boot-page^="division"] #boot-shell .boot-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :root[data-boot-page^="division"] #boot-shell .b-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -71,7 +71,7 @@ generate.
   `400 invalid_cursor` langsung ditangani `useInvalidCursorReset`. Hook itu menghapus `cursor` dari
   URL dan kembali ke halaman pertama.
 - Mengubah zona waktu Organisasi meng-invalidate semua query. Server menurunkan hari ini, filter
-  jatuh tempo, minggu, dan risiko dari zona itu.
+  jatuh tempo, minggu, dan tanda Terlambat dari zona itu.
 - Arsip dan pembatalan arsip divisi menandai semua query basi tanpa refetch. Setelah itu daftar dan
   jumlah yang terkait divisi di-invalidate agar query yang sedang tampil dimuat ulang.
 - Menghapus Knowledge membuang cache detailnya hanya setelah navigasi keluar. Bila dibuang lebih

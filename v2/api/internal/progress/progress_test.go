@@ -3,48 +3,40 @@ package progress
 import (
 	"testing"
 	"time"
-
-	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 )
 
 func TestRiskRuleAtItsBoundaries(t *testing.T) {
 	t.Parallel()
 	f := func(v float64) *float64 { return &v }
-	start, finish := Date(2026, time.January, 1), Date(2026, time.January, 11)
+	finish := Date(2026, time.January, 11)
 	tests := []struct {
 		name string
 		got  Risk
 		want Risk
 	}{
-		{"exactly elapsed-10 is on_track", Rule(f(40), 50, false), OnTrack},
-		{"just below elapsed-10 is at_risk", Rule(f(39.99), 50, false), AtRisk},
-		{"nil progress counts as 0", Rule(nil, 10.5, false), AtRisk},
-		{"nil progress early is on_track", Rule(nil, 10, false), OnTrack},
-		{"past end below 100 is late", Rule(f(99.99), 100, true), Late},
-		{"past end at 100 is on_track", Rule(f(100), 100, true), OnTrack},
-		{"late wins over at_risk", Rule(f(0), 100, true), Late},
-		{"project on finish day not late", ProjectRisk(9, 10, start, finish, finish), OnTrack},
-		{"project day after finish late", ProjectRisk(9, 10, start, finish, finish.AddDate(0, 0, 1)), Late},
-		{"project 3/10 at 50% elapsed at_risk", ProjectRisk(3, 10, start, finish, Date(2026, time.January, 6)), AtRisk},
-		{"project 4/10 at 50% elapsed on_track", ProjectRisk(4, 10, start, finish, Date(2026, time.January, 6)), OnTrack},
-		{"project without tasks before start", ProjectRisk(0, 0, start, finish, start), OnTrack},
-		{"kpi no actual on Dec 31", KPIRisk(nil, 2026, Date(2026, time.December, 31)), NotMeasured},
-		{"kpi no actual mid-year", KPIRisk(nil, 2026, Date(2026, time.June, 1)), NotMeasured},
-		{"kpi no actual after year", KPIRisk(nil, 2025, Date(2026, time.January, 1)), Late},
-		{"kpi future year", KPIRisk(nil, 2027, Date(2026, time.June, 1)), NotMeasured},
-		{"kpi measured 0 mid-year", KPIRisk(f(0), 2026, Date(2026, time.June, 1)), AtRisk},
-		{"kpi measured on track", KPIRisk(f(50), 2026, Date(2026, time.June, 1)), OnTrack},
+		{"nothing done before the end is on_track", Rule(f(0), false), OnTrack},
+		{"nil progress before the end is on_track", Rule(nil, false), OnTrack},
+		{"past end below 100 is late", Rule(f(99.99), true), Late},
+		{"past end at 100 is on_track", Rule(f(100), true), OnTrack},
+		{"nil progress past end is late", Rule(nil, true), Late},
+		{"project on finish day not late", ProjectRisk(0, 10, finish, finish), OnTrack},
+		{"project day after finish late", ProjectRisk(9, 10, finish, finish.AddDate(0, 0, 1)), Late},
+		{"project done after finish", ProjectRisk(10, 10, finish, finish.AddDate(0, 0, 1)), OnTrack},
+		{"project without tasks after finish", ProjectRisk(0, 0, finish, finish.AddDate(0, 0, 1)), Late},
+		{"kpi no actual on Dec 31", KPIRisk(nil, 2026, Date(2026, time.December, 31), false), NotMeasured},
+		{"kpi no actual after year", KPIRisk(nil, 2025, Date(2026, time.January, 1), false), Late},
+		{"kpi future year", KPIRisk(nil, 2027, Date(2026, time.June, 1), false), NotMeasured},
+		{"kpi measured 0 on Dec 31", KPIRisk(f(0), 2026, Date(2026, time.December, 31), false), OnTrack},
+		{"kpi below target after year", KPIRisk(f(99), 2025, Date(2026, time.January, 1), false), Late},
+		{"kpi achieved after year", KPIRisk(f(120), 2025, Date(2026, time.March, 1), false), OnTrack},
+		{"monitoring kpi after year", KPIRisk(nil, 2025, Date(2026, time.March, 1), true), NotMeasured},
 		{"objective no kpis after year", ObjectiveRisk(nil, 2025, Date(2026, time.January, 1)), Late},
 		{"objective no kpis this year", ObjectiveRisk(nil, 2026, Date(2026, time.February, 1)), NotMeasured},
-		{"kpi achieved after year", KPIRisk(f(120), 2025, Date(2026, time.March, 1)), OnTrack},
 	}
 	for _, tc := range tests {
 		if tc.got != tc.want {
 			t.Errorf("%s: got %s, want %s", tc.name, tc.got, tc.want)
 		}
-	}
-	if e := YearElapsed(2026, Date(2026, time.December, 31)); e != 100 {
-		t.Errorf("YearElapsed on Dec 31 = %v, want 100", e)
 	}
 	if a := KPIAchievement(100, 50, f(75)); a == nil || *a != 50 {
 		t.Errorf("lower_is_better achievement = %v, want 50", a)
@@ -91,29 +83,5 @@ func TestObjectiveAchievementRenormalisesOverMeasuredScoredKPIsIgnoringMonitorin
 	}
 	if a, c := ObjectiveAchievementCoverage([]Weighted{{Weight: 100, Achievement: f(90), Monitoring: true}}); a != nil || c.Scored != 0 {
 		t.Errorf("only monitoring KPIs: %v %+v, want nil", a, c)
-	}
-}
-
-func TestKPIRiskOfCheckinsFollowsSteppedExpectedLineAndMonitoringIsNeverLate(t *testing.T) {
-	t.Parallel()
-	f := func(v float64) *float64 { return &v }
-	today := Date(2027, time.July, 15)
-	if r := KPIRiskOf(f(45), 2027, today, false, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != OnTrack {
-		t.Errorf("sum 45 vs 50 = %s, want on_track", r)
-	}
-	if r := KPIRiskOf(f(39), 2027, today, false, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != AtRisk {
-		t.Errorf("sum 39 vs 50 = %s, want at_risk", r)
-	}
-	if r := KPIRiskOf(f(89), 2027, today, false, SourceCheckins, kpiperiod.Average, kpiperiod.Monthly); r != AtRisk {
-		t.Errorf("average 89 vs 100 = %s, want at_risk", r)
-	}
-	if r := KPIRiskOf(f(41), 2027, today, false, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != OnTrack {
-		t.Errorf("sum 41 vs 50 = %s, want on_track", r)
-	}
-	if r := KPIRiskOf(f(41), 2027, today, false, SourceTasksDonePercent, kpiperiod.Sum, kpiperiod.Monthly); r != AtRisk {
-		t.Errorf("tasks 41 vs elapsed ~53.7 = %s, want at_risk", r)
-	}
-	if r := KPIRiskOf(nil, 2026, today, true, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != NotMeasured {
-		t.Errorf("monitoring past year = %s, want not_measured", r)
 	}
 }

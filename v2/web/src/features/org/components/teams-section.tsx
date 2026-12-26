@@ -8,8 +8,10 @@ import type { Team } from "@/api/generated/model/team";
 import { Button } from "@/components/ui/button";
 import { useDivisionTeams } from "@/features/org/queries";
 import { EmptyState } from "@/shared/async/empty-state";
+import { SkeletonBlock } from "@/shared/async/skeletons";
 import { DataTable } from "@/shared/data-table/data-table";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
+import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
@@ -71,18 +73,23 @@ export function TeamsSection({
   );
 
   return (
-    <section aria-labelledby="division-teams-heading" className="grid gap-4">
+    <section
+      aria-labelledby="division-teams-heading"
+      className="grid grid-cols-[minmax(0,1fr)] gap-3"
+    >
       <h2 id="division-teams-heading" className="sr-only">
         {t`Teams`}
       </h2>
-      {addButton || reserveActions ? (
-        <div className="flex min-h-9 items-center justify-end pointer-coarse:min-h-11">
-          {addButton}
-        </div>
-      ) : null}
-      <div role="search" aria-label={t`Search teams`} className="max-w-sm">
-        <ListSearchBox q={search.q} placeholder={t`Team name`} />
-      </div>
+      <ListToolbar
+        label={t`Search teams`}
+        search={<ListSearchBox q={search.q} placeholder={t`Team name`} />}
+        trailing={
+          addButton ??
+          (reserveActions ? (
+            <SkeletonBlock className="h-9 w-32 rounded-lg pointer-coarse:h-11" />
+          ) : null)
+        }
+      />
       <DataTable
         caption={t`Teams`}
         errorTitle={t`Teams couldn’t be loaded`}
@@ -94,9 +101,10 @@ export function TeamsSection({
           {
             id: "members",
             header: t`Members`,
-            align: "end",
+            width: "8rem",
+            grow: 50,
             skeletonWidth: "2rem",
-            cell: (team) => team.member_count,
+            cell: (team) => <span className="font-numeric tabular-nums">{team.member_count}</span>,
           },
         ]}
         renderCard={(team) => (

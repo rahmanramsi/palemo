@@ -50,7 +50,9 @@ export interface SearchSchema<S extends SearchShape> {
 
 export type InferSearch<T> = T extends SearchSchema<infer S> ? SearchOutput<S> : never;
 
-const field = <TInput, TOutput>(parse: (value: unknown) => TOutput): SearchField<TInput, TOutput> => ({
+const field = <TInput, TOutput>(
+  parse: (value: unknown) => TOutput,
+): SearchField<TInput, TOutput> => ({
   parse,
 });
 
@@ -131,9 +133,7 @@ export function enumWithDefault<const T extends string>(values: readonly T[], fa
   return withDefault(oneOf(values), fallback);
 }
 
-export const optionalBoolean = optionalOf(
-  (value): value is boolean => typeof value === "boolean",
-);
+export const optionalBoolean = optionalOf((value): value is boolean => typeof value === "boolean");
 
 export function optionalString(max: number) {
   return optionalOf(stringMax(max));

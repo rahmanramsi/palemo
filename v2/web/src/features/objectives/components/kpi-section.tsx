@@ -12,7 +12,6 @@ import {
   KpiActualCompact,
   KpiCard,
   KpiName,
-  KpiRiskMark,
   KpiScore,
   KpiTargetValue,
 } from "@/features/objectives/components/kpi-cells";
@@ -56,7 +55,6 @@ export function KpiSection({
       ? { ...query, data: { ...query.data, items: shown } }
       : query;
   const year = objective.year;
-  const showRisk = kpis.length > 1;
   const perms = objective.permissions;
   const canEdit = perms?.can_manage_kpis === true;
   const canWeights = perms?.can_manage_weights === true;
@@ -164,19 +162,8 @@ export function KpiSection({
           id: "achievement",
           header: t`Achievement`,
           width: "9.5rem",
-          cell: (k) => <KpiScore kpi={k} monitoringLabelVisible={showRisk} />,
+          cell: (k) => <KpiScore kpi={k} />,
         },
-        ...(showRisk
-          ? [
-              {
-                id: "risk",
-                header: t`Risk`,
-                width: "8.5rem",
-                skeletonWidth: "5rem",
-                cell: (k: Kpi) => <KpiRiskMark kpi={k} />,
-              },
-            ]
-          : []),
         ...(hasActions && !editing
           ? [
               {
@@ -193,15 +180,10 @@ export function KpiSection({
       ]}
       renderCard={(k) =>
         editing ? (
-          <KpiCard
-            kpi={k}
-            showRisk={showRisk}
-            weightSlot={k.monitoring ? undefined : editing.input(k, "card")}
-          />
+          <KpiCard kpi={k} weightSlot={k.monitoring ? undefined : editing.input(k, "card")} />
         ) : (
           <KpiCard
             kpi={k}
-            showRisk={showRisk}
             actions={actions(k)}
             checkinAction={
               canCheckin(k) ? (

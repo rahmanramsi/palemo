@@ -26,7 +26,7 @@ import { TaskTitleEditor } from "@/features/tasks/inline/task-title-editor";
 import { findKnownTask } from "@/features/tasks/known-task";
 import { useOpenedFromBack } from "@/features/tasks/opened-from";
 import { isTaskId, taskKeyOf, useTask, useTaskIdFromKey } from "@/features/tasks/queries";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
 import {
   useDetailBarHeight,

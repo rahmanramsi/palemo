@@ -13,20 +13,21 @@ import { toast } from "@/components/ui/toast-manager";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { KpiSection } from "@/features/objectives/components/kpi-section";
 import { CoverageText } from "@/features/objectives/components/objective-cells";
-import { PeopleSection } from "@/shared/detail/people-section";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import { useDeleteObjective } from "@/features/objectives/mutations";
 import { useObjective, usePrefetchObjectiveKpis } from "@/features/objectives/queries";
-import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
+import { currentYear } from "@/features/objectives/year";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailPage, DetailSection, type DetailCrumb } from "@/shared/detail/detail-page";
+import { DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { RiskStatusBadge, StatusBadge } from "@/shared/display/status-badge";
+import { StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
@@ -82,6 +83,7 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
   const year = objective.year;
   const kpiCount = objective.kpis.length;
 
+  const late = objective.risk_status === "late";
   const more: DetailAction[] = canDelete
     ? [
         {
@@ -101,17 +103,8 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
       module={t`Objectives`}
       crumbs={crumbs}
       navArea={divisionArea.to}
-      status={
-        <span className="inline-flex flex-wrap items-center gap-1.5">
-          <RiskStatusBadge status={objective.risk_status} />
-          <ReadingGuide
-            topics={["achievement", "risk", "time-elapsed"]}
-            year={year}
-            elapsedPercent={year > currentYear() ? null : yearElapsedPercent(year)}
-            className="-ms-1"
-          />
-        </span>
-      }
+      late={late}
+      help={<ReadingGuide topics={late ? ["achievement", "late"] : ["achievement"]} />}
       meta={
         year === currentYear() ? null : <span className="font-numeric tabular-nums">{year}</span>
       }
@@ -125,11 +118,10 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
         canEdit ? (
           <Button
             variant={editingWeights ? "outline" : "default"}
-            className="pointer-coarse:h-11"
+            className={barActionSizeClass}
             onClick={() => editOverlay.open("objective")}
           >
-            <PencilIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Edit objective`}
+            <BarActionLabel icon={PencilIcon} label={t`Edit objective`} />
           </Button>
         ) : null
       }
@@ -172,14 +164,12 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
         />
       }
       childList={<KpiSection objective={objective} onEditingWeightsChange={setEditingWeights} />}
-      aside={
-        <PeopleSection
-          id="people-heading"
-          members={members}
-          reviewers={reviewers}
-          onManage={canManagePeople ? () => peopleOverlay.open("edit") : undefined}
-        />
-      }
+      people={{
+        id: "people-heading",
+        members,
+        reviewers,
+        onManage: canManagePeople ? () => peopleOverlay.open("edit") : undefined,
+      }}
     >
       {editMounted ? (
         <Suspense fallback={null}>
@@ -259,7 +249,6 @@ function Coverage({ objective }: { objective: ObjectiveDetail }) {
   const weight = format.percent(objective.measured_weight);
   const className = "text-xs text-muted-foreground";
   if (objective.kpis.length === 0) return <span className={className}>{t`No KPIs yet`}</span>;
-  if (scored === 0) return <span className={className}>{t`Monitoring only`}</span>;
   if (measured >= scored) return null;
   return (
     <span className={cn(className, "font-numeric tabular-nums")}>

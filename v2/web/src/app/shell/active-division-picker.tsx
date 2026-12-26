@@ -16,7 +16,7 @@ import { DivisionSelectControl } from "@/shared/pickers/division-select";
 const DIVISION_BOUND_SEARCH = new Set(["cursor", "project", "label", "pic", "team", "mission"]);
 
 const tileTriggerClass =
-  "press grid size-11 place-items-center rounded-lg border-0 bg-transparent p-0 outline-none hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring data-popup-open:bg-sidebar-accent dark:bg-transparent [&>svg]:hidden";
+  "press grid size-11 data-[size=default]:h-11 place-items-center rounded-lg border-0 bg-transparent p-0 outline-none hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring data-popup-open:bg-sidebar-accent dark:bg-transparent [&>svg]:hidden";
 
 function PrefixTile({ prefix, waiting }: { prefix: string | undefined; waiting: boolean }) {
   return (

@@ -11,7 +11,7 @@ Recommendation). Tabel berikut menunjukkan cara setiap kriteria diterapkan di Pa
 | Kriteria sukses | Level | Isi singkat | Penerapan di Palemo |
 |---|---|---|---|
 | 1.3.1 Info and Relationships | A | Struktur visual juga tersedia secara programatik. | Tabel memakai `<table>` dengan `th scope`. Form memakai `label for` dan `fieldset`/`legend` (shadcn `FieldSet`). |
-| 1.4.1 Use of Color | A | Warna bukan satu-satunya penanda. | Badge risiko berisi ikon dan teks. Error berisi ikon dan teks. Link di paragraf bergaris bawah. Berlaku juga untuk grafik, field wajib, dan field error. |
+| 1.4.1 Use of Color | A | Warna bukan satu-satunya penanda. | Badge Terlambat berisi ikon dan teks. Error berisi ikon dan teks. Link di paragraf bergaris bawah. Berlaku juga untuk grafik, field wajib, dan field error. |
 | 1.4.3 Contrast (Minimum) | AA | Teks 4.5:1; teks besar (≥ 24 px, atau ≥ 18.5 px tebal) 3:1. Teks placeholder ikut aturan ini. | Lihat [Warna dan token](#warna-dan-token). |
 | 1.4.4 Resize Text | AA | Teks bisa diperbesar 200%. | Ukuran memakai `rem`. Viewport tidak memakai `user-scalable=no` atau `maximum-scale=1`. |
 | 1.4.10 Reflow | AA | Pada lebar 320 px tidak perlu scroll dua arah. Tabel data dikecualikan, tetapi heading, filter, dan pagination di sekitarnya tidak. | Shell, form, dan filter muat di 320 px. Tabel boleh scroll horizontal di dalam wadahnya sendiri. |
@@ -195,7 +195,7 @@ dengan `@theme inline`.
 
 Aturan token tambahan:
 
-- **Token status**: `--status-on-track`, `--status-at-risk`, dan `--status-late`, masing-masing
+- **Token status**: `--status-success`, `--status-warning`, dan `--status-late`, masing-masing
   dengan pasangan `-foreground`, ditambahkan dengan pola `--warning` di dokumentasi shadcn theming.
   Teks badge di atasnya wajib ≥ 4.5:1.
 - **Mode**: mode gelap memakai kelas `.dark`. Tailwind 4 membutuhkan
@@ -233,9 +233,8 @@ Semua nilai sudah dipakai di aplikasi; tidak ada nilai baru. Satu peran memakai 
 | Inset teks horizontal dalam bingkai | 16 | `framedTableClass` (`ps-4` / `pe-4`) | Sel pertama dan terakhir `DataTable` dan tabel berbingkai lain. |
 | Toolbar atau filter ke isi | 16 | `gap-4` | Halaman daftar, tab divisi, papan task. |
 | Jarak antar field form | 20 | `gap-5` | `OverlayBody`, `formColumnClass`. |
-| Jarak antar section halaman | 24 | `gap-6` | `DetailBody`, dashboard, objective divisi, KPI saya. |
-| Header halaman ke isi | 24 / 32 | `mb-6 md:mb-8` atau `gap-6 md:gap-8` | `PageHeader`, `DetailPage`. |
-| Tepi halaman | 16 dan atas 24 ponsel; `clamp(28px,5vw,72px)` dan atas 36 desktop | shell | `shell-frame.tsx`. |
+| Jarak antar section halaman | 24 | `gap-6` | `DetailPage`, dashboard, objective divisi, KPI saya. |
+| Bar halaman ke isi, dan tepi halaman | 16 di semua lebar layar | `px-4 pt-4` | `PageFrame`; lihat [Satu susunan halaman](navigation-pages-and-settings.md#satu-susunan-halaman). |
 
 Aturan:
 

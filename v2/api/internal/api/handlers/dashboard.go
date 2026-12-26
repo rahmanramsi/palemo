@@ -32,7 +32,7 @@ func (h *DashboardHandlers) GetDashboardOverview(ctx context.Context, req gen.Ge
 	if err != nil {
 		return nil, dashErr(err)
 	}
-	body := gen.DashboardOverview{Year: i32(o.Year), AsOf: dateOut(o.AsOf), YearElapsedPercent: round1(o.YearElapsed),
+	body := gen.DashboardOverview{Year: i32(o.Year), AsOf: dateOut(o.AsOf),
 		Divisions: mapItems(o.Divisions, divisionSummaryOut), Truncated: o.Truncated}
 	return gen.GetDashboardOverview200JSONResponse{Body: body,
 		Headers: gen.GetDashboardOverview200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
@@ -45,8 +45,8 @@ func (h *DashboardHandlers) GetDashboardDivision(ctx context.Context, req gen.Ge
 	}
 	s := divisionSummaryOut(d.Summary)
 	body := gen.DashboardDivision{Division: s.Division, Year: i32(d.Year), AsOf: dateOut(d.AsOf),
-		YearElapsedPercent: round1(d.YearElapsed), ObjectiveAchievement: s.ObjectiveAchievement,
-		Objectives: s.Objectives, Kpis: s.Kpis, Projects: s.Projects, OverdueTaskCount: i32(d.OverdueTaskCount),
+		ObjectiveAchievement: s.ObjectiveAchievement,
+		Objectives:           s.Objectives, Kpis: s.Kpis, Projects: s.Projects, OverdueTaskCount: i32(d.OverdueTaskCount),
 		KpisNeedingCheckin: s.KpisNeedingCheckin, MeasuredKpiCount: s.MeasuredKpiCount, ScoredKpiCount: s.ScoredKpiCount,
 		KpisCheckinOverdue: i32(d.KPIsCheckinOverdue),
 		TopObjectives: mapItems(d.TopObjectives, func(o dashboard.ObjectiveItem) gen.DashboardObjectiveItem {
@@ -96,7 +96,7 @@ func dropFloatNoise(x float64) float64 { return math.Round(x*floatNoiseScale) / 
 func withoutNegativeZero(x float64) float64 { return x + 0 }
 
 func riskCountsOut(c dashboard.RiskCounts) gen.RiskCounts {
-	return gen.RiskCounts{OnTrack: i32(c.OnTrack), AtRisk: i32(c.AtRisk), Late: i32(c.Late),
+	return gen.RiskCounts{OnTrack: i32(c.OnTrack), Late: i32(c.Late),
 		NotMeasured: i32(c.NotMeasured), Monitoring: i32(c.Monitoring), Total: i32(c.Total())}
 }
 

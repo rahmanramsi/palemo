@@ -19,7 +19,7 @@
   6. Log audit: buka lagi event perubahan retensi dari langkah 1.
 - **Kriteria berhasil:**
   - Dialog konfirmasi menyebut dampaknya: event lama dihapus dan tidak bisa diurungkan; tanggal hari
-    ini, tenggat, tampilan mingguan, dan risiko mengikuti zona baru untuk semua orang.
+    ini, tenggat, tampilan mingguan, dan tanda Terlambat mengikuti zona baru untuk semua orang.
   - Masa retensi dan zona waktu baru tetap tampil setelah muat ulang.
   - Log audit mencatat kedua perubahan oleh Dev Admin dengan nilai sebelum dan sesudah (zona waktu
     lama → baru; retensi ‹n› → ‹n−1›).

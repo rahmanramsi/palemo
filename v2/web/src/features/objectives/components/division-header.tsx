@@ -21,24 +21,15 @@ import { yearCounts, type YearCounts } from "@/features/objectives/mission-list"
 import { useMissionSummary } from "@/features/objectives/missions";
 import { currentYear, yearOptions } from "@/features/objectives/year";
 import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
-import { PageHeaderLead } from "@/shared/components/page-header-lead";
+import { PageFrame } from "@/shared/components/page-frame";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
-import {
-  noteSkeletonHeadingFocus,
-  useDetailDocumentTitle,
-  useTakeOverHeadingFocus,
-} from "@/shared/detail/detail-nav";
-import type { DetailCrumb } from "@/shared/detail/detail-page";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
-import { SidePanel, SidePanelToggle, sidePanelColumnsClass } from "@/shared/detail/side-panel";
 import { useSidePanel } from "@/shared/detail/side-panel-state";
-import { TopBarCrumbs } from "@/shared/detail/top-bar-crumbs";
 import { FilterLabels } from "@/shared/forms/filter-labels";
 import { SelectField } from "@/shared/forms/select-field";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { recallListSearch } from "@/shared/lib/list-memory";
-import { cn } from "@/shared/lib/utils";
 import { PanelSheet } from "@/shared/overlays/panel-sheet";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
@@ -107,38 +98,6 @@ function YearField({ section, year }: { section: DivisionSection; year: number }
         }}
       />
     </FilterLabels>
-  );
-}
-
-function LoadedHeading({ division, section }: { division: Division; section: DivisionSection }) {
-  const { i18n } = useLinguiRuntime();
-  const area = useDivisionArea();
-  useDetailDocumentTitle(
-    division.name,
-    `${i18n._(sectionLabels[section])} – ${i18n._(area.label)}`,
-  );
-  useTakeOverHeadingFocus(PAGE_HEADING_ID);
-  return (
-    <h1
-      id={PAGE_HEADING_ID}
-      tabIndex={-1}
-      title={division.name}
-      className="line-clamp-2 min-w-0 text-sm/5 font-semibold [overflow-wrap:anywhere] sm:line-clamp-1 sm:text-base"
-    >
-      {division.name}
-    </h1>
-  );
-}
-
-function PendingHeading({ section }: { section: DivisionSection }) {
-  const { i18n } = useLinguiRuntime();
-  return (
-    <>
-      <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="sr-only" onFocus={noteSkeletonHeadingFocus}>
-        {i18n._(sectionLabels[section])}
-      </h1>
-      <SkeletonText width="9rem" className="h-5" />
-    </>
   );
 }
 
@@ -220,6 +179,7 @@ export function DivisionFrame({
   children: ReactNode;
 }) {
   const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
   const area = useDivisionArea();
   const access = useObjectiveAccess();
   const year = yearParam ?? currentYear();
@@ -264,101 +224,85 @@ export function DivisionFrame({
     </div>
   );
   return (
-    <div
-      ref={frameRef}
-      data-slot="division-frame"
-      className="-mx-4 -mt-6 -mb-[calc(var(--shell-bottom-h)+1.5rem)] flex min-h-[calc(100dvh-env(safe-area-inset-top,0px))] min-w-0 flex-col [--division-head-h:5.5rem] md:-mx-[clamp(28px,5vw,72px)] md:-mt-9 md:-mb-16 pointer-coarse:[--division-head-h:5.75rem]"
-    >
-      <div
-        data-slot="division-top-bar"
-        className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4 max-sm:gap-1 max-sm:ps-4 max-sm:pe-2"
-      >
-        <PageHeaderLead />
-        <TopBarCrumbs crumbs={crumbs} current={division?.name ?? ""} />
-        <div className="min-w-0 flex-1">
-          {division ? (
-            <LoadedHeading division={division} section={section} />
-          ) : (
-            <PendingHeading section={section} />
-          )}
-        </div>
-        <YearField section={section} year={year} />
-        <SidePanelToggle state={sidePanel} panelId={PANEL_ID} label={t`About division`} />
-        {division ? (
+    <PageFrame
+      title={division?.name ?? i18n._(sectionLabels[section])}
+      pending={!division}
+      documentTitle={
+        division
+          ? `${division.name} – ${i18n._(sectionLabels[section])} – ${i18n._(area.label)}`
+          : undefined
+      }
+      crumbs={crumbs}
+      frameRef={frameRef}
+      controls={<YearField section={section} year={year} />}
+      actions={
+        division ? (
           <DetailOverflowMenu actions={menu} variant="ghost" triggerRef={menuRef} />
         ) : (
           <span aria-hidden="true" className="size-9 shrink-0 pointer-coarse:size-11" />
-        )}
-      </div>
-      <DivisionSectionNav
-        divisionId={divisionId}
-        year={yearParam}
-        division={division}
-        counts={counts}
-        className={cn(
-          "bg-background px-4 md:[&_a]:min-h-10 md:pointer-coarse:[&_a]:min-h-11",
-          sidePanel.fits && "sticky top-12 z-20",
-        )}
-      />
-      <div className={cn("grid flex-1 grid-cols-1", sidePanel.shown && sidePanelColumnsClass)}>
-        <div className="min-w-0 px-4 pt-4 pb-[calc(var(--shell-bottom-h)+1.5rem)] md:pb-16">
-          {division ? <ArchivedRow key={`archived-${division.id}`} division={division} /> : null}
-          {children}
-        </div>
-        {sidePanel.shown ? (
-          <SidePanel
-            id={PANEL_ID}
-            label={t`About division`}
-            className="top-(--division-head-h) h-[calc(100dvh-var(--division-head-h))]"
-          >
-            {aboutContent}
-          </SidePanel>
-        ) : null}
-      </div>
-      {division ? null : <LoadingStatus />}
-      {division ? (
+        )
+      }
+      tabs={
+        <DivisionSectionNav
+          divisionId={divisionId}
+          year={yearParam}
+          division={division}
+          counts={counts}
+          className="px-4 md:[&_a]:min-h-10 md:pointer-coarse:[&_a]:min-h-11"
+        />
+      }
+      panel={{ id: PANEL_ID, label: t`About division`, state: sidePanel, content: aboutContent }}
+      after={
         <>
-          <DivisionStatementDialog key={division.id} division={division} />
-          <RecordActivitySheet
-            type="division"
-            id={division.id}
-            version={division.version}
-            recordName={division.name}
-            finalFocus={menuRef}
-          />
+          {division ? null : <LoadingStatus />}
+          {division ? (
+            <>
+              <DivisionStatementDialog key={division.id} division={division} />
+              <RecordActivitySheet
+                type="division"
+                id={division.id}
+                version={division.version}
+                recordName={division.name}
+                finalFocus={menuRef}
+              />
+            </>
+          ) : null}
+          {aboutMounted ? (
+            <PanelSheet
+              open={aboutOpen}
+              onClose={() => about.close()}
+              title={t`About division`}
+              description={division?.name}
+              finalFocus={menuRef}
+            >
+              {aboutContent}
+            </PanelSheet>
+          ) : null}
+          {division && prefixMounted ? (
+            <Suspense fallback={null}>
+              <DivisionPrefixDialog
+                open={prefixOpen}
+                onClose={() => setPrefixOpen(false)}
+                division={division}
+              />
+            </Suspense>
+          ) : null}
+          {division && supervisorMounted ? (
+            <Suspense fallback={null}>
+              <AddMemberDialog
+                divisionId={division.id}
+                canAddSupervisor
+                asSupervisor
+                open={choosingSupervisor}
+                onClose={() => setChoosingSupervisor(false)}
+              />
+            </Suspense>
+          ) : null}
         </>
-      ) : null}
-      {aboutMounted ? (
-        <PanelSheet
-          open={aboutOpen}
-          onClose={() => about.close()}
-          title={t`About division`}
-          description={division?.name}
-          finalFocus={menuRef}
-        >
-          {aboutContent}
-        </PanelSheet>
-      ) : null}
-      {division && prefixMounted ? (
-        <Suspense fallback={null}>
-          <DivisionPrefixDialog
-            open={prefixOpen}
-            onClose={() => setPrefixOpen(false)}
-            division={division}
-          />
-        </Suspense>
-      ) : null}
-      {division && supervisorMounted ? (
-        <Suspense fallback={null}>
-          <AddMemberDialog
-            divisionId={division.id}
-            canAddSupervisor
-            asSupervisor
-            open={choosingSupervisor}
-            onClose={() => setChoosingSupervisor(false)}
-          />
-        </Suspense>
-      ) : null}
-    </div>
+      }
+    >
+      {division ? <ArchivedRow key={`archived-${division.id}`} division={division} /> : null}
+      {children}
+    </PageFrame>
   );
 }

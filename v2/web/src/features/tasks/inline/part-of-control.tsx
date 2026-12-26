@@ -25,7 +25,9 @@ export function PartOfControl({ task }: { task: TaskDetail }) {
   const label = t`Part of`;
   const parent = taskParentOf(task);
   const linked = parent.kind !== "standalone";
-  const value = linked ? <TaskParent context={task.context} compact wrapName className="flex-1" /> : null;
+  const value = linked ? (
+    <TaskParent context={task.context} compact wrapName className="flex-1" />
+  ) : null;
   if (!access.open && !popup.open) {
     return (
       <>

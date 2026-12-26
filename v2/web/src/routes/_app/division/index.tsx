@@ -21,7 +21,7 @@ const searchSchema = listSearchSchema({
   view: optionalEnum(["map"]),
   year: yearParam,
   q: optionalText(100),
-  risk: optionalEnum(["on_track", "at_risk", "late", "not_measured"]),
+  risk: optionalEnum(["late"]),
   mission: uuid,
   new: optionalEnum(["objective"]),
   edit: uuid,

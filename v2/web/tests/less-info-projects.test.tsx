@@ -176,20 +176,19 @@ const srOnly = (text: string) =>
   new RegExp(`<span class="[^"]*sr-only[^"]*">(<span[^>]*>)?${text}<`);
 const percent = />\s*25\s?%\s*</;
 
-describe("P-01 Active next to a risk", () => {
-  test.each(["late", "at_risk"] as const)("hidden when the project is %s", async (risk) => {
-    const label = risk === "late" ? ">Late<" : ">At risk<";
-    const badge = label.slice(1);
-    const { card } = await list({ risk });
-    expect(card).toContain(badge);
+describe("P-01 Active next to Late", () => {
+  test("hidden when the project is late", async () => {
+    const { card } = await list({ risk: "late" });
+    expect(card).toContain("Late<");
     expect(card).not.toContain("Active<");
-    const { header } = await detail({ risk });
-    expect(header).toContain(badge);
+    const { header } = await detail({ risk: "late" });
+    expect(header).toContain("Late<");
     expect(header).not.toContain("Active<");
   });
 
-  test("shown when on track, and closed statuses always show", async () => {
+  test("shown when not late, and closed statuses always show", async () => {
     expect((await list({})).card).toContain("Active<");
+    expect((await list({})).card).not.toContain("On track");
     expect((await detail({})).header).toContain("Active<");
     const closed = { status: "cancelled", risk: "late" } as const;
     expect((await list(closed)).card).toContain("Cancelled<");

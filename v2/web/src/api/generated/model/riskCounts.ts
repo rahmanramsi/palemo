@@ -26,7 +26,7 @@
  */
 
 /**
- * Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+ * Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
  */
 export interface RiskCounts {
   /**
@@ -34,11 +34,6 @@ export interface RiskCounts {
      * @maximum 2147483647
      */
   on_track: number;
-  /**
-     * @minimum 0
-     * @maximum 2147483647
-     */
-  at_risk: number;
   /**
      * @minimum 0
      * @maximum 2147483647
@@ -51,7 +46,7 @@ export interface RiskCounts {
      */
   not_measured: number;
   /**
-     * All counted items: on_track + at_risk + late + not_measured.
+     * All counted items: on_track + late + not_measured.
      * @minimum 0
      * @maximum 2147483647
      */

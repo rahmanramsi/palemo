@@ -110,8 +110,8 @@ func (h *OrgHandlers) GetDivisionMissionSummary(ctx context.Context, req gen.Get
 		out := gen.MissionSummaryItem{Mission: missionOut(it.Mission), ObjectiveCount: it.ObjectiveCount,
 			KpiCount: it.KPIs, ScoredKpiCount: it.ScoredKPIs, MeasuredKpiCount: it.MeasuredKPIs,
 			Achievement: nullable.NewNullNullable[float64](),
-			ObjectiveRisk: gen.RiskCounts{OnTrack: it.OnTrack, AtRisk: it.AtRisk, Late: it.Late,
-				NotMeasured: it.NotMeasured, Total: it.OnTrack + it.AtRisk + it.Late + it.NotMeasured}}
+			ObjectiveRisk: gen.RiskCounts{OnTrack: it.OnTrack, Late: it.Late,
+				NotMeasured: it.NotMeasured, Total: it.OnTrack + it.Late + it.NotMeasured}}
 		if it.Achievement != nil {
 			out.Achievement = nullable.NewNullableWithValue(round1(*it.Achievement))
 		}

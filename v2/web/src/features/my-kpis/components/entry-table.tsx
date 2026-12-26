@@ -6,11 +6,14 @@ import { LastValue, ShortValue } from "@/features/my-kpis/components/entry-value
 import { useEntry } from "@/features/my-kpis/components/use-entry";
 import type { EntryTarget } from "@/features/my-kpis/entry-state";
 import type { EntrySheet } from "@/features/my-kpis/use-entry-sheet";
+import { ListCard } from "@/shared/components/list-card";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { cn } from "@/shared/lib/utils";
 
 const rowGrid =
-  "grid grid-cols-[minmax(0,1fr)_11rem_2.75rem] gap-x-2 max-lg:grid-rows-[auto_auto_1fr] lg:grid-cols-[minmax(0,1fr)_6rem_7rem_14rem_2.75rem] lg:gap-x-4";
+  "grid grid-cols-[minmax(0,1fr)_11rem_2.75rem] gap-x-2 px-4 max-lg:grid-rows-[auto_auto_1fr] lg:grid-cols-[minmax(0,1fr)_6rem_7rem_14rem_2.75rem] lg:gap-x-4 @6xl/kpis:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(6rem,1.5fr)_minmax(7rem,1.5fr)_17rem_2.75rem]";
+const objectiveColumn = "hidden @6xl/kpis:block";
+const objectiveBelowName = "@6xl/kpis:hidden";
 
 function EntryTableRow({
   target,
@@ -25,6 +28,14 @@ function EntryTableRow({
   const { kpi, objective, overdue } = target;
   const thisYear = useThisYear();
   const { input, attach, alert, panel } = useEntry(target, sheet, stillDue);
+  const objectiveText = (
+    <>
+      {objective.year === thisYear ? null : (
+        <span className="font-numeric tabular-nums">{objective.year} · </span>
+      )}
+      {objective.name}
+    </>
+  );
   return (
     <tbody
       role="rowgroup"
@@ -42,18 +53,22 @@ function EntryTableRow({
             {kpi.name}
           </KpiLink>
           <span className="block text-xs [overflow-wrap:anywhere] text-muted-foreground">
-            {overdue ? (
-              <>
-                <span className="font-medium text-status-late">{t`Overdue`}</span>
-                {" · "}
-              </>
-            ) : null}
-            {objective.year === thisYear ? null : (
-              <span className="font-numeric tabular-nums">{objective.year} · </span>
-            )}
-            {objective.name}
+            {overdue ? <span className="font-medium text-status-late">{t`Overdue`}</span> : null}
+            <span className={objectiveBelowName}>
+              {overdue ? " · " : null}
+              {objectiveText}
+            </span>
           </span>
         </th>
+        <td
+          role="cell"
+          className={cn(
+            "min-w-0 pt-2 [overflow-wrap:anywhere] text-muted-foreground",
+            objectiveColumn,
+          )}
+        >
+          {objectiveText}
+        </td>
         <td
           role="cell"
           className="min-w-0 text-muted-foreground max-lg:col-start-1 max-lg:row-start-2 max-lg:text-xs lg:pt-2"
@@ -80,7 +95,7 @@ function EntryTableRow({
       </tr>
       {alert || panel ? (
         <tr role="row" className="block">
-          <td role="cell" colSpan={5} className="grid gap-3 pb-3">
+          <td role="cell" colSpan={6} className="grid gap-3 px-4 pb-3">
             {alert}
             {panel}
           </td>
@@ -103,14 +118,12 @@ export function EntryTable({
   const { rows } = sheet;
   if (rows.length === 0 && !allFilled) return null;
   return (
-    <section aria-labelledby="kpi-entry-heading" data-entry-section="">
-      <h2
-        id="kpi-entry-heading"
-        ref={headingRef}
-        tabIndex={-1}
-        className="pb-2 text-lg font-semibold outline-none"
-      >
-        {rows.length === 0 ? (
+    <ListCard
+      id="kpi-entry-heading"
+      headingRef={headingRef}
+      data-entry-section=""
+      title={
+        rows.length === 0 ? (
           <Trans>All actuals are filled in</Trans>
         ) : (
           <>
@@ -119,13 +132,19 @@ export function EntryTable({
               {rows.length}
             </span>
           </>
-        )}
-      </h2>
+        )
+      }
+    >
       {rows.length === 0 ? null : (
         <table role="table" aria-labelledby="kpi-entry-heading" className="block text-sm">
           <thead role="rowgroup" className="block max-lg:sr-only">
             <tr role="row" className={cn(rowGrid, "pb-2 text-left text-muted-foreground")}>
               <th role="columnheader" scope="col" className="font-normal">{t`KPI`}</th>
+              <th
+                role="columnheader"
+                scope="col"
+                className={cn("font-normal", objectiveColumn)}
+              >{t`Objective`}</th>
               <th role="columnheader" scope="col" className="font-normal">{t`Target`}</th>
               <th role="columnheader" scope="col" className="font-normal">{t`Last`}</th>
               <th role="columnheader" scope="col" className="font-normal">{t`Actual`}</th>
@@ -139,6 +158,6 @@ export function EntryTable({
           ))}
         </table>
       )}
-    </section>
+    </ListCard>
   );
 }

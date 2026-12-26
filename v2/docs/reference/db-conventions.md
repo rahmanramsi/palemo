@@ -222,7 +222,7 @@ bersamaan.
 
 | Aturan Go | Fungsi SQL | Migrasi |
 |---|---|---|
-| Progres dan risiko | `progress_kpi_achievement`, `progress_year_elapsed`, `progress_span_elapsed`, `progress_risk` | `000008` |
+| Progres dan risiko | `progress_kpi_achievement`, `progress_risk`, `progress_year_risk`, `progress_kpi_risk` | `000008`, `000090` |
 | Capaian KPI (definisi ulang) | `progress_kpi_achievement` | `000021` |
 | Nilai aktual KPI | `progress_kpi_value(source, done, total, checkin_actual)` | `000088` |
 | Risiko tahunan | `progress_year_risk` | `000026` |

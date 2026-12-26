@@ -46,7 +46,7 @@ export type ListKpisParams = {
    * @maximum 2100
    */
   year?: number;
-  /** Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late; `at_risk` never includes them. */
+  /** Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late. */
   risk?: RiskStatus;
   /**
    * Only KPIs whose PIC is this user; `me` = the caller ("KPIs I must update" in Pekerjaan saya: `?pic_id=me&needs_checkin=true`). With `pic_id=me` the caller's own KPIs are listed even outside the divisions they may read (the PIC may read them, as with `getKpi`); any other value keeps the normal visibility (readable divisions only). An unknown user gives an empty list.

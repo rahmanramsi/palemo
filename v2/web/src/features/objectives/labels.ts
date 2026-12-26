@@ -51,5 +51,3 @@ export const aggregationDescriptions: Record<KpiAggregation, MessageDescriptor> 
   average: msg`Average of the periods, for example percentages or scores`,
   latest: msg`Value of the latest period, for example a headcount or balance`,
 };
-
-export const monitoringLabel = msg`Monitoring`;

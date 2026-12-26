@@ -8,17 +8,13 @@ import {
   KPI_ACHIEVEMENT_CAP,
 } from "@/shared/display/capped-achievement-help";
 import { helpTriggerClass } from "@/shared/display/help-popover";
-import { RiskRules } from "@/shared/display/risk-help";
-import { TimeElapsedRule } from "@/shared/display/time-elapsed-help";
-import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
 export type ReadingGuideTopic =
   | "achievement"
   | "division-achievement"
-  | "risk"
-  | "project-risk"
-  | "time-elapsed"
+  | "late"
+  | "late-projects"
   | "kpi-actuals"
   | "division-score"
   | "division-order";
@@ -36,25 +32,14 @@ function Topic({ title, children }: { title: string; children: ReactNode }) {
 
 export function ReadingGuide({
   topics,
-  year,
-  elapsedPercent,
   className,
 }: {
   topics: readonly ReadingGuideTopic[];
-  year?: number | undefined;
-  elapsedPercent?: number | null | undefined;
   className?: string;
 }) {
   const { t } = useLingui();
-  const format = useFormat();
   const cap = KPI_ACHIEVEMENT_CAP;
   const shows = (topic: ReadingGuideTopic) => topics.includes(topic);
-  const elapsed =
-    elapsedPercent === undefined
-      ? undefined
-      : elapsedPercent === null
-        ? t`Not started`
-        : format.percent(elapsedPercent);
   return (
     <Popover>
       <PopoverTrigger aria-label={t`How to read`} className={cn(helpTriggerClass, className)}>
@@ -97,19 +82,14 @@ export function ReadingGuide({
             </Topic>
           </>
         ) : null}
-        {shows("risk") ? (
-          <Topic title={t`Risk`}>
-            <RiskRules />
+        {shows("late") ? (
+          <Topic title={t`Late`}>
+            <li>{t`The year has ended below 100%`}</li>
           </Topic>
         ) : null}
-        {shows("project-risk") ? (
-          <Topic title={t`Project risk`}>
-            <RiskRules kind="project" />
-          </Topic>
-        ) : null}
-        {shows("time-elapsed") && year !== undefined ? (
-          <Topic title={elapsed === undefined ? t`Time elapsed` : t`Time elapsed: ${elapsed}`}>
-            <TimeElapsedRule year={year} />
+        {shows("late-projects") ? (
+          <Topic title={t`Late projects`}>
+            <li>{t`Past the finish date with open tasks`}</li>
           </Topic>
         ) : null}
         {shows("kpi-actuals") ? (

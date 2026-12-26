@@ -254,7 +254,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -369,7 +368,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -484,7 +482,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -599,7 +596,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -714,7 +710,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -829,7 +824,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -944,7 +938,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -1054,7 +1047,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -1169,7 +1161,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -1284,7 +1275,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -1399,7 +1389,6 @@ FROM (
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
                      CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
@@ -2374,7 +2363,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -2486,7 +2474,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -2598,7 +2585,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -2710,7 +2696,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -2822,7 +2807,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -2934,7 +2918,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -3046,7 +3029,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -3153,7 +3135,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -3265,7 +3246,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -3377,7 +3357,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
@@ -3489,7 +3468,6 @@ SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.fin
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
                  CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
-                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
     SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,

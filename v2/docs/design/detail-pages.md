@@ -18,10 +18,10 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 - **Lakukan**: satu header berisi judul dan status yang perlu ditindak. Satu aksi bisnis utama
   berupa tombol teks. Tombol **Aktivitas** (bila record punya aktivitas) di samping aksi utama. Aksi
   sekunder di menu **Lainnya**, diurutkan menurut prioritas. Menu tanpa
-  aksi tidak tampil. **Dibuat oleh** dan waktu dibuat atau diubah ada di bagian **Info** yang terlipat
-  (`DetailInfo`); **Info** tanpa isi tidak tampil. ID record dan **Salin ID** tidak ada di halaman
+  aksi tidak tampil. **Dibuat oleh** dan waktu dibuat atau diubah ada di bawah panel **Properti**, atau
+  di bagian **Info** yang terlipat (`DetailInfo`) bila panel tidak muat; **Info** tanpa isi tidak tampil. ID record dan **Salin ID** tidak ada di halaman
   detail; ID hanya bisa disalin di Log audit ([ADR 0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)).
-- **Jangan**: beberapa tombol primary di header; aksi bisnis berupa ikon saja; header halaman
+- **Jangan**: beberapa tombol primary di header; aksi bisnis berupa ikon saja di atas 640 px; header halaman
   lengkap di dalam sheet atau dialog; ID record sebagai teks di header.
 - **Cek**: header berisi tepat satu tombol primary. Tombol ikon saja hanya untuk aksi generik
   (menu). Buka setiap sheet dan dialog dari detail: tidak ada breadcrumb atau header kedua.
@@ -32,12 +32,10 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 ### Ringkasan fakta kunci
 
-- **Lakukan**: strip fakta kunci berisi paling banyak 5 pasangan label-nilai sebagai `<dl>` di bawah
-  header, diurutkan menurut prioritas agar bisa dipotong di ponsel. Satu KPI atau status boleh tampil
+- **Lakukan**: fakta kunci paling banyak 5 pasangan label-nilai sebagai `<dl>` di panel **Properti**, atau di
+  bawah judul bila panel tidak muat, diurutkan menurut prioritas agar bisa dipotong di ponsel. Satu KPI atau status boleh tampil
   lebih besar. Aksi per baris punya nama aksesibel yang menyebut field ("Ubah penanggung jawab"). Setiap fakta
   tampil sekali di halaman.
-- **Pengecualian**: Detail task tidak memakai strip fakta. Propertinya di panel kanan, atau ringkas di
-  bawah judul di ponsel ([Detail task](screen-patterns.md#detail-task)).
 - **Jangan**: lebih dari 5 pasangan; data tabular atau daftar di strip fakta;
   mengulang status header di strip.
 - **Cek**: hitung pasangan di 1280 px. Di DevTools, elemennya `<dl>`. Pembaca layar membaca nama
@@ -49,12 +47,10 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 ### Isi utama dan panel metadata
 
-- **Lakukan**: di desktop, dua kolom: isi utama (±2/3: deskripsi, bagian anak) dan panel
-  samping (±1/3, minimal ±360 px: properti ringkas, metadata). Field opsional yang kosong dilipat di
-  **Field lain**. Detail task punya susunan sendiri: properti kosong ada di **Tambah properti**
-  ([0063](../decisions/0063-susunan-detail-task.md)).
-  Pengecualian: bagian anak yang butuh lebar penuh (papan task) mengisi satu baris
-  penuh di atas kedua kolom (lihat [Papan task](screen-patterns.md#papan-task)).
+- **Lakukan**: isi utama satu kolom di tengah (daftar anak, lalu deskripsi), dan panel **Properti** 260 px di
+  kanan yang bisa ditutup. Properti kosong tidak tampil. Di Detail task, properti kosong ada di **Tambah
+  properti** ([0063](../decisions/0063-susunan-detail-task.md)). Papan project memakai seluruh lebar isi (lihat
+  [Papan task](screen-patterns.md#papan-task)).
 - **Jangan**: aksi final (Setujui, Tolak, Simpan) di panel samping; field kosong yang tampil penuh
   satu per satu.
 - **Cek**: di 1280 px, tombol Simpan dan aksi final tidak ada di kolom samping. Record dengan banyak

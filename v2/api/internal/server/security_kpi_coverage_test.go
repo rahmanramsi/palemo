@@ -209,13 +209,13 @@ func TestKpiCheckinExpectedLine(t *testing.T) {
 		t.Fatalf("sum KPI periods = %+v", k.Periods)
 	}
 	ka := jsonOf[kpiJSON](t, do(h, req(http.MethodGet, "/api/v1/kpis/"+avg.String(), f.cookie, "")).Body.Bytes())
-	if ka.Actual == nil || *ka.Actual != 80 || ka.RiskStatus != "at_risk" || *ka.Periods[3].Expected != 100 {
+	if ka.Actual == nil || *ka.Actual != 80 || ka.RiskStatus != "on_track" || *ka.Periods[3].Expected != 100 {
 		t.Fatalf("average KPI = %+v", ka)
 	}
-	for risk, id := range map[string]uuid.UUID{"on_track": sum, "at_risk": avg} {
+	for risk, want := range map[string][]string{"on_track": sortedStrings(sum, avg), "late": {}} {
 		ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&year=2027&risk="+risk+"&objective_id="+obj.String(), f.cookie, "")))
-		if len(ids) != 1 || ids[0] != id.String() {
-			t.Errorf("?risk=%s = %v, want [%s] (SQL and Go disagree)", risk, ids, id)
+		if slices.Sort(ids); !slices.Equal(ids, want) {
+			t.Errorf("?risk=%s = %v, want %v (SQL and Go disagree)", risk, ids, want)
 		}
 	}
 }

@@ -19,8 +19,8 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
   );
 }
 
-export function showsProjectStatus({ status, risk }: { status: ProjectStatus; risk: Risk }) {
-  return status !== "active" || risk === "on_track";
+export function isProjectLate({ status, risk }: { status: ProjectStatus; risk: Risk }) {
+  return status === "active" && risk === "late";
 }
 
 export function ProgressSummary({

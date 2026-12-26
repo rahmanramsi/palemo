@@ -26,7 +26,7 @@ import { bodyToDraft } from "@/features/collaboration/mentions";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus } from "@/shared/async/skeletons";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));

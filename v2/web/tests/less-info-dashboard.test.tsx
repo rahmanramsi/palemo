@@ -90,7 +90,6 @@ const visible = (html: string) =>
 
 const counts = (over: Partial<RiskCounts> = {}): RiskCounts => ({
   on_track: 0,
-  at_risk: 0,
   late: 0,
   not_measured: 0,
   monitoring: 0,
@@ -107,8 +106,7 @@ const workload = {
 };
 
 describe("as of date", () => {
-  const line = (as_of: string) =>
-    renderPage(<AsOfLine data={{ as_of, year, year_elapsed_percent: 50 }} />);
+  const line = (as_of: string) => renderPage(<AsOfLine data={{ as_of, year }} />);
 
   test("today in the organisation time zone is hidden and keeps its height", async () => {
     const html = await line(today);
@@ -144,7 +142,6 @@ const overviewPage = (divisions: DashboardDivisionSummary[]) =>
       {
         year,
         as_of: today,
-        year_elapsed_percent: 50,
         divisions,
         truncated: false,
       },
@@ -199,13 +196,12 @@ describe("performance", () => {
     expect(scoreBarShares(0, 0)).toEqual({ kpi: 0, projects: 0 });
   });
 
-  test("late and at-risk counts link to the matching lists", async () => {
+  test("late counts link to the matching lists", async () => {
     const html = await overviewPage([
-      summary("d1", { kpis: counts({ late: 1, at_risk: 2 }), projects: counts({ late: 3 }) }),
+      summary("d1", { kpis: counts({ late: 2 }), projects: counts({ late: 3 }) }),
     ]);
     expect(html).toMatch(/href="\/division\/kpis\?[^"]*risk=late/);
-    expect(html).toMatch(/href="\/division\/kpis\?[^"]*risk=at_risk/);
-    expect(html).toContain("2 KPIs at risk");
+    expect(html).toContain("2 KPIs late");
     expect(html).toMatch(/href="\/projects\?[^"]*risk=late/);
     expect(html).toContain("3 projects late");
   });
@@ -216,7 +212,6 @@ describe("top lists", () => {
     division: { id: "d1", name: "Operations" } as DashboardDivision["division"],
     year,
     as_of: today,
-    year_elapsed_percent: 50,
     objective_achievement: null,
     objectives: counts(),
     kpis: counts(),
@@ -232,32 +227,34 @@ describe("top lists", () => {
     kpis_checkin_overdue: 0,
     ...over,
   });
-  const lists = (over: Partial<DashboardDivision>) =>
+  const lists = (over: Partial<DashboardDivision>, yearEnded = true) =>
     renderPage(
       <DivisionTopLists
         data={division(over)}
+        yearEnded={yearEnded}
         query={{ error: null, isPending: false, isPlaceholderData: false, refetch: () => null }}
       />,
     );
 
-  test("a link that gives the total replaces the shown count", async () => {
+  test("a longer list links to every late item", async () => {
     const html = await lists({
-      objectives: counts({ total: 30, at_risk: 19 }),
+      objectives: counts({ total: 30, late: 19 }),
       kpis: counts({ total: 40, late: 18 }),
-      projects: counts({ total: 20, at_risk: 17 }),
+      projects: counts({ total: 20, late: 17 }),
       overdue_task_count: 16,
     });
-    expect(html).toContain("All at risk (19)");
+    expect(html).toContain("All late (19)");
     expect(html).toContain("All late (18)");
-    expect(html).toContain("All at risk (17)");
+    expect(html).toContain("All late (17)");
     expect(html).toContain("All overdue tasks (16)");
-    expect(html).not.toContain("shown");
   });
 
-  test("the shown count stays when no single link gives the total", async () => {
-    const both = counts({ total: 30, at_risk: 14, late: 5 });
-    const html = await lists({ objectives: both, kpis: both, projects: both });
-    expect(html.match(/0 of 19 shown/g)).toHaveLength(3);
+  test("objectives and KPIs cannot be late before the year ends", async () => {
+    const html = await lists({}, false);
+    expect(html).not.toContain("Late objectives");
+    expect(html).not.toContain("Late KPIs");
+    expect(html).toContain("Late projects");
+    expect(html).toContain("Most overdue tasks");
   });
 });
 

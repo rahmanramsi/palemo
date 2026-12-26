@@ -13,7 +13,6 @@ import {
 import { projectStatusLabels } from "@/features/projects/labels";
 import { decisionLabels, reviewLabels, scopeLabels } from "@/features/reviews/labels";
 import { statusLabels as userStatusLabels } from "@/features/users/labels";
-import { riskLabels } from "@/shared/display/status-badge";
 import { taskPriorityLabels } from "@/shared/display/task-priority";
 import { taskStatusLabels } from "@/shared/display/task-status";
 
@@ -30,7 +29,6 @@ export function enumLabels(
   entityType: string,
   key: string,
 ): Record<string, MessageDescriptor> | undefined {
-  if (key === "risk") return riskLabels;
   if (key === "priority") return taskPriorityLabels;
   if (key === "theme") return themeLabels;
   if (key === "locale") return localeLabels;

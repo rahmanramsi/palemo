@@ -16,7 +16,7 @@ import {
   useTaskSaving,
 } from "@/features/tasks/inline/use-direct-save";
 import { TITLE_MAX } from "@/features/tasks/schemas";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { PendingLabel } from "@/shared/async/pending-label";
 import { FieldErrorMessage } from "@/shared/forms/field-error-message";
 import { cn } from "@/shared/lib/utils";

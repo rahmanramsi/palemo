@@ -1,6 +1,6 @@
 # 0021. Satu aturan risiko bawaan
 
-Status: Diterima
+Status: Diterima; status `at_risk` dihapus oleh [0071](0071-tanpa-tanda-berisiko.md)
 
 ## Konteks
 

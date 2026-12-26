@@ -42,12 +42,6 @@ export interface DashboardOverview {
      */
   as_of: string;
   /**
-     * Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-     * @minimum 0
-     * @maximum 100
-     */
-  year_elapsed_percent: number;
-  /**
      * Visible divisions ordered by name (at most 500).
      * @maxItems 500
      */

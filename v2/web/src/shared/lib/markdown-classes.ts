@@ -29,9 +29,9 @@ export const markdownClass = {
   checkbox: "absolute start-1 mt-[calc((1lh-1rem)/2)] size-4 accent-primary",
   blockquote: "my-4 border-s-4 ps-4 text-muted-foreground",
   callout:
-    "group/callout my-4 rounded-lg bg-info-bg px-4 py-3 data-[callout=caution]:bg-status-late-bg data-[callout=tip]:bg-status-on-track-bg data-[callout=warning]:bg-status-at-risk-bg",
+    "group/callout my-4 rounded-lg bg-info-bg px-4 py-3 data-[callout=caution]:bg-status-late-bg data-[callout=tip]:bg-status-success-bg data-[callout=warning]:bg-status-warning-bg",
   calloutLabel:
-    "flex w-fit items-center gap-2 text-sm font-semibold text-info group-data-[callout=caution]/callout:text-status-late group-data-[callout=tip]/callout:text-status-on-track group-data-[callout=warning]/callout:text-status-at-risk",
+    "flex w-fit items-center gap-2 text-sm font-semibold text-info group-data-[callout=caution]/callout:text-status-late group-data-[callout=tip]/callout:text-status-success group-data-[callout=warning]/callout:text-status-warning",
   calloutBody: "mt-1 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
   toggle: "group/toggle my-3",
   toggleSummary:

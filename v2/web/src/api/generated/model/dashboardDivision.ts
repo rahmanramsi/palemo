@@ -33,7 +33,7 @@ import type { DivisionRef } from './divisionRef.ts';
 import type { RiskCounts } from './riskCounts.ts';
 
 /**
- * Top lists hold at most 10 items whose risk is `late` or `at_risk` (late first, then the largest gap between elapsed time and progress); counts cover everything.
+ * Top lists hold at most 10 items whose risk is `late`, lowest progress first; counts cover everything.
  */
 export interface DashboardDivision {
   division: DivisionRef;
@@ -44,12 +44,6 @@ export interface DashboardDivision {
   year: number;
   /** @maxLength 10 */
   as_of: string;
-  /**
-     * Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-     * @minimum 0
-     * @maximum 100
-     */
-  year_elapsed_percent: number;
   /** Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values). */
   objective_achievement: AchievementPercent | null;
   objectives: RiskCounts;
@@ -62,12 +56,12 @@ export interface DashboardDivision {
      */
   overdue_task_count: number;
   /**
-     * Objectives of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /objectives?division_id=&year=&risk=`.
+     * Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`.
      * @maxItems 10
      */
   top_objectives: DashboardObjectiveItem[];
   /**
-     * KPIs of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /kpis?division_id=&year=&risk=`.
+     * KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`.
      * @maxItems 10
      */
   top_kpis: DashboardKpiItem[];

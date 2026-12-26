@@ -39,7 +39,7 @@ export type BoardScope = {
   assignee_id?: string;
 };
 
-export type BoardBarDialog = "labels" | "archive";
+export type BoardBarDialog = "columns" | "labels" | "archive";
 
 export type BoardBar = {
   dialog: BoardBarDialog | null;

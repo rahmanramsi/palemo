@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useKnowledgeVersions, VERSION_PAGE_SIZE } from "@/features/knowledge/versions";
 import { ErrorState } from "@/shared/async/error-state";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";

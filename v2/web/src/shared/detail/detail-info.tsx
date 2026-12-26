@@ -18,14 +18,7 @@ export interface DetailInfoProps {
   className?: string;
 }
 
-export function DetailInfo({
-  createdBy,
-  createdAt,
-  updatedAt,
-  facts = [],
-  defaultOpen = false,
-  className,
-}: DetailInfoProps) {
+function useInfoRows({ createdBy, createdAt, updatedAt, facts = [] }: DetailInfoProps) {
   const { t } = useLingui();
   const format = useFormat();
   const timestamp = (at: string) => (
@@ -39,8 +32,31 @@ export function DetailInfo({
       ? [{ label: t`Updated`, value: timestamp(updatedAt) }]
       : []),
   ];
+  return rows;
+}
+
+export function DetailInfo({ defaultOpen = false, className, ...info }: DetailInfoProps) {
+  const rows = useInfoRows(info);
   return (
     <DetailInfoPanel rows={rows} defaultOpen={defaultOpen} {...(className ? { className } : {})} />
+  );
+}
+
+export function DetailInfoLines(info: DetailInfoProps) {
+  const rows = useInfoRows(info);
+  if (rows.length === 0) return null;
+  return (
+    <dl
+      data-slot="detail-info"
+      className="grid min-w-0 grid-cols-1 gap-1 text-xs/5 text-muted-foreground"
+    >
+      {rows.map((row) => (
+        <div key={row.label} className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] gap-x-2">
+          <dt className="[overflow-wrap:anywhere]">{row.label}</dt>
+          <dd className="min-w-0 [overflow-wrap:anywhere]">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

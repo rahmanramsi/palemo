@@ -112,7 +112,7 @@ export function ReplacedStatements({
   const { t } = useLingui();
   const labels = useReplacementLabels();
   return (
-    <section aria-labelledby="import-replaced-heading" className="grid gap-2">
+    <section aria-labelledby="import-replaced-heading" className="grid max-w-3xl gap-2">
       <h3 id="import-replaced-heading" className="font-heading text-base font-semibold">
         {t`Replaced text`}
       </h3>
@@ -122,7 +122,7 @@ export function ReplacedStatements({
           return (
             <li
               key={r.key}
-              className="grid gap-2 rounded-xl border border-status-at-risk/40 bg-card p-3 text-sm"
+              className="grid gap-2 rounded-xl border border-status-warning/40 bg-card p-3 text-sm"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <span className="font-medium">{labels.name(r)}</span>

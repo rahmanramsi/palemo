@@ -21,7 +21,7 @@ import { TaskSubtasks } from "@/features/tasks/subtasks/task-subtasks";
 import { TaskTimerControl, timeTrackingShown } from "@/features/time-tracking";
 import { canStartTimer } from "@/features/time-tracking/lib/trackable";
 import { DetailBanner } from "@/shared/detail/detail-banner";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 

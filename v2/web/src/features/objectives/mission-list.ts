@@ -11,7 +11,7 @@ export type MissionGroup = {
 export function missionGroups(
   summary: readonly MissionSummaryItem[],
   objectives: readonly Objective[],
-  filters: { missionId?: string | undefined; risk: boolean },
+  filters: { missionId?: string | undefined; late: boolean },
 ): MissionGroup[] {
   const byMission = new Map<string, Objective[]>();
   for (const o of objectives) {
@@ -33,7 +33,7 @@ export function missionGroups(
   return groups.filter(
     (g) =>
       (!filters.missionId || g.mission.id === filters.missionId) &&
-      (!filters.risk || g.objectives.length > 0),
+      (!filters.late || g.objectives.length > 0),
   );
 }
 

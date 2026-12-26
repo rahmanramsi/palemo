@@ -10,6 +10,7 @@ import { useSession } from "@/app/session";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
 import type { BoardBarDialog } from "@/features/tasks/board/board-model";
+import { TaskBoardMenu } from "@/features/tasks/board/board-menu";
 import { TaskBoardView } from "@/features/tasks/board/board-view";
 import { useDivisionLabels } from "@/features/tasks/labels/queries";
 import { RecurringSeriesDialogs } from "@/features/tasks/recurring/recurring-series-dialogs";
@@ -29,12 +30,10 @@ import {
 import {
   PhoneViewAndSearch,
   TASK_SEARCH_MAX_LENGTH,
-  TaskBoardMenu,
   TaskViewPicker,
 } from "@/features/tasks/team/tasks-bar";
 import { lockedFilterKeys, workViewFilters, workViewOf } from "@/features/tasks/work-views/model";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
-import { PageHeaderLead } from "@/shared/components/page-header-lead";
+import { PageFrame } from "@/shared/components/page-frame";
 import { FilterChips, type FilterChip } from "@/shared/data-table/filter-chips";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { lazyWithRetry } from "@/shared/lib/lazy";
@@ -188,92 +187,94 @@ function TasksContent({ viewerId }: { viewerId: string }) {
   );
 
   return (
-    <>
-      <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="sr-only">
-        {t`Tasks`}
-      </h1>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <PageFrame
+      title={t`Tasks`}
+      heading={phone ? "hidden" : "bar"}
+      bodyClassName="pb-4 md:pb-4"
+      leading={
         <div
           role="search"
           aria-label={t`Filter tasks`}
-          className="grid grid-cols-1 gap-2"
+          className="flex min-w-0 flex-1 items-center gap-1 md:gap-2"
           data-task-filters=""
         >
-          <div className="flex items-end gap-1 md:flex-wrap md:gap-2" data-board-toolbar="">
-            <PageHeaderLead />
-            {phone ? (
-              <PhoneViewAndSearch view={view} q={search.q} />
-            ) : (
-              <>
-                <TaskViewPicker view={view} />
-                <TaskFilterButton count={chips.length} panel={filterPanel} />
-                <ListSearchBox
-                  q={search.q}
-                  maxLength={TASK_SEARCH_MAX_LENGTH}
-                  placeholder={t`Title or number`}
-                  className="grid min-w-0 flex-1 basis-48 gap-1.5 sm:max-w-xs"
-                />
-              </>
-            )}
-            <div className="flex shrink-0 items-center gap-1 md:ms-auto md:gap-2">
-              <TaskBoardMenu
-                showRejected={search.rejected === "show"}
-                canManageLabels={labels.data?.can_manage === true}
-                filter={phone ? { count: chips.length, panel: filterPanel } : undefined}
-                onDialog={setBoardDialog}
-                onRecurring={() => {
-                  setRecurringMounted(true);
-                  setRecurringOpen(true);
-                }}
+          {phone ? (
+            <PhoneViewAndSearch view={view} q={search.q} />
+          ) : (
+            <>
+              <TaskViewPicker view={view} />
+              <ListSearchBox
+                q={search.q}
+                maxLength={TASK_SEARCH_MAX_LENGTH}
+                placeholder={t`Title or number`}
+                className="ms-auto grid min-w-0 flex-1 md:max-w-xs"
               />
-              {newTaskButton}
-            </div>
-          </div>
-          <FilterChips chips={chips} />
+              <TaskFilterButton count={chips.length} panel={filterPanel} />
+            </>
+          )}
         </div>
-        <section aria-label={t`Tasks`}>
-          <TaskBoardView
-            key={divisionId}
-            scope={{ division_id: divisionId }}
-            label={t`Tasks`}
-            showRejected={search.rejected === "show"}
-            highlight
-            bar={{ dialog: boardDialog, onClose: () => setBoardDialog(null) }}
-            filters={workViewFilters(
-              view,
-              {
-                q: search.q,
-                due: search.due,
-                pic: search.pic,
-                label: search.label,
-                project: search.project,
-              },
-              viewerId,
-            )}
-          />
-        </section>
-      </div>
-      {recurringMounted ? (
-        <RecurringSeriesDialogs
-          open={recurringOpen}
-          onOpenChange={setRecurringOpen}
-          params={{
-            division_id: divisionId,
-            ...(search.project ? { project_id: search.project } : {}),
+      }
+      controls={
+        <TaskBoardMenu
+          showRejected={search.rejected === "show"}
+          canManageLabels={labels.data?.can_manage === true}
+          filter={phone ? { count: chips.length, panel: filterPanel } : undefined}
+          onDialog={setBoardDialog}
+          onRecurring={() => {
+            setRecurringMounted(true);
+            setRecurringOpen(true);
           }}
         />
-      ) : null}
-      {createMounted ? (
-        <Suspense fallback={null}>
-          <ReportMountedNextFrameSoFirstOpenRunsEnterTransition setMounted={setDialogMounted} />
-          <CreateTaskDialog
-            open={createOpen && dialogMounted}
-            onClose={closeCreate}
-            finalFocus={createButtonRef}
-            parent={{ kind: "standalone", divisionId: divisionId || undefined }}
-          />
-        </Suspense>
-      ) : null}
-    </>
+      }
+      actions={newTaskButton}
+      after={
+        <>
+          {recurringMounted ? (
+            <RecurringSeriesDialogs
+              open={recurringOpen}
+              onOpenChange={setRecurringOpen}
+              params={{
+                division_id: divisionId,
+                ...(search.project ? { project_id: search.project } : {}),
+              }}
+            />
+          ) : null}
+          {createMounted ? (
+            <Suspense fallback={null}>
+              <ReportMountedNextFrameSoFirstOpenRunsEnterTransition setMounted={setDialogMounted} />
+              <CreateTaskDialog
+                open={createOpen && dialogMounted}
+                onClose={closeCreate}
+                finalFocus={createButtonRef}
+                parent={{ kind: "standalone", divisionId: divisionId || undefined }}
+              />
+            </Suspense>
+          ) : null}
+        </>
+      }
+    >
+      <FilterChips chips={chips} />
+      <section aria-label={t`Tasks`}>
+        <TaskBoardView
+          key={divisionId}
+          scope={{ division_id: divisionId }}
+          label={t`Tasks`}
+          showRejected={search.rejected === "show"}
+          highlight
+          bar={{ dialog: boardDialog, onClose: () => setBoardDialog(null) }}
+          filters={workViewFilters(
+            view,
+            {
+              q: search.q,
+              due: search.due,
+              pic: search.pic,
+              label: search.label,
+              project: search.project,
+            },
+            viewerId,
+          )}
+        />
+      </section>
+    </PageFrame>
   );
 }

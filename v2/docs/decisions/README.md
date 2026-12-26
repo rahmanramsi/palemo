@@ -25,7 +25,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0018](0018-pengerasan-api.md) | Pengerasan API dari riset | Diterima, diganti sebagian oleh 0049 |
 | [0019](0019-api-hanya-tes-keamanan-inti.md) | API hanya punya tes keamanan inti | Diterima |
 | [0020](0020-empat-role-tetap.md) | Empat role tetap | Diterima, diganti sebagian oleh 0049 |
-| [0021](0021-satu-aturan-risiko-bawaan.md) | Satu aturan risiko bawaan | Diterima |
+| [0021](0021-satu-aturan-risiko-bawaan.md) | Satu aturan risiko bawaan | Diterima, diganti sebagian oleh 0071 |
 | [0022](0022-supervisor-per-divisi-manager-global-review-per-task.md) | Supervisor per divisi, manager global, dan review per task | Diterima, diganti sebagian oleh 0037, 0049, dan 0059 |
 | [0023](0023-hak-akses-struktur-kerja.md) | Hak akses struktur kerja | Diterima, diganti sebagian oleh 0049 dan 0058 |
 | [0024](0024-banyak-pic-dan-reviewer-task.md) | Banyak PIC dan reviewer per task | Diterima, diganti sebagian oleh 0055 |
@@ -69,11 +69,13 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0062](0062-perlu-review-hanya-di-task.md) | Perlu review hanya diatur di task | Diterima |
 | [0063](0063-susunan-detail-task.md) | Susunan Detail task | Diterima |
 | [0064](0064-canvas-editor-menggantikan-wordcraft.md) | canvas-editor menggantikan Wordcraft | Diterima |
-| [0065](0065-halaman-divisi-berpusat-pada-misi.md) | Halaman Divisi berpusat pada misi | Diterima |
+| [0065](0065-halaman-divisi-berpusat-pada-misi.md) | Halaman Divisi berpusat pada misi | Diterima, diganti sebagian oleh 0070 dan 0071 |
 | [0066](0066-kpi-saya-sebagai-lembar-isian.md) | KPI saya sebagai lembar isian | Diterima, diganti sebagian oleh 0069 |
-| [0067](0067-nilai-akhir-divisi-dengan-proyek.md) | Nilai akhir divisi: KPI ditambah proyek | Diterima |
+| [0067](0067-nilai-akhir-divisi-dengan-proyek.md) | Nilai akhir divisi: KPI ditambah proyek | Diterima, diganti sebagian oleh 0071 |
 | [0068](0068-tanpa-sumber-manual-pada-kpi.md) | Tanpa sumber Manual pada KPI | Diterima |
 | [0069](0069-halaman-awal-tanpa-dashboard.md) | Halaman awal tanpa dashboard | Diterima |
+| [0070](0070-satu-susunan-untuk-semua-halaman.md) | Satu susunan untuk semua halaman | Diterima |
+| [0071](0071-tanpa-tanda-berisiko.md) | Tanpa tanda Berisiko | Diterima |
 
 ## Tambah keputusan
 

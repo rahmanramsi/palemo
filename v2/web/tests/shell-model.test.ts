@@ -567,7 +567,7 @@ describe("KPI pages follow the space they were opened from", () => {
 });
 
 describe("lists opened from another area keep that area active", () => {
-  test("All at risk from Performance keeps Performance highlighted", () => {
+  test("a filtered list from Performance keeps Performance highlighted", () => {
     for (const list of ["/division", "/division/kpis", "/projects"]) {
       expect(activeItemsOf(manager, list, "/overview", "/overview")).toEqual({
         rail: "org-space",

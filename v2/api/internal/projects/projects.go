@@ -214,7 +214,7 @@ func projectFrom(r projectRow, today time.Time) Project {
 	start, finish := dateOf(r.StartDate), dateOf(r.FinishDate)
 	risk := progress.OnTrack
 	if r.Status == StatusActive {
-		risk = progress.ProjectRisk(int(r.TasksDone), int(r.TasksTotal), start, finish, today)
+		risk = progress.ProjectRisk(int(r.TasksDone), int(r.TasksTotal), finish, today)
 	}
 	return Project{
 		ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, Description: textPtr(r.Description),

@@ -430,7 +430,7 @@ export const ListObjectivesQueryParams = zod.object({
   "division_id": zod.uuid().max(listObjectivesQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
   "mission_id": zod.uuid().max(listObjectivesQueryMissionIdMax).optional().describe('Only objectives pointing at this mission (active or archived).'),
   "year": zod.int().min(listObjectivesQueryYearMin).max(listObjectivesQueryYearMax).optional().describe('Only objectives of this year.'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).optional().describe('Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late; `at_risk` never includes them.'),
+  "risk": zod.enum(['on_track', 'late', 'not_measured']).optional().describe('Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late.'),
   "cursor": zod.string().max(listObjectivesQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
   "limit": zod.int().min(listObjectivesQueryLimitMin).max(listObjectivesQueryLimitMax).default(listObjectivesQueryLimitDefault).describe('Page size.')
 })
@@ -575,8 +575,8 @@ export const ListObjectivesResponse = zod.object({
   "text": zod.string().max(listObjectivesResponseItemsItemMissionTextMax),
   "archived_at": zod.iso.datetime({"offset":true}).max(listObjectivesResponseItemsItemMissionArchivedAtMax).nullable().describe('Null while active.')
 }).describe('The division mission this objective supports (may be archived: `number` null, `archived_at` set).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "kpis": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemNameMax),
@@ -588,8 +588,8 @@ export const ListObjectivesResponse = zod.object({
   "weight": zod.int().min(listObjectivesResponseItemsItemKpisItemWeightMin).max(listObjectivesResponseItemsItemKpisItemWeightMax),
   "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "achievement": zod.number().min(listObjectivesResponseItemsItemKpisItemAchievementMin).max(listObjectivesResponseItemsItemKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicsItemNameMax),
@@ -861,8 +861,8 @@ export const CreateObjectiveResponse = zod.object({
   "text": zod.string().max(createObjectiveResponseMissionTextMax),
   "archived_at": zod.iso.datetime({"offset":true}).max(createObjectiveResponseMissionArchivedAtMax).nullable().describe('Null while active.')
 }).describe('The division mission this objective supports (may be archived: `number` null, `archived_at` set).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "kpis": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemNameMax),
@@ -874,8 +874,8 @@ export const CreateObjectiveResponse = zod.object({
   "weight": zod.int().min(createObjectiveResponseKpisItemWeightMin).max(createObjectiveResponseKpisItemWeightMax),
   "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "achievement": zod.number().min(createObjectiveResponseKpisItemAchievementMin).max(createObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemPicsItemNameMax),
@@ -1136,8 +1136,8 @@ export const GetObjectiveResponse = zod.object({
   "text": zod.string().max(getObjectiveResponseMissionTextMax),
   "archived_at": zod.iso.datetime({"offset":true}).max(getObjectiveResponseMissionArchivedAtMax).nullable().describe('Null while active.')
 }).describe('The division mission this objective supports (may be archived: `number` null, `archived_at` set).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "kpis": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemNameMax),
@@ -1149,8 +1149,8 @@ export const GetObjectiveResponse = zod.object({
   "weight": zod.int().min(getObjectiveResponseKpisItemWeightMin).max(getObjectiveResponseKpisItemWeightMax),
   "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "achievement": zod.number().min(getObjectiveResponseKpisItemAchievementMin).max(getObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemPicsItemNameMax),
@@ -1438,8 +1438,8 @@ export const UpdateObjectiveResponse = zod.object({
   "text": zod.string().max(updateObjectiveResponseMissionTextMax),
   "archived_at": zod.iso.datetime({"offset":true}).max(updateObjectiveResponseMissionArchivedAtMax).nullable().describe('Null while active.')
 }).describe('The division mission this objective supports (may be archived: `number` null, `archived_at` set).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "kpis": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemNameMax),
@@ -1451,8 +1451,8 @@ export const UpdateObjectiveResponse = zod.object({
   "weight": zod.int().min(updateObjectiveResponseKpisItemWeightMin).max(updateObjectiveResponseKpisItemWeightMax),
   "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "achievement": zod.number().min(updateObjectiveResponseKpisItemAchievementMin).max(updateObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemPicsItemNameMax),
@@ -1903,8 +1903,8 @@ export const SetObjectivePeopleResponse = zod.object({
   "text": zod.string().max(setObjectivePeopleResponseMissionTextMax),
   "archived_at": zod.iso.datetime({"offset":true}).max(setObjectivePeopleResponseMissionArchivedAtMax).nullable().describe('Null while active.')
 }).describe('The division mission this objective supports (may be archived: `number` null, `archived_at` set).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "kpis": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemNameMax),
@@ -1916,8 +1916,8 @@ export const SetObjectivePeopleResponse = zod.object({
   "weight": zod.int().min(setObjectivePeopleResponseKpisItemWeightMin).max(setObjectivePeopleResponseKpisItemWeightMax),
   "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "achievement": zod.number().min(setObjectivePeopleResponseKpisItemAchievementMin).max(setObjectivePeopleResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
-  "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemPicsItemNameMax),

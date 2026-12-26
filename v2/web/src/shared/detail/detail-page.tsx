@@ -1,22 +1,21 @@
 import { useLingui } from "@lingui/react/macro";
-import { Link, type LinkOptions } from "@tanstack/react-router";
-import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import type { UserSummary } from "@/api/generated/model/userSummary";
 import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
-import { PageTitleRow } from "@/shared/components/page-header-lead";
+import { Button } from "@/components/ui/button";
+import { PageFrame } from "@/shared/components/page-frame";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
-import { DetailInfo, type DetailInfoProps } from "@/shared/detail/detail-info";
-import { useDetailDocumentTitle, useTakeOverHeadingFocus } from "@/shared/detail/detail-nav";
+import { DetailInfo, DetailInfoLines, type DetailInfoProps } from "@/shared/detail/detail-info";
 import { useOriginCrumbs, type OriginDivision } from "@/shared/detail/origin-crumbs";
+import { PeopleSection } from "@/shared/detail/people-section";
+import { useSidePanel } from "@/shared/detail/side-panel-state";
+import { LateBadge } from "@/shared/display/status-badge";
 import { cn } from "@/shared/lib/utils";
 
-export interface DetailCrumb {
-  label: string;
-  link: LinkOptions;
-}
+export type { DetailCrumb };
 
 export interface DetailFact {
   label: string;
@@ -26,60 +25,10 @@ export interface DetailFact {
 export type DetailFactEntry = DetailFact | false | null | undefined;
 
 export const detailHeadingClass =
-  "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere]";
-
-export function DetailBreadcrumb({ crumbs, current }: { crumbs: DetailCrumb[]; current: string }) {
-  const { t } = useLingui();
-  const parent = crumbs.at(-1);
-  if (!parent) return null;
-  const crumbLink =
-    "min-w-0 truncate rounded-sm underline-offset-4 hover:text-foreground hover:underline";
-  return (
-    <>
-      <nav
-        aria-label={t`Breadcrumb`}
-        data-slot="detail-breadcrumb"
-        className="hidden min-w-0 lg:block"
-      >
-        <ol className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
-          {crumbs.map((crumb, i) => (
-            <li key={i} className="flex max-w-[24ch] min-w-0 items-center gap-1.5">
-              <Link
-                {...crumb.link}
-                activeOptions={{ exact: true }}
-                title={crumb.label}
-                className={crumbLink}
-              >
-                {crumb.label}
-              </Link>
-              {i < crumbs.length - 1 ? (
-                <ChevronRightIcon
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 rtl:-scale-x-100"
-                />
-              ) : null}
-            </li>
-          ))}
-          <li className="sr-only" aria-current="page">
-            {current}
-          </li>
-        </ol>
-      </nav>
-      <Link
-        {...parent.link}
-        activeOptions={{ exact: true }}
-        className={buttonVariants({
-          variant: "ghost",
-          size: "sm",
-          className: "-ms-2 w-fit max-w-full pointer-coarse:h-11 pointer-coarse:px-3 lg:hidden",
-        })}
-      >
-        <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" className="rtl:-scale-x-100" />
-        <span className="truncate">{parent.label}</span>
-      </Link>
-    </>
-  );
-}
+  "w-full max-w-full text-2xl leading-tight font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]";
+export const detailBodyClass = "gap-6 pt-5 sm:pt-8";
+export const DETAIL_PANEL_ID = "detail-properties-panel";
+export const DETAIL_PANEL_STORAGE_KEY = "palemo-detail-properties";
 
 const factLimits = { shown: 5, onPhone: 3 };
 
@@ -127,23 +76,31 @@ export function DetailFacts({
   );
 }
 
+export interface DetailPeople {
+  id: string;
+  members: readonly Pick<UserSummary, "id" | "name">[];
+  reviewers: readonly Pick<UserSummary, "id" | "name">[];
+  onManage?: (() => void) | undefined;
+}
+
 export interface DetailPageProps {
   title: string;
   module: string;
   crumbs: DetailCrumb[];
   navArea?: string | undefined;
   originDivision?: OriginDivision | undefined;
+  late?: boolean;
+  help?: ReactNode;
   status?: ReactNode;
   meta?: ReactNode;
   primaryAction?: ReactNode;
-  metaLinesOnPhone?: 1 | 2;
   overflowActions?: readonly DetailAction[];
   banner?: ReactNode;
   facts?: readonly DetailFactEntry[];
-  sectionNav?: ReactNode;
+  board?: ReactNode;
   main: ReactNode;
   childList?: ReactNode;
-  aside?: ReactNode;
+  people?: DetailPeople | undefined;
   info?: DetailInfoProps | undefined;
   activity?: ReactNode;
   children?: ReactNode;
@@ -155,159 +112,118 @@ export function DetailPage({
   crumbs,
   navArea,
   originDivision,
+  late = false,
+  help,
   status,
   meta,
   primaryAction,
-  metaLinesOnPhone = 1,
   overflowActions = [],
   banner,
   facts = [],
-  sectionNav,
+  board,
   main,
   childList,
-  aside,
+  people,
   info,
   activity,
   children,
 }: DetailPageProps) {
-  useDetailDocumentTitle(title, module);
+  const { t } = useLingui();
   useSetOwnedNavArea(navArea);
   const shownCrumbs = useOriginCrumbs(crumbs, originDivision);
-  useTakeOverHeadingFocus(PAGE_HEADING_ID);
-  const hasActions = Boolean(activity) || Boolean(primaryAction) || overflowActions.length > 0;
+  const [frameRef, panel] = useSidePanel(DETAIL_PANEL_STORAGE_KEY);
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6 md:gap-8">
-      <header className="grid min-w-0 grid-cols-1 gap-3">
-        <DetailBreadcrumb crumbs={shownCrumbs} current={title} />
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="grid min-w-0 flex-1 basis-48 grid-cols-1 gap-2 sm:basis-80">
-            <PageTitleRow>
-              <h1
-                id={PAGE_HEADING_ID}
-                tabIndex={-1}
-                title={title}
-                className={cn(detailHeadingClass, "line-clamp-3")}
-              >
-                {title}
-              </h1>
-            </PageTitleRow>
-            {status || meta ? (
-              <div
-                className={cn(
-                  "flex min-w-0 flex-wrap content-start items-center gap-x-4 gap-y-2 text-sm text-muted-foreground",
-                  metaLinesOnPhone === 2 && "max-sm:min-h-18",
-                )}
-              >
-                {status}
-                {meta}
-              </div>
-            ) : null}
-          </div>
-          {hasActions ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {activity}
-              {primaryAction ? (
-                <div className="contents" data-slot="detail-primary-action">
-                  {primaryAction}
-                </div>
-              ) : null}
-              <DetailOverflowMenu actions={overflowActions} />
+    <PageFrame
+      title={title}
+      heading="content"
+      documentTitle={`${title} – ${module}`}
+      crumbs={shownCrumbs}
+      frameRef={frameRef}
+      width={board ? "full" : "column"}
+      bodyClassName={detailBodyClass}
+      actions={
+        <>
+          {activity}
+          {primaryAction ? (
+            <div className="contents" data-slot="detail-primary-action">
+              {primaryAction}
             </div>
           ) : null}
+          <DetailOverflowMenu actions={overflowActions} variant="ghost" />
+        </>
+      }
+      panel={{
+        id: DETAIL_PANEL_ID,
+        label: t`Properties`,
+        state: panel,
+        content: <DetailProperties facts={facts} people={people} info={info} />,
+      }}
+      after={children}
+    >
+      <header className="grid min-w-0 grid-cols-1 gap-2">
+        <div className={cn("flex min-w-0 items-center gap-x-2 gap-y-1", late && "flex-wrap")}>
+          <h1
+            id={PAGE_HEADING_ID}
+            tabIndex={-1}
+            title={title}
+            className={cn(detailHeadingClass, "w-auto")}
+          >
+            {title}
+          </h1>
+          {late ? <LateBadge /> : null}
+          {help}
         </div>
+        {status || meta ? (
+          <div className="flex min-w-0 flex-wrap content-start items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+            {status}
+            {meta}
+          </div>
+        ) : null}
         {banner}
-        <DetailFacts facts={facts} className="border-y py-4" />
+        {panel.fits ? null : <DetailFacts facts={facts} className="mt-2 border-y py-4" />}
       </header>
-      {sectionNav}
-      <DetailBody
-        main={main}
-        childList={childList}
-        aside={aside}
-        info={info ? <DetailInfo {...info} /> : null}
-      />
-      {children}
-    </div>
+      {board}
+      {childList}
+      {main}
+      {panel.fits ? null : (
+        <>
+          {people ? <PeopleSection {...people} card /> : null}
+          {info ? <DetailInfo {...info} /> : null}
+        </>
+      )}
+    </PageFrame>
   );
 }
 
-export function DetailBody({
-  main,
-  childList,
-  aside,
+function DetailProperties({
+  facts,
+  people,
   info,
 }: {
-  main: ReactNode;
-  childList?: ReactNode;
-  aside?: ReactNode;
-  info?: ReactNode;
+  facts: readonly DetailFactEntry[];
+  people: DetailPeople | undefined;
+  info: DetailInfoProps | undefined;
 }) {
   const { t } = useLingui();
-  const twoColumns = Boolean(aside) || Boolean(info);
+  const rows = facts.filter((fact): fact is DetailFact => Boolean(fact));
   return (
-    <div
-      className={cn(
-        "grid min-w-0 grid-cols-1 gap-6",
-        twoColumns &&
-          "lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start",
-      )}
-    >
-      <div
-        className={cn(
-          "grid min-w-0 grid-cols-1 content-start gap-6",
-          twoColumns && "lg:col-start-1 lg:row-span-2 lg:row-start-1",
-        )}
-      >
-        {childList}
-        {main}
+    <div className="grid grid-cols-1 gap-5" data-slot="detail-properties">
+      <div className="grid grid-cols-1 gap-2">
+        <h2 className="py-1 text-sm font-semibold">{t`Properties`}</h2>
+        <dl className="grid grid-cols-1 gap-3">
+          {rows.map((fact) => (
+            <div
+              key={fact.label}
+              className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] gap-x-2 text-[0.8125rem]/5"
+            >
+              <dt className="text-muted-foreground [overflow-wrap:anywhere]">{fact.label}</dt>
+              <dd className="min-w-0 [overflow-wrap:anywhere]">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-      {aside || info ? (
-        <aside
-          aria-label={t`Side panel`}
-          className="grid min-w-0 grid-cols-1 content-start gap-6 lg:col-start-2 lg:row-span-3 lg:row-start-1"
-        >
-          {aside}
-          {info}
-        </aside>
-      ) : null}
+      {people ? <PeopleSection {...people} /> : null}
+      {info ? <DetailInfoLines {...info} /> : null}
     </div>
-  );
-}
-
-export function DetailSection({
-  id,
-  title,
-  action,
-  children,
-  card = false,
-  className,
-}: {
-  id: string;
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-  card?: boolean;
-  className?: string;
-}) {
-  return (
-    <section
-      aria-labelledby={id}
-      className={cn(
-        "grid min-w-0 grid-cols-1 content-start gap-3",
-        card && "rounded-xl border bg-card p-4",
-        className,
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2
-          id={id}
-          tabIndex={-1}
-          className={cn("font-heading font-semibold outline-none", card ? "text-base" : "text-lg")}
-        >
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
   );
 }

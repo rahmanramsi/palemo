@@ -46,7 +46,7 @@ export type ListObjectivesParams = {
    * @maximum 2100
    */
   year?: number;
-  /** Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late; `at_risk` never includes them. */
+  /** Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late. */
   risk?: RiskStatus;
   /**
    * Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.

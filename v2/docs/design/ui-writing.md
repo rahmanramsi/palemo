@@ -30,9 +30,9 @@ sebagai paragraf permanen di layar utama.
 
 ### Kata kunci di depan, tanpa "Anda bisa"
 
-- **Lakukan**: `Risk: At risk` / `Risiko: Berisiko`.
-- **Jangan**: `You can see the risk status of this objective here` / `Di sini Anda bisa melihat
-  status risiko objective ini`.
+- **Lakukan**: `Status: Active` / `Status: Aktif`.
+- **Jangan**: `You can see the status of this project here` / `Di sini Anda bisa melihat
+  status proyek ini`.
 - **Cek**: label dan helper text dimulai dengan kata kunci; tidak ada "you can" atau "Anda bisa".
 - **Sumber**: [Microsoft top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice).
 - **Status**: V
@@ -78,8 +78,8 @@ sebagai paragraf permanen di layar utama.
 ### Hapus teks yang tidak dibutuhkan
 
 - **Lakukan**: judul halaman saja (`Performance` / `Kinerja`).
-- **Jangan**: subjudul yang mendeskripsikan halaman, seperti `Achievement and risk of this division,
-  with the items that need attention.` / `Capaian dan risiko divisi ini, beserta item yang perlu
+- **Jangan**: subjudul yang mendeskripsikan halaman, seperti `Achievement and projects of this division,
+  with the items that need attention.` / `Capaian dan proyek divisi ini, beserta item yang perlu
   perhatian.`
 - **Cek**: hapus kalimat itu dalam pikiran. Bila tugas tetap bisa diselesaikan, kalimat itu temuan.
 - **Batas panjang teks**:
@@ -124,8 +124,8 @@ sebagai paragraf permanen di layar utama.
 
 ### Badge hanya untuk pengecualian
 
-- **Lakukan**: badge untuk status yang mengubah tindakan (`Rejected`, terlambat,
-  risiko), paling banyak dua per baris atau header. Status lain berupa teks.
+- **Lakukan**: badge untuk status yang mengubah tindakan (`Rejected`, terlambat),
+  paling banyak dua per baris atau header. Status lain berupa teks.
 - **Jangan**: badge yang sama di setiap baris (`To do`, `Active`); tanggal relatif di samping tanggal
   absolut (`Today` di samping `Dec 15`).
 - **Cek**: di daftar dengan 10 baris, badge hanya muncul di baris yang perlu ditindak.

@@ -28,9 +28,7 @@
     root.setAttribute("data-boot", "app");
     var path = window.location.pathname;
     var isRecordPage =
-      /^\/(tasks|reviews|knowledge|projects|objectives)\/(?!new\/?$)[^/]+\/?$/.test(path) ||
-      /^\/org\/divisions\/[^/]+\/?$/.test(path) ||
-      /^\/division(\/members)?\/?$/.test(path);
+      /^\/(tasks|reviews|knowledge|projects|kpis|objectives)\/(?!new\/?$)[^/]+\/?$/.test(path);
     root.setAttribute("data-boot-shape", isRecordPage ? "detail" : "list");
     var lastShell = /^(admin|manager|staff):([01])([01])$/.exec(
       readPreference(storageKeys.bootShell) || "",
@@ -48,16 +46,9 @@
     if (bootRole) root.setAttribute("data-boot-role", bootRole);
     if (readPreference(storageKeys.tabletPanel) === "open")
       root.setAttribute("data-boot-tablet-panel", "");
-    var pageWithOwnSkeletonLayout = /^\/org\/divisions\/[^/]+\/?$/.test(path)
-      ? "division-org"
-      : /^\/division(\/members)?\/?$/.test(path)
-        ? "division"
-        : /^\/overview\/?$/.test(path)
-          ? "overview"
-          : /^\/objectives\/[^/]+\/?$/.test(path)
-            ? "objective"
-            : "";
-    if (pageWithOwnSkeletonLayout) root.setAttribute("data-boot-page", pageWithOwnSkeletonLayout);
+    var isDivisionPage =
+      /^\/org\/divisions\/[^/]+\/?$/.test(path) || /^\/division(\/(members|kpis))?\/?$/.test(path);
+    if (isDivisionPage) root.setAttribute("data-boot-page", "division");
   }
 
   var themeColorMeta = document.querySelector('meta[name="theme-color"]');

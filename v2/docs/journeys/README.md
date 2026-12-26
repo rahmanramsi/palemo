@@ -145,7 +145,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-K10](staff.md#j-k10--pic-melampirkan-bukti-hasil-saat-mengisi-realisasi-kpi) | PIC melampirkan bukti hasil saat mengisi realisasi KPI | Staff |
 | [J-K11](supervisor.md#j-k11--mewajibkan-bukti-hasil-kpi-lalu-memberi-umpan-balik-realisasi-ke-pic) | Mewajibkan bukti hasil KPI lalu memberi umpan balik realisasi ke PIC | Supervisor, Staff |
 | [J-K9](manager.md#j-k9--merevisi-target-kpi-massal-lewat-ekspor-dan-impor-excel) | Merevisi target KPI massal lewat ekspor dan impor Excel | Manager |
-| [J-M1](manager.md#j-m1--membandingkan-divisi-dan-menelusuri-risiko-sampai-kpi-penyebab) | Membandingkan divisi dan menelusuri risiko sampai KPI penyebab | Manager |
+| [J-M1](manager.md#j-m1--membandingkan-divisi-dan-menelusuri-kpi-yang-belum-diisi) | Membandingkan divisi dan menelusuri KPI yang belum diisi | Manager |
 | [J-M2](manager.md#j-m2--membuat-project-dengan-tanggal-yang-benar) | Membuat project dengan tanggal yang benar | Manager |
 | [J-M3](manager.md#j-m3--mereview-task-supervisor-lewat-antrean-bersama) | Mereview task supervisor lewat antrean bersama | Manager |
 | [J-M6](manager.md#j-m6--membandingkan-peringkat-divisi-antartahun) | Membandingkan peringkat divisi antartahun | Manager |
@@ -154,7 +154,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-N3](shell.md#j-n3--mengubah-bahasa-dan-tema-di-pengaturan-saya) | Mengubah bahasa dan tema di Pengaturan saya | Shell dan navigasi |
 | [J-N4](shell.md#j-n4--berpindah-divisi-aktif-lewat-pemilih-divisi-di-rail) | Berpindah divisi aktif lewat pemilih divisi di rail | Shell dan navigasi |
 | [J-R1](manager.md#j-r1--menindaklanjuti-task-terlambat-sebuah-divisi) | Menindaklanjuti task terlambat sebuah divisi | Manager |
-| [J-R2](manager.md#j-r2--membuat-task-tindak-lanjut-untuk-kpi-berisiko) | Membuat task tindak lanjut untuk KPI berisiko | Manager |
+| [J-R2](manager.md#j-r2--membuat-task-tindak-lanjut-untuk-kpi-yang-belum-diisi) | Membuat task tindak lanjut untuk KPI yang belum diisi | Manager |
 | [J-S1](staff.md#j-s1--melihat-pekerjaan-terlambat-hari-ini-dan-minggu-ini) | Melihat pekerjaan terlambat, hari ini, dan minggu ini | Staff |
 | [J-S3](staff.md#j-s3--mencatat-waktu-dengan-timer) | Mencatat waktu dengan timer (dijeda) | Staff |
 | [J-S4](staff.md#j-s4--mengerjakan-sub-tugas) | Mengerjakan sub-tugas | Staff |
@@ -182,7 +182,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-V0b](supervisor.md#j-v0b--memperbarui-nilai-periode-kpi-dan-melihat-capaian) | Memperbarui nilai periode KPI dan melihat capaian | Supervisor |
 | [J-V2](supervisor.md#j-v2--memutuskan-review-yang-paling-lama-menunggu-setujui-dan-minta-revisi) | Memutuskan review yang paling lama menunggu: setujui dan minta revisi | Supervisor |
 | [J-V3](supervisor.md#j-v3--memindahkan-task-dari-anggota-yang-padat-ke-anggota-lain-lewat-workload) | Memindahkan task dari anggota yang padat ke anggota lain lewat Workload | Supervisor |
-| [J-V4](supervisor.md#j-v4--menindaklanjuti-kpi-berisiko-yang-belum-diisi-dengan-task-untuk-pic-nya) | Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-nya | Supervisor |
+| [J-V4](supervisor.md#j-v4--menindaklanjuti-kpi-yang-belum-diisi-dengan-task-untuk-pic-nya) | Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya | Supervisor |
 | [J-V5](supervisor.md#j-v5--menetapkan-anggota-dan-reviewer-project-lalu-review-masuk-ke-reviewer-yang-ditunjuk) | Menetapkan anggota dan reviewer project lalu review masuk ke reviewer yang ditunjuk | Supervisor |
 | [J-V6](supervisor.md#j-v6--menugaskan-task-ke-anggota-tim-dan-anggota-menemukannya-di-tasks) | Menugaskan task ke anggota tim dan anggota menemukannya di Tasks | Supervisor |
 | [J-V7](supervisor.md#j-v7--menolak-task-dengan-alasan-dan-staff-melihat-akibatnya) | Menolak task dengan alasan dan staff melihat akibatnya | Supervisor |

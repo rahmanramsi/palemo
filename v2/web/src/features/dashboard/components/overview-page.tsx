@@ -3,15 +3,17 @@ import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 
+import { Forbidden } from "@/app/access-pages";
 import type { DashboardDivisionSummary } from "@/api/generated/model/dashboardDivisionSummary";
 import {
   AsOfLine,
   DashboardError,
+  isPageForbidden,
   useThisYear,
 } from "@/features/dashboard/components/dashboard-controls";
 import { DashboardDivisionPage } from "@/features/dashboard/components/division-dashboard-page";
 import { OverviewFrame } from "@/features/dashboard/components/overview-frame";
-import { RiskLine } from "@/features/dashboard/components/risk-counts";
+import { LateLine } from "@/features/dashboard/components/late-line";
 import { ScoreBar, ScoreLegend, usePointsText } from "@/features/dashboard/components/score-bar";
 import { NotMeasured } from "@/features/dashboard/components/stat-tile";
 import { byScoreThenName } from "@/features/dashboard/division-score";
@@ -45,9 +47,17 @@ function OverviewContent() {
   const query = useDashboardOverview(year);
   const data = query.data;
   const guide = (
-    <ReadingGuide topics={["division-score", "risk", "project-risk", "division-order"]} />
+    <ReadingGuide
+      topics={[
+        "division-score",
+        ...(year < thisYear ? (["late"] as const) : []),
+        "late-projects",
+        "division-order",
+      ]}
+    />
   );
 
+  if (isPageForbidden(query.error, data !== undefined)) return <Forbidden embedded />;
   if (query.error && !data)
     return (
       <OverviewFrame year={year} title={t`Performance`} guide={guide}>
@@ -88,37 +98,43 @@ function OverviewContent() {
             id: "division",
             header: t`Division`,
             rowHeader: true,
-            minWidth: "9rem",
-            className: "max-w-64",
+            minWidth: "8.5rem",
             cell: (d) => <DivisionLink row={d} year={search.year} />,
           },
           {
             id: "score",
             header: t`Final score`,
-            className: "w-24 whitespace-nowrap",
+            width: "5.5rem",
+            grow: 9,
             cell: (d) => <Score value={d.score} />,
           },
           {
             id: "bar",
             header: t`Parts of the final score`,
             headerHidden: true,
-            className: "w-1/6 min-w-28",
+            width: "7rem",
+            grow: 20,
             cell: (d) => <ScoreBar row={d} />,
           },
           {
             id: "kpi_achievement",
             header: t`KPI achievement`,
-            className: "w-28",
+            width: "6.75rem",
+            grow: 10,
             cell: (d) => <Achievement value={d.objective_achievement} />,
           },
           {
             id: "projects",
             header: t`Projects`,
+            width: "12rem",
+            grow: 18,
             cell: (d) => <ProjectPoints row={d} />,
           },
           {
             id: "attention",
             header: t`Needs attention`,
+            width: "8rem",
+            grow: 20,
             cell: (d) => <Attention row={d} year={year} />,
           },
         ]}
@@ -170,36 +186,28 @@ function ProjectPoints({ row }: { row: DashboardDivisionSummary }) {
 }
 
 function hasAttention(row: DashboardDivisionSummary, currentYear: boolean): boolean {
-  return row.kpis.late > 0 || row.kpis.at_risk > 0 || (currentYear && row.projects.late > 0);
+  return row.kpis.late > 0 || (currentYear && row.projects.late > 0);
 }
 
 function Attention({ row, year }: { row: DashboardDivisionSummary; year: number }) {
   const currentYear = year === useThisYear();
   const { kpis, projects, division } = row;
   if (!hasAttention(row, currentYear)) return null;
-  const kpiLink = (risk: "late" | "at_risk") => ({
-    to: "/division/kpis" as const,
-    search: {
-      from: "overview" as const,
-      year: currentYear ? undefined : year,
-      risk,
-    },
-  });
   return (
     <span className="font-numeric flex flex-wrap gap-x-4 text-sm whitespace-nowrap tabular-nums">
       {kpis.late > 0 ? (
-        <RiskLine status="late" divisionId={division.id} link={kpiLink("late")}>
+        <LateLine
+          divisionId={division.id}
+          link={{
+            to: "/division/kpis",
+            search: { from: "overview", year: currentYear ? undefined : year, risk: "late" },
+          }}
+        >
           {plural(kpis.late, { one: "# KPI late", other: "# KPIs late" })}
-        </RiskLine>
-      ) : null}
-      {kpis.at_risk > 0 ? (
-        <RiskLine status="at_risk" divisionId={division.id} link={kpiLink("at_risk")}>
-          {plural(kpis.at_risk, { one: "# KPI at risk", other: "# KPIs at risk" })}
-        </RiskLine>
+        </LateLine>
       ) : null}
       {currentYear && projects.late > 0 ? (
-        <RiskLine
-          status="late"
+        <LateLine
           divisionId={division.id}
           link={{
             to: "/projects",
@@ -207,7 +215,7 @@ function Attention({ row, year }: { row: DashboardDivisionSummary; year: number 
           }}
         >
           {plural(projects.late, { one: "# project late", other: "# projects late" })}
-        </RiskLine>
+        </LateLine>
       ) : null}
     </span>
   );

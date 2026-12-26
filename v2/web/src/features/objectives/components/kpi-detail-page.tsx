@@ -20,18 +20,18 @@ import { toast } from "@/components/ui/toast-manager";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { useCheckinOverlay } from "@/features/objectives/checkins";
 import {
-  KpiAchievement,
   KpiBaselineValue,
   KpiCheckinState,
   KpiLastCheckinTrend,
   KpiPic,
-  KpiRiskMark,
+  isKpiLate,
   KpiTargetValue,
   KpiValue,
   KpiWeight,
 } from "@/features/objectives/components/kpi-cells";
 import { KpiPeriodsTable } from "@/features/objectives/components/kpi-periods-table";
 import { kpiHasTasks, TaskList } from "@/features/objectives/components/kpi-tasks";
+import { ProgressBar } from "@/shared/display/progress-bar";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import {
@@ -42,11 +42,13 @@ import {
 } from "@/features/objectives/labels";
 import { useDeleteKpi } from "@/features/objectives/mutations";
 import { useKpi } from "@/features/objectives/queries";
-import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
+import { currentYear } from "@/features/objectives/year";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailPage, DetailSection, type DetailCrumb } from "@/shared/detail/detail-page";
+import { DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
@@ -64,11 +66,9 @@ const KPI_CHART_RESERVED_HEIGHT = "h-60";
 
 export function kpiActualFacts(kpi: Kpi): { achievement: boolean; actual: boolean } {
   const measured = kpi.actual !== null;
-  const missingActualShownElsewhere =
-    kpi.actual_source === "checkins" || (!kpi.monitoring && kpi.risk_status === "not_measured");
   return {
-    achievement: measured && !kpi.monitoring,
-    actual: measured || !missingActualShownElsewhere,
+    achievement: !kpi.monitoring,
+    actual: measured || (kpi.monitoring && kpi.actual_source !== "checkins"),
   };
 }
 
@@ -161,17 +161,16 @@ function KpiView({
 
   const primaryAction =
     primary === "checkin" ? (
-      <Button className="pointer-coarse:h-11" onClick={() => openCheckin("new")}>
-        <ClipboardCheckIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Record actual`}
+      <Button className={barActionSizeClass} onClick={() => openCheckin("new")}>
+        <BarActionLabel icon={ClipboardCheckIcon} label={t`Record actual`} />
       </Button>
     ) : primary === "edit" ? (
-      <Button className="pointer-coarse:h-11" onClick={editAction.onSelect}>
-        <PencilIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Edit KPI`}
+      <Button className={barActionSizeClass} onClick={editAction.onSelect}>
+        <BarActionLabel icon={PencilIcon} label={t`Edit KPI`} />
       </Button>
     ) : null;
 
+  const late = isKpiLate(kpi);
   const shownFacts = kpiActualFacts(kpi);
   const hasCheckins = (kpi.periods ?? []).some((p) => p.checkin !== null);
   const details: { label: string; value: ReactNode }[] = [
@@ -196,25 +195,13 @@ function KpiView({
       module={t`KPIs`}
       crumbs={crumbs}
       navArea={navArea}
-      metaLinesOnPhone={2}
-      status={
-        <span className="inline-flex flex-wrap items-center gap-1.5">
-          <KpiRiskMark kpi={kpi} />
-          <KpiCheckinState kpi={kpi} />
-          <ReadingGuide
-            topics={["achievement", "risk", "time-elapsed"]}
-            year={objective?.year}
-            elapsedPercent={
-              objective === undefined
-                ? undefined
-                : objective.year > currentYear()
-                  ? null
-                  : yearElapsedPercent(objective.year)
-            }
-            className="-ms-1"
-          />
-        </span>
+      late={late}
+      help={
+        kpi.monitoring ? null : (
+          <ReadingGuide topics={late ? ["achievement", "late"] : ["achievement"]} />
+        )
       }
+      status={kpi.needs_checkin || kpi.checkin_overdue ? <KpiCheckinState kpi={kpi} /> : null}
       meta={
         objective && objective.year !== currentYear() ? (
           <span className="font-numeric tabular-nums">{objective.year}</span>
@@ -236,9 +223,13 @@ function KpiView({
         ) : null
       }
       facts={[
-        shownFacts.achievement && {
+        {
           label: t`Achievement`,
-          value: <KpiAchievement kpi={kpi} />,
+          value: shownFacts.achievement ? (
+            <ProgressBar emptyAtStart value={kpi.achievement} label={t`Achievement of ${name}`} />
+          ) : (
+            t`Monitoring only`
+          ),
         },
         shownFacts.actual && {
           label: checkins ? t`Actual to date` : t`Actual`,
@@ -378,7 +369,6 @@ export function KpiDetailPage() {
   return (
     <DetailFallback
       actions="row"
-      metaLinesOnPhone={2}
       query={query}
       validId={isRecordId(kpiId)}
       objectName={t`KPI`}

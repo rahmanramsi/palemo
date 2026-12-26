@@ -69,7 +69,7 @@ function DecidedText({ decided }: { decided: DecidedReview }) {
   const { remaining } = decided;
   return (
     <>
-      <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-on-track" />
+      <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success" />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <Link
           to="/tasks/$taskId"

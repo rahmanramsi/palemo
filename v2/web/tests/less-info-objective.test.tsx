@@ -144,14 +144,15 @@ describe("objective detail", () => {
     expect(none).toContain("Measured 0 of 1 KPI (weight 0%)");
   });
 
-  test("O-01: an objective with only monitoring KPIs still says so", async () => {
+  test("O-01: an objective with only monitoring KPIs has an empty achievement", async () => {
     const html = await objectiveHtml({
       achievement: null,
       measured_kpi_count: 0,
       scored_kpi_count: 0,
       measured_weight: 0,
     });
-    expect(html).toContain("Monitoring only");
+    expect(html).toContain("–");
+    expect(html).not.toContain("Monitoring only");
   });
 
   test("O-02: the KPI count is not a fact", async () => {
@@ -163,7 +164,7 @@ describe("objective detail", () => {
   });
 });
 
-function divisionHtml(risk: { late: number; at_risk: number }, search = "") {
+function divisionHtml(risk: { late: number }, search = "") {
   const filters = new URLSearchParams(search);
   const riskFilter = filters.get("risk");
   const missionFilter = filters.get("mission");
@@ -171,7 +172,7 @@ function divisionHtml(risk: { late: number; at_risk: number }, search = "") {
     division_id: "d1",
     year: thisYear,
     limit: 100,
-    ...(riskFilter ? { risk: riskFilter as "at_risk" } : {}),
+    ...(riskFilter ? { risk: riskFilter as "late" } : {}),
     ...(missionFilter ? { mission_id: missionFilter } : {}),
   };
   const page = { items: [objective() as unknown as Objective], next_cursor: null };
@@ -197,7 +198,7 @@ function divisionHtml(risk: { late: number; at_risk: number }, search = "") {
             achievement: 80,
             objective_risk: {
               ...risk,
-              on_track: 25 - risk.late - risk.at_risk,
+              on_track: 25 - risk.late,
               not_measured: 0,
               total: 25,
               monitoring: 0,
@@ -216,26 +217,25 @@ const objectiveCount = (text: string) =>
   `Objectives <span class="font-numeric tabular-nums">${text}</span>`;
 
 describe("division objectives", () => {
-  test("a mission shows its late and at-risk numbers as filter links", async () => {
-    const html = await divisionHtml({ late: 2, at_risk: 18 });
+  test("a mission shows its late number as a filter link", async () => {
+    const html = await divisionHtml({ late: 2 });
     expect(html).toContain("2 late");
-    expect(html).toContain("18 at risk");
     expect(html).toContain("risk=late");
-    expect(await divisionHtml({ late: 0, at_risk: 0 })).not.toContain("risk=late");
+    expect(await divisionHtml({ late: 0 })).not.toContain("risk=late");
   });
 
   test("a partly loaded mission says so", async () => {
-    expect(await divisionHtml({ late: 0, at_risk: 0 })).toContain(objectiveCount("1 of 25"));
+    expect(await divisionHtml({ late: 0 })).toContain(objectiveCount("1 of 25"));
   });
 
-  test("with a risk filter the matching part replaces the risk links", async () => {
-    const html = await divisionHtml({ late: 0, at_risk: 3 }, "risk=at_risk");
+  test("with the late filter the matching part replaces the late link", async () => {
+    const html = await divisionHtml({ late: 3 }, "risk=late");
     expect(html).toContain(objectiveCount("3 of 25"));
-    expect(html).not.toContain("3 at risk");
+    expect(html).not.toContain("3 late");
   });
 
   test("the KPIs are closed, and the button names the objective and the count", async () => {
-    const html = await divisionHtml({ late: 0, at_risk: 0 });
+    const html = await divisionHtml({ late: 0 });
     expect(html).toMatch(/aria-expanded="false"[^>]*aria-label="KPIs of [^"]*, 2"/);
     expect(html).not.toContain("data-kpi-row");
   });

@@ -1,10 +1,8 @@
 import { useSession } from "@/app/session";
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { formColumnClass } from "@/shared/forms/form-page";
 import { useProjectAccess } from "@/features/projects/access";
 import { DivisionField } from "@/features/projects/components/new-project-fields";
 import {
@@ -18,10 +16,9 @@ import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { buttonVariants } from "@/components/ui/button";
-import { BackLink } from "@/shared/components/back-link";
 import { CancelLink } from "@/shared/forms/form-actions";
 import { recallListSearch } from "@/shared/lib/list-memory";
-import { PageHeader } from "@/shared/components/page";
+import { PageFrame } from "@/shared/components/page-frame";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { RequiredNote } from "@/shared/forms/required";
@@ -39,8 +36,6 @@ import {
 } from "@/shared/lookups/divisions";
 import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
-
-const title = msg`Create project`;
 
 function NewProjectForm({ divisions }: { divisions: readonly DivisionOption[] }) {
   const { me } = useSession();
@@ -81,7 +76,7 @@ function NewProjectForm({ divisions }: { divisions: readonly DivisionOption[] })
   const startDate = useStore(form.store, (s) => s.values.start_date);
 
   return (
-    <ApiForm form={form} formRef={errors.formRef} className={formColumnClass}>
+    <ApiForm form={form} formRef={errors.formRef} className="grid content-start gap-5">
       <RequiredNote />
       <FormErrorAlert error={errors.error} unmappedFieldErrors={errors.unmappedFieldErrors} />
       <form.Field name="division_id">
@@ -119,77 +114,69 @@ function NewProjectForm({ divisions }: { divisions: readonly DivisionOption[] })
 
 export function NewProjectPage() {
   const { t } = useLingui();
+  return (
+    <PageFrame
+      title={t`Create project`}
+      width="form"
+      crumbs={[
+        {
+          label: t`Projects`,
+          link: { to: "/projects", search: recallListSearch("/projects", {}) },
+        },
+      ]}
+    >
+      <NewProjectContent />
+    </PageFrame>
+  );
+}
+
+function NewProjectContent() {
+  const { t } = useLingui();
   const access = useProjectAccess();
   const divisions = useDivisionLookup();
 
-  const header = (
-    <>
-      <BackLink to="/projects" search={recallListSearch("/projects", {})}>{t`Projects`}</BackLink>
-      <PageHeader title={title} />
-    </>
-  );
-
   if (!access.canCreate) {
     return (
-      <div>
-        {header}
-        <EmptyState
-          kind="no-data"
-          title={t`View only`}
-          action={
-            <Link
-              to="/projects"
-              search={recallListSearch("/projects", {})}
-              className={buttonVariants({ variant: "outline" })}
-            >
-              {t`Go to Projects`}
-            </Link>
-          }
-        />
-      </div>
+      <EmptyState
+        kind="no-data"
+        title={t`View only`}
+        action={
+          <Link
+            to="/projects"
+            search={recallListSearch("/projects", {})}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            {t`Go to Projects`}
+          </Link>
+        }
+      />
     );
   }
 
   if (divisions.isPending) {
     return (
-      <div>
-        {header}
-        <div className={formColumnClass}>
-          <SkeletonBlock className="h-16 rounded-lg" />
-          <SkeletonBlock className="h-16 rounded-lg" />
-          <SkeletonBlock className="h-32 rounded-lg" />
-          <LoadingStatus />
-        </div>
+      <div className="grid content-start gap-5">
+        <SkeletonBlock className="h-16 rounded-lg" />
+        <SkeletonBlock className="h-16 rounded-lg" />
+        <SkeletonBlock className="h-32 rounded-lg" />
+        <LoadingStatus />
       </div>
     );
   }
   if (!divisions.data) {
-    return (
-      <div>
-        {header}
-        <ErrorState error={divisions.error} onRetry={() => void divisions.refetch()} />
-      </div>
-    );
+    return <ErrorState error={divisions.error} onRetry={() => void divisions.refetch()} />;
   }
 
   const options = divisionsWhere(divisions.data.options, "can_create_project");
   if (options.length === 0) {
     return (
-      <div>
-        {header}
-        <EmptyState
-          kind="no-data"
-          title={t`Not in a division`}
-          description={t`Ask an admin to add you to a division`}
-        />
-      </div>
+      <EmptyState
+        kind="no-data"
+        title={t`Not in a division`}
+        description={t`Ask an admin to add you to a division`}
+      />
     );
   }
 
-  return (
-    <div>
-      {header}
-      <NewProjectForm divisions={options} />
-    </div>
-  );
+  return <NewProjectForm divisions={options} />;
 }

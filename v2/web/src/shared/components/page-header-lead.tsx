@@ -15,12 +15,3 @@ export function PageHeaderLead() {
   useLayoutEffect(() => register?.(), [register]);
   return lead ? lead.node : null;
 }
-
-export function PageTitleRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-start gap-2">
-      <PageHeaderLead />
-      {children}
-    </div>
-  );
-}

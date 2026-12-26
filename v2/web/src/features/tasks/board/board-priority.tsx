@@ -18,7 +18,7 @@ export function BoardPriority({
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 text-xs font-medium",
-        priority === "urgent" ? "text-destructive" : "text-status-at-risk",
+        priority === "urgent" ? "text-destructive" : "text-status-warning",
         className,
       )}
       data-board-priority={priority}

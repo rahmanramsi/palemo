@@ -16,7 +16,7 @@ const inTwoDays = () => {
   };
 };
 
-test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-nya", async ({ j, page }) => {
+test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", async ({ j, page }) => {
   const title = j.uid("tindak lanjut V4");
   const due = inTwoDays();
   const main = page.getByRole("main");
@@ -44,7 +44,7 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     }
   });
 
-  await j.step(2, "Rail › My division (Switch division › Operations bila perlu) › KPIs: Risk \"At risk\" dan Period actual \"Needs actual\"", async () => {
+  await j.step(2, "Rail › My division (Switch division › Operations bila perlu) › KPIs › Filter: Period actual \"Needs actual\"", async () => {
     await j.nav("My division");
     const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
     await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
@@ -53,17 +53,15 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     await page.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
     await expect(operations).toBeVisible();
     await expect(page.getByRole("table", { name: "KPIs 2026" })).toBeVisible();
-    await page.getByRole("combobox", { name: "Risk" }).click();
-    await page.getByRole("option", { name: "At risk" }).click();
+    await main.getByRole("button", { name: "Filter", exact: true }).click();
     await page.getByRole("combobox", { name: "Period actual" }).click();
     await page.getByRole("option", { name: "Needs actual" }).click();
-    await expect(page.getByRole("combobox", { name: "Risk" })).toHaveText(/At risk/);
-    await expect(page.getByRole("combobox", { name: "Period actual" })).toHaveText(/Needs actual/);
+    await page.keyboard.press("Escape");
+    await expect(main.getByRole("button", { name: "Remove filter Period actual: Needs actual" })).toBeVisible();
     const rows = page.getByRole("table", { name: "KPIs 2026" }).getByRole("rowgroup").nth(1).getByRole("row");
     await expect(rows.first()).toBeVisible();
     await expect(async () => {
       for (const row of await rows.all()) {
-        expect((await row.getByRole("cell").last().innerText()).trim()).toBe("At risk");
         expect(await row.getByRole("rowheader").innerText()).toMatch(/Actual (overdue|due)/);
       }
     }).toPass({ timeout: 15_000 });
@@ -71,10 +69,10 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     kpiName = PREPARED_KPI;
   });
 
-  await j.step(3, `Buka "${PREPARED_KPI}": PIC, risiko, dan tren`, async () => {
+  await j.step(3, `Buka "${PREPARED_KPI}": PIC, realisasi yang belum diisi, dan tren`, async () => {
     await page.getByRole("table", { name: "KPIs 2026" }).getByRole("link", { name: kpiName, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: kpiName })).toBeVisible();
-    await expect(main.getByText("At risk").first()).toBeVisible();
+    await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
     const picValue = main.getByRole("term").filter({ hasText: /^Person in charge$/ }).locator("xpath=following-sibling::*[1]");
     pic = ((await picSummary(picValue).textContent()) ?? "").replace(/^PIC: /, "").trim();
     expect(Object.keys(ACCOUNT_BY_PIC), `PIC "${pic}" harus akun yang bisa masuk`).toContain(pic);

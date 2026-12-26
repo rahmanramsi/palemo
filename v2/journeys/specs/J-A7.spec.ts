@@ -77,7 +77,7 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
   await j.step(6, "Menu baris › Aktivitas: status aktif → nonaktif dan sesi diakhiri tercatat untuk user itu", async () => {
     await rowAction("Aktivitas");
     await expect(main.getByRole("heading", { level: 1, name: "Log audit" })).toBeVisible();
-    await expect(main.getByText(name, { exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: `Hapus filter Pengguna: ${name}` })).toBeVisible();
     await j.settle();
     const deactivation = events().getByRole("row").filter({ has: page.getByRole("button", { name: "Pengguna diubah", exact: true }) }).first();
     await expect(deactivation).toContainText("Dev Admin");

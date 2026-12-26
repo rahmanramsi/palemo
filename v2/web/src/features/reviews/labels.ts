@@ -26,8 +26,8 @@ export const reviewLabels: Record<ReviewStatus, MessageDescriptor> = {
 
 export const reviewTones: Record<ReviewStatus, StatusTone> = {
   pending: "info",
-  approved: "on_track",
-  revision_requested: "at_risk",
+  approved: "success",
+  revision_requested: "warning",
   rejected: "danger",
   withdrawn: "neutral",
 };

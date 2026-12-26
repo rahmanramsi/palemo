@@ -1,29 +1,28 @@
 # Manager
 
-## J-M1 — Membandingkan divisi dan menelusuri risiko sampai KPI penyebab
+## J-M1 — Membandingkan divisi dan menelusuri KPI yang belum diisi
 
 - **Role:** Manager (`manager@palemo.test`)
-- **Tujuan:** Sebagai manager saya ingin membandingkan nilai akhir semua divisi lalu menelusuri divisi
-  dengan KPI berisiko terbanyak sampai KPI penyebabnya supaya tahu di mana harus turun tangan.
+- **Tujuan:** Sebagai manager saya ingin membandingkan nilai akhir semua divisi lalu menelusuri KPI yang
+  realisasinya belum diisi di sebuah divisi supaya tahu di mana harus turun tangan.
 - **Titik awal:** Beranda (ruang Organization › Performance).
 - **Langkah:**
   1. Baca tabel Divisions tahun berjalan (semua halaman) dan urutannya di bantuan "How to read".
-  2. Buka divisi dengan KPI berisiko terbanyak (Ringkasan divisi).
-  3. Di "KPIs needing attention" buka "All at risk", tampilkan 50 baris per halaman, telusuri semua halaman.
-  4. Buka KPI pertama di daftar At risk yang menampilkan tren pada kolom Last actual.
+  2. Buka Operations (Ringkasan divisi).
+  3. Klik angka "KPIs needing actuals", tampilkan 50 baris per halaman, telusuri semua halaman.
+  4. Buka KPI pertama di daftar itu yang menampilkan tren pada kolom Last actual.
   5. Muat ulang.
 - **Kriteria berhasil:** setiap divisi terukur menampilkan nilai akhir dan kedua bagiannya; divisi berurutan
-  dari nilai akhir tertinggi, dan divisi tanpa nilai di bawah menurut nama; capaian KPI dan jumlah KPI
-  berisiko di Ringkasan divisi sama dengan baris tabel; "All at risk (N)" sama dengan jumlah KPI berisiko di tabel dan
-  daftar berisi tepat N baris berstatus At risk; Detail KPI menampilkan "At risk"; periode "Last actual" sama
+  dari nilai akhir tertinggi, dan divisi tanpa nilai di bawah menurut nama; capaian KPI di Ringkasan divisi
+  sama dengan baris tabel; daftar berisi tepat sejumlah KPI di "KPIs needing actuals", semuanya "Actual due"
+  atau "Actual overdue"; Detail KPI menampilkan tanda yang sama; periode "Last actual" sama
   dengan periode terisi terakhir di tabel Periods; tren menyebut dua realisasi terakhir di tabel (periode dan
   nilai), selisihnya sama dengan nilai terakhir dikurangi nilai sebelumnya, dan label Better/Worse/Unchanged
-  sesuai arah KPI (Direction); di daftar All at risk, di Detail KPI, dan setelah muat ulang item Performance di
+  sesuai arah KPI (Direction); di daftar KPI, di Detail KPI, dan setelah muat ulang item Performance di
   panel Organization (ponsel: di laci Navigation) tetap aktif dan hanya item itu yang aktif; setelah muat
   ulang isi Detail KPI sama.
-- **Data:** divisi aktif tahun berjalan; divisi dengan risiko terbanyak memiliki minimal satu KPI At risk dengan
-  dua realisasi atau lebih (data seed Operations memenuhinya). Nilai KPI tidak dikunci, jadi journey lain boleh
-  mengubah realisasinya.
+- **Data:** divisi aktif tahun berjalan; Operations memiliki minimal satu KPI yang belum diisi dengan dua
+  realisasi atau lebih. Nilai KPI tidak dikunci, jadi journey lain boleh mengubah realisasinya.
 - **Ponsel (360×780):** ya
 
 ## J-M6 — Membandingkan peringkat divisi antartahun
@@ -40,7 +39,7 @@
   5. Kembali ke Performance lewat breadcrumb.
 - **Kriteria berhasil:** di kedua tahun divisi berurutan dari nilai akhir tertinggi, dan divisi tanpa nilai di
   bawah menurut nama; tahun berjalan punya divisi bernilai; tabel mengikuti tahun terpilih; tahun dan urutan tetap setelah muat ulang; Ringkasan divisi terbuka di tahun yang sama dengan
-  capaian KPI dan jumlah KPI berisiko sama dengan baris tabel; kembali ke Performance, tahun terpilih tetap.
+  capaian KPI sama dengan baris tabel; kembali ke Performance, tahun terpilih tetap.
 - **Data:** divisi aktif tahun berjalan dan tahun depan (baca saja).
 - **Ponsel (360×780):** tidak
 
@@ -71,14 +70,14 @@
 - **Data:** Operations; task JRN baru per run.
 - **Ponsel (360×780):** ya
 
-## J-R2 — Membuat task tindak lanjut untuk KPI berisiko
+## J-R2 — Membuat task tindak lanjut untuk KPI yang belum diisi
 
 - **Role:** Manager (`manager@palemo.test`); penanggung jawab KPI (Dev Staff atau Dev Supervisor)
-- **Tujuan:** Sebagai manager saya ingin membuat task tindak lanjut untuk penanggung jawab KPI berisiko
-  supaya ada langkah nyata dengan tenggat untuk memperbaikinya.
+- **Tujuan:** Sebagai manager saya ingin membuat task tindak lanjut untuk penanggung jawab KPI yang
+  belum diisi supaya ada langkah nyata dengan tenggat.
 - **Titik awal:** Beranda (ruang Organization › Performance).
 - **Langkah:**
-  1. Buka Operations di tabel Divisions (Ringkasan divisi), di "KPIs needing attention" buka KPI berisiko
+  1. Buka Operations di tabel Divisions (Ringkasan divisi), klik angka "KPIs needing actuals", lalu buka KPI
      pertama yang penanggung jawabnya Dev Staff atau Dev Supervisor.
   2. Di bagian Tasks klik "Create task": judul "JRN tindak lanjut ‹waktu›", penerima = penanggung jawab KPI,
      tenggat hari ini + 5 hari.
@@ -86,10 +85,10 @@
   4. Manager keluar; penanggung jawab masuk, memastikan divisi aktif Operations ("Switch division" di
      rail), buka Tasks › view "Assigned to me", dan cari task itu.
   5. Buka task, lalu ikuti tautan "Part of" ke KPI.
-- **Kriteria berhasil:** Detail KPI menampilkan risiko dan penanggung jawab yang sama dengan daftar; task
+- **Kriteria berhasil:** Detail KPI menampilkan tanda realisasi yang belum diisi dan penanggung jawab yang sama dengan daftar; task
   tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat kartu task di
-  papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI berisiko itu.
-- **Data:** KPI berisiko Operations (bukan record JRN); task JRN baru per run.
+  papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI itu.
+- **Data:** KPI Operations yang belum diisi (bukan record JRN); task JRN baru per run.
 - **Ponsel (360×780):** tidak
 
 ## J-K2 — Mengimpor objective dan KPI divisi dari Excel

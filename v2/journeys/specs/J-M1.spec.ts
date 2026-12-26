@@ -6,6 +6,8 @@ import { divisionsRegion, expectHighestScoreFirst, readDivisionRows, type Divisi
 import { navDrawer, shellRoot } from "../lib/shell";
 import { startInDivision } from "../lib/division";
 
+const DIVISION = "Operations";
+
 type Trend = {
   verdict: "Better" | "Worse" | "Change" | "Unchanged";
   delta: number;
@@ -38,13 +40,13 @@ function parseTrend(label: string): Trend {
   };
 }
 
-test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { tag: "@mobile" }, async ({ j, page }) => {
+test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("manager");
   await startInDivision(j, "Operations");
   const main = page.getByRole("main");
   const year = new Date().getFullYear();
-  let worst: DivisionRow | undefined;
-  let allAtRisk = 0;
+  let operations: DivisionRow | undefined;
+  let waiting = 0;
   let kpi = "";
 
   await j.step(1, "Performance: bandingkan nilai akhir setiap divisi di tabel Divisions", async () => {
@@ -55,26 +57,23 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     await expect(async () => {
       const rows = await readDivisionRows(j, page, year);
       expectHighestScoreFirst(rows);
-      worst = rows.reduce((most, r) => (r.kpisAtRisk > most.kpisAtRisk ? r : most));
-      expect(worst.kpisAtRisk, "ada divisi dengan KPI berisiko").toBeGreaterThan(0);
+      operations = rows.find((r) => r.name === DIVISION);
+      expect(operations, `${DIVISION} ada di tabel`).toBeDefined();
     }).toPass({ timeout: 30_000 });
   });
 
-  await j.step(2, "Buka divisi dengan KPI berisiko terbanyak: angka Ringkasan sama dengan baris tabel", async () => {
-    const w = worst!;
-    await divisionsRegion(page, year).getByRole("link", { name: w.name, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: `${w.name} performance` })).toBeVisible();
-    await expect(statTile("KPI achievement")).toContainText(w.achievement);
-    await expectTileAtRisk("KPI achievement", w.kpisAtRisk);
-    const link = main.getByRole("region", { name: "KPIs needing attention" }).getByRole("link", { name: /^All at risk \(\d+\)$/ });
-    allAtRisk = Number(((await link.textContent()) ?? "").match(/\((\d+)\)/)?.[1]);
-    expect(allAtRisk, "All at risk = jumlah KPI berisiko di tabel").toBe(w.kpisAtRisk);
+  await j.step(2, `Buka ${DIVISION}: capaian KPI sama dengan baris tabel, dan ada KPI yang belum diisi`, async () => {
+    await divisionsRegion(page, year).getByRole("link", { name: DIVISION, exact: true }).click();
+    await expect(main.getByRole("heading", { level: 1, name: `${DIVISION} performance` })).toBeVisible();
+    await expect(statTile("KPI achievement")).toContainText(operations!.achievement);
+    waiting = Number(((await waitingLink().textContent()) ?? "").trim());
+    expect(waiting, "ada KPI yang belum diisi").toBeGreaterThan(0);
   });
 
-  await j.step(3, `"All at risk": jumlah baris daftar sama dengan tautan`, async () => {
-    await main.getByRole("region", { name: "KPIs needing attention" }).getByRole("link", { name: /^All at risk/ }).click();
-    await expect(main.getByRole("heading", { level: 1, name: worst!.name })).toBeVisible();
-    await expect(main.getByRole("combobox", { name: "Risk" })).toHaveText(/At risk/);
+  await j.step(3, `"KPIs needing actuals": jumlah baris daftar sama dengan angka di tile`, async () => {
+    await waitingLink().click();
+    await expect(main.getByRole("heading", { level: 1, name: DIVISION })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Remove filter Period actual: Needs actual" })).toBeVisible();
     await main.getByRole("combobox", { name: "Rows per page" }).click();
     await page.getByRole("option", { name: "50", exact: true }).click();
     await j.settle(300);
@@ -85,13 +84,13 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     let pagesForward = 0;
     for (; pagesForward < 20; pagesForward++) {
       await expect(items.first()).toBeVisible();
-      await expect(items.filter({ hasNotText: "At risk" })).toHaveCount(0);
+      await expect(items.filter({ hasNotText: /Actual (overdue|due)/ })).toHaveCount(0);
       rows += await items.count();
       if (!(await next.isEnabled())) break;
       await next.click();
       await j.settle(300);
     }
-    expect(rows, "jumlah baris daftar = angka pada tautan").toBe(allAtRisk);
+    expect(rows, "jumlah baris daftar = angka di tile").toBe(waiting);
     for (let i = 0; i < pagesForward; i++) {
       await previous.click();
       await j.settle(300);
@@ -106,12 +105,12 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
         await j.settle(300);
       }
     }
-    expect(kpi, "ada KPI At risk dengan minimal dua realisasi (bertren)").not.toBe("");
+    expect(kpi, "ada KPI yang belum diisi dengan minimal dua realisasi (bertren)").not.toBe("");
     await expect(kpiLink()).toBeVisible();
     await expectPerformanceActive();
   });
 
-  await j.step(4, "Buka KPI berisiko pertama yang bertren: At risk, realisasi terakhir dan tren sesuai tabel Periods", async () => {
+  await j.step(4, "Buka KPI pertama yang bertren: realisasi belum diisi, realisasi terakhir dan tren sesuai tabel Periods", async () => {
     await kpiLink().click();
     await expectKpiCause();
   });
@@ -126,12 +125,9 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     return main.getByText(label, { exact: true }).first().locator("xpath=../..");
   }
 
-  async function expectTileAtRisk(heading: string, count: number) {
-    const tile = statTile(heading);
-    if (count > 0) await expect(tile.getByText(new RegExp(`^${count} at risk$`))).toBeVisible();
-    else await expect(tile.getByText(/^\d+ at risk$/)).toHaveCount(0);
+  function waitingLink(): Locator {
+    return statTile("KPIs needing actuals").getByRole("link");
   }
-
 
   function kpiItems(): Locator {
     const coll = main.getByRole(j.isMobile ? "list" : "table", { name: new RegExp(`^KPIs ${year}$`) });
@@ -168,7 +164,7 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
 
   async function expectKpiCause() {
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    await expect(main.getByText("At risk", { exact: true }).first()).toBeVisible();
+    await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
     const more = main.getByRole("button", { name: "Show details" });
     if (await more.isVisible()) await more.click();
     await openDetailInfo(main);

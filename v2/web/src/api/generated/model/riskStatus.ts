@@ -26,14 +26,13 @@
  */
 
 /**
- * Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as "Dipantau" (monitored) from the flag, not from this value. KPIs with `actual_source` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged.
+ * Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise `on_track`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as "Dipantau" (monitored) from the flag, not from this value.
  */
 export type RiskStatus = typeof RiskStatus[keyof typeof RiskStatus];
 
 
 export const RiskStatus = {
   on_track: 'on_track',
-  at_risk: 'at_risk',
   late: 'late',
   not_measured: 'not_measured',
 } as const;

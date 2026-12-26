@@ -60,7 +60,7 @@ export function TaskBoardView({
   label: string;
   showRejected?: boolean;
   filters?: TaskFilters | undefined;
-  bar?: BoardBar | undefined;
+  bar: BoardBar;
   highlight?: boolean;
 }) {
   return (

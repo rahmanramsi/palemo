@@ -1336,7 +1336,6 @@ func (e ReviewerScope) Valid() bool {
 
 // Defines values for Risk.
 const (
-	RiskAtRisk  Risk = "at_risk"
 	RiskLate    Risk = "late"
 	RiskOnTrack Risk = "on_track"
 )
@@ -1344,8 +1343,6 @@ const (
 // Valid indicates whether the value is a known member of the Risk enum.
 func (e Risk) Valid() bool {
 	switch e {
-	case RiskAtRisk:
-		return true
 	case RiskLate:
 		return true
 	case RiskOnTrack:
@@ -1357,7 +1354,6 @@ func (e Risk) Valid() bool {
 
 // Defines values for RiskStatus.
 const (
-	RiskStatusAtRisk      RiskStatus = "at_risk"
 	RiskStatusLate        RiskStatus = "late"
 	RiskStatusNotMeasured RiskStatus = "not_measured"
 	RiskStatusOnTrack     RiskStatus = "on_track"
@@ -1366,8 +1362,6 @@ const (
 // Valid indicates whether the value is a known member of the RiskStatus enum.
 func (e RiskStatus) Valid() bool {
 	switch e {
-	case RiskStatusAtRisk:
-		return true
 	case RiskStatusLate:
 		return true
 	case RiskStatusNotMeasured:
@@ -2082,12 +2076,12 @@ type ClientErrorReport struct {
 	Stack nullable.Nullable[string] `json:"stack,omitempty"`
 }
 
-// DashboardDivision Top lists hold at most 10 items whose risk is `late` or `at_risk` (late first, then the largest gap between elapsed time and progress); counts cover everything.
+// DashboardDivision Top lists hold at most 10 items whose risk is `late`, lowest progress first; counts cover everything.
 type DashboardDivision struct {
 	AsOf     openapi_types.Date `json:"as_of"`
 	Division DivisionRef        `json:"division"`
 
-	// Kpis Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// Kpis Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	Kpis RiskCounts `json:"kpis"`
 
 	// KpisCheckinOverdue Of `kpis_needing_checkin`: KPIs with `checkin_overdue`.
@@ -2102,38 +2096,35 @@ type DashboardDivision struct {
 	// ObjectiveAchievement Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
 	ObjectiveAchievement nullable.Nullable[AchievementPercent] `json:"objective_achievement"`
 
-	// Objectives Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// Objectives Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	Objectives RiskCounts `json:"objectives"`
 
 	// OverdueTaskCount Open tasks (backlog, todo, in_progress, review, blocked) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.
 	OverdueTaskCount int32 `json:"overdue_task_count"`
 
-	// Projects Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// Projects Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	Projects RiskCounts `json:"projects"`
 
 	// ScoredKpiCount Non-monitoring KPIs of `year`.
 	ScoredKpiCount int32 `json:"scored_kpi_count"`
 
-	// TopKpis KPIs of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /kpis?division_id=&year=&risk=`.
+	// TopKpis KPIs of `year` with risk `late`, lowest achievement first. The full list: `GET /kpis?division_id=&year=&risk=`.
 	TopKpis []DashboardKpiItem `json:"top_kpis"`
 
-	// TopObjectives Objectives of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /objectives?division_id=&year=&risk=`.
+	// TopObjectives Objectives of `year` with risk `late`, lowest achievement first. The full list: `GET /objectives?division_id=&year=&risk=`.
 	TopObjectives []DashboardObjectiveItem `json:"top_objectives"`
 
 	// TopOverdueTasks Most overdue first (oldest `due_date`).
 	TopOverdueTasks []DashboardTaskItem    `json:"top_overdue_tasks"`
 	TopProjects     []DashboardProjectItem `json:"top_projects"`
 	Year            int32                  `json:"year"`
-
-	// YearElapsedPercent Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-	YearElapsedPercent float64 `json:"year_elapsed_percent"`
 }
 
 // DashboardDivisionSummary defines model for DashboardDivisionSummary.
 type DashboardDivisionSummary struct {
 	Division DivisionRef `json:"division"`
 
-	// Kpis Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// Kpis Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	Kpis RiskCounts `json:"kpis"`
 
 	// KpisNeedingCheckin KPIs of `year` with `needs_checkin` (check-in due or overdue; check-in KPIs only, monitoring KPIs included, same rule as `Kpi.needs_checkin`). The list: `GET /kpis?division_id=&year=&needs_checkin=true`.
@@ -2145,13 +2136,13 @@ type DashboardDivisionSummary struct {
 	// ObjectiveAchievement Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
 	ObjectiveAchievement nullable.Nullable[AchievementPercent] `json:"objective_achievement"`
 
-	// Objectives Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// Objectives Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	Objectives RiskCounts `json:"objectives"`
 
 	// ProjectPoints 20 × `projects_on_time` ÷ `projects_counted`; 0 when no project counts. Rounded to 1 decimal.
 	ProjectPoints float64 `json:"project_points"`
 
-	// Projects Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// Projects Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	Projects RiskCounts `json:"projects"`
 
 	// ProjectsCounted Projects due in `year` that are completed or past due; cancelled projects are left out. A project whose `finish_date` was moved after it had passed keeps counting against the date that passed.
@@ -2177,7 +2168,7 @@ type DashboardKpiItem struct {
 	ObjectiveName string                                `json:"objective_name"`
 	Pic           nullable.Nullable[UserSummary]        `json:"pic"`
 
-	// Risk Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
 	Risk Risk `json:"risk"`
 }
 
@@ -2188,7 +2179,7 @@ type DashboardObjectiveItem struct {
 	Id          uuid.UUID                             `json:"id"`
 	Name        string                                `json:"name"`
 
-	// Risk Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
 	Risk Risk `json:"risk"`
 }
 
@@ -2204,9 +2195,6 @@ type DashboardOverview struct {
 	// Truncated True when more than 500 divisions are visible (only the first 500 by name are listed).
 	Truncated bool  `json:"truncated"`
 	Year      int32 `json:"year"`
-
-	// YearElapsedPercent Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-	YearElapsedPercent float64 `json:"year_elapsed_percent"`
 }
 
 // DashboardProjectItem defines model for DashboardProjectItem.
@@ -2219,7 +2207,7 @@ type DashboardProjectItem struct {
 	// Progress Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
 	Progress nullable.Nullable[AchievementPercent] `json:"progress"`
 
-	// Risk Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
 	Risk      Risk               `json:"risk"`
 	StartDate openapi_types.Date `json:"start_date"`
 	TaskCount int32              `json:"task_count"`
@@ -3905,7 +3893,7 @@ type MissionSummaryItem struct {
 	// ObjectiveCount Objectives of the year pointing at this mission.
 	ObjectiveCount int32 `json:"objective_count"`
 
-	// ObjectiveRisk Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+	// ObjectiveRisk Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 	ObjectiveRisk RiskCounts `json:"objective_risk"`
 
 	// ScoredKpiCount Scored (non-monitoring) KPIs over those objectives.
@@ -4426,7 +4414,7 @@ type Project struct {
 	// Progress tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).
 	Progress float64 `json:"progress"`
 
-	// Risk Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
 	Risk      Risk               `json:"risk"`
 	StartDate openapi_types.Date `json:"start_date"`
 
@@ -4518,7 +4506,7 @@ type ProjectDetail struct {
 	// Progress tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).
 	Progress float64 `json:"progress"`
 
-	// Risk Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+	// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
 	Risk      Risk               `json:"risk"`
 	StartDate openapi_types.Date `json:"start_date"`
 
@@ -4857,13 +4845,12 @@ type ReviewUpdate struct {
 // ReviewerScope Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task's objective (via its KPI) or project; otherwise by the assignee's roles: tenant manager or admin → `admins`; supervisor of the task's division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task's division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.
 type ReviewerScope string
 
-// Risk Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+// Risk Built-in rule, evaluated in the organization time zone: past end date/year and not achieved → `late`; otherwise `on_track`. Projects: achieved = every task that is not `rejected` is done (a project without such tasks is not achieved), end = finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
 type Risk string
 
-// RiskCounts Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
+// RiskCounts Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.
 type RiskCounts struct {
-	AtRisk int32 `json:"at_risk"`
-	Late   int32 `json:"late"`
+	Late int32 `json:"late"`
 
 	// Monitoring KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.
 	Monitoring int32 `json:"monitoring"`
@@ -4872,11 +4859,11 @@ type RiskCounts struct {
 	NotMeasured int32 `json:"not_measured"`
 	OnTrack     int32 `json:"on_track"`
 
-	// Total All counted items: on_track + at_risk + late + not_measured.
+	// Total All counted items: on_track + late + not_measured.
 	Total int32 `json:"total"`
 }
 
-// RiskStatus Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as "Dipantau" (monitored) from the flag, not from this value. KPIs with `actual_source` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged.
+// RiskStatus Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise `on_track`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as "Dipantau" (monitored) from the flag, not from this value.
 type RiskStatus string
 
 // ShareTarget A division or team that can be chosen as a knowledge share target. Names only.
@@ -6290,7 +6277,7 @@ type ListKpisParams struct {
 	// Year Only KPIs of objectives of this year.
 	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
 
-	// Risk Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late; `at_risk` never includes them.
+	// Risk Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late.
 	Risk *RiskStatus `form:"risk,omitempty" json:"risk,omitempty"`
 
 	// PicId Only KPIs whose PIC is this user; `me` = the caller ("KPIs I must update" in Pekerjaan saya: `?pic_id=me&needs_checkin=true`). With `pic_id=me` the caller's own KPIs are listed even outside the divisions they may read (the PIC may read them, as with `getKpi`); any other value keeps the normal visibility (readable divisions only). An unknown user gives an empty list.
@@ -6596,7 +6583,7 @@ type ListObjectivesParams struct {
 	// Year Only objectives of this year.
 	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
 
-	// Risk Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late; `at_risk` never includes them.
+	// Risk Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late.
 	Risk *RiskStatus `form:"risk,omitempty" json:"risk,omitempty"`
 
 	// Cursor Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.

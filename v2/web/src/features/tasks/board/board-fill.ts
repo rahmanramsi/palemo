@@ -3,9 +3,10 @@ import { edgeScrollDelta } from "@/features/tasks/board/board-model";
 export function fillHeight(element: HTMLElement | null) {
   if (!element) return;
   const main = element.closest("main");
+  const padded = element.closest("[data-slot=page-body]") ?? main;
   const update = () => {
     const top = element.getBoundingClientRect().top + window.scrollY;
-    const below = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+    const below = padded ? parseFloat(getComputedStyle(padded).paddingBottom) || 0 : 0;
     element.style.setProperty("--board-top", `${Math.round(top)}px`);
     element.style.setProperty("--board-below", `${Math.round(below)}px`);
   };
@@ -19,7 +20,7 @@ export function fillHeight(element: HTMLElement | null) {
     )
       observer.observe(sibling);
   }
-  if (main) observer.observe(main);
+  if (padded) observer.observe(padded);
   window.addEventListener("resize", update);
   return () => {
     observer.disconnect();

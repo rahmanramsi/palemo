@@ -54,21 +54,17 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
 | Realisasi | Actual | Realisasi | Bukan "Aktual". KPI yang dihitung dari tugas memakai istilah ini. |
-| Realisasi per periode | Actual; daftar: `Period actuals` | Realisasi | Nilai KPI yang diisi penanggung jawab setiap periode. Bukan "check-in". Aksi: `Record actual` / `Isi realisasi`, `Edit actual` / `Ubah realisasi`, `Delete actual` / `Hapus realisasi`, `Save actual` / `Simpan realisasi`. Toast: `Actual saved` / `Realisasi disimpan`. Fakta: `Last actual` / `Realisasi terakhir`. Status: `Actual due` / `Perlu diisi`, `Actual overdue` / `Realisasi terlambat` (bukan `Late`, yang merupakan kata risiko). Filter: `Needs actual` / `Perlu isi realisasi`. Sumber realisasi: `Period actuals` / `Realisasi per periode`. Identifier, route, search param, dan field API tetap `checkin*`. |
+| Realisasi per periode | Actual; daftar: `Period actuals` | Realisasi | Nilai KPI yang diisi penanggung jawab setiap periode. Bukan "check-in". Aksi: `Record actual` / `Isi realisasi`, `Edit actual` / `Ubah realisasi`, `Delete actual` / `Hapus realisasi`, `Save actual` / `Simpan realisasi`. Toast: `Actual saved` / `Realisasi disimpan`. Fakta: `Last actual` / `Realisasi terakhir`. Status: `Actual due` / `Perlu diisi`, `Actual overdue` / `Realisasi terlambat` (bukan `Late`, yang dipakai untuk KPI, objective, dan proyek). Filter: `Needs actual` / `Perlu isi realisasi`. Sumber realisasi: `Period actuals` / `Realisasi per periode`. Identifier, route, search param, dan field API tetap `checkin*`. |
 | Realisasi sampai saat ini | Actual to date | Realisasi s.d. saat ini | Agregat tahunan dari realisasi per periode. Dipakai di tempat yang bisa tertukar dengan realisasi periode: kolom di samping nilai periode, fakta header KPI di samping `Last actual`, dan kolom tabel KPI yang memuat baris `Last actual`. |
 | Target | Target | Target | — |
 | Bobot | Weight | Bobot | — |
 | Capaian | Achievement | Capaian | Bukan "Pencapaian". |
 | Progres | Progress | Progres | — |
-| Belum terukur | Not measured yet | Belum terukur | Capaian tanpa data (badge risiko, tile, sel). Bukan "No data" / "Belum ada data". |
+| Belum terukur | Not measured yet | Belum terukur | Hanya teks pembaca layar untuk angka capaian yang kosong di tile Kinerja. Di layar, capaian tanpa data tampil sebagai "–". Bukan "No data" / "Belum ada data". |
 | Tenggat | Due / Due date | Tenggat / Tanggal tenggat | Bukan "Batas waktu". |
-| Terlambat | Overdue (task), Late (risiko) | Terlambat | Lihat [State tanggal dipisah dari status risiko](ui-messages.md#state-tanggal-dipisah-dari-status-risiko). |
-| Risiko | Risk | Risiko | — |
-| Sesuai rencana | On track | Sesuai rencana | Bukan "Sesuai jalur". |
-| Waktu berjalan | Time elapsed | Waktu berjalan | Bagian tahun yang sudah lewat (hari ke-n ÷ jumlah hari), pembanding capaian untuk risiko. Bukan "Tahun berjalan" / "Year elapsed". Cara hitung di popover **?**. |
+| Terlambat | Overdue (task), Late (KPI, objective, proyek) | Terlambat | Tidak ada kata untuk keadaan tidak terlambat, dan tidak ada istilah "Risiko" di layar ([0071](../decisions/0071-tanpa-tanda-berisiko.md)). Lihat [Tenggat tugas dipisah dari tanda Terlambat](ui-messages.md#tenggat-tugas-dipisah-dari-tanda-terlambat). |
 | Tampilkan lebih banyak | Show more / Show less | Tampilkan lebih banyak / Tampilkan lebih sedikit | Tombol buka-tutup teks panjang (pasangan label Google id), dengan `aria-expanded`. Bukan "Tampilkan teks lengkap" atau "Selengkapnya". |
 | Baru saja | just now | baru saja | Waktu relatif di bawah 1 menit; lihat [Bahasa, tanggal, dan angka](ui-writing.md#bahasa-tanggal-dan-angka). |
-| Berisiko | At risk | Berisiko | — |
 | Backlog (status tugas) | belum ditetapkan | Backlog | Pekerjaan sudah dicatat, tetapi belum akan dimulai ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)). |
 | Terhambat (status tugas) | belum ditetapkan | Terhambat | Pekerjaan sementara tidak bisa dilanjutkan; dipasang dan dilepas manual ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)). |
 | Ditolak (status tugas) | Rejected | Ditolak | Status akhir yang bukan keberhasilan, gabungan Ditolak dan Dibatalkan; kunci enum `rejected` ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)). |
@@ -88,7 +84,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Nilai akhir | Final score | Nilai akhir | Nilai divisi di Kinerja: capaian KPI + nilai tambah proyek, paling tinggi 140%. Hanya untuk divisi, tidak untuk orang ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
 | Capaian KPI | KPI achievement | Capaian KPI | Di Kinerja dan Kinerja divisi: rata-rata capaian objective yang terukur, satu angka yang sama. Rata-rata polos semua KPI tidak ditampilkan ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
 | Nilai tambah proyek | Project points | Nilai tambah proyek | 0 sampai 20 poin, ditulis `+15`. Bukan "bonus". |
-| Perlu perhatian | Needs attention | Perlu perhatian | Kolom Kinerja: KPI terlambat, KPI berisiko, dan proyek terlambat, masing-masing tautan ke daftarnya. |
+| Perlu perhatian | Needs attention | Perlu perhatian | Kolom Kinerja: KPI terlambat dan proyek terlambat, masing-masing tautan ke daftarnya. |
 | Tersingkat dan terlama | Shortest / Longest | Tersingkat / Terlama | Untuk durasi. Bukan "Tercepat", "Terpendek", atau "Terpanjang". |
 
 **Area dan pengaturan**

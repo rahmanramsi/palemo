@@ -3,7 +3,7 @@ import { XCircleIcon } from "lucide-react";
 
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
 import { DetailBanner } from "@/shared/detail/detail-banner";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { DetailSection } from "@/shared/detail/detail-section";
 import { useFormat } from "@/shared/lib/format";
 import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 

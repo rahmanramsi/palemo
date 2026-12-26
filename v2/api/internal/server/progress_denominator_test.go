@@ -42,7 +42,7 @@ func (f *fixture) seedProgressWork(t *testing.T, division uuid.UUID) progressSee
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO projects (id, tenant_id, division_id, name, start_date, finish_date, created_by)
-			VALUES ($1, $2, $3, 'P', current_date - 90, current_date + 10, $4), ($5, $2, $3, 'R', current_date - 30, current_date + 30, $4)`,
+			VALUES ($1, $2, $3, 'P', current_date - 90, current_date - 2, $4), ($5, $2, $3, 'R', current_date - 30, current_date - 2, $4)`,
 			s.project, f.tenant, division, f.admin, s.rejectedOnly); err != nil {
 			return err
 		}

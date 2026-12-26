@@ -87,7 +87,7 @@ export function PeriodFeedback({ kpiId, checkin }: { kpiId: string; checkin: Kpi
         type="button"
         variant="ghost"
         size="xs"
-        className="-ms-2 font-normal text-status-at-risk pointer-coarse:h-11"
+        className="-ms-2 font-normal text-status-warning pointer-coarse:h-11"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-label={label}

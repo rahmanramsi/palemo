@@ -11,6 +11,7 @@ import type { Division } from "@/api/generated/model/division";
 import type { DivisionMember } from "@/api/generated/model/divisionMember";
 import { problemMessage } from "@/api/problem-messages";
 import { useActiveDivisionId } from "@/app/active-division";
+import { useSession } from "@/app/session";
 import { roleLabels } from "@/app/shell/shell-model";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +28,7 @@ import {
   usePutDivisionMember,
   useRemoveDivisionMember,
 } from "@/features/objectives/member-mutations";
+import { useCanManageOrg } from "@/features/org/use-can-manage-org";
 import { useDivisionDetail } from "@/features/objectives/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
@@ -99,7 +101,17 @@ function MemberActions({
   );
 }
 
-function MembersTable({ divisionId, rights }: { divisionId: string; rights: MemberRights }) {
+function MembersTable({
+  divisionId,
+  rights,
+  reserveActions,
+  memberCount,
+}: {
+  divisionId: string;
+  rights: MemberRights;
+  reserveActions: boolean;
+  memberCount: number | undefined;
+}) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const search = routeApi.useSearch();
@@ -139,7 +151,7 @@ function MembersTable({ divisionId, rights }: { divisionId: string; rights: Memb
   const actions = (m: DivisionMember) => (
     <MemberActions member={m} rights={rights} onChangeRole={changeRole} onRemove={setRemoving} />
   );
-  const showActions = rights.manageStaff || rights.manageSupervisors;
+  const showActions = rights.manageStaff || rights.manageSupervisors || reserveActions;
   if (isForbiddenError(query.error))
     return (
       <ErrorState
@@ -156,6 +168,7 @@ function MembersTable({ divisionId, rights }: { divisionId: string; rights: Memb
         errorTitle={t`Members couldn’t be loaded`}
         query={query}
         getRowKey={(m) => m.user.id}
+        {...(memberCount ? { skeletonRows: memberCount } : {})}
         paginationLabel={t`Member pages`}
         columns={[
           {
@@ -164,10 +177,19 @@ function MembersTable({ divisionId, rights }: { divisionId: string; rights: Memb
             rowHeader: true,
             cell: (m) => <span className="[overflow-wrap:anywhere]">{m.user.name}</span>,
           },
-          { id: "role", header: t`Role`, width: "10rem", skeletonWidth: "5rem", cell: role },
+          {
+            id: "role",
+            header: t`Role`,
+            width: "8rem",
+            grow: 18,
+            skeletonWidth: "5rem",
+            cell: role,
+          },
           {
             id: "teams",
             header: t`Teams`,
+            width: "10rem",
+            grow: 40,
             skeletonWidth: "6rem",
             cell: (m) => <MemberTeams member={m} />,
           },
@@ -220,6 +242,8 @@ export function DivisionMembersPage() {
   const search = routeApi.useSearch();
   const divisionId = useActiveDivisionId();
   const division = useDivisionDetail(divisionId ?? undefined);
+  const { role } = useSession();
+  const canManageOrg = useCanManageOrg();
   const rights = rightsOf(division.data);
   const [adding, setAdding] = useState(false);
   const addMounted = useMountAfterFirstOpen(adding);
@@ -227,6 +251,7 @@ export function DivisionMembersPage() {
   if (!divisionId || division.isError)
     return <DivisionPageProblem divisionId={divisionId} division={division} />;
 
+  const reserveAdd = !division.data && (canManageOrg || role === "supervisor");
   const canAdd = rights.manageStaff || rights.manageSupervisors;
   return (
     <DivisionFrame
@@ -235,21 +260,28 @@ export function DivisionMembersPage() {
       section="members"
       year={search.year}
     >
-      <div key={divisionId} className="grid gap-4">
-        {canAdd ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              onClick={() => setAdding(true)}
-              onPointerEnter={() => void AddMemberDialog.preload()}
-              onFocus={() => void AddMemberDialog.preload()}
-              className="pointer-coarse:h-11"
-            >
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              {t`Add member`}
-            </Button>
+      <div key={divisionId} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        {canAdd || reserveAdd ? (
+          <div className="flex min-h-9 flex-wrap items-center justify-end gap-2 pointer-coarse:min-h-11">
+            {canAdd ? (
+              <Button
+                onClick={() => setAdding(true)}
+                onPointerEnter={() => void AddMemberDialog.preload()}
+                onFocus={() => void AddMemberDialog.preload()}
+                className="pointer-coarse:h-11"
+              >
+                <PlusIcon aria-hidden="true" data-icon="inline-start" />
+                {t`Add member`}
+              </Button>
+            ) : null}
           </div>
         ) : null}
-        <MembersTable divisionId={divisionId} rights={rights} />
+        <MembersTable
+          divisionId={divisionId}
+          rights={rights}
+          reserveActions={reserveAdd}
+          memberCount={division.data?.member_count}
+        />
       </div>
       {addMounted ? (
         <Suspense fallback={null}>

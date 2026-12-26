@@ -31,7 +31,7 @@ const kpi = {
   id: "k1",
   name: "Monthly sales",
   achievement: 40,
-  risk_status: "at_risk",
+  risk_status: "late",
   monitoring: false,
 } as KpiSummary;
 
@@ -99,7 +99,7 @@ function render(allowed: boolean, collapsed: ReadonlySet<string> = new Set()) {
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 describe("GoalMap", () => {
-  test("renders vision, missions, objectives and KPIs with risk markers", () => {
+  test("renders vision, missions, objectives and KPIs, with Late only where it applies", () => {
     const html = render(false);
     for (const text of [
       "Be the best",
@@ -110,7 +110,8 @@ describe("GoalMap", () => {
     ]) {
       expect(html).toContain(text);
     }
-    expect(html).toContain("At risk");
+    expect(count(html, "Late<")).toBe(1);
+    expect(html).not.toContain("Not measured");
     expect(html).toContain("Archived");
   });
 

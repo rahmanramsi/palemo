@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Suspense, useRef } from "react";
@@ -20,7 +19,7 @@ import { canOpenWorkload, pickWorkloadDivision } from "@/features/dashboard/work
 import { useDashboardWorkload } from "@/features/dashboard/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
-import { PageHeader } from "@/shared/components/page";
+import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { FilterLabels } from "@/shared/forms/filter-labels";
@@ -29,13 +28,14 @@ import { todayInZone } from "@/shared/lib/org-date";
 import { divisionsWhere, LOOKUP_LIMIT, useDivisionLookup } from "@/shared/lookups/divisions";
 import { DivisionSelectField } from "@/shared/pickers/division-select";
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { useMediaQuery } from "@/shared/overlays/use-media-query";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const PersonTasksSheet = lazyWithRetry(
   () => import("@/features/dashboard/components/workload-person-tasks"),
 );
 
-const title = msg`Workload`;
+const CHOICES_IN_BAR_QUERY = "(min-width: 64rem)";
 const routeApi = getRouteApi("/_app/workload");
 
 const lastDivisionKey = (userId: string) => `palemo:workload-division:${userId}`;
@@ -64,6 +64,7 @@ export function DashboardWorkloadPage() {
   const search = routeApi.useSearch();
   const list = useListSearch();
   const { me } = useSession();
+  const choicesInBar = useMediaQuery(CHOICES_IN_BAR_QUERY);
   const allowed = me ? canOpenWorkload(me) : true;
   const lookup = useDivisionLookup({ enabled: allowed });
   const options = divisionsWhere(lookup.data?.options ?? [], "can_view_dashboard");
@@ -109,28 +110,27 @@ export function DashboardWorkloadPage() {
       }
     : undefined;
 
-  const filters = (
-    <FilterLabels hidden>
-      <div className="grid gap-4 md:grid-cols-[minmax(0,18rem)_auto] md:items-end">
-        <DivisionSelectField
-          label={t`Division`}
-          value={divisionId}
-          knownLabel={shownName}
-          permission="can_view_dashboard"
-          required
-          onValueChange={(id) => {
-            if (!id) return;
-            rememberDivision(userId, id);
-            list.setFilters({ division_id: id });
-          }}
-        />
-        <WeekPicker
-          week={week}
-          currentWeek={currentWeek}
-          onChange={(w) => list.setFilters({ week: w })}
-        />
-      </div>
-    </FilterLabels>
+  const divisionField = (
+    <DivisionSelectField
+      label={t`Division`}
+      value={divisionId}
+      knownLabel={shownName}
+      permission="can_view_dashboard"
+      required
+      {...(choicesInBar ? { className: "w-44 xl:w-64" } : {})}
+      onValueChange={(id) => {
+        if (!id) return;
+        rememberDivision(userId, id);
+        list.setFilters({ division_id: id });
+      }}
+    />
+  );
+  const weekPicker = (
+    <WeekPicker
+      week={week}
+      currentWeek={currentWeek}
+      onChange={(w) => list.setFilters({ week: w })}
+    />
   );
 
   if (!allowed) return <Forbidden embedded />;
@@ -145,130 +145,152 @@ export function DashboardWorkloadPage() {
 
   const count = (n: number | undefined) => (n === undefined ? undefined : format.number(n));
 
+  const personSheetElement = personSheetMounted ? (
+    <Suspense fallback={null}>
+      <PersonTasksSheet
+        open={personSheet.isOpen}
+        onClose={personSheet.close}
+        finalFocus={openedFrom}
+        divisionId={divisionId}
+        divisionName={shownName}
+        person={sheetPerson}
+      />
+    </Suspense>
+  ) : null;
+
   return (
-    <>
-      <PageHeader title={title} />
-      <div className="grid gap-6">
-        {filters}
-        {lookup.isError && !lookupFailed ? (
-          <ErrorState
-            error={lookup.error}
-            onRetry={retryLookup}
-            title={t`Division choices couldn’t be loaded`}
-            className="justify-items-start py-3 text-left"
-          />
-        ) : null}
-        {lookupFailed ? (
-          <DashboardError
-            error={lookup.error}
-            onRetry={retryLookup}
-            title={t`Divisions couldn’t be loaded`}
-          />
-        ) : noDivision ? (
-          <EmptyState title={t`No divisions to show`} />
-        ) : query.error && !data ? (
-          <DashboardError
-            error={query.error}
-            onRetry={() => void query.refetch()}
-            title={t`Workload couldn’t be loaded`}
-          />
-        ) : (
-          <>
-            <div aria-busy={busy || undefined} className="grid grid-cols-3 gap-2 sm:gap-3">
-              <StatTile
-                compactOnPhone
-                label={t`Done`}
-                value={count(data?.totals.done)}
-                busy={busy}
-              />
-              <StatTile
-                compactOnPhone
-                label={t`Due this week`}
-                value={count(data?.totals.open)}
-                busy={busy}
-              />
-              <StatTile
-                compactOnPhone
-                label={t`Overdue`}
-                value={count(data?.totals.overdue)}
-                help={
-                  week === currentWeek
-                    ? t`Open tasks with a due date before today`
-                    : t`Open tasks with a due date up to the end of the selected week`
-                }
-                busy={busy}
-              />
-            </div>
-            {data?.truncated ? (
-              <p role="note" className="text-sm text-muted-foreground">
-                {t`Showing first 500 people · Totals include everyone`}
-              </p>
-            ) : null}
-            <DataTable<DashboardWorkloadPerson>
-              caption={t`Workload per person`}
-              errorTitle={t`Workload couldn’t be loaded`}
-              query={asListQuery(query, (d) => d.people)}
-              getRowKey={(p) => p.user.id}
-              skeletonRows={6}
-              rowClassName="h-12"
-              cardSkeletonClassName="h-[5.5rem]"
-              columns={[
-                {
-                  id: "person",
-                  header: t`Person`,
-                  rowHeader: true,
-                  skeletonWidth: "16rem",
-                  className: "max-w-72 [overflow-wrap:anywhere]",
-                  cell: (p) => <PersonButton person={p} onOpen={openPerson} />,
-                },
-                { id: "done", header: t`Done`, align: "end", cell: (p) => format.number(p.done) },
-                {
-                  id: "open",
-                  header: t`Due this week`,
-                  align: "end",
-                  cell: (p) => format.number(p.open),
-                },
-                {
-                  id: "overdue",
-                  header: t`Overdue`,
-                  align: "end",
-                  cell: (p) => format.number(p.overdue),
-                },
-              ]}
-              renderCard={(p) => <PersonCard person={p} onOpen={openPerson} />}
-              empty={
-                <EmptyState
-                  title={t`No one to show this week`}
-                  action={
-                    divisionId ? (
-                      <Link
-                        to="/overview"
-                        search={{ division: divisionId }}
-                        className="text-sm underline underline-offset-4"
-                      >
-                        {t`Go to division overview`}
-                      </Link>
-                    ) : undefined
-                  }
-                />
-              }
-            />
-          </>
-        )}
-      </div>
-      {personSheetMounted ? (
-        <Suspense fallback={null}>
-          <PersonTasksSheet
-            open={personSheet.isOpen}
-            onClose={personSheet.close}
-            finalFocus={openedFrom}
-            divisionId={divisionId}
-            divisionName={shownName}
-            person={sheetPerson}
-          />
-        </Suspense>
+    <PageFrame
+      title={t`Workload`}
+      controls={
+        choicesInBar ? (
+          <FilterLabels hidden>
+            {weekPicker}
+            {divisionField}
+          </FilterLabels>
+        ) : null
+      }
+      after={personSheetElement}
+    >
+      {choicesInBar ? null : (
+        <FilterLabels hidden>
+          <div className="grid gap-3 md:grid-cols-[minmax(0,18rem)_auto] md:items-center md:justify-between">
+            {divisionField}
+            {weekPicker}
+          </div>
+        </FilterLabels>
+      )}
+      {lookup.isError && !lookupFailed ? (
+        <ErrorState
+          error={lookup.error}
+          onRetry={retryLookup}
+          title={t`Division choices couldn’t be loaded`}
+          className="justify-items-start py-3 text-left"
+        />
       ) : null}
-    </>
+      {lookupFailed ? (
+        <DashboardError
+          error={lookup.error}
+          onRetry={retryLookup}
+          title={t`Divisions couldn’t be loaded`}
+        />
+      ) : noDivision ? (
+        <EmptyState title={t`No divisions to show`} />
+      ) : query.error && !data ? (
+        <DashboardError
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title={t`Workload couldn’t be loaded`}
+        />
+      ) : (
+        <>
+          <div aria-busy={busy || undefined} className="grid grid-cols-3 gap-2 sm:gap-3">
+            <StatTile compactOnPhone label={t`Done`} value={count(data?.totals.done)} busy={busy} />
+            <StatTile
+              compactOnPhone
+              label={t`Due this week`}
+              value={count(data?.totals.open)}
+              busy={busy}
+            />
+            <StatTile
+              compactOnPhone
+              label={t`Overdue`}
+              value={count(data?.totals.overdue)}
+              help={
+                week === currentWeek
+                  ? t`Open tasks with a due date before today`
+                  : t`Open tasks with a due date up to the end of the selected week`
+              }
+              busy={busy}
+            />
+          </div>
+          {data?.truncated ? (
+            <p role="note" className="text-sm text-muted-foreground">
+              {t`Showing first 500 people · Totals include everyone`}
+            </p>
+          ) : null}
+          <DataTable<DashboardWorkloadPerson>
+            caption={t`Workload per person`}
+            errorTitle={t`Workload couldn’t be loaded`}
+            query={asListQuery(query, (d) => d.people)}
+            getRowKey={(p) => p.user.id}
+            skeletonRows={6}
+            rowClassName="h-12"
+            cardSkeletonClassName="h-[5.5rem]"
+            columns={[
+              {
+                id: "person",
+                header: t`Person`,
+                rowHeader: true,
+                minWidth: "14rem",
+                skeletonWidth: "12rem",
+                cell: (p) => <PersonButton person={p} onOpen={openPerson} />,
+              },
+              {
+                id: "done",
+                header: t`Done`,
+                align: "end",
+                width: "7rem",
+                grow: 18,
+                cell: (p) => format.number(p.done),
+              },
+              {
+                id: "open",
+                header: t`Due this week`,
+                align: "end",
+                width: "8rem",
+                grow: 18,
+                cell: (p) => format.number(p.open),
+              },
+              {
+                id: "overdue",
+                header: t`Overdue`,
+                align: "end",
+                width: "8rem",
+                grow: 18,
+                cell: (p) => format.number(p.overdue),
+              },
+            ]}
+            renderCard={(p) => <PersonCard person={p} onOpen={openPerson} />}
+            empty={
+              <EmptyState
+                title={t`No one to show this week`}
+                action={
+                  divisionId ? (
+                    <Link
+                      to="/overview"
+                      search={{ division: divisionId }}
+                      className="text-sm underline underline-offset-4"
+                    >
+                      {t`Go to division overview`}
+                    </Link>
+                  ) : undefined
+                }
+              />
+            }
+          />
+        </>
+      )}
+    </PageFrame>
   );
 }
 

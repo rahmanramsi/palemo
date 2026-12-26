@@ -8,9 +8,9 @@ Pedoman: [Halaman detail](../design/detail-pages.md#halaman-detail),
 [Satu header detail](../design/detail-pages.md#satu-header-detail) sampai
 [Semua detail memakai `DetailPage`](../design/detail-pages-data-and-navigation.md#semua-detail-memakai-detailpage).
 
-Setiap route detail merender `DetailPage` (`detail/detail-page.tsx`), kecuali Detail task dan halaman
-Divisi yang punya bingkai sendiri; sheet memakai `DetailSummary`.
-Tidak ada fitur yang membangun header, grid, skeleton, atau state tidak ditemukan sendiri.
+Semua halaman berdiri di atas `PageFrame` (`shared/components/page-frame.tsx`). Detail project, objective, dan
+KPI merender `DetailPage` (`detail/detail-page.tsx`) di atasnya; Detail task memakai `TaskFrame` dan Divisi
+memakai `DivisionFrame`. Sheet memakai `DetailSummary`. Tidak ada fitur yang membangun header, grid, skeleton, atau state tidak ditemukan sendiri.
 
 ```tsx
 const query = useProject(projectId);
@@ -32,20 +32,19 @@ return (
   crumbs={[{ label: t`Projects`, link: { to: "/projects" } }]}   // hierarchy, not history (UX "Breadcrumb di desktop, tautan induk di ponsel")
   navArea="/projects"                   // only when no nav entry matches the URL (e.g. /tasks/…)
   status={<ProjectStatusBadge … />}
-  meta={<DivisionName … />}             // division, "Created by <name>" label + value, no colon (DetailOwner) next to the status
-  primaryAction={canEdit ? <Button>{t`Edit`}</Button> : null}       // the ONE filled action
+  meta={<PicAvatars … />}               // next to the status
+  primaryAction={canEdit ? <Link className={barActionClass}><BarActionLabel … /></Link> : null} // the ONE filled action, icon only below sm
   overflowActions={[{ id: "delete", label: t`Delete project`, icon: Trash2Icon, destructive: true,
     disabledReason: hasTasks ? t`Only a project without tasks can be deleted.` : undefined,
     onSelect: () => confirm("delete") }]}                             // "More" menu (UX "Satu header detail")
   banner={cancelled ? <DetailBanner>{…who, when}</DetailBanner> : null}  // one banner (UX "Ditutup, diarsipkan, atau hanya lihat")
   facts={[{ label: t`Dates`, value: <DateRange … /> }, start ? {…} : null]}  // ≤ 5 (factLimits), <dl> (UX "Ringkasan fakta kunci"); null = empty, folded away
-  sectionNav={<DivisionSectionNav … />} // sibling pages of one object (UX "Halaman saudara satu objek"), under the header;
-                                        // every section nav is <SectionNav>/<SectionNavLink>
-                                        // (shared/components/section-nav.tsx, includeSearch: false)
-  childList={<ProjectTasksSection … />} // the main child list: first in the main column (UX "Urutan bagian menurut frekuensi")
-  main={<><ProjectDescription … /><RecordActivitySlot type="project" id={id} /></>}
-  asideTop={<TimeCard … />}             // optional quick panel: top of aside from lg; after main below lg (UX "Panel pendukung di bawah konten utama")
-  aside={<ProjectPeopleSection … />}    // lg: 2/3 + 1/3 (min 20rem); below lg after main (UX "Satu kolom, panel samping di bawah")
+  childList={<ProjectTasksSection … />} // the main child list: first in the column (UX "Urutan bagian menurut frekuensi")
+  board={…}                             // instead of childList: full content width
+  main={<ProjectDescription … />}
+  people={{ id, members, reviewers, onManage }}   // panel, or a card below the content
+  info={{ createdBy, createdAt, updatedAt, facts }}
+  activity={<RecordActivityButton … />}
 >
   {dialogs}                             // lazy overlays of the page
 </DetailPage>
@@ -53,8 +52,8 @@ return (
 
 `DetailRecordId` memakai `shortRecordId`: ekor acak UUID ("…6f5d1c2a"), juga untuk ID audit.
 `DetailOwner` menampilkan pasangan "Created by" dari `created_by_user` dan dihilangkan bila null.
-`DetailHeaderSkeleton` menerima `actions` (menyediakan tempat aksi header dari petunjuk `/me`) dan
-`metaLinesOnPhone`.
+`DetailFallback` dan `DetailSkeleton` memakai bingkai dan panel yang sama; `actions` menyediakan tempat aksi bar
+dari petunjuk `/me`.
 
 ## Header, aksi, dan fakta
 
@@ -68,8 +67,8 @@ return (
   destruktif membuka `ConfirmDialog` dengan "<Verb> <object>" + "Cancel". Pedoman:
   [Aksi dari `permissions` di respons](../design/detail-pages-data-and-navigation.md#aksi-dari-permissions-di-respons) dan
   [Konfirmasi destruktif menyebut aksi dan objek](../design/ui-messages.md#konfirmasi-destruktif-menyebut-aksi-dan-objek).
-- **Fakta**: strip `<dl>` di bawah header, paling banyak 5 pasangan menurut prioritas. Ponsel
-  menampilkan 3 pertama; sisanya di balik "Show details".
+- **Fakta**: `<dl>` di panel **Properti** bila bingkai minimal 800 px (`useSidePanel`), selain itu di bawah
+  judul. Paling banyak 5 pasangan menurut prioritas; di ponsel 3 pertama, sisanya di balik "Show details".
   Jangan ulangi status header di sana. Pedoman:
   [Ringkasan fakta kunci](../design/detail-pages.md#ringkasan-fakta-kunci).
 - **Item menu bercentang**: `DetailAction.checked` membuat item "More" menjadi `menuitemcheckbox` dan
@@ -78,10 +77,10 @@ return (
   nilai kosong adalah "Not set". Fakta memakai `DueDate stacked`: baris tanggal dan baris konteks,
   tanpa "·". Pedoman:
   [Pakai glosarium di semua tempat](../design/glossary.md#pakai-glosarium-di-semua-tempat).
-- **Judul tab halaman record**: bingkai detail memasang "<name> – <module> – Palemo". Halaman edit
-  dan halaman lain tentang satu record memanggil `useRecordPageDocumentTitle(name, t`Edit`, module)`
-  → "<name> – Edit – Projects – Palemo" (ringkasan divisi: "<division> – Overview – Palemo").
-  Pedoman: [Judul dokumen](../design/detail-pages-data-and-navigation.md#judul-dokumen).
+- **Judul tab halaman record**: `DetailPage` memasang "<name> – <module> – Palemo". Halaman edit dan halaman lain
+  tentang satu record mengisi `documentTitle` di `PageFrame`: "<name> – Edit – Projects – Palemo" (ringkasan
+  divisi: "<division> – Performance – Palemo"). Pedoman:
+  [Judul dokumen](../design/detail-pages-data-and-navigation.md#judul-dokumen).
 - **Sorotan navigasi**: `navArea` menandai tautan shell ke href itu sebagai halaman saat ini selama
   detail terpasang, tanpa kode di entry chunk. Pedoman:
   [Sidebar dua level dan breadcrumb di level ketiga](../design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga).
@@ -128,13 +127,13 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
 
 ## Isi kolom
 
-- **Daftar anak**: daftar KPI atau Task masuk ke `childList`, pertama di kolom utama di samping
-  aside, sehingga pekerjaan harian dimulai tepat di bawah fakta. Pedoman:
+- **Daftar anak**: daftar KPI atau Task masuk ke `childList`, pertama di kolom isi, sehingga
+  pekerjaan harian dimulai tepat di bawah judul. Pedoman:
   [Isi utama dan panel metadata](../design/detail-pages.md#isi-utama-dan-panel-metadata),
   [Urutan bagian menurut frekuensi](../design/detail-pages.md#urutan-bagian-menurut-frekuensi),
   [Daftar anak dibatasi](../design/detail-pages-data-and-navigation.md#daftar-anak-dibatasi).
 - **Tabel daftar anak**: `DataTable`-nya memakai `cardsBelow="container"`: kartu selama
-  kontainernya lebih sempit dari 48rem (kolom 2/3 pada 1280), tabel bila ada ruang. Tidak pernah
+  kontainernya lebih sempit dari 48rem, tabel bila ada ruang. Tidak pernah
   scroll ke samping.
 - **Batas baris**: tampilkan 10 baris dan "View all (n)". Project: `?tasks=all` membuka pencarian +
   pager di tempat. Objective: `?kpis=all`.
@@ -151,11 +150,8 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
   angka ("3 of 8") tetap satu baris dan kolomnya diukur untuk locale terpanjang; rentang tanggal
   dibungkus (seimbang). Daftar berdampingan hanya bila setiap tabel tetap muat; ringkasan divisi
   menumpuk keempat daftarnya.
-- **Bagian**: `DetailSection id title action card?` (h2 + aksi di baris judul; `card` untuk panel
-  aside). Tombol Save tidak pernah ada di aside; edit data aside di `ResponsiveDialog`.
-- **Panel cepat**: `asideTop` tampil di atas aside mulai `lg` dan setelah `main` di bawah `lg`.
-  Pedoman:
-  [Panel pendukung di bawah konten utama](../design/navigation-pages-and-settings.md#panel-pendukung-di-bawah-konten-utama).
+- **Bagian**: `DetailSection id title action card?` (h2 + aksi di baris judul; `detail/detail-section.tsx`).
+  Tombol Save tidak pernah ada di panel; orang diubah di `ResponsiveDialog`.
 - **Activity**: hanya histori yang dimiliki API. Task: histori review. Project,
   Objective, dan Task: `RecordActivitySlot` (`features/audit/record-activity-slot.tsx`) menampilkan
   jejak audit record hanya untuk pemanggil dengan `view_audit`. Urutannya terbaru dulu, pengulangan
@@ -166,9 +162,7 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
 
 ## State dan sheet
 
-- **State**: `DetailSkeleton` punya slot dan ukuran yang sama (crumb, judul, baris status, fakta,
-  main + aside). `DetailHeaderSkeleton crumb meta facts` adalah header-nya saja, untuk bingkai yang
-  merender body selama record dimuat.
+- **State**: `DetailSkeleton` punya bar, panel, dan ukuran yang sama dengan halaman yang dimuat.
 - **Tidak tersedia**: `DetailUnavailable` adalah satu halaman untuk 404/403/400/422/id rusak, tanpa
   status code, ID request, ikon merah, atau breadcrumb. Tautannya ke daftar yang diberikan hanya bila
   Role punya daftar itu di navigasinya; selain itu ke beranda Role (admin: Organization). Path tak
@@ -213,11 +207,11 @@ menggulir ke barisnya, memfokuskan tautannya, lalu menghapus state itu.
 
 ## Route yang memakai bingkai
 
-- `DetailPage`: `projects/$projectId`, `objectives/$objectiveId`, dan `knowledge/$id`.
+- `DetailPage`: `projects/$projectId`, `objectives/$objectiveId`, dan `kpis/$kpiId`.
+- `TaskFrame`: `tasks/$taskId`.
 - `DivisionFrame`: `org/divisions/$divisionId` dan halaman saudara divisi lainnya.
 - `reviews/$reviewId` tidak punya halaman: `ReviewRedirect` memuat review lalu mengalihkan ke
   `tasks/$taskId` dengan `from` yang sama. `DetailFallback` tampil bila review tidak tersedia.
 - `DetailSummary`: sheet event audit dan sheet tim divisi (tampilan baca saja).
-- KPI tidak punya route detail. KPI adalah bagian Objective-nya (`/objectives/<id>#kpi-<kpi id>`),
-  dengan route edit `objectives/$objectiveId/kpis/$kpiId/edit`.
+- Form KPI ada di `objectives/$objectiveId/kpis/$kpiId/edit`.
 - User tidak punya sheet detail (daftar + dialog aksi saja).

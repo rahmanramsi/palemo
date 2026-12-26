@@ -28,7 +28,7 @@ describe("missionGroups", () => {
   const summary = [item("m1", 1, 2), item("m2", 0, 0)];
 
   test("keeps the summary order and missions without objectives", () => {
-    const groups = missionGroups(summary, [objective("o1", "m1")], { risk: false });
+    const groups = missionGroups(summary, [objective("o1", "m1")], { late: false });
     expect(groups.map((g) => [g.mission.id, g.objectives.length])).toEqual([
       ["m1", 1],
       ["m2", 0],
@@ -36,14 +36,14 @@ describe("missionGroups", () => {
   });
 
   test("an objective of a mission missing from the summary is not lost", () => {
-    const groups = missionGroups(summary, [objective("o9", "m9")], { risk: false });
+    const groups = missionGroups(summary, [objective("o9", "m9")], { late: false });
     expect(groups.at(-1)?.mission.id).toBe("m9");
   });
 
-  test("filters hide other missions and, for risk, empty ones", () => {
+  test("filters hide other missions and, for late, empty ones", () => {
     const rows = [objective("o1", "m1")];
-    expect(missionGroups(summary, rows, { missionId: "m2", risk: false })).toHaveLength(1);
-    expect(missionGroups(summary, rows, { risk: true }).map((g) => g.mission.id)).toEqual(["m1"]);
+    expect(missionGroups(summary, rows, { missionId: "m2", late: false })).toHaveLength(1);
+    expect(missionGroups(summary, rows, { late: true }).map((g) => g.mission.id)).toEqual(["m1"]);
   });
 });
 

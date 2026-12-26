@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { EcopaIntegration } from "@/api/generated/model/ecopaIntegration";
 import type { EcopaReconcileRun } from "@/api/generated/model/ecopaReconcileRun";
 import { Button } from "@/components/ui/button";
+import { EcopaFrame } from "@/features/ecopa/components/ecopa-frame";
 import {
   codeLabel,
   reconcileErrorLabels,
@@ -19,12 +20,14 @@ import {
 import { useRunReconcile } from "@/features/ecopa/mutations";
 import { useReconcileRuns } from "@/features/ecopa/queries";
 import { EmptyState } from "@/shared/async/empty-state";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import { DataTable } from "@/shared/data-table/data-table";
 import { HelpPopover, LabelValue } from "@/shared/display/help-popover";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { useFormat } from "@/shared/lib/format";
+import { cn } from "@/shared/lib/utils";
 
 function Count({ value }: { value: number | null }) {
   const format = useFormat();
@@ -152,21 +155,10 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
   };
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            aria-disabled={!available || reconcile.isPending || undefined}
-            aria-describedby={available ? undefined : "ecopa-reconcile-unavailable"}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-            onClick={start}
-          >
-            <RefreshCwIcon aria-hidden="true" />
-            {reconcile.isPending ? t`Starting…` : t`Sync accounts now`}
-          </Button>
-          <LabelValue label={t`Schedule`} value={t`Daily`} />
-          {!available ? (
+    <EcopaFrame
+      actions={
+        <>
+          {available ? null : (
             <>
               <span id="ecopa-reconcile-unavailable" className="sr-only">
                 {unavailableReason}
@@ -186,14 +178,32 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
                 </span>
               </HelpPopover>
             </>
-          ) : null}
-        </div>
-
-        <p role="status" aria-live="polite" className="min-h-[1lh] text-sm">
+          )}
+          <Button
+            type="button"
+            aria-disabled={!available || reconcile.isPending || undefined}
+            aria-describedby={available ? undefined : "ecopa-reconcile-unavailable"}
+            className={cn(
+              barActionSizeClass,
+              "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+            )}
+            onClick={start}
+          >
+            <BarActionLabel
+              icon={RefreshCwIcon}
+              label={reconcile.isPending ? t`Starting…` : t`Sync accounts now`}
+            />
+          </Button>
+        </>
+      }
+    >
+      <div className="flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+        <LabelValue label={t`Schedule`} value={t`Daily`} />
+        <p role="status" aria-live="polite" className="text-sm">
           {started ? <Trans>Sync started</Trans> : null}
         </p>
-        <FormErrorAlert error={reconcile.error ?? undefined} />
       </div>
+      <FormErrorAlert error={reconcile.error ?? undefined} />
       <DataTable<EcopaReconcileRun>
         caption={t`Account sync runs, newest first`}
         errorTitle={t`Sync runs couldn’t be loaded`}
@@ -247,6 +257,6 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
         cardSkeletonClassName="h-34"
         empty={<EmptyState kind="no-data" title={t`No sync runs yet`} />}
       />
-    </div>
+    </EcopaFrame>
   );
 }

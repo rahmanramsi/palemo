@@ -109,9 +109,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
   terakhir. Item terakhir hanya untuk pembaca layar, karena judul halaman ada tepat di bawahnya
   ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)). Di 360 px, satu tautan ke induk. Keduanya tidak pernah tampil bersamaan.
 - **Jangan**: breadcrumb dari riwayat browsing; tombol Kembali dan breadcrumb di layar yang sama.
-  Route buat dan ubah memakai tautan Kembali (lihat
-  [Tautan Kembali di halaman buat dan ubah](navigation.md#tautan-kembali-di-halaman-buat-dan-ubah)), bukan
-  breadcrumb.
+  Route buat dan ubah memakai breadcrumb bar yang sama (lihat
+  [Tautan Kembali di halaman buat dan ubah](navigation.md#tautan-kembali-di-halaman-buat-dan-ubah)).
 - **Cek**: di 1280 px ada breadcrumb dengan `aria-current`; di 360 px hanya ada satu tautan induk.
 - **Sumber**: SAP Fiori object page,
   [Fluent 2 breadcrumb](https://fluent2.microsoft.design/components/web/react/core/breadcrumb/usage),
@@ -140,8 +139,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 ### Satu kolom, panel samping di bawah
 
-- **Lakukan**: di bawah lebar desktop, satu kolom. Panel samping menjadi bagian di bawah fakta kunci
-  (atau bottom sheet). Header menciut saat digulir. Hanya fakta kunci prioritas tinggi yang tampil;
+- **Lakukan**: bila panel properti tidak muat, satu kolom. Fakta kunci tampil di bawah judul, dan sisa panel
+  di bawah isi. Hanya fakta kunci prioritas tinggi yang tampil;
   sisanya di balik **Tampilkan detail**.
 - **Jangan**: dua kolom sempit di 360 px; metadata yang hilang di ponsel tanpa jalan untuk
   membukanya.
@@ -225,27 +224,23 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 ### Semua detail memakai `DetailPage`
 
-- **Lakukan**: setiap route detail, kecuali Detail task ([0063](../decisions/0063-susunan-detail-task.md))
-  dan halaman Divisi ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)), memakai `DetailPage` di `src/shared/detail` (bersama
-  `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailFallback`, `DetailSkeleton`, dan
-  `DetailUnavailable`), dengan slot (header halaman umum `PageHeader` ada di
-  `src/shared/components/page.tsx`):
-  - breadcrumb atau tautan induk;
-  - judul (`<h1>` dengan `PAGE_HEADING_ID`), status, dan meta (**Dibuat oleh**);
-  - tombol **Aktivitas** (`activity`), aksi utama, dan aksi di menu **Lainnya** (tanpa aksi, menu tidak
-    tampil);
-  - banner untuk ditutup, diarsipkan, atau hanya lihat;
-  - fakta kunci: paling banyak 5 pasangan sebagai `<dl>` (lihat
-    [Ringkasan fakta kunci](detail-pages.md#ringkasan-fakta-kunci));
-  - `main` (bagian atau tab) dan `aside` (panel metadata);
-  - state memuat (skeleton seukuran slot) dan tidak tersedia.
+- **Lakukan**: Detail project, objective, dan KPI memakai `DetailPage` di `src/shared/detail`, yang mengikuti
+  susunan Detail task di atas `PageFrame`
+  ([0070](../decisions/0070-satu-susunan-untuk-semua-halaman.md)):
+  - bar: breadcrumb atau tautan induk, judul, tombol **Properti**, **Aktivitas**, aksi utama, dan **⋯** (tanpa
+    aksi, menu tidak tampil);
+  - judul (`<h1>`), status, dan banner untuk ditutup, diarsipkan, atau hanya lihat;
+  - isi satu kolom paling lebar 1.152 px: daftar anak dulu, lalu deskripsi. Papan project selebar layar;
+  - panel **Properti** 260 px di kanan bila bingkai halaman minimal 800 px: fakta kunci, **Anggota dan
+    reviewer**, lalu pembuat dan waktu. Terbuka atau tertutupnya diingat per perangkat;
+  - tanpa ruang untuk panel: fakta kunci di bawah judul, dan orang serta **Info** di bawah isi;
+  - state memuat dengan bingkai yang sama, dan halaman tidak tersedia tanpa judul di bar.
 
-  Di 1280 px, dua kolom: `main` ±2/3 dan `aside` ±1/3 (minimal ±360 px). Di bawah lebar desktop,
-  `aside` turun ke bawah `main`. Kartu dan panel memakai `rounded-xl`.
+  Fakta tanpa nilai tidak tampil. Detail task ([0063](../decisions/0063-susunan-detail-task.md)) dan Divisi
+  ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)) memakai `PageFrame` langsung.
 - **Jangan**: header, grid, atau skeleton detail buatan sendiri per fitur; slot yang diisi dengan
   urutan berbeda antarlayar.
-- **Cek**: setiap route di tabel penerapan merender `DetailPage` (cari impornya). Di 360 px dan
-  1280 px, header, fakta kunci, dan panel berada di posisi yang sama di semua detail.
+- **Cek**: di 360 px dan 1280 px, bar, judul, fakta kunci, dan panel berada di posisi yang sama di semua detail.
 - **Sumber**: SAP Fiori object page, SLDS layout, M3 supporting pane.
 - **Status**: Aturan proyek (strukturnya dari aturan V di atas)
 
@@ -254,9 +249,9 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 | Layar | Struktur |
 |---|---|
 | `tasks/$taskId` | Bingkai sendiri: bar atas (kembali, nomor, aksi utama **Ajukan review**, menu ⋯, tombol **Properti**), kolom isi (**Keputusan** bagi yang memutuskan, judul, deskripsi, lampiran, **Sub-tugas**, riwayat review, aktivitas dan komentar), dan panel properti dengan **Info**. Ponsel: properti ringkas di bawah judul (lihat [Detail task](screen-patterns.md#detail-task)). |
-| `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Fakta: tanggal mulai dan selesai, progres, jumlah task. Main: task project yang dibatasi dengan **Lihat semua**, aktivitas. Aside: anggota, reviewer. Tutup atau arsip dengan alasan. |
-| `objectives/$objectiveId` | Header: nama, status risiko, **Dibuat oleh**, tahun bila bukan tahun berjalan. Fakta: progres dan sumbernya. Main: KPI dan editor bobot, realisasi, aktivitas. Aside: divisi, anggota. Objective tahun lalu hanya lihat. |
-| `kpis/$kpiId` | Breadcrumb Divisi › Objective › KPI. Header: nama, penanggung jawab, status. Fakta: satuan, nilai awal, target, realisasi, arah, sumber realisasi. Main: riwayat realisasi, task tertaut. |
+| `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Properti: tanggal, progres, jumlah task, anggota, reviewer, **Info**. Isi: task project yang dibatasi dengan **Lihat semua**, lalu deskripsi. Tutup atau arsip dengan alasan. |
+| `objectives/$objectiveId` | Judul: nama, **Terlambat** bila terlambat, tahun bila bukan tahun berjalan. Properti: pencapaian, misi, anggota, reviewer, **Info**. Isi: KPI dan editor bobot, lalu deskripsi. Objective tahun lalu hanya lihat. |
+| `kpis/$kpiId` | Breadcrumb Divisi › Objective › KPI. Judul: nama, **Terlambat** bila terlambat, dan status isian. Properti: pencapaian ("Hanya dipantau" untuk KPI yang tidak dinilai), realisasi, target, penanggung jawab, dan aturan hitungnya. Isi: definisi, periode, task tertaut. |
 | `knowledge/$id` | Dokumen layar penuh, tanpa pola halaman detail ini; lihat [Knowledge: dokumen di editor penuh](screen-patterns.md#knowledge-dokumen-di-editor-penuh). |
 | `reviews/$reviewId` | Bukan halaman: mengalihkan ke `tasks/$taskId`, tempat keputusan diambil. |
 | `org/divisions/$divisionId` | Halaman **Divisi › Tim**, saudara dari halaman objective dan anggota divisi, dengan bingkai divisi sendiri (bar atas, tab dengan jumlah, dan panel **Tentang divisi**; lihat [Divisi](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot)). Main: tim yang dibatasi; tim diubah di sheet `?team=ID`. |

@@ -34,7 +34,7 @@ export function EntrySaveBar({ sheet }: { sheet: EntrySheet }) {
     <div
       ref={ref}
       data-sticky-footer=""
-      className="sticky bottom-[calc(var(--shell-bottom-h)+var(--keyboard-inset,0px))] z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-4 py-3 md:mx-0 md:px-0"
+      className="sticky bottom-[calc(var(--shell-bottom-h)+var(--keyboard-inset,0px))] z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-4 py-3"
     >
       <Button
         type="button"

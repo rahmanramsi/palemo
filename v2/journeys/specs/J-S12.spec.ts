@@ -14,7 +14,6 @@ import {
   closeFilterPanel,
   openTasks,
   searchTasks,
-  taskFilters,
   taskSearch,
 } from "../lib/tasks";
 
@@ -22,7 +21,6 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
   await j.login("staff");
   const title = `${j.uid("filter S12")} ${j.project}`;
   const main = page.getByRole("main");
-  const filters = taskFilters(page);
   const dialog = page.getByRole("dialog", { name: "Create task" });
   const card = () => laneCard(page, "To do", title);
   const param = (key: string) => new URL(page.url()).searchParams.get(key);
@@ -112,7 +110,7 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
   });
 
   await j.step(7, "Clear all: semua chip dan due hilang, pencarian tetap", async () => {
-    await filters.getByRole("button", { name: "Clear all" }).click();
+    await main.getByRole("button", { name: "Clear all" }).click();
     await expect(filterChips(page)).toHaveCount(0);
     await expect(filterButton(page)).toHaveAccessibleName("Filter");
     expect(param("due")).toBeNull();

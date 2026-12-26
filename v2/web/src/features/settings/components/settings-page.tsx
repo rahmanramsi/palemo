@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ExternalLinkIcon } from "lucide-react";
@@ -12,16 +11,11 @@ import { themeLabels } from "@/app/shell/preference-labels";
 import { useUserSummary } from "@/app/shell/user-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { PageHeader } from "@/shared/components/page";
-import {
-  SettingsCard,
-  SettingsPage as SettingsFrame,
-  SettingsSections,
-} from "@/shared/components/settings-frame";
+import { PageFrame } from "@/shared/components/page-frame";
+import { SettingsCard, SettingsSections } from "@/shared/components/settings-frame";
 import { SelectControl } from "@/shared/forms/select-field";
 import { safeExternalUrl } from "@/shared/lib/safe-url";
 
-const title = msg`My settings`;
 const browserLocale = "browser";
 
 function ProfileSection() {
@@ -89,8 +83,7 @@ export function SettingsPage() {
   const { i18n } = useLinguiRuntime();
   const { localePreference, setLocale, themeMode, setThemeMode } = usePreferences();
   return (
-    <SettingsFrame>
-      <PageHeader title={title} />
+    <PageFrame title={t`My settings`} width="form">
       <SettingsSections>
         <ProfileSection />
         <SettingsCard id="settings-preferences-heading" heading={t`Preferences`}>
@@ -116,6 +109,6 @@ export function SettingsPage() {
           />
         </SettingsCard>
       </SettingsSections>
-    </SettingsFrame>
+    </PageFrame>
   );
 }

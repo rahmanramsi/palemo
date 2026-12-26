@@ -50,7 +50,6 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     await expect(main.getByRole("heading", { level: 1, name: `${top.name} performance` })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
     if (top.score !== null) await expect(statTile("KPI achievement")).toContainText(top.achievement);
-    await expectTileAtRisk("KPI achievement", top.kpisAtRisk);
   });
 
   await j.step(5, `Kembali ke Performance lewat breadcrumb: tahun ${nextYear} tetap dipilih`, async () => {
@@ -63,11 +62,4 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
   function statTile(label: string): Locator {
     return main.getByText(label, { exact: true }).first().locator("xpath=../..");
   }
-
-  async function expectTileAtRisk(heading: string, count: number) {
-    const tile = statTile(heading);
-    if (count > 0) await expect(tile.getByText(new RegExp(`^${count} at risk$`))).toBeVisible();
-    else await expect(tile.getByText(/^\d+ at risk$/)).toHaveCount(0);
-  }
-
 });

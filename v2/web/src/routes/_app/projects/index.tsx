@@ -15,7 +15,7 @@ const title = msg`Projects`;
 
 const searchSchema = listSearchSchema({
   status: optionalEnum(["active", "completed", "cancelled"]),
-  risk: optionalEnum(["on_track", "at_risk", "late"]),
+  risk: optionalEnum(["late"]),
   q: optionalText(100),
   from: originSearchParam,
 });

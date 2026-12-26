@@ -38,7 +38,7 @@ function Value({ value, copyLabel }: { value: string | null; copyLabel?: string 
 export function SecretFlag({ set }: { set: boolean }) {
   const { t } = useLingui();
   return set ? (
-    <StatusBadge tone="on_track" icon={CheckIcon}>{t`Set`}</StatusBadge>
+    <StatusBadge tone="success" icon={CheckIcon}>{t`Set`}</StatusBadge>
   ) : (
     <StatusBadge tone="neutral" icon={MinusIcon}>{t`Not set`}</StatusBadge>
   );
@@ -77,7 +77,7 @@ export function IntegrationStatus({ integration }: { integration: EcopaIntegrati
     <dl className="divide-y">
       <Row label={t`Integration`}>
         {on ? (
-          <StatusBadge tone="on_track" icon={PowerIcon}>{t`On`}</StatusBadge>
+          <StatusBadge tone="success" icon={PowerIcon}>{t`On`}</StatusBadge>
         ) : (
           <StatusBadge tone="neutral" icon={PowerOffIcon}>{t`Off`}</StatusBadge>
         )}

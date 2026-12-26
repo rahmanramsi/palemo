@@ -26,14 +26,16 @@ import {
 import { useDeleteObjective } from "@/features/objectives/mutations";
 import { useAddedObjective, useDivisionObjectivesByMission } from "@/features/objectives/queries";
 import { useAddedRow } from "@/features/objectives/use-added-row";
-import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
+import { currentYear } from "@/features/objectives/year";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
-import { FilterButton } from "@/shared/data-table/filter-button";
+import { cardClass } from "@/shared/components/card";
+import { ListToolbar, type ToolbarFilter } from "@/shared/data-table/list-toolbar";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
+import { StatusBadge } from "@/shared/display/status-badge";
+import { FilterCheckbox } from "@/shared/data-table/filter-checkbox";
 import { SelectField } from "@/shared/forms/select-field";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
@@ -44,15 +46,14 @@ const ObjectiveDialog = lazyWithRetry(
 const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/components/delete-dialog"));
 
 const routeApi = getRouteApi("/_app/division/");
-const riskOptions = ["late", "at_risk", "on_track", "not_measured"] as const;
 const mapHeightClass = "h-[min(72svh,44rem)] min-h-80";
 
 function ListSkeleton() {
   return (
     <>
       {[0, 1, 2].map((section) => (
-        <div key={section} aria-hidden="true">
-          <div className="flex h-10.5 items-center">
+        <div key={section} aria-hidden="true" className={cardClass}>
+          <div className="flex h-12 items-center px-4">
             <SkeletonBlock className="h-5 w-96 max-w-full rounded-md" />
           </div>
           {[0, 1].map((row) => (
@@ -67,41 +68,51 @@ function ListSkeleton() {
   );
 }
 
-function ObjectiveFilters({
+function useObjectiveFilter({
   missions,
   missionId,
-  risk,
+  late,
 }: {
   missions: readonly Mission[];
   missionId: string | undefined;
-  risk: RiskStatus | undefined;
-}) {
+  late: boolean;
+}): ToolbarFilter {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const list = useListSearch();
-  return (
-    <FilterButton
-      count={[missionId, risk].filter(Boolean).length}
-      title={t`Filter objectives`}
-      align="end"
-    >
-      <SelectField
-        label={t`Mission`}
-        searchable
-        value={missionId}
-        allLabel={t`All missions`}
-        options={missions.map((m) => ({ value: m.id, label: missionLabel(i18n, m) }))}
-        onChange={(value) => list.setFilters({ mission: value })}
-      />
-      <SelectField
-        label={t`Risk`}
-        value={risk}
-        allLabel={t`All risks`}
-        options={riskOptions.map((value) => ({ value, label: i18n._(riskStatusLabels[value]) }))}
-        onChange={(value) => list.setFilters({ risk: value })}
-      />
-    </FilterButton>
-  );
+  const mission = missions.find((m) => m.id === missionId);
+  return {
+    title: t`Filter objectives`,
+    chips: [
+      ...(missionId
+        ? [
+            {
+              key: "mission",
+              name: t`Mission`,
+              value: mission ? missionLabel(i18n, mission) : t`Unknown`,
+            },
+          ]
+        : []),
+      ...(late ? [{ key: "risk", value: t`Late` }] : []),
+    ],
+    fields: (
+      <>
+        <SelectField
+          label={t`Mission`}
+          searchable
+          value={missionId}
+          allLabel={t`All missions`}
+          options={missions.map((m) => ({ value: m.id, label: missionLabel(i18n, m) }))}
+          onChange={(value) => list.setFilters({ mission: value })}
+        />
+        <FilterCheckbox
+          label={t`Late`}
+          checked={late}
+          onChange={(checked) => list.setFilters({ risk: checked ? "late" : undefined })}
+        />
+      </>
+    ),
+  };
 }
 
 function toggled(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
@@ -139,6 +150,7 @@ export function DivisionObjectives({
   const hasObjectives = objectiveCount !== 0;
   const onMap = search.view === "map" && hasObjectives;
   const risk = hasObjectives && !onMap ? search.risk : undefined;
+  const late = risk === "late";
   const missionId = hasObjectives && !onMap ? search.mission : undefined;
   const objectivesQuery = useDivisionObjectivesByMission({ divisionId, year, risk, missionId });
 
@@ -274,9 +286,9 @@ export function DivisionObjectives({
     const groups = missionGroups(
       summaryQuery.data.items,
       withAddedObjective(loaded, belongsHere ? addedObjective : undefined),
-      { missionId, risk: risk !== undefined },
+      { missionId, late },
     );
-    const filtered = risk !== undefined || missionId !== undefined;
+    const filtered = late || missionId !== undefined;
     body =
       groups.length > 0 ? (
         <>
@@ -288,7 +300,7 @@ export function DivisionObjectives({
               <MissionSection
                 key={mission.id}
                 group={group}
-                riskFilter={risk}
+                lateOnly={late}
                 onEdit={
                   canEditMissions && active ? () => editMissionOverlay.open(mission.id) : undefined
                 }
@@ -348,6 +360,7 @@ export function DivisionObjectives({
     ...(division?.missions ?? []),
     ...(summaryQuery.data?.items.map((i) => i.mission).filter(isArchivedMission) ?? []),
   ];
+  const filter = useObjectiveFilter({ missions: filterMissions, missionId, late });
   return (
     <section aria-labelledby="objectives-heading" className="grid grid-cols-1 gap-3">
       <h2 id="objectives-heading" className="sr-only">
@@ -356,31 +369,30 @@ export function DivisionObjectives({
         </Trans>
       </h2>
       {hasObjectives || closedYear ? (
-        <div className="flex min-h-9 flex-wrap items-center gap-2">
-          {hasObjectives ? <DivisionViewSwitch view={onMap ? "map" : "list"} /> : null}
-          {closedYear ? (
-            <StatusBadge tone="neutral" icon={LockIcon}>
-              {t`Closed year · View only`}
-            </StatusBadge>
-          ) : null}
-          {hasObjectives ? (
-            <div className="ms-auto flex items-center gap-2">
-              <ReadingGuide
-                topics={["achievement", "risk", "time-elapsed"]}
-                year={year}
-                elapsedPercent={year > thisYear ? null : yearElapsedPercent(year)}
-              />
-              {onMap ? null : (
-                <ObjectiveFilters missions={filterMissions} missionId={missionId} risk={risk} />
-              )}
-            </div>
-          ) : null}
-        </div>
+        <ListToolbar
+          label={t`Filter objectives`}
+          leading={
+            <>
+              {hasObjectives ? <DivisionViewSwitch view={onMap ? "map" : "list"} /> : null}
+              {closedYear ? (
+                <StatusBadge tone="neutral" icon={LockIcon}>
+                  {t`Closed year · View only`}
+                </StatusBadge>
+              ) : null}
+            </>
+          }
+          help={
+            hasObjectives ? (
+              <ReadingGuide topics={year < thisYear ? ["achievement", "late"] : ["achievement"]} />
+            ) : null
+          }
+          filter={hasObjectives && !onMap ? filter : undefined}
+        />
       ) : null}
       <div
         key={hasObjectives ? "filled" : "empty"}
         ref={listRef}
-        className="@container/missions grid grid-cols-1 gap-5"
+        className="@container/missions grid grid-cols-1 gap-3"
       >
         {body}
       </div>

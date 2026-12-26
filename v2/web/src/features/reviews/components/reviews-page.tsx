@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi } from "@tanstack/react-router";
 import { CheckCheckIcon } from "lucide-react";
@@ -26,13 +25,13 @@ import {
 import { ReviewQueueFilter } from "@/features/reviews/components/review-queue-filter";
 import { useReviewQueue } from "@/features/reviews/queries";
 import { EmptyState } from "@/shared/async/empty-state";
-import { PageHeader } from "@/shared/components/page";
+import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
+import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import type { DataTableColumn } from "@/shared/data-table/types";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 
 const routeApi = getRouteApi("/_app/reviews/");
-const title = msg`Review queue`;
 
 export function ReviewsPage() {
   const { t } = useLingui();
@@ -66,6 +65,7 @@ export function ReviewsPage() {
       id: "parent",
       header: t`Part of`,
       width: "11rem",
+      grow: 28,
       skeletonWidth: "8rem",
       cell: (r) => <ReviewParent item={r} />,
     },
@@ -73,6 +73,7 @@ export function ReviewsPage() {
       id: "assignee",
       header: t`PIC`,
       width: "9rem",
+      grow: 15,
       skeletonWidth: "6rem",
       cell: (r) => <ReviewPic item={r} />,
     },
@@ -81,6 +82,7 @@ export function ReviewsPage() {
           id: "waiting",
           header: t`Waiting`,
           width: "7rem",
+          grow: 8,
           align: "end",
           skeletonWidth: "4rem",
           cell: (r) => <WaitingTime item={r} />,
@@ -125,38 +127,30 @@ export function ReviewsPage() {
   ];
 
   return (
-    <>
-      <PageHeader title={title} />
-      <div className="grid gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ReviewQueueFilter current={status} />
-            {pending && role !== "staff" ? (
-              <span className="flex h-9 items-center pointer-coarse:h-11">
-                <SharedQueueHelp />
-              </span>
-            ) : null}
-          </div>
-          <DecisionAnnouncement />
-        </div>
-        <DataTable<ReviewQueueItem>
-          caption={pending ? t`Waiting reviews` : t`Decided reviews`}
-          errorTitle={t`Reviews couldn’t be loaded`}
-          query={query}
-          getRowKey={(r) => r.id}
-          paginationLabel={t`Review pages`}
-          columns={columns}
-          renderCard={(r) => <ReviewQueueCard item={r} showScope={showScope} />}
-          cardSkeletonClassName="h-[6.5rem]"
-          empty={
-            <EmptyState
-              kind="no-data"
-              icon={<CheckCheckIcon aria-hidden="true" className="size-5" />}
-              title={pending ? t`Nothing to review` : t`No decisions yet`}
-            />
-          }
-        />
-      </div>
-    </>
+    <PageFrame title={t`Review queue`}>
+      <ListToolbar
+        label={t`Filter reviews`}
+        leading={<ReviewQueueFilter current={status} />}
+        help={pending && role !== "staff" ? <SharedQueueHelp /> : null}
+      />
+      <DecisionAnnouncement />
+      <DataTable<ReviewQueueItem>
+        caption={pending ? t`Waiting reviews` : t`Decided reviews`}
+        errorTitle={t`Reviews couldn’t be loaded`}
+        query={query}
+        getRowKey={(r) => r.id}
+        paginationLabel={t`Review pages`}
+        columns={columns}
+        renderCard={(r) => <ReviewQueueCard item={r} showScope={showScope} />}
+        cardSkeletonClassName="h-[6.5rem]"
+        empty={
+          <EmptyState
+            kind="no-data"
+            icon={<CheckCheckIcon aria-hidden="true" className="size-5" />}
+            title={pending ? t`Nothing to review` : t`No decisions yet`}
+          />
+        }
+      />
+    </PageFrame>
   );
 }

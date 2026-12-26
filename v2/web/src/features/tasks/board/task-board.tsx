@@ -27,7 +27,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
 import { BoardDue } from "@/features/tasks/board/board-due";
 import { BoardPriority } from "@/features/tasks/board/board-priority";
-import { RejectedToggle } from "@/features/tasks/board/rejected-toggle";
 import { edgeScroll, fillHeight } from "@/features/tasks/board/board-fill";
 import { openReviewNote } from "@/features/tasks/board/review-note-store";
 import {
@@ -138,7 +137,7 @@ export default function TaskBoard({
   showRejected?: boolean;
   label: string;
   filters?: TaskFilters | undefined;
-  bar?: BoardBar | undefined;
+  bar: BoardBar;
   highlight?: boolean;
 }) {
   const { t } = useLingui();
@@ -151,9 +150,7 @@ export default function TaskBoard({
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
-  const [ownDialog, setOwnDialog] = useState<"columns" | BoardBarDialog | null>(null);
-  const dialog = bar ? bar.dialog : ownDialog;
-  const closeDialog = () => (bar ? bar.onClose() : setOwnDialog(null));
+  const { dialog, onClose: closeDialog } = bar;
   const holdingLiveUpdates = dragging !== null || busy !== null;
   useEffect(() => (holdingLiveUpdates ? holdRealtimeUpdates() : undefined), [holdingLiveUpdates]);
 
@@ -339,51 +336,8 @@ export default function TaskBoard({
     );
   }
 
-  const canEditColumns =
-    Boolean(projectId) && columns.data?.can_manage === true && project.data?.status === "active";
-  const canManageLabels = Boolean(manageDivisionId) && labels.data?.can_manage === true;
-
   return (
     <div className="grid gap-4" data-task-board="">
-      {bar ? null : (
-        <div className="flex flex-wrap items-end gap-3" data-board-toolbar="">
-          <RejectedToggle shown={showRejected} />
-          {canManageLabels ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="pointer-coarse:h-11"
-              onClick={() => setOwnDialog("labels")}
-              data-board-labels=""
-            >
-              <TagIcon aria-hidden="true" data-icon="inline-start" />
-              {t`Labels`}
-            </Button>
-          ) : null}
-          {canEditColumns ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="pointer-coarse:h-11"
-              onClick={() => setOwnDialog("columns")}
-              data-board-edit-columns=""
-            >
-              <Columns3Icon aria-hidden="true" data-icon="inline-start" />
-              {t`Edit columns`}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            className="pointer-coarse:h-11"
-            onClick={() => setOwnDialog("archive")}
-            data-board-archive=""
-          >
-            <ArchiveIcon aria-hidden="true" data-icon="inline-start" />
-            {t({ message: "Archive", context: "board archived cards" })}
-          </Button>
-        </div>
-      )}
       <ScrollArea
         ref={fillHeight}
         orientation="horizontal"

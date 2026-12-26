@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Navigate } from "@tanstack/react-router";
 
@@ -9,15 +8,12 @@ import {
   IntegrationStatus,
   IntegrationStatusSkeleton,
 } from "@/features/ecopa/components/integration-status";
-import { EcopaSectionNav } from "@/features/ecopa/components/ecopa-section-nav";
+import { EcopaFrame } from "@/features/ecopa/components/ecopa-frame";
 import { useCanManagePlatform, useEcopaIntegration } from "@/features/ecopa/queries";
 import { ErrorState } from "@/shared/async/error-state";
-import { PageHeader } from "@/shared/components/page";
-import { SettingsCard, SettingsPage, SettingsSections } from "@/shared/components/settings-frame";
+import { SettingsCard, SettingsSections } from "@/shared/components/settings-frame";
 import { useLegacySearchParam } from "@/shared/lib/legacy-search";
 import { defaultPageSize, isPageSize } from "@/shared/lib/search";
-
-const title = msg`Ecopa integration`;
 
 export function PlatformEcopaPage() {
   const { t } = useLingui();
@@ -44,9 +40,7 @@ export function PlatformEcopaPage() {
 
   const data = integration.data;
   return (
-    <SettingsPage>
-      <PageHeader title={title} eyebrow={t`Installation`} />
-      <EcopaSectionNav />
+    <EcopaFrame width="form">
       <SettingsSections>
         <SettingsCard id="ecopa-status-heading" heading={t`Status`}>
           {integration.isPending ? (
@@ -63,6 +57,6 @@ export function PlatformEcopaPage() {
         </SettingsCard>
         {data ? <ApiTokenSection hasToken={data.has_api_token} /> : null}
       </SettingsSections>
-    </SettingsPage>
+    </EcopaFrame>
   );
 }

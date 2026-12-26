@@ -84,8 +84,8 @@ Jalankan di 360 px dan 1280 px dengan role utama layar. Dasar dan sumber setiap 
 1. Tujuan layar tercatat di [rencana web](../plans/web-screen-map.md) dan bisa ditebak dari `<h1>`.
 2. Paling banyak satu tombol primary per tampilan; dialog atau sheet boleh punya satu sendiri.
 3. Paling banyak tiga tombol di header atau toolbar; aksi lain di **Lainnya**.
-4. Paling banyak lima pilihan utama di area konten; filter lebih dari tiga isian dilipat di
-   **Filter**.
+4. Paling banyak lima pilihan utama di area konten; filter ada di satu tombol **Filter**. Halaman
+   memakai `PageFrame` ([Satu susunan halaman](navigation-pages-and-settings.md#satu-susunan-halaman)).
 5. Setiap aksi tercapai dalam dua pembukaan; aksi harian di tingkat pertama.
 6. Satu area dominan, paling banyak tiga ukuran teks, tanpa kartu di dalam kartu.
 7. Tabel paling banyak 7 kolom di 1280 px; kolom pertama adalah tautan ke record.
@@ -111,7 +111,7 @@ run journey.
 | Timer | Hanya bila timer ditampilkan lagi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)). Angka tidak bergetar (tabular). Mulai di tab A terlihat di tab B setelah fokus. Pembaca layar tidak membacakan setiap detik. Bar tidak menggeser konten saat aplikasi dimuat. |
 | Antrean review dan keputusan | Catatan wajib untuk minta revisi dan tolak ditandai sebelum dikirim. Setujui dan tolak meminta konfirmasi, dengan fokus awal di opsi yang tidak destruktif. Setelah keputusan, task berikutnya yang menunggu terbuka; bila task dibuka dari papan, halaman tetap di task itu. Lama menunggu tanpa warna merah. |
 | Divisi, objective, KPI | Editor bobot: total tampil sebagai teks; Simpan dengan total ≠ 100 memfokuskan error. Realisasi otomatis tidak bisa diedit dan berlabel teks. |
-| Dashboard | Angka sama dengan respons API (bandingkan di Network). Badge risiko berisi teks dan ikon. Grafik punya padanan teks dan dimuat secara lazy (cek chunk di Network). |
+| Dashboard | Angka sama dengan respons API (bandingkan di Network). Badge Terlambat berisi teks dan ikon. Grafik punya padanan teks dan dimuat secara lazy (cek chunk di Network). |
 | Project dan project baru | Filter di URL. Perubahan belum tersimpan memicu penjaga navigasi. |
 | Tabel (Pengguna, Log audit, Proyek) | Header `th scope`, `aria-sort` hanya di kolom aktif, dan caption ada. **Sebelumnya** dan **Berikutnya** benar setelah refresh di halaman 3 (cursor di URL). Ganti filter kembali ke halaman 1. Data lama redup saat memuat. Judul baris adalah tautan dan bisa dibuka di tab baru (klik tengah). |
 | Form dialog dan drawer (ponsel) | Keyboard virtual tidak menutupi field aktif. Input tidak memicu zoom iOS. Drawer bisa ditutup dengan X, geser, Esc, dan Back. Tidak ada modal bertumpuk. |

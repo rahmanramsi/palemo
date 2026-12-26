@@ -8,13 +8,14 @@ import { LastValue, ShortValue } from "@/features/my-kpis/components/entry-value
 import { useEntry } from "@/features/my-kpis/components/use-entry";
 import type { EntryTarget } from "@/features/my-kpis/entry-state";
 import type { EntrySheet } from "@/features/my-kpis/use-entry-sheet";
-import { KpiAchievement, KpiRiskMark } from "@/features/objectives/components/kpi-cells";
+import { isKpiLate, KpiAchievement } from "@/features/objectives/components/kpi-cells";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
+import { ListCard } from "@/shared/components/list-card";
 import { KpiLink } from "@/shared/display/kpi-link";
+import { LateBadge } from "@/shared/display/status-badge";
 
 function OtherKpiFacts({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
-  if (kpi.monitoring) return <span className="text-muted-foreground"> · {t`Monitoring`}</span>;
   if (kpi.actual_source === "tasks_done" || kpi.actual_source === "tasks_done_percent")
     return <span className="text-muted-foreground"> · {t`from tasks`}</span>;
   return null;
@@ -67,16 +68,18 @@ function OtherKpiRow({ kpi, sheet }: { kpi: Kpi; sheet: EntrySheet }) {
     <li
       data-entry-anchor={`other-${kpi.id}`}
       data-entry-kpi={kpi.id}
-      className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t py-1.5 text-sm md:grid-cols-[minmax(0,1fr)_12rem_8rem_4.5rem] md:gap-x-4"
+      className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t px-4 py-1.5 text-sm md:grid-cols-[minmax(0,1fr)_12rem_4.5rem] md:gap-x-4 @6xl/kpis:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_4.5rem]"
     >
-      <span className="min-w-0 [overflow-wrap:anywhere] max-md:row-span-2">
+      <span className="min-w-0 [overflow-wrap:anywhere]">
         <KpiLink kpiId={kpi.id}>{name}</KpiLink>
         <OtherKpiFacts kpi={kpi} />
+        {isKpiLate(kpi) ? (
+          <span className="ms-2 inline-flex align-middle">
+            <LateBadge />
+          </span>
+        ) : null}
       </span>
       <span className="max-md:hidden">{kpi.monitoring ? null : <KpiAchievement kpi={kpi} />}</span>
-      <span className="max-md:justify-self-end">
-        {kpi.monitoring ? null : <KpiRiskMark kpi={kpi} />}
-      </span>
       <span className="justify-self-end">
         {target && !open ? (
           <Button
@@ -109,16 +112,13 @@ export function OtherKpis({
   const { t } = useLingui();
   if (items.length === 0) return null;
   return (
-    <section aria-labelledby="other-kpis-heading" data-entry-section="">
-      <h2 id="other-kpis-heading" className="pb-2 text-lg font-semibold">
-        {t`Other KPIs`}
-      </h2>
+    <ListCard id="other-kpis-heading" title={t`Other KPIs`} data-entry-section="">
       <ul>
         {items.map(({ kpi }) => (
           <OtherKpiRow key={kpi.id} kpi={kpi} sheet={sheet} />
         ))}
       </ul>
-      {more}
-    </section>
+      {more ? <div className="px-4 pb-4 empty:hidden">{more}</div> : null}
+    </ListCard>
   );
 }

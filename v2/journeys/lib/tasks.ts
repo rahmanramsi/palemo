@@ -33,11 +33,11 @@ export function filterPanel(page: Page): Locator {
 
 export function filterChip(page: Page, text: string | RegExp): Locator {
   const name = typeof text === "string" ? `Remove filter ${text}` : new RegExp(`^Remove filter ${text.source}`);
-  return taskFilters(page).getByRole("button", typeof name === "string" ? { name, exact: true } : { name });
+  return page.getByRole("main").getByRole("button", typeof name === "string" ? { name, exact: true } : { name });
 }
 
 export function filterChips(page: Page): Locator {
-  return taskFilters(page).getByRole("button", { name: /^Remove filter / });
+  return page.getByRole("main").getByRole("button", { name: /^Remove filter / });
 }
 
 export function taskDue(page: Page): Locator {
@@ -162,7 +162,7 @@ export async function showAssignedToMe(page: Page): Promise<void> {
 }
 
 export async function openBoardMenu(page: Page): Promise<Locator> {
-  await taskFilters(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
   const menu = page.getByRole("menu", { name: "More" });
   await expect(menu).toBeVisible();
   return menu;

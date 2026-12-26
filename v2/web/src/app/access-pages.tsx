@@ -9,7 +9,7 @@ import { Centered } from "@/app/error-pages";
 import { homeFor, areasFor } from "@/app/shell/shell-model";
 import { useSession } from "@/app/session";
 import { usePageTitleOverride } from "@/app/shell/use-page-title";
-import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 
 const unavailableTitle = msg`Page not available`;
 

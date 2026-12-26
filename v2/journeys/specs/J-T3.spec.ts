@@ -42,8 +42,9 @@ test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolo
     await expect(projectCard(page, "To do", title)).toBeVisible();
   });
 
-  await j.step(3, "Edit columns › Add column JRN Uji (In progress) › Save", async () => {
-    await main.getByRole("button", { name: "Edit columns", exact: true }).click();
+  await j.step(3, "Board options › Edit columns › Add column JRN Uji (In progress) › Save", async () => {
+    await main.getByRole("button", { name: "Board options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit columns", exact: true }).click();
     await expect(editor).toBeVisible();
     await editor.getByRole("button", { name: "Add column" }).click();
     await editor.getByRole("textbox", { name: "Column name" }).last().fill(column);
