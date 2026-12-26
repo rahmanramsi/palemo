@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -29,15 +29,13 @@
  * Display-only hints for this KPI (same rules as the mutations).
  */
 export interface KpiPermissions {
-  /** `PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only). */
+  /** `PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only). */
   can_edit: boolean;
-  /** `PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI's PIC; always false unless `actual_source` is `manual`. */
-  can_update_actual: boolean;
   /** `DELETE /kpis/{id}`. */
   can_delete: boolean;
-  /** `POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI's PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`. */
+  /** `POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI's PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`. */
   can_checkin: boolean;
-  /** `createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`. */
+  /** `createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`. */
   can_give_feedback: boolean;
   /** `POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI's division, manager, admin (past year: admin only). It does not include changing the target or the actual. */
   can_create_tasks: boolean;

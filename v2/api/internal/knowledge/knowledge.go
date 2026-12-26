@@ -2,8 +2,6 @@ package knowledge
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"slices"
@@ -15,7 +13,7 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
-	"github.com/palemo/palemo/v2/api/internal/docx"
+	"github.com/palemo/palemo/v2/api/internal/canvasdoc"
 	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
@@ -24,10 +22,9 @@ import (
 )
 
 const (
-	MaxTitle     = 200
-	MaxBodyBytes = 65536
-	MaxShares    = 50
-	MaxQuery     = 200
+	MaxTitle  = 200
+	MaxShares = 50
+	MaxQuery  = 200
 )
 
 const SearchCandidateCap = 1000
@@ -72,7 +69,6 @@ type Item struct {
 	EditorName       string
 	Kind             string
 	Title            string
-	Body             string
 	Version          int32
 	VersionOffset    int32
 	CreatedAt        time.Time
@@ -80,12 +76,11 @@ type Item struct {
 	Shares           []Share
 	CanEdit          bool
 	SharesCount      int32
-	Format           string
 	Status           string
 	PublishedAt      *time.Time
 	Document         *Document
 	Working          *Working
-	Reading          *docx.Reading
+	Reading          *canvasdoc.Reading
 	OpenCommentCount int32
 }
 
@@ -114,11 +109,6 @@ func tsPtr(t pgtype.Timestamptz) *time.Time {
 	}
 	u := t.Time.UTC()
 	return &u
-}
-
-func bodyDigest(body string) (int, string) {
-	sum := sha256.Sum256([]byte(body))
-	return len(body), hex.EncodeToString(sum[:])
 }
 
 func shareKeys(s []Share) []string {
@@ -202,19 +192,29 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 	if err := authz.Require(ctx, authz.ActionKnowledgeRead, res); err != nil {
 		return Item{}, err
 	}
-	doc, reading := documentOf(r)
-	working, workReading := workingOf(r)
+	doc, err := documentOf(r)
+	if err != nil {
+		return Item{}, err
+	}
+	working := workingOf(r)
+	shown := r.DocReading
 	if working != nil {
-		reading = workReading
+		shown = r.WorkReading
+	}
+	var reading *canvasdoc.Reading
+	if doc != nil || working != nil {
+		if reading, err = readingOf(shown); err != nil {
+			return Item{}, err
+		}
 	}
 	return Item{
 		ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
 		AuthorName: r.AuthorName, EditorID: r.EditorID, EditorName: r.EditorName,
-		Kind: r.Kind, Title: r.Title, Body: r.BodyMarkdown, Version: r.Version,
+		Kind: r.Kind, Title: r.Title, Version: r.Version,
 		VersionOffset: int32(r.VersionOffset),
 		CreatedAt:     r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Shares: shares,
-		CanEdit: p.CanReadDivision(r.DivisionID) && authz.Decide(p, authz.ActionKnowledgeWrite, res).Allowed(),
-		Format:  r.ContentFormat, Status: r.Status, PublishedAt: tsPtr(r.PublishedAt),
+		CanEdit: canWrite(p, res),
+		Status:  r.Status, PublishedAt: tsPtr(r.PublishedAt),
 		Document: doc, Working: working, Reading: reading,
 		OpenCommentCount: r.OpenCommentCount,
 	}, nil
@@ -292,7 +292,7 @@ func listKey(r listRow) ([]string, uuid.UUID) {
 func listItem(r listRow) Item {
 	return Item{ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
 		AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
-		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Format: r.ContentFormat, Status: r.Status,
+		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Status: r.Status,
 		OpenCommentCount: r.OpenCommentCount}
 }
 
@@ -513,7 +513,6 @@ type CreateInput struct {
 	DivisionID uuid.UUID
 	Kind       string
 	Title      string
-	Body       string
 	Shares     []ShareInput
 	Status     string
 	Locale     string
@@ -539,62 +538,71 @@ func (s *Service) CreateKnowledge(ctx context.Context, in CreateInput) (Item, er
 	if err != nil {
 		return Item{}, err
 	}
-	division := in.DivisionID
 	if in.Kind == "" {
 		in.Kind = DefaultKind
 	}
 	if in.Status == "" {
 		in.Status = StatusPublished
 	}
-	if err := authz.Require(ctx, authz.ActionKnowledgeCreate, authz.Resource{DivisionID: division}); err != nil {
+	if err := authz.Require(ctx, authz.ActionKnowledgeCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
 		return Item{}, err
 	}
+	id := uuid.NewV7()
 	var out Item
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		qq := q.New(tx)
-		if in.Title == "" {
-			t, err := defaultTitle(ctx, qq, p, in.Locale)
-			if err != nil {
-				return err
-			}
-			in.Title = t
-		}
-		ok, err := qq.KnowledgeExistingDivisions(ctx, q.KnowledgeExistingDivisionsParams{TenantID: p.TenantID, Ids: []uuid.UUID{division}})
-		if err != nil {
+		if err := createItem(ctx, tx, p, id, in); err != nil {
 			return err
 		}
-		if len(ok) == 0 {
-			v := &apperr.ValidationError{}
-			v.Add("division_id", "not_found", "Division not found.")
-			return v
-		}
-		divs, teams, err := checkShares(ctx, qq, p.TenantID, division, in.Shares)
-		if err != nil {
-			return err
-		}
-		id, err := qq.CreateKnowledge(ctx, q.CreateKnowledgeParams{TenantID: p.TenantID, DivisionID: division,
-			AuthorID: p.UserID, Kind: in.Kind, Title: in.Title, BodyMarkdown: in.Body, Status: in.Status})
-		if err != nil {
-			return err
-		}
-		if err := writeShares(ctx, qq, p.TenantID, id, divs, teams); err != nil {
-			return err
-		}
-		if out, err = loadDetail(ctx, qq, p, id); err != nil {
-			return err
-		}
-		n, sum := bodyDigest(in.Body)
-		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.create", EntityType: audit.EntityKnowledgeItem, EntityID: id,
-			After: audit.Fields{"division_id": division.String(), "kind": in.Kind, "title": in.Title,
-				"body_bytes": n, "body_sha256": sum, "shares": inputKeys(in.Shares), "status": in.Status}})
+		out, err = loadDetail(ctx, q.New(tx), p, id)
+		return err
 	})
 	return out, err
+}
+
+func requireDivision(ctx context.Context, qq *q.Queries, p authz.Principal, division uuid.UUID) error {
+	ok, err := qq.KnowledgeExistingDivisions(ctx, q.KnowledgeExistingDivisionsParams{TenantID: p.TenantID, Ids: []uuid.UUID{division}})
+	if err != nil {
+		return err
+	}
+	if len(ok) == 0 {
+		v := &apperr.ValidationError{}
+		v.Add("division_id", "not_found", "Division not found.")
+		return v
+	}
+	return nil
+}
+
+func createItem(ctx context.Context, tx pgx.Tx, p authz.Principal, id uuid.UUID, in CreateInput) error {
+	qq := q.New(tx)
+	if in.Title == "" {
+		t, err := defaultTitle(ctx, qq, p, in.Locale)
+		if err != nil {
+			return err
+		}
+		in.Title = t
+	}
+	if err := requireDivision(ctx, qq, p, in.DivisionID); err != nil {
+		return err
+	}
+	divs, teams, err := checkShares(ctx, qq, p.TenantID, in.DivisionID, in.Shares)
+	if err != nil {
+		return err
+	}
+	if err := qq.CreateKnowledge(ctx, q.CreateKnowledgeParams{TenantID: p.TenantID, ID: id, DivisionID: in.DivisionID,
+		AuthorID: p.UserID, Kind: in.Kind, Title: in.Title, Status: in.Status}); err != nil {
+		return err
+	}
+	if err := writeShares(ctx, qq, p.TenantID, id, divs, teams); err != nil {
+		return err
+	}
+	return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.create", EntityType: audit.EntityKnowledgeItem, EntityID: id,
+		After: audit.Fields{"division_id": in.DivisionID.String(), "kind": in.Kind, "title": in.Title,
+			"shares": inputKeys(in.Shares), "status": in.Status}})
 }
 
 type Patch struct {
 	Kind    *string
 	Title   *string
-	Body    *string
 	Shares  *[]ShareInput
 	Publish bool
 }
@@ -637,7 +645,7 @@ func (s *Service) UpdateKnowledge(ctx context.Context, id uuid.UUID, version int
 			}
 		}
 		if _, err := qq.UpdateKnowledge(ctx, q.UpdateKnowledgeParams{Kind: ptrText(in.Kind), Title: ptrText(in.Title),
-			BodyMarkdown: ptrText(in.Body), Publish: in.Publish, TenantID: p.TenantID, ID: id, Version: version}); err != nil {
+			Publish: in.Publish, TenantID: p.TenantID, ID: id, Version: version}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errVersionMismatch
 			}
@@ -654,11 +662,8 @@ func (s *Service) UpdateKnowledge(ctx context.Context, id uuid.UUID, version int
 		if out, err = loadDetail(ctx, qq, p, id); err != nil {
 			return err
 		}
-		before := audit.Fields{"kind": cur.Kind, "title": cur.Title, "body_bytes": int(cur.BodyBytes),
-			"body_sha256": cur.BodySha256, "shares": shareKeys(curShares), "version": cur.Version, "status": cur.Status}
-		n, sum := bodyDigest(out.Body)
-		after := audit.Fields{"kind": out.Kind, "title": out.Title, "body_bytes": n, "body_sha256": sum,
-			"shares": shareKeys(out.Shares), "version": out.Version, "status": out.Status}
+		before := audit.Fields{"kind": cur.Kind, "title": cur.Title, "shares": shareKeys(curShares), "version": cur.Version, "status": cur.Status}
+		after := audit.Fields{"kind": out.Kind, "title": out.Title, "shares": shareKeys(out.Shares), "version": out.Version, "status": out.Status}
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.update", EntityType: audit.EntityKnowledgeItem, EntityID: id,
 			Before: before, After: after})
 	})

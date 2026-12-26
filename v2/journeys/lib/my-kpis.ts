@@ -1,0 +1,53 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, type Journey } from "./journey";
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export async function openMyKpis(j: Journey) {
+  await j.nav("My KPIs");
+  await expect(j.page.getByRole("main").getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
+}
+
+export function toFillIn(page: Page): Locator {
+  return page.getByRole("main").getByRole("region", { name: /^To fill in \d+$/ });
+}
+
+export function otherKpis(page: Page): Locator {
+  return page.getByRole("main").getByRole("region", { name: "Other KPIs" });
+}
+
+export function otherKpi(page: Page, kpi: string): Locator {
+  return otherKpis(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: kpi, exact: true }) });
+}
+
+export function entryInput(page: Page, kpi: string, period: string): Locator {
+  return page.getByRole("main").getByRole("textbox", { name: `Actual for ${period}, ${kpi}`, exact: true });
+}
+
+export function noteAndEvidence(page: Page, kpi: string, period: string): Locator {
+  return page.getByRole("main").getByRole("button", { name: `Note and evidence for ${kpi}, ${period}` });
+}
+
+export async function openEntry(page: Page, kpi: string): Promise<{ input: Locator; row: Locator; period: string }> {
+  const main = page.getByRole("main");
+  const oldest = main.getByRole("textbox", { name: new RegExp(`^Actual for .+, ${escaped(kpi)}$`) }).first();
+  const early = main.getByRole("button", { name: new RegExp(`^Fill in .+, ${escaped(kpi)}$`) });
+  await expect(oldest.or(early).first()).toBeVisible();
+  if (!(await oldest.isVisible())) await early.click();
+  await expect(oldest).toBeVisible();
+  const name = (await oldest.getAttribute("aria-label")) ?? "";
+  const period = name.slice("Actual for ".length, -`, ${kpi}`.length);
+  expect(period).toMatch(/^[A-Z][a-z]{2} \d{4}$/);
+  const input = entryInput(page, kpi, period);
+  return { input, row: main.locator("[data-entry-anchor]").filter({ has: input }), period };
+}
+
+export async function saveEntries(page: Page, count: number) {
+  const actuals = count === 1 ? "1 actual" : `${count} actuals`;
+  await page.getByRole("main").getByRole("button", { name: `Save ${actuals}`, exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText(`${actuals} saved`, { exact: true }).first(),
+  ).toBeVisible({ timeout: 20_000 });
+}

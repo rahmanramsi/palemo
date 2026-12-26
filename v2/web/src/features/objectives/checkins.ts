@@ -37,6 +37,11 @@ export function invalidateAfterCheckin(queryClient: QueryClient, kpi: CheckinTar
   ]);
 }
 
+export function invalidateAfterCheckins(queryClient: QueryClient, kpis: readonly CheckinTarget[]) {
+  const onePerKpi = [...new Map(kpis.map((kpi) => [kpi.id, kpi])).values()];
+  return Promise.all(onePerKpi.map((kpi) => invalidateAfterCheckin(queryClient, kpi)));
+}
+
 export function useUpsertCheckin(kpi: CheckinTarget | undefined) {
   const queryClient = useQueryClient();
   const mutation = useUpsertKpiCheckin();

@@ -241,7 +241,7 @@ function MissionNode({ node, item }: { node: GoalLayoutNode; item: MissionTreeNo
           )}
         </span>
         {actions.canAddObjective && onAdd && number !== null ? (
-          <AddButton label={t`Create objective`} onClick={() => onAdd(mission.id)} />
+          <AddButton label={t`Add objective`} onClick={() => onAdd(mission.id)} />
         ) : null}
       </div>
       <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{text}</p>

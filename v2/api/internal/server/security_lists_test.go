@@ -101,9 +101,10 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	kpiA2 := f.seedKPI(t, f.tenant, divA, objA, f.admin, nil)
 	kpiB := f.seedKPI(t, f.tenant, divB, objB, f.admin, nil)
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `UPDATE kpis SET actual = 100, position = 1 WHERE tenant_id = $1 AND id = $2`, f.tenant, kpiA2)
+		_, err := tx.Exec(context.Background(), `UPDATE kpis SET position = 1, name = 'Done' WHERE tenant_id = $1 AND id = $2`, f.tenant, kpiA2)
 		return err
 	})
+	f.seedFirstPeriodActuals(t, f.tenant, objA, map[string]float64{"Done": 100})
 
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
@@ -239,22 +240,28 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 		t.Errorf("dashboard B = %s", w.Body)
 	}
 	var ov struct {
-		Totals struct {
+		Divisions []struct {
 			Objectives counts `json:"objectives"`
 			KPIs       counts `json:"kpis"`
-		} `json:"totals"`
+		} `json:"divisions"`
 	}
 	w = get("/api/v1/dashboard/overview", f.cookie)
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &ov) != nil {
 		t.Fatalf("overview = %d %s", w.Code, w.Body)
 	}
-	for _, c := range []counts{ov.Totals.Objectives, ov.Totals.KPIs} {
-		if c.Total != c.OnTrack+c.AtRisk+c.Late+c.NotMeasured {
-			t.Errorf("total is not the sum of the counts: %+v", c)
+	var kpis, kpisNotMeasured, objectives int
+	for _, d := range ov.Divisions {
+		for _, c := range []counts{d.Objectives, d.KPIs} {
+			if c.Total != c.OnTrack+c.AtRisk+c.Late+c.NotMeasured {
+				t.Errorf("total is not the sum of the counts: %+v", c)
+			}
 		}
+		kpis += d.KPIs.Total
+		kpisNotMeasured += d.KPIs.NotMeasured
+		objectives += d.Objectives.Total
 	}
-	if ov.Totals.KPIs.Total != 3 || ov.Totals.KPIs.NotMeasured != 2 || ov.Totals.Objectives.Total != 2 {
-		t.Errorf("overview totals = %+v", ov.Totals)
+	if kpis != 3 || kpisNotMeasured != 2 || objectives != 2 {
+		t.Errorf("overview divisions = %+v", ov.Divisions)
 	}
 	var ms struct {
 		Items []struct {

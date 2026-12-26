@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import type { ImportIssue } from "@/api/generated/model/importIssue";
 import { HelpPopover } from "@/shared/display/help-popover";
+import { useFormat } from "@/shared/lib/format";
 
 const QUOTED_VALUE = /"([^"]*)"/u;
 const PERCENT_VALUE = /(-?[\d.,]+)%\.?$/u;
@@ -24,6 +25,7 @@ function LabelWithHelp({ label, help }: { label: ReactNode; help: string }) {
 
 export function IssueText({ issue }: { issue: ImportIssue }) {
   const { t } = useLingui();
+  const format = useFormat();
   const message = issue.message;
   switch (issue.code) {
     case "kpi_matched_by_words": {
@@ -43,6 +45,26 @@ export function IssueText({ issue }: { issue: ImportIssue }) {
         <LabelWithHelp
           label={t`PIC not found: ${picText}`}
           help={t`Use the email or the exact name of an active member of the division. The person in charge stays unchanged.`}
+        />
+      );
+    }
+    case "actual_not_imported": {
+      if (issue.value === null) break;
+      const actual = format.number(Number(issue.value));
+      return (
+        <LabelWithHelp
+          label={t`Actual not imported: ${actual}`}
+          help={t`Fill in the months of the KPI in sheet “KPI Utama”, or record the actual per period in Palemo.`}
+        />
+      );
+    }
+    case "actual_differs_from_months": {
+      if (issue.value === null) break;
+      const actual = format.number(Number(issue.value));
+      return (
+        <LabelWithHelp
+          label={t`Actual not used: ${actual}`}
+          help={t`The value in sheet “KPI Utama” is different and is the one imported.`}
         />
       );
     }

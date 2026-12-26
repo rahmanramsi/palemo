@@ -11,12 +11,14 @@ punya papan, tanpa pilihan Daftar/Papan. Keputusannya ada di
 [0040](../decisions/0040-halaman-tugas-papan-tim.md).
 
 - Urutan isi halaman:
-  1. Pengingat KPI: satu baris, hanya bila ada KPI milik user yang realisasinya jatuh tempo atau
-     terlambat. Isinya jumlah KPI sebagai tautan ke [KPI saya](#kpi-saya), badge **Realisasi
-     terlambat** bila ada yang terlambat, dan satu aksi: **Isi semua (n)** bila ada dua periode atau
-     lebih, atau **Isi realisasi** bila tepat satu. Aksi membuka dialog realisasi di KPI saya.
-  2. Baris filter: **Tenggat**, **Cari**, dan tombol **Filter**.
-  3. Papan task (lihat [Papan task](#papan-task)).
+  1. Bar: pemilih view, **Filter** dengan **Tenggat** di dalamnya, **Cari**, menu ⋯, dan **Buat tugas**.
+     Isian KPI yang menunggu tampil di menu **KPI saya**, bukan di bar ini
+     ([0069](../decisions/0069-halaman-awal-tanpa-dashboard.md)).
+  2. Papan task (lihat [Papan task](#papan-task)).
+- **Ponsel, di bawah 768 px**: bar satu baris berisi **Buka navigasi**, pemilih view, tombol **Cari**, ⋯,
+  dan **Buat tugas** berupa ikon. **Cari** membuka kolom pencarian di tempat pemilih view; kolom itu tetap
+  terbuka selama ada kata pencarian, dan **Tutup pencarian** atau Esc menghapusnya. **Filter** ada di menu
+  ⋯ dengan jumlah filter aktif; chip filter aktif tampil di bawah bar. Papan project memakai bar sendiri.
 - View bawaan **Semua tugas** dan **Ditugaskan ke saya** ada di bagian **Tugas** panel Work.
   **Ditugaskan ke saya** adalah **Semua tugas** dengan kondisi tetap PIC = pemirsa (setiap PIC
   dihitung). Kondisi tetap tidak bisa dihapus atau diperluas lewat filter; filter lain boleh
@@ -37,17 +39,35 @@ punya papan, tanpa pilihan Daftar/Papan. Keputusannya ada di
 
 ## KPI saya
 
-Layar ini (`/my-kpis`) berisi KPI yang PIC-nya user.
+Layar ini (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusan:
+[0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md).
 
-- Urutan isi halaman:
-  1. **KPI yang perlu diperbarui**: KPI milik user yang realisasinya jatuh tempo atau terlambat.
-     Bagian ini hanya tampil bila daftarnya tidak kosong. Baris terlambat di atas, dengan badge
-     **Realisasi terlambat** (bukan "Terlambat", yang merupakan kata risiko). **Isi realisasi**
-     membuka dialog realisasi (`?kpi=ID&checkin=new`); **Isi semua (n)** (`?checkin=all`) membuka
-     dialog yang sama untuk setiap periode secara berurutan.
-  2. **KPI {tahun}** dengan pilihan **Tahun** di kanan judul bagian. Tahun disimpan di URL
-     (`?year=`); nilai awal tahun berjalan di zona waktu organisasi.
-- Daftar KPI memakai **Muat KPI lainnya** (cursor), bukan pagination.
+- **Bar atas** 48 px seperti Divisi: judul di kiri, **Tahun** di kanan (`?year=`, tahun berjalan di
+  zona waktu organisasi tidak ditulis ke URL).
+- **Perlu diisi**: tabel biasa dengan satu baris per KPI dan periode, yang terlambat paling dulu. Barisnya
+  berasal dari `periods_to_fill` dan `permissions.can_checkin`; klien tidak menghitung jendela waktu
+  sendiri. Kolom: nama dan objective (dengan **Terlambat** bila perlu), **Target**, **Terakhir**, isian
+  dengan periode dan satuan, lalu ikon klip. Tinggi baris sekitar 56 px di desktop.
+- **Januari**: pada tahun berjalan, **Perlu diisi** juga memuat periode tahun lalu yang masih terbuka,
+  dengan tahunnya di depan nama objective. User tidak perlu mengganti **Tahun**.
+- **Pesan isian** memakai ruang di bawah isian yang selalu ada, jadi baris tidak bergeser.
+- **Angka** dibaca menurut bahasa aplikasi. Hanya bila `1.234` atau `1,234` bisa berarti dua hal, baris
+  menampilkan hasil bacanya tanpa pemisah ribuan: "Dibaca 1234 inspeksi".
+- **Keyboard**: Enter atau panah bawah ke isian berikutnya, panah atas ke sebelumnya, Ctrl/Cmd+Enter
+  menyimpan. Tab berjalan seperti biasa. Menempel satu kolom dari spreadsheet mengisi baris di bawahnya.
+- **Ikon klip** membuka catatan dan bukti di bawah baris, dengan jumlah isinya sebagai lencana. Bukti
+  wajib disebut di tooltip dan nama aksesibelnya, tanpa teks tetap di baris. Bila angka sudah diketik dan
+  buktinya belum ada, ikon memakai warna peringatan dan **Lampirkan bukti** tampil di bawah isian, di depan
+  "Dibaca …"; bila tidak muat, "Dibaca …" tidak tampil. Saat **Simpan** ditekan, baris itu tetap ada dan
+  fokus pindah ke bagian buktinya yang terbuka.
+- **Simpan** satu tombol di bar bawah yang selalu terlihat. Paling banyak tiga baris dikirim bersamaan,
+  masing-masing dengan `create_only` dan `Idempotency-Key` sendiri. Baris yang gagal tetap berisi angkanya
+  dan fokus pindah ke baris gagal pertama. Bila periode sudah diisi orang lain, angkanya tampil bersama
+  tombol **Buang isian saya**.
+- **KPI lainnya**: daftar ringkas KPI yang sudah terisi, dipantau, atau dihitung dari tugas. **Isi**
+  membuka isian periode berjalan yang belum waktunya.
+- Tautan `?kpi=ID&checkin=new` memfokuskan baris KPI itu. KPI yang bukan milik user dibuka di Detail KPI.
+- Daftar panjang memakai **Muat KPI lainnya** (cursor), bukan pagination.
 
 ## Detail task
 
@@ -422,15 +442,37 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
 
 ## Divisi, objective, KPI, dan editor bobot
 
-- Halaman divisi menampilkan visi dan daftar misi (bisa dilipat di ponsel), dengan **Ubah visi**,
-  **Tambah misi**, dan menu per misi (**Ubah**, **Arsipkan**) untuk role dengan
-  `permissions.can_edit`. Visi dan setiap misi diubah sendiri-sendiri, dan urutan misi tidak
-  bisa diubah di aplikasi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). Mulai `md`, visi dipotong dua
-  baris dan misi ditampilkan dua pertama satu baris; satu tombol **Tampilkan lebih banyak** /
-  **Tampilkan lebih sedikit** (`aria-expanded`) membuka seluruh blok, tanpa pengembang kedua seperti
-  "+n lainnya". Lalu objective tahun
-  yang dipilih (pemilih tahun di URL `?year=`), dikelompokkan per misi.
-- Setiap objective menampilkan capaian (%) dan badge risiko (teks dan ikon).
+Susunan halaman Divisi mengikuti [0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md).
+
+- **Bar atas** setinggi 48 px, sama di semua tab: nama divisi, pilihan tahun (`?year=`), tombol panel
+  **Tentang divisi**, dan satu menu **⋯** berisi **Aktivitas**, **Ubah prefix nomor tugas**, **Impor dari
+  Excel**, dan **Ekspor Excel**. Di bawahnya tab **Objective**, **KPI**, **Anggota**, dan **Tim** dengan
+  jumlahnya.
+- **Tentang divisi** berisi **Visi** dan **Supervisor**. Mulai lebar bingkai 800 px isinya ada di panel
+  kanan yang bisa ditutup, dan pilihan itu diingat. Di tab **KPI** panel awalnya tertutup, karena tabelnya
+  lebar. Bila lebih sempit, **⋯ › Tentang divisi** membukanya
+  sebagai sheet (`?about=division`).
+- Tab **Objective** adalah daftar misi yang selalu terbuka. Setiap misi menampilkan nomor, teks, capaian,
+  serta jumlah terlambat dan berisiko sejajar judul. Teks lebih dari dua baris dibuka dengan
+  **Tampilkan lebih banyak**.
+- Objective adalah baris tabel di bawah misinya, dengan capaian (%) dan risiko. Panah di awal baris
+  (`aria-expanded`) membuka KPI-nya di tempat tanpa request baru; semua baris tertutup saat halaman
+  dibuka. Klik nama membuka halaman objective atau KPI.
+- **Tambah objective** ada di bawah setiap misi aktif dengan misi terisi, dan **Tambah KPI** di objective
+  yang terbuka. **Tambah misi** dan **Ubah visi dan misi** ada di akhir daftar. Setelah objective atau KPI
+  dibuat dari daftar, daftar tampil lagi dengan baris baru terlihat dan terfokus, dan objective-nya
+  terbuka. Dari Peta: objective baru membuka halamannya, dan KPI baru kembali ke Peta.
+- Satu tombol **Filter** berisi **Misi** dan **Risiko**, dan tidak tampil di Peta. Toolbar **Daftar** /
+  **Peta** tidak tampil bila tahun itu belum punya objective.
+- **Ubah visi dan misi** membuka satu dialog berisi visi dan semua misi, disimpan sekali:
+  - Enter menambah misi di bawahnya, dan menempel beberapa baris membuat satu misi per baris;
+  - ✕ mencoret misi tersimpan dan mengarsipkannya saat **Simpan**; sebelum itu bisa dikembalikan;
+  - urutan diubah dengan menggeser pegangan (mouse atau sentuh) atau tombol panah atas dan bawah di
+    pegangan itu;
+  - misi lama yang dikosongkan adalah error di barisnya; paling banyak 20 misi.
+- User yang tidak boleh mengubah melihat halaman tanpa kontrol ubah dan tanpa label. Di tahun lalu, user
+  yang boleh mengelola melihat **Tahun ditutup · Hanya lihat**. Divisi terarsip menampilkan status
+  **Diarsipkan** dan **Pulihkan** di atas isi halaman.
 - **Waktu berjalan** / **Time elapsed**: bagian tahun yang sudah lewat (hari ke-n ÷ jumlah hari
   tahun itu, zona organisasi), pembanding capaian untuk risiko; cara hitung di popover **?**.
 - KPI tampil sebagai tabel mulai `md` dan sebagai kartu di ponsel (lihat
@@ -449,7 +491,7 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
     dan memfokuskannya (WCAG 3.3.1, 3.3.3). API juga menolak.
   - Bobot disimpan lewat `PUT /objectives/{id}/kpi-weights` dengan `If-Match` versi objective.
 - **Realisasi KPI**:
-  - Sumber manual: tombol **Isi realisasi** membuka responsive dialog berisi field angka.
+  - Realisasi per periode: tombol **Isi realisasi** membuka responsive dialog dengan pilihan periode.
   - Sumber otomatis: nilai hanya lihat dengan teks "Dihitung otomatis dari task", bukan hanya
     tooltip.
 - Kontrol edit tampil sesuai `permissions` dari API; server tetap memeriksa izin.
@@ -461,9 +503,9 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
 - Pakai bar atau garis progres. Hindari gauge, donut atau pie, treemap, dan grafik 3D.
 - Warna tidak dipakai untuk menyatakan besaran.
   [NN/g dashboards](https://www.nngroup.com/articles/dashboards-preattentive/) — V.
-- **Kinerja** (manager): tile risiko berisi total, lalu `DataTable` satu baris per divisi (kartu di
-  ponsel) berisi capaian sasaran %, capaian KPI %, dan jumlah per status risiko. Divisi berisiko
-  di atas. `/overview?division=ID` menampilkan **Kinerja ‹Divisi›**: paling banyak 5 tile, setiap
+- **Kinerja** (manager): tanpa tile. `DataTable` satu baris per divisi (kartu di ponsel) berisi nilai
+  akhir, bar bertumpuk, capaian KPI, proyek, dan **Perlu perhatian**. Nilai akhir tertinggi di atas
+  ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). `/overview?division=ID` menampilkan **Kinerja ‹Divisi›**: 4 tile, setiap
   tile tautan ke daftarnya, dan satu ikon **?** (**Cara membaca**).
 
 - Status risiko memakai badge teks dan ikon dari set tetap (lihat
@@ -479,15 +521,21 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
 Knowledge mengikuti pola editor dokumen (Google Docs, Notion, Confluence): dokumen dibuat dengan satu
 klik, ditulis di layar penuh, dan disimpan otomatis. Setiap dokumen, termasuk untuk pembaca, terbuka
 di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman baca terpisah
-([ADR 0036](../decisions/0036-dokumen-knowledge-langsung-di-editor.md)). Pola ini menggantikan form
+([ADR 0036](../decisions/0036-dokumen-knowledge-langsung-di-editor.md),
+[ADR 0064](../decisions/0064-canvas-editor-menggantikan-wordcraft.md)). Pola ini menggantikan form
 "judul, jenis, divisi, lalu editor" yang dipakai sebelumnya. Riset pendukung ada di
 [riset aplikasi pembanding](../../web/research/ux-benchmark-apps.md).
 
 ### Dokumen baru dengan satu klik
 
-- **Lakukan**: **New document** di daftar Knowledge membuka menu template (Blank, SOP, Guide).
-  Memilih template langsung membuat draf privat (`status=draft`, `Idempotency-Key`) dan membuka
-  editor.
+- **Lakukan**: **New document** di daftar Knowledge membuka menu template (Blank, SOP, Guide) dan
+  **Import Word file**. Memilih template langsung membuat draf privat (`status=draft`,
+  `Idempotency-Key`) dan membuka editor.
+- **Lakukan**: **Import Word file** membuka pemilih file, lalu membuat draf dari file itu dalam satu
+  permintaan (`POST /knowledge/import`). Judulnya dari nama file. Selama impor, tombol menampilkan
+  **Importing…** dengan **Cancel** di sebelahnya. Dokumen lalu terbuka dengan laporan bagian yang diubah
+  atau dihilangkan, bila ada. Impor ke dokumen yang sudah ada tetap di menu **⋯** editor.
+- **Jangan**: meninggalkan dokumen kosong saat impor gagal, dibatalkan, atau halaman ditinggalkan.
 - **Jangan**: form judul, jenis, divisi, atau berbagi sebelum editor terbuka.
 - **Cek**: dari daftar Knowledge, pilih **New document › SOP**. Editor terbuka dengan heading SOP,
   kursor berada di paragraf pertama di bawah heading pertama (bukan di heading), dan mengetik tanpa
@@ -498,14 +546,13 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 - **Lakukan**: dokumen memakai layout `_editor` tanpa shell aplikasi (`/knowledge/$id`;
   `/knowledge/$id/edit` hanya mengalihkan ke sana dengan `replace`). Bar atas dalam Editing berisi,
-  berurutan: Kembali (`Esc`), judul yang bisa diubah langsung, badge Draft (desktop), **Undo** dan
-  **Redo** (tombol ikon), status simpan, **Share**, dan menu
-  **⋯**. Di 360 px, **Share** tetap terlihat sebagai tombol ikon dengan nama aksesibel "Share".
+  berurutan: Kembali (`Esc`), judul yang bisa diubah langsung, badge Draft, tab toolbar, status simpan,
+  **Share**, dan menu **⋯**. Ponsel punya bar sendiri (lihat [Dokumen di ponsel](#dokumen-di-ponsel)).
   Kembali dan `Esc` menutup sesi lalu kembali ke layar asal (riwayat browser; tanpa riwayat: daftar
   asal atau daftar Knowledge).
 - **Jangan**: tombol Simpan; panel samping metadata; aksi lain di bar atas selain yang disebut di
   atas.
-- **Cek**: di 1280 px dan 360 px, bar atas tidak terpotong dan **⋯** terlihat. Tekan `Esc` di isi
+- **Cek**: di 1280 px dan 768 px, bar atas tidak terpotong dan **⋯** terlihat. Tekan `Esc` di isi
   dokumen: kembali ke layar asal. `Esc` di field judul hanya membatalkan perubahan judul.
 - **Status**: S
 
@@ -514,19 +561,16 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 - **Lakukan**: mode awal mengikuti `can_edit` dari API. Editor membuka draf dalam Editing dan dokumen
   terbit dalam Viewing, dengan **Edit** untuk berpindah ke Editing; autosave dokumen terbit langsung
   terlihat oleh pembaca, jadi Editing harus disengaja. Pembaca dan versi lama (`?version=`) selalu
-  dalam Viewing. Bar atas Viewing berisi: Kembali, judul (`h1`), badge Draft (desktop), badge
-  **Viewing** (ikon mata; di 360 px hanya ikon dengan teks tersembunyi-visual), **Edit** (editor),
-  **Share** (bila boleh berbagi), dan **⋯**. Viewing dikunci di Wordcraft dengan `review.restrict`
-  (`readOnly`, kata sandi acak yang tidak disimpan) dan `view.focus`; bridge tidak pernah menyimpan.
+  dalam Viewing. Bar atas Viewing berisi: Kembali, judul (`h1`), badge Draft, badge **Viewing** (ikon
+  mata), **Edit** (editor), **Share** (bila boleh berbagi), dan **⋯**. Viewing memakai mode hanya baca
+  canvas-editor, tanpa toolbar.
   Versi lama menampilkan banner versi di bawah bar atas dengan **Back to current version** dan, untuk
   editor, **Restore version N**. Selama Viewing, region tersembunyi-visual **Document text** memuat
-  struktur baca dari server untuk pembaca layar. Selama Wordcraft dimuat, kerangka bar atas `h-14`
+  struktur baca dari server untuk pembaca layar. Selama editor dimuat, kerangka bar atas `h-14`
   dan kanvas berukuran tetap.
 - **Jangan**: status simpan, Undo, Redo, atau judul yang bisa diubah dalam Viewing; menyimpan atau menutup sesi (`POST /close`) bila user tidak masuk ke Editing.
-- **Pengecualian**: menu Editing/Reviewing dan tombol Share di dalam Wordcraft tetap tampil karena
-  API Wordcraft tidak bisa menyembunyikannya. `Esc` di dalam iframe keluar dari mode fokus dan
-  menampilkan ribbon. Perubahan tetap ditolak oleh proteksi `readOnly` dan oleh API. Wordcraft tidak
-  menampilkan panel navigasi dalam mode fokus, jadi Viewing tidak punya daftar isi.
+- **Pengecualian**: di ponsel, draf yang sudah berisi terbuka dalam mode baca; **Edit** membuka mode ubah.
+  Draf baru yang masih kosong langsung terbuka dalam mode ubah.
 - **Cek**: jalankan J-W13. Sebagai pembaca, ketik di kanvas lalu tekan `Ctrl+S`: isi tetap dan tidak
   ada permintaan `PUT`, `POST`, `PATCH`, atau `DELETE` ke `/api/v1/knowledge`.
 - **Status**: S
@@ -536,60 +580,54 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 - **Lakukan**: **⋯ › Info** membuka sheet **Info** berisi Kind (deskripsi di tooltip), Status (dengan
   waktu terbit), Division, Shared with (status berbagi dan nama target), Author, Created, Updated
   (oleh siapa), Version (bila ada dokumen tersimpan), Comments (bila ada komentar terbuka), dan
-  **Edit details** untuk editor. Tombol Share milik Wordcraft membuka Info bagi
-  pembaca dan dialog Bagikan bagi editor.
+  **Edit details** untuk editor.
 - **Jangan**: meta dokumen di bar atas selain badge Draft.
 - **Cek**: buka **⋯ › Info** di 360 px: judul dan nama panjang membungkus tanpa scroll horizontal.
 - **Status**: S
 
-### Chrome Wordcraft di dalam editor
+### Toolbar editor
 
-- **Lakukan**: Wordcraft hanya menampilkan tab ribbon, ribbon, penggaris, dokumen, dan status bar
-  (halaman, kata, zoom). Wordcraft menggambar seluruh UI-nya di `<canvas>`, jadi CSS dan selector
-  DOM tidak bisa menyembunyikan bagiannya; `wordcraft-editor.tsx` memakai cara berikut:
-  - preferensi `uiScale = 100` di `wordcraft/config.toml`, karena `auto` memperbesar UI 2× di layar
-    2x dan 3× di ponsel 3x;
-  - title bar Wordcraft (AutoSave, Save, Undo/Redo, judul, cari perintah, avatar; tinggi token tema
-    `size.bar.title` = 32 px pada skala 100) dipotong dengan menggeser iframe 32 px ke atas di dalam
-    wadah `overflow-hidden`. Undo dan Redo pindah ke bar atas Palemo. Cari perintah tidak
-    dipertahankan: daftarnya memuat perintah desktop (Open, Options, makro) yang melewati alur simpan
-    Palemo, dan semua perintah dokumen sudah ada di ribbon;
-  - tab Mailings, Developer, Citations, dan Help disembunyikan lewat `tools.customizeRibbon` (`hide`).
-    Developer dan Citations tidak berfungsi tanpa content control atau penyedia sitasi; Help berisi
-    pembaruan, Discord, dan daftar perintah. Draw tetap tampil karena tinta tersimpan di DOCX;
-  - ribbon tampil penuh (`ribbonCollapsed = false`, diterapkan sekali per versi penanda localStorage
-    `palemo-editor-defaults`). Di dalam iframe, ribbon ringkas tidak menampilkan perintah saat tab
-    diklik; pilihan pengguna sesudahnya dipertahankan. Penggaris dimatikan saat
-    dokumen terbuka (`view.state`, `view.ruler`) dan bisa dinyalakan lewat View › Ruler;
-  - tab File (New, Open, Close, Save As yang bentrok dengan alur dokumen Palemo) ditutup elemen
-    `data-slot="wordcraft-file-tab-cover"` 48×32 px berwarna latar tab Wordcraft (`#f0f0f0`, gelap
-    `#1f1f1f`); tema Wordcraft mengikuti tema Palemo lewat `view.interfaceTheme`;
-  - tombol Share Wordcraft membuka dialog Bagikan Palemo. API Wordcraft tidak bisa menyembunyikannya,
-    dan `file.share` di mode host hanya mengembalikan petunjuk. Tombol itu menempel di tepi kanan baris
-    tab, jadi bridge menangkap pointer, mouse, dan touch di 24 px paling kanan baris tab (y 32–66 px
-    di dalam iframe);
-  - dokumen baru dan impor Markdown memakai font tema Inter yang dibundel Wordcraft
-    (`design.themeFonts`), tanpa unduhan font tambahan. Dokumen baru diberi bahasa locale Palemo
-    (`review.language`, id-ID atau en-US). Wordcraft tidak punya kamus Indonesia, jadi teks id-ID
-    tidak diberi garis merah;
-  - Comments dan mode Editing tetap tampil: komentar dan tracked changes tersimpan di DOCX.
-- **Pengecualian**: pemilih font Wordcraft 0.21.0 di web tetap menampilkan "Loading fonts…" dan tidak
-  bisa dibuka. Status bar tidak bisa disembunyikan lewat API. Antarmuka Wordcraft tidak punya bahasa
-  Indonesia. Dokumen lama yang memakai Aptos tetap menampilkan peringatan font.
-- **Jangan**: menyuntikkan CSS ke halaman `/editor/` atau mengubah CSP-nya untuk tujuan ini;
-  menebak posisi tombol yang tidak menempel ke tepi.
-- **Cek**: di 1280 px dan 360 px (DPR 2–3) editor tidak menampilkan AutoSave, judul kedua, kotak cari,
-  avatar, tab File, Mailings, Developer, Citations, atau Help. Share Wordcraft membuka dialog Bagikan
-  Palemo. Dokumen baru di locale id: status bar "Indonesian (no dictionary)", tanpa garis merah, tanpa
-  "fonts not installed". Ganti tema Palemo: baris tab Wordcraft ikut berganti. Saat Wordcraft naik
-  versi, ukur ulang tinggi title bar dan baris tab serta posisi tab File dan tombol Share.
+- **Lakukan**: tab **Home**, **Insert**, dan **Layout** berada di bar atas 56 px; tab **Table** hanya
+  tampil saat kursor di tabel. Tombol tab yang dipilih berada di satu baris 48 px di bawahnya, tinggi
+  36 px (44 px di pointer kasar). Tombol yang tidak muat masuk ke **⋯** di ujung baris. Bar bawah 32 px
+  berisi halaman, jumlah kata, dan zoom.
+- **Lakukan**: baris tombol memakai `role="toolbar"` dengan satu tab stop; panah, Home, dan End berpindah
+  tombol. `Alt+F10` pindah dari teks ke toolbar, `Esc` kembali ke teks. Pintasan tampil di tooltip.
+- **Lakukan**: file editor diunduh hanya saat dokumen dibuka, dan font pengganti (Carlito, Arimo, Tinos)
+  hanya saat dokumen memakainya.
+- **Jangan**: penggaris, galeri gaya, tab File, Draw, atau References; animasi saat ganti tab; gulir
+  menyamping di toolbar.
+- **Cek**: di 1280 px dan 768 px, setiap tombol terlihat atau ada di **⋯**. Jelajahi toolbar hanya dengan
+  keyboard.
+- **Status**: S
+
+### Dokumen di ponsel
+
+- **Lakukan**: di bawah 768 px, dokumen tampil sebagai teks selebar layar. Mode baca memakai struktur baca
+  dari server (16 px) dan tidak memuat editor. Bar atasnya berisi Kembali, judul, **Edit**, dan **⋯**.
+- **Lakukan**: **Edit** membuka editor di posisi baca yang sama. Bar atasnya berisi **Done**, **Undo**,
+  **Redo**, **Aa** (format), **+** (gambar, tautan, tabel), dan **⋯**, masing-masing minimal 44 px. Judul
+  yang bisa diubah dan status simpan berada di baris kedua. **Done** menunggu simpan selesai.
+- **Lakukan**: draf baru yang masih kosong langsung terbuka di editor dengan kursor siap mengetik. Keyboard
+  layar tampil bila browser mengizinkannya; bila tidak, ketukan pertama di dokumen membukanya.
+- **Lakukan**: paragraf rata kiri-kanan tampil rata kiri saat mengubah. Ini hanya tampilan: dokumen tetap
+  menyimpan rata kiri-kanan, dan **Page view** menampilkannya.
+- **Lakukan**: **Aa** dan **+** membuka panel bawah tanpa menghilangkan pilihan teks; baris kursor tetap
+  terlihat di atas panel dan di atas keyboard.
+- **Lakukan**: **⋯** juga memuat **Contents** (minimal tiga judul), **Page view**, dan **Share**.
+  **Page view** menampilkan tata letak asli, hanya baca, dengan cubit atau tombol zoom.
+- **Jangan**: menyimpan lebar kertas atau perataan tampilan ponsel ke dokumen; menentukan ponsel dari user
+  agent; tombol salin, potong, atau tempel.
+- **Cek**: buka, ubah, dan simpan di 320, 360, dan 390 px. Ukuran kertas, margin, lebar kolom tabel, dan
+  ukuran gambar di dokumen tersimpan tidak berubah.
 - **Status**: S
 
 ### Aksi lain di menu ⋯
 
-- **Lakukan**: menu **⋯** berisi, berurutan: Info, Comments, Version history, Name version (hanya
-  Editing), Activity, Download DOCX, Export PDF, lalu Delete document (editor; destruktif, terakhir). Pembaca melihat Info, Comments, Version history, Activity, Download DOCX,
-  dan Export PDF. Item yang tidak bisa dipakai tetap tampil nonaktif dengan alasan di tooltip
+- **Lakukan**: menu **⋯** berisi, berurutan: Info, Comments, Version history, Name version dan Import Word
+  file (hanya Editing), Activity, Download DOCX, Download original file (bila versi itu berasal dari file
+  Word), lalu Delete document (editor; destruktif, terakhir). Pembaca tidak melihat Name version, Import
+  Word file, dan Delete document. Item yang tidak bisa dipakai tetap tampil nonaktif dengan alasannya
   (mis. "Nothing saved yet").
 - **Jangan**: item yang hilang tanpa alasan; Delete di posisi selain terakhir.
 - **Cek**: buka **⋯** sebagai penulis dan sebagai pembaca; urutan dan item sesuai daftar di atas.
@@ -597,27 +635,25 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 ### Tautan di dalam dokumen
 
-- **Lakukan**: `Ctrl+K` / `Cmd+K` membuka dialog tautan milik Wordcraft. Penulis menempelkan alamat
-  halaman Palemo atau situs lain. Palemo tidak punya pemilih pekerjaan di editor, dan tautan di dokumen
-  tidak tercatat di pekerjaan yang dituju ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge)).
-- **Lakukan**: Wordcraft membuka hyperlink lewat `window.open`; Palemo menangkapnya. Hyperlink ke
-  rute Palemo di origin yang sama dibuka oleh router di tab yang sama; hyperlink lain dibuka di tab
-  baru dengan `noopener,noreferrer`. Dalam Editing, hyperlink diikuti dengan `Ctrl`/`Cmd`+klik
-  (perilaku Wordcraft); dalam Viewing, klik biasa sudah mengikutinya.
+- **Lakukan**: `Ctrl+K` / `Cmd+K` membuka panel **Link** dengan field **Link address**. Penulis menempelkan
+  alamat halaman Palemo atau situs lain. Palemo tidak punya pemilih pekerjaan di editor, dan tautan di
+  dokumen tidak tercatat di pekerjaan yang dituju ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge)).
+- **Lakukan**: tautan ke rute Palemo di origin yang sama dibuka oleh router di tab yang sama; tautan lain
+  dibuka di tab baru dengan `noopener,noreferrer`. Dalam Editing, tautan diikuti dengan `Ctrl`/`Cmd`+klik;
+  dalam Viewing, dengan klik biasa.
 - **Jangan**: menyisipkan URL relatif (Word dan PDF tidak bisa membukanya).
 - **Cek**: jalankan J-W2.
 - **Status**: S
 
-### Komentar Wordcraft
+### Komentar dokumen
 
-- **Lakukan**: komentar dibuat di Wordcraft (Review › New Comment, `Ctrl+Alt+M`) dan tersimpan di
-  DOCX. Server mengekstrak ringkasannya saat dokumen disimpan. Badge "N comments" (komentar terbuka,
-  tanpa balasan) tampil di baris daftar Knowledge dan di panel **Info**. **⋯ › Comments** membuka
-  sheet (pola sheet Activity): dalam Viewing isinya dari API (`GET /knowledge/{id}/comments`,
-  halaman 20), dengan penulis, waktu, teks yang dikomentari, status Resolved, dan jumlah balasan; di
-  editor isinya dari dokumen yang sedang dibuka (`review.comments`), dan klik komentar memindahkan
-  kursor ke teks yang dikomentari. Filter **Comments = Has open comments** di daftar
-  (`?comments=open`).
+- **Lakukan**: pilih teks lalu **Comment** di tab Insert (`Ctrl+Alt+M`) untuk menulis komentar di sheet
+  **Comments**. Badge "N comments" (komentar terbuka, tanpa balasan) tampil di baris daftar Knowledge dan
+  di panel **Info**. **⋯ › Comments** membuka sheet yang sama dalam Viewing dan Editing, dengan penulis,
+  waktu, teks yang dikomentari, balasan, dan status Resolved. Klik kutipan memindahkan tampilan ke teksnya;
+  bila teksnya sudah dihapus, badge **Text removed** tampil. Filter **Comments = Has open comments** ada di
+  daftar (`?comments=open`).
+- **Lakukan**: komentar yang belum dikirim tidak hilang tanpa konfirmasi saat layar ditutup.
 - **Jangan**: sistem notifikasi baru untuk komentar; menampilkan komentar draf kepada orang yang tidak
   bisa membaca draf.
 - **Cek**: jalankan J-W11.
@@ -625,14 +661,9 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 ### Watermark draf
 
-- **Lakukan**: dokumen berstatus Draft menampilkan watermark diagonal "DRAFT" (id: "DRAF") di editor,
-  sehingga **Export PDF** juga memuatnya. Watermark dipasang setelah dokumen
-  dibuka dan baseline simpan direset tanpa mengunggah, lalu bentuk watermark (VML
-  `PowerPlusWaterMarkObject` dengan teks DRAF/DRAFT) dilepas dari DOCX sebelum setiap unggahan.
-  Setelah **Publish** dari editor, watermark dilepas dari dokumen yang terbuka. Dokumen yang sudah
-  punya watermark sendiri tidak diberi watermark DRAF.
-- **Pengecualian**: **Download DOCX** mengunduh file tersimpan apa adanya, jadi draf yang diunduh
-  tidak bertanda watermark.
+- **Lakukan**: dokumen berstatus Draft menampilkan watermark diagonal "DRAFT" (id: "DRAF"). Watermark hanya
+  bagian dari tampilan dan tidak pernah masuk ke isi yang disimpan. Setelah **Publish**, watermark hilang
+  dari dokumen yang terbuka. **Download DOCX** dari draf tidak bertanda watermark.
 - **Jangan**: watermark dalam file yang tersimpan, versi terbit, atau salinan konflik.
 - **Cek**: jalankan J-W12.
 - **Status**: S
@@ -640,8 +671,8 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 ### Simpan otomatis dan versi per sesi
 
 - **Lakukan**: perubahan disimpan otomatis ±2 detik setelah berhenti mengetik, saat tab
-  disembunyikan, dan saat editor ditutup. `Ctrl+S` / `Cmd+S` dan **Save** di File Wordcraft
-  menyimpan seketika. Status simpan memakai `role="status"`: Saving…, Saved, atau Not saved dengan
+  disembunyikan, dan saat editor ditutup. `Ctrl+S` / `Cmd+S` menyimpan
+  seketika. Status simpan memakai `role="status"`: Saving…, Saved, atau Not saved dengan
   **Retry**. Satu versi dibuat per sesi: saat editor ditutup, setelah 30 menit tanpa aktivitas, atau
   lewat **Name version**. Konflik `412` menghentikan simpan otomatis sampai pengguna memilih.
 - **Jangan**: versi per simpan otomatis; menutup editor saat ada perubahan yang gagal disimpan tanpa
@@ -661,11 +692,18 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 ### Tampilan cadangan
 
-- **Lakukan**: bila Wordcraft gagal dimulai atau gagal dikunci dalam Viewing, layar menampilkan
-  struktur baca dari server (`reading`) di kolom baca ±72ch, dengan **Preview shortened** dan
-  **Download DOCX** bila struktur itu terpotong. Semua jenis dokumen yang tersimpan (DOCX, DOCM, dan
-  Markdown lama) dibuka oleh Wordcraft, jadi tampilan ini hanya muncul saat gagal.
-- **Jangan**: membuka editor yang bisa diubah sebagai ganti Viewing yang gagal dikunci.
+- **Lakukan**: bila editor gagal dimuat, layar menampilkan struktur baca dari server (`reading`) di kolom
+  baca ±72ch, dengan **Preview shortened** dan **Download DOCX** bila struktur itu terpotong.
+- **Jangan**: membuka editor yang bisa diubah sebagai ganti Viewing yang gagal.
+- **Status**: S
+
+### Struktur baca
+
+- **Lakukan**: tebal, miring, tautan (juga di sel tabel), dan nomor daftar tampil seperti di dokumen, di
+  ponsel dan di tampilan cadangan. Daftar memakai `<ol type start>` bertingkat; nomor bentuk lain
+  (`a)`, `1.2.`) menjadi penanda butir, bukan teks, sehingga posisi baca tetap dihitung dari teks saja.
+- **Jangan**: merender HTML dari dokumen atau menghitung nomor di web; nomor datang dari server.
+- **Cek**: nomor pada judul, nomor daftar di dalam sel, dan nomor butir yang hanya berisi gambar tidak tampil.
 - **Status**: S
 
 ### Daftar Knowledge

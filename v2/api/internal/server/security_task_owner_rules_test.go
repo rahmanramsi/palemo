@@ -252,10 +252,10 @@ func TestMembersCreateTasksUnderAKpi(t *testing.T) {
 
 		staff := slices.Contains([]string{"member", "pic", "creator"}, who)
 		perms := e.kpiPerms(t, e.kpi, who)
-		if perms["can_create_tasks"] != true || perms["can_edit"] == staff || perms["can_update_actual"] == staff {
+		if perms["can_create_tasks"] != true || perms["can_edit"] == staff || perms["can_checkin"] == staff {
 			t.Errorf("%s KPI permissions = %v", who, perms)
 		}
-		for _, body := range []string{`{"actual":5}`, `{"target":7}`} {
+		for _, body := range []string{`{"baseline":1}`, `{"target":7}`} {
 			v := e.countRows(t, e.tenant, `SELECT version FROM kpis WHERE id = $1`, e.kpi)
 			w := do(e.h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+e.kpi.String(), e.cookies[who], body, strconv.Itoa(v)))
 			if staff != (w.Code == http.StatusForbidden) {
@@ -338,7 +338,7 @@ func TestMemberTasksCountForTaskMeasuredKpis(t *testing.T) {
 	}
 	for source, want := range map[string][3]float64{"tasks_done": {1, 1, 0}, "tasks_done_percent": {50, 100, 0}} {
 		kpi := e.seedKPI(t, e.tenant, e.div, e.objective, e.admin, nil)
-		e.exec(t, e.tenant, `UPDATE kpis SET actual_source = $2, actual = NULL WHERE id = $1`, kpi, source)
+		e.exec(t, e.tenant, `UPDATE kpis SET actual_source = $2 WHERE id = $1`, kpi, source)
 		read := func(step string, want float64) {
 			t.Helper()
 			got := decodeJSON[kpiBody](t, do(e.h, req(http.MethodGet, "/api/v1/kpis/"+kpi.String(), e.cookies["member"], "")), http.StatusOK)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import type { MessageDescriptor } from "@lingui/core";
 
@@ -28,6 +29,26 @@ describe("actionLabel", () => {
     for (const [action, label] of Object.entries(labels)) {
       expect(actionLabel(i18n, action)).toBe(label);
     }
+  });
+
+  test("names attachments and access changes from Ecopa", () => {
+    expect(actionLabel(i18n, "task_attachment.create")).toBe("Attachment added");
+    expect(actionLabel(i18n, "task_attachment.delete")).toBe("Attachment deleted");
+    expect(actionLabel(i18n, "user.ecopa_access_revoked")).toBe("Access removed through Ecopa");
+  });
+
+  test("has an Indonesian translation for every label", () => {
+    const source = readFileSync(
+      new URL("../src/features/audit/labels.ts", import.meta.url),
+      "utf8",
+    );
+    const catalog = readFileSync(new URL("../src/locales/id/messages.po", import.meta.url), "utf8");
+    const translated = new Set(
+      [...catalog.matchAll(/^msgid "(.+)"\nmsgstr ".+"$/gm)].map((m) => m[1]!),
+    );
+    const labels = [...source.matchAll(/^\s+"[a-z_]+\.[a-z_]+": msg`([^`]+)`/gm)].map((m) => m[1]!);
+    expect(labels.length).toBeGreaterThan(60);
+    expect(labels.filter((label) => !translated.has(label))).toEqual([]);
   });
 
   test("falls back to the raw code", () => {

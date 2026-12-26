@@ -10,7 +10,6 @@ import (
 	"mime"
 	"net/http"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -22,9 +21,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-const DocumentUploadOperation = "putKnowledgeDocument"
-
-const DocumentUploadTimeout = 2 * time.Minute
+const (
+	DocumentUploadOperation  = "putKnowledgeDocument"
+	knowledgeImportOperation = "importKnowledge"
+)
 
 func documentMediaType(ct string) (string, bool) {
 	mt, _, err := mime.ParseMediaType(ct)
@@ -42,28 +42,58 @@ func documentMediaType(ct string) (string, bool) {
 	return "", false
 }
 
+func (h *KnowledgeHandlers) wordUpload(ctx context.Context, body io.Reader) (knowledge.DocumentUpload, error) {
+	r, ok := RequestFrom(ctx)
+	if !ok {
+		return knowledge.DocumentUpload{}, errEmptyBody
+	}
+	media, ok := documentMediaType(r.Header.Get("Content-Type"))
+	if !ok {
+		return knowledge.DocumentUpload{}, apperr.New(apperr.ErrUnsupportedMedia, httpx.CodeUnsupportedMedia,
+			"Content-Type must be a .docx/.docm media type or application/octet-stream.")
+	}
+	return knowledge.DocumentUpload{DeclaredMediaType: media, Body: body, ContentLength: r.ContentLength, Logger: h.Logger}, nil
+}
+
+func (h *KnowledgeHandlers) ImportKnowledge(ctx context.Context, req gen.ImportKnowledgeRequestObject) (gen.ImportKnowledgeResponseObject, error) {
+	file, err := h.wordUpload(ctx, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	svc := h.knowSvc()
+	st, err := svc.StageImport(ctx, knowledge.ImportInput{DivisionID: req.Params.DivisionId, FileName: req.Params.FileName,
+		Locale: acceptLanguage(ctx), File: file})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := h.commitStaged(ctx, st.SHA256, func(ctx context.Context) (any, error) {
+		i, err := svc.CommitImport(ctx, st)
+		if err != nil {
+			return nil, err
+		}
+		return gen.ImportKnowledge201JSONResponse{Body: h.knowDetailOut(i), Headers: gen.ImportKnowledge201ResponseHeaders{
+			ETag: ETag(i.Version), Location: apiBase + "/knowledge/" + i.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
+	}, func() { svc.ImportCommitted(ctx, st) }, func() { svc.DiscardImport(ctx, st) })
+	if err != nil || resp == nil {
+		return nil, err
+	}
+	return committedResponse[gen.ImportKnowledgeResponseObject](resp)
+}
+
 func (h *KnowledgeHandlers) PutKnowledgeDocument(ctx context.Context, req gen.PutKnowledgeDocumentRequestObject) (gen.PutKnowledgeDocumentResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
 		return nil, err
 	}
-	r, ok := RequestFrom(ctx)
-	if !ok {
-		return nil, errEmptyBody
-	}
-	media, ok := documentMediaType(r.Header.Get("Content-Type"))
-	if !ok {
-		return nil, apperr.New(apperr.ErrUnsupportedMedia, httpx.CodeUnsupportedMedia,
-			"Content-Type must be a .docx/.docm media type or application/octet-stream.")
-	}
-	i, err := h.knowSvc().PutDocument(ctx, req.KnowledgeId, version, knowledge.DocumentUpload{
-		Autosave:          req.Params.Autosave != nil && *req.Params.Autosave,
-		DeclaredMediaType: media, Body: req.Body, ContentLength: r.ContentLength, Logger: h.Logger,
-	})
+	file, err := h.wordUpload(ctx, req.Body)
 	if err != nil {
 		return nil, err
 	}
-	return gen.PutKnowledgeDocument200JSONResponse{Body: knowDetailOut(i), Headers: gen.PutKnowledgeDocument200ResponseHeaders{
+	i, err := h.knowSvc().PutDocument(ctx, req.KnowledgeId, version, file)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PutKnowledgeDocument200JSONResponse{Body: h.knowDetailOut(i), Headers: gen.PutKnowledgeDocument200ResponseHeaders{
 		ETag: ETag(i.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
@@ -72,40 +102,21 @@ func (h *KnowledgeHandlers) GetKnowledgeDocument(ctx context.Context, req gen.Ge
 	if err != nil {
 		return nil, err
 	}
-	ext := ".docx"
-	if d.MediaType == docx.MediaDocm {
-		ext = ".docm"
-	}
-	hdr := gen.GetKnowledgeDocument200ResponseHeaders{
-		ContentDisposition: ContentDisposition(d.Title, ext), ETag: ETag(d.Version),
-		XContentTypeOptions: "nosniff", XRequestId: reqctx.RequestID(ctx),
-	}
-	body := httpx.ProgressBody(ctx, &abortOnError{ReadCloser: d.Body, ctx: ctx, h: h})
-	if d.MediaType == docx.MediaDocm {
-		return gen.GetKnowledgeDocument200ApplicationvndMsWordDocumentMacroEnabled12Response{Body: body, Headers: hdr, ContentLength: d.Size}, nil
-	}
-	return gen.GetKnowledgeDocument200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse{Body: body, Headers: hdr, ContentLength: d.Size}, nil
+	return gen.GetKnowledgeDocument200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse{
+		Body: h.downloadBody(ctx, d), ContentLength: d.Size, Headers: gen.GetKnowledgeDocument200ResponseHeaders{
+			ContentDisposition: ContentDisposition(d.Title, ".docx"), ETag: ETag(d.Version),
+			XContentTypeOptions: "nosniff", XRequestId: reqctx.RequestID(ctx),
+		}}, nil
+}
+
+func (h *KnowledgeHandlers) downloadBody(ctx context.Context, d knowledge.StoredDocument) io.Reader {
+	return httpx.ProgressBody(ctx, &abortOnError{ReadCloser: d.Body, ctx: ctx, h: h})
 }
 
 const mediaCacheControl = "private, max-age=86400"
 
-func mediaVersion(v string) bool {
-	if len(v) != knowledge.MediaVersionLen {
-		return false
-	}
-	for i := range len(v) {
-		if c := v[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
 func (h *KnowledgeHandlers) GetKnowledgeDocumentMedia(ctx context.Context, req gen.GetKnowledgeDocumentMediaRequestObject) (gen.GetKnowledgeDocumentMediaResponseObject, error) {
-	if !mediaVersion(req.Params.V) {
-		return nil, errParam("v", "Must be 16 lowercase hexadecimal characters.")
-	}
-	m, err := h.knowSvc().GetDocumentMedia(ctx, req.KnowledgeId, req.Name, req.Params.V)
+	m, err := h.knowSvc().GetDocumentMedia(ctx, req.KnowledgeId, req.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -203,24 +214,4 @@ func rfc5987(s string) string {
 		}
 	}
 	return b.String()
-}
-
-func DocumentDeadlines(basePath string) func(http.Handler) http.Handler {
-	put := http.MethodPut + " " + basePath + "/knowledge/{knowledge_id}/document"
-	get := http.MethodGet + " " + basePath + "/knowledge/{knowledge_id}/document"
-	getVersion := http.MethodGet + " " + basePath + "/knowledge/{knowledge_id}/document/versions/{version_id}/file"
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.Pattern {
-			case put:
-				rc := http.NewResponseController(w)
-				now := time.Now()
-				_ = rc.SetReadDeadline(now.Add(DocumentUploadTimeout))
-				_ = rc.SetWriteDeadline(now.Add(DocumentUploadTimeout + 15*time.Second))
-			case get, getVersion:
-				r = r.WithContext(httpx.WithResponseWriter(r.Context(), w))
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
 }

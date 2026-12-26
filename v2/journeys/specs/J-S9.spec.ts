@@ -1,22 +1,24 @@
 import type { Locator, Page } from "@playwright/test";
 import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
-import { switchDivision } from "../lib/division";
+import { missionSection, switchDivision } from "../lib/division";
 import { openDetailInfo } from "../lib/detail";
+import { openMoreMenu } from "../lib/new-work";
 import { picSummary } from "../lib/people";
 
 const OBJECTIVE = "Menjaga layanan operasional tepat waktu";
 const MY_KPI = "Tiket selesai tepat waktu";
 const OTHERS_KPI = "Skor kepuasan pelanggan";
 const EDIT_CONTROLS = [
-  /^Create objective/,
+  /^(Create|Add) objective/,
   /^Edit objective$/,
   /^Delete objective$/,
-  /^Add KPI$/,
+  /^Add KPI/,
   /^Edit KPI$/,
   /^Delete KPI$/,
-  /^Edit vision$/,
-  /^Add mission$/,
+  /^(Add|Edit) vision/,
+  /^(Add|Edit) mission/,
+  /^Choose supervisor$/,
   /^Import from Excel$/,
 ];
 
@@ -26,23 +28,33 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
   const kpis = main.getByRole("region", { name: "KPIs" });
   const kpiItem = (name: string) => kpis.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
 
-  await j.step(1, "Rail › My division (Switch division › Operations bila perlu): objective tahun ini, berlabel View only", async () => {
+  await j.step(1, "Rail › My division (Switch division › Operations bila perlu): objective tahun ini, tanpa kontrol ubah", async () => {
     await j.nav("My division");
     const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
     await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
     if (!(await operations.isVisible())) await switchDivision(j, "Operations");
     await expect(operations).toBeVisible();
     const objectives = main.getByRole("region", { name: /^Objectives \d{4}$/ });
-    await expect(objectives.getByText("View only")).toBeVisible();
+    await expect(objectives).toBeVisible();
     await expectNoEditControls(main);
+    const menu = await openMoreMenu(main);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Activity", "Export Excel"]);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
   });
 
-  await j.step(2, `Temukan objective "${OBJECTIVE}" di misinya, dengan capaian dan risiko`, async () => {
-    const mission = main.getByRole("region", { name: /^Mission \d+ · Layanan andal/ });
-    const row = mission.getByRole("row").filter({ has: page.getByRole("rowheader", { name: OBJECTIVE, exact: true }) });
+  await j.step(2, `Temukan objective "${OBJECTIVE}" di misinya, dengan capaian dan risiko; buka KPI-nya di daftar`, async () => {
+    const mission = missionSection(page, "Layanan andal");
+    const row = mission.getByRole("row").filter({ has: page.getByRole("link", { name: OBJECTIVE, exact: true }) });
     await expect(row).toBeVisible();
     await expect(row.getByRole("progressbar", { name: `Achievement of ${OBJECTIVE}` })).toHaveAttribute("aria-valuetext", /\d+%/);
-    await expect(row.getByRole("cell").nth(1)).toHaveText(/^(On track|At risk|Off track|Not measured yet)$/);
+    await expect(row.getByRole("cell").nth(1)).toHaveText(/^(On track|At risk|Late|Not measured yet)$/);
+    const toggle = row.getByRole("button", { name: new RegExp(`^KPIs of ${OBJECTIVE}, \\d+$`) });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(mission.getByRole("link", { name: MY_KPI, exact: true })).toBeVisible();
+    await expectNoEditControls(main);
     await row.getByRole("link", { name: OBJECTIVE, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: OBJECTIVE })).toBeVisible();
   });

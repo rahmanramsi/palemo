@@ -50,13 +50,12 @@ export interface CheckinDialogProps {
   periodStart?: string | undefined;
   mode?: "new" | "edit";
   onSaved?: (result: { kpiId: string; checkin: KpiCheckin | null }) => void;
-  sequence?: { position: number; total: number; onSkip: () => void } | undefined;
 }
 
 type Close = CheckinDialogProps["onClose"];
 
 function startedPeriods(kpi: Kpi, today: string): KpiPeriodValue[] {
-  return (kpi.periods ?? []).filter((p) => p.period.start <= today);
+  return (kpi.periods ?? []).filter((p) => p.can_checkin && p.period.start <= today);
 }
 
 function initialPeriod(kpi: Kpi, periods: KpiPeriodValue[], wanted: string | undefined) {
@@ -75,7 +74,6 @@ function CheckinForm({
   onClose,
   onDirty,
   onSaved,
-  sequence,
 }: {
   kpi: Kpi;
   wantedPeriod: string | undefined;
@@ -83,7 +81,6 @@ function CheckinForm({
   onClose: Close;
   onDirty: (dirty: boolean) => void;
   onSaved: CheckinDialogProps["onSaved"];
-  sequence: CheckinDialogProps["sequence"];
 }) {
   const { t } = useLingui();
   const deleteTitle = (period: string) => t`Delete the actual for ${period}?`;
@@ -105,11 +102,21 @@ function CheckinForm({
     if (hasDraft) onDirty(true);
   }, [hasDraft, onDirty]);
 
-  const periods = startedPeriods(kpi, todayInZone(format.timeZone));
+  const [seen, setSeen] = useState(kpi);
+  const periods = startedPeriods(seen, todayInZone(format.timeZone));
   const startPeriod = initialPeriod(kpi, periods, wantedPeriod);
   const periodOf = (start: string) => periods.find((p) => p.period.start === start);
   const startCheckin = periodOf(startPeriod)?.checkin ?? null;
   const editing = mode === "edit" && startCheckin !== null;
+  const storedOf = (start: string) =>
+    kpi.periods?.find((p) => p.period.start === start)?.checkin ?? null;
+  const remember = (checkin: KpiCheckin) =>
+    setSeen((prev) => ({
+      ...prev,
+      periods: (prev.periods ?? []).map((p) =>
+        p.period.start === checkin.period.start ? { ...p, checkin } : p,
+      ),
+    }));
 
   const form = useForm({
     ...apiFormOptions,
@@ -132,44 +139,42 @@ function CheckinForm({
       const note = value.note.trim() === "" ? null : value.note.trim();
       const existing = periodOf(value.period_start)?.checkin ?? null;
       const required = kpi.evidence_required;
-      const missing = required && draft.count === 0 && (existing?.evidence_count ?? 0) === 0;
+      const hasEvidence = (storedOf(value.period_start)?.evidence_count ?? 0) > 0;
+      const missing = required && draft.count === 0 && !hasEvidence;
       setEvidenceMissing(missing);
       if (missing) return;
       try {
         let checkin: KpiCheckin;
         let failed = 0;
-        if (editing && existing) {
-          if (required && draft.count > 0) {
+        if (existing) {
+          const evidenceFirst = required && !hasEvidence;
+          if (evidenceFirst) {
             failed = await draft.flush(existing.id);
             if (failed > 0) return;
           }
           checkin = await update(existing, { value: number, note });
-          if (!required && draft.count > 0) failed = await draft.flush(checkin.id);
-        } else if (required) {
-          const staged = await draft.stage();
-          if (staged.failed > 0) return;
-          checkin = await upsert({
-            kpiId: kpi.id,
-            period_start: value.period_start,
-            value: number,
-            note,
-            evidence: staged.evidence,
-          });
-          await draft.committed(checkin.id);
+          remember(checkin);
+          if (!evidenceFirst && draft.count > 0) failed = await draft.flush(checkin.id);
         } else {
+          const staged = required ? await draft.stage() : null;
+          if (staged && staged.failed > 0) return;
           checkin = await upsert({
             kpiId: kpi.id,
             period_start: value.period_start,
             value: number,
             note,
+            create_only: true,
+            ...(staged ? { evidence: staged.evidence } : {}),
           });
-          if (draft.count > 0) failed = await draft.flush(checkin.id);
+          remember(checkin);
+          if (staged) await draft.committed(checkin.id);
+          else if (draft.count > 0) failed = await draft.flush(checkin.id);
         }
         const label = periodText(checkin.period.label, true);
         toast.add({ type: "success", title: t`Actual for ${label} saved` });
         if (failed > 0) return;
         onSaved?.({ kpiId: kpi.id, checkin });
-        if (!sequence) onClose({ force: true });
+        onClose({ force: true });
       } catch (e) {
         errors.handleError(form, e);
       }
@@ -183,12 +188,13 @@ function CheckinForm({
     },
   });
 
+  const [startValue] = useState(startCheckin?.value);
   const selected = useStore(form.store, (s) => s.values.period_start);
   const selectedCheckin = periodOf(selected)?.checkin ?? null;
   const loadLatest = () => {
     errors.clear();
     setDeleteError(undefined);
-    void fetchLatestKpi(queryClient, kpi.id);
+    void fetchLatestKpi(queryClient, kpi.id).then(setSeen, () => undefined);
   };
 
   if (periods.length === 0) {
@@ -221,6 +227,14 @@ function CheckinForm({
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <dt className="text-muted-foreground">{t`Period`}</dt>
             <dd className="text-right">{periodLabel(periodOf(selected) ?? periods[0]!)}</dd>
+            {selectedCheckin && selectedCheckin.value !== startValue ? (
+              <>
+                <dt className="text-muted-foreground">{t`Replaces`}</dt>
+                <dd className="text-right">
+                  <KpiValue kpi={kpi} value={selectedCheckin.value} />
+                </dd>
+              </>
+            ) : null}
           </dl>
         ) : (
           <form.Field
@@ -310,7 +324,7 @@ function CheckinForm({
         </form.Field>
         <CheckinEvidence
           kpi={kpi}
-          checkin={selectedCheckin}
+          checkin={storedOf(selected) ?? selectedCheckin}
           draft={draft}
           missing={evidenceMissing && draft.count === 0}
         />
@@ -330,15 +344,9 @@ function CheckinForm({
             {t`Delete actual`}
           </Button>
         ) : null}
-        {sequence ? (
-          <Button type="button" variant="outline" onClick={sequence.onSkip}>
-            {t`Skip`}
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" onClick={() => onClose()}>
-            {t`Cancel`}
-          </Button>
-        )}
+        <Button type="button" variant="outline" onClick={() => onClose()}>
+          {t`Cancel`}
+        </Button>
         <SubmitButton form={form} pendingLabel={t`Saving…`}>
           {t`Save actual`}
         </SubmitButton>
@@ -395,7 +403,6 @@ export default function CheckinDialog({
   periodStart,
   mode = "new",
   onSaved,
-  sequence,
 }: CheckinDialogProps) {
   const { t } = useLingui();
   const { dirty, setDirty, opening } = useOpening(open);
@@ -404,8 +411,6 @@ export default function CheckinDialog({
   const query = useGetKpi(shownId ?? "", { query: { enabled: Boolean(shownId) } });
   const kpi = query.data?.id === shownId ? query.data : undefined;
   const editing = mode === "edit";
-  const position = sequence?.position ?? 0;
-  const total = sequence?.total ?? 0;
 
   let body;
   if (!kpi) {
@@ -426,21 +431,15 @@ export default function CheckinDialog({
       <>
         <OverlayBody>
           <p className="text-sm text-muted-foreground">
-            {kpi.actual_source_v2 === "checkins"
+            {kpi.actual_source === "checkins"
               ? t`View only`
               : t`This KPI doesn’t use period actuals.`}
           </p>
         </OverlayBody>
         <OverlayFooter>
-          {sequence ? (
-            <Button type="button" variant="outline" onClick={sequence.onSkip}>
-              {t`Skip`}
-            </Button>
-          ) : (
-            <Button type="button" variant="outline" onClick={() => onClose()}>
-              {t`Close`}
-            </Button>
-          )}
+          <Button type="button" variant="outline" onClick={() => onClose()}>
+            {t`Close`}
+          </Button>
         </OverlayFooter>
       </>
     );
@@ -454,7 +453,6 @@ export default function CheckinDialog({
         onClose={onClose}
         onDirty={setDirty}
         onSaved={onSaved}
-        sequence={sequence}
       />
     );
   }
@@ -464,16 +462,7 @@ export default function CheckinDialog({
       open={open}
       onClose={() => onClose()}
       title={editing ? t`Edit actual` : t`Record actual`}
-      description={
-        kpi || sequence ? (
-          <span className="grid gap-0.5">
-            {kpi ? <span className="[overflow-wrap:anywhere]">{kpi.name}</span> : null}
-            {sequence ? (
-              <span className="font-numeric tabular-nums">{t`${position} of ${total}`}</span>
-            ) : null}
-          </span>
-        ) : undefined
-      }
+      description={kpi ? <span className="[overflow-wrap:anywhere]">{kpi.name}</span> : undefined}
       dirty={dirty}
     >
       {body}

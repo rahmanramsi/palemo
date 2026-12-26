@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toast-manager";
 import type { KpiCreate } from "@/api/generated/model/kpiCreate";
 import { KpiForm } from "@/features/objectives/components/kpi-form";
 import { goalMapYearFrom } from "@/features/objectives/goal-map/kpi-return";
+import { divisionListYearFrom } from "@/features/objectives/list-return";
 import { useCreateKpi, useUpdateKpi } from "@/features/objectives/mutations";
 import { fetchLatestKpi, useKpi, useObjective } from "@/features/objectives/queries";
 import { currentYear } from "@/features/objectives/year";
@@ -143,6 +144,16 @@ export function KpiCreatePage() {
                   to: "/division",
                   search: { view: "map", year: mapYear === currentYear() ? undefined : mapYear },
                   state: { goalMapAddedKpi: { objectiveId, kpiId: kpi.id } },
+                  replace: true,
+                });
+                return;
+              }
+              const listYear = divisionListYearFrom(router.state.location.state);
+              if (listYear !== null && o.division_id === activeDivisionId) {
+                void navigate({
+                  to: "/division",
+                  search: { year: listYear === currentYear() ? undefined : listYear },
+                  state: { divisionListAdded: { objectiveId, kpiId: kpi.id } },
                   replace: true,
                 });
                 return;

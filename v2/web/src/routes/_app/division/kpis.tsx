@@ -20,7 +20,7 @@ const searchSchema = listSearchSchema({
   year: yearParam,
   risk: optionalEnum(["on_track", "at_risk", "late", "not_measured"]),
   needs_checkin: optionalBoolean,
-  about: optionalEnum(["mission", "vision"]),
+  about: optionalEnum(["mission", "vision", "division"]),
   editMission: uuid,
   from: originSearchParam,
 });

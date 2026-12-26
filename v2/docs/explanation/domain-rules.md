@@ -33,7 +33,24 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   (`DueWindowDays`) dan 6 hari setelah periode berakhir. Periode terlambat mulai hari ke-7 setelah
   akhir periode (`OverdueAfterDays`). Penanda terlambat berhenti 31 hari setelah 31 Desember tahun
   objective (`OverdueGraceDays`). `MissingCount` tetap menghitung periode selesai tanpa check-in
-  sejak `TrackedFrom`, yaitu awal periode tempat KPI dibuat.
+  sejak `TrackedFrom`, yaitu awal periode tempat KPI dibuat. `ToFill` (`Kpi.periods_to_fill` di API)
+  memuat periode yang perlu diisi sekarang, tertua dulu, dan kosong di luar jendela itu.
+- **Penutupan tahun untuk realisasi** (`kpiperiod.OpenForActuals`): periode terakhir tahun objective
+  (Desember, triwulan IV, tahunan) boleh diisi, dikoreksi, dan dihapus realisasi serta buktinya sampai 6 hari
+  setelah 31 Desember (`LastPeriodGraceDays`), yaitu 6 Januari di zona waktu organisasi. Setelah itu, dan
+  untuk periode lain sejak 1 Januari, hanya admin (`403 objective_year_closed`). Aturan yang sama menentukan
+  `periods_to_fill`, `can_checkin` pada KPI dan periode, serta jalur tulis. Objective, KPI, target, dan umpan
+  balik tetap tertutup sejak 1 Januari ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)).
+- **Nilai akhir divisi** (`progress.DivisionScore`, [0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)):
+  rata-rata objective + 20 × proyek tepat waktu ÷ proyek yang dihitung, kosong bila belum ada objective
+  yang terukur. `ProjectOutcomeOf` menentukan proyek mana yang dihitung. Dua aturan tentang tenggat yang
+  diundur ada di `progress/division.go` dan cermin SQL-nya: tahun yang dipakai (`CountsAs`) dan koreksi di
+  hari yang sama (`FinishPassed`). Trigger `projects_track_finish_date` menyimpan tenggat yang terlewat, jadi
+  aturan berlaku untuk setiap jalur tulis. "Proyek terlambat" di Perlu perhatian memakai risiko proyek yang
+  sama dengan daftar Proyek, bukan aturan nilai akhir: proyek lewat tenggat yang semua task-nya selesai tidak
+  muncul di sana sampai diselesaikan, tetapi nilai akhir sudah menghitungnya terlambat.
+- **Mengisi tanpa menimpa**: `POST /kpis/{kpi_id}/checkins` dengan `create_only` menolak periode yang
+  sudah punya check-in dengan `409 checkin_exists`. Tanpa `create_only`, nilainya diganti.
 - **Tanggal kalender** di `kpiperiod` adalah `time.Time` pukul 00:00 UTC. "Hari ini" adalah tanggal
   di zona waktu organisasi (`kpiperiod.Today`).
 - **Cermin SQL**: aturan progres dan periode punya pasangan fungsi SQL. Ubah keduanya bersamaan;
@@ -62,20 +79,15 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   `POST /knowledge/{id}/document/versions` (versi bernama, idempotent). `close` menghapus draf
   kosong milik pemanggil, yaitu draf tanpa isi dan tanpa dokumen tersimpan. Knowledge tidak punya arsip; penghapusan memakai `DELETE` dengan
   `If-Match`.
-- **Komentar dokumen knowledge** (migrasi `000041`): komentar Wordcraft/Word tetap
-  disimpan di DOCX. Saat dokumen disimpan, `docx.Inspect` mengekstrak `word/comments.xml` dan
-  `word/commentsExtended.xml` (status selesai dan induk balasan) serta teks anchor dari
-  `commentRangeStart`/`commentRangeEnd`. Batas: 500 komentar, teks 500 karakter, penulis 100,
-  anchor 160. XML rusak menghasilkan daftar kosong dan tidak menolak penyimpanan. Ringkasan JSON
-  disimpan di versi dan working copy (`comments`, `open_comment_count`) dan ikut tersalin saat
-  promosi, versi bernama, dan restore. `knowledge_items.open_comment_count` didenormalisasi dari
-  konten yang ditampilkan (working copy, bila tidak ada versi terkini) dan diperbarui di
-  `SetKnowledgeDocumentText`, sehingga daftar tidak butuh join tambahan. `GET /knowledge?has_open_comments=true`
-  memfilter di setiap cabang query daftar, dan `GET /knowledge/{id}/comments` membaca komentar
-  dengan aturan baca yang sama dengan `GET /knowledge/{id}` (draf hanya untuk pembuatnya). Kursor
-  terikat ke id konten, jadi kursor dari konten yang sudah disimpan ulang ditolak. Dokumen yang
-  disimpan sebelum migrasi tercatat 0 komentar sampai disimpan ulang. Palemo belum punya sistem
-  notifikasi, jadi komentar baru tidak memicu notifikasi.
+- **Komentar dokumen knowledge** disimpan di `knowledge_document_comments` per item, bukan di dalam
+  dokumen atau per versi. Teks yang dikomentari membawa `group_id`, dan versi mencatat grup yang ada di
+  isinya (`comment_group_ids`). Komentar yang grupnya tidak ada di isi yang ditampilkan tetap ada dengan
+  `detached: true`. Batasnya 500 komentar per item dan 500 karakter per komentar. Setiap impor Word
+  menambahkan komentar file itu dengan nama penulis dari Word (`author_name`); pemulihan versi tidak
+  menggandakannya. Unduhan Word memuat komentar; komentar yang teksnya sudah tidak ada ditulis di
+  paragraf pertama. `knowledge_items.open_comment_count` didenormalisasi, sehingga daftar tidak butuh
+  join tambahan. `GET /knowledge/{id}/comments` memakai aturan baca yang sama dengan
+  `GET /knowledge/{id}` (draf hanya untuk pembuatnya).
 - **Tipe entitas audit**: event knowledge dicatat dengan tipe entitas `knowledge` sebelum
   11 Desember 2026 dan `knowledge_item` sesudahnya. Baris audit bersifat append-only, jadi `auditview`
   memetakan baris lama ke nilai enum baru (`preEnumEntityTypesOfAppendOnlyRows`).
@@ -113,7 +125,7 @@ menyalakan tanda.
   berulang di bawah KPI memakai aksi yang sama: anggota divisi, manager, dan admin
   (`KpiPermissions.can_create_tasks`). Menghapus task di bawah KPI memakai `ActionTaskDelete`: pembuat,
   supervisor divisi, manager, dan admin. Untuk KPI objective tahun lalu, semuanya hanya untuk admin
-  (`403 objective_year_closed`). Target dan realisasi KPI tetap memakai `ActionKpiWrite` dan
+  (`403 objective_year_closed`). Target KPI tetap memakai `ActionKpiWrite`, dan realisasinya
   `ActionKpiUpdateActual`.
 - **KPI yang diukur dari task**: task induk yang dibuat atau dihapus anggota ikut dihitung. `tasks_done`
   naik dengan setiap task selesai; `tasks_done_percent` turun saat task yang belum selesai ditambahkan dan
@@ -549,25 +561,33 @@ belum diterapkan di kode saat ditulis.
 
 ## Batas impor dan dokumen knowledge
 
-Angka batasnya ada di [Siapkan editor Wordcraft](../how-to/wordcraft-editor.md). Bagian ini mencatat alasannya.
+Angka batasnya ada di [Siapkan editor dokumen](../how-to/document-editor.md). Bagian ini mencatat alasannya.
 
 - **Impor KPI**: workbook di-parse oleh `kpiimport.Preparse` sebelum transaksi idempotency dibuka,
   sehingga tidak ada koneksi pool yang dipegang selama parsing. Parser adalah pembaca XML streaming:
   formula tidak dievaluasi (nilai cache dipakai), makro dan bagian lain diabaikan, sel di kanan
   kolom 40 tidak pernah dimuat, dan total byte sel yang disimpan dibatasi (`maxKeptBytes`, 16 MiB).
-- **Validasi `.docx` sengaja longgar**: `docx.Inspect` hanya menolak body kosong, body non-ZIP,
-  jumlah entri di atas `MaxEntries`, ukuran tak terkompresi (per entri, total yang dideklarasikan,
-  atau hasil dekompresi nyata) di atas `MaxUncompressed`, bagian XML yang gagal didekompresi, dan
-  DTD atau entity di bagian XML mana pun. Makro disimpan tetapi tidak pernah dijalankan, dan bagian
-  yang tidak dikenal diterima. Ekstraksi tidak pernah menolak dokumen: bila gagal, dokumen disimpan
-  dengan status `failed`.
-- **Ekstraksi `.docx`** membebankan setiap byte hasil dekompresi ke anggaran (`budgetReader`),
-  berjalan secara streaming, mengabaikan bagian struktural di atas 8 MiB, dan membatasi kedalaman
-  elemen (`maxDepth`) serta tumpukan complex field yang terbuka (`maxFields`). Memori tidak
-  bertambah seiring jumlah elemen XML.
+- **Kolom "Aktual" di "KPI Detail"**: untuk KPI tahunan tanpa angka di "KPI Utama", "Aktual" menjadi
+  realisasi tahun itu lewat jalur yang sama dengan angka bulanan. Bila keduanya terisi, angka di "KPI Utama"
+  yang dipakai, dan perbedaannya memberi peringatan `actual_differs_from_months`. Untuk KPI bulanan dan
+  triwulanan, "Aktual" tanpa angka bulanan tidak disimpan dan memberi peringatan `actual_not_imported`;
+  KPI-nya tetap dibuat. "Sumber aktual" = "Manual" adalah kesalahan baris (`invalid_value`). Ekspor menulis
+  realisasi tahunan di kolom Jan pada "KPI Utama", tanpa kolom "Aktual".
+- **Pemeriksaan `.docx`** (`docx.Check`) berjalan sebelum konversi dan menolak body kosong, body non-ZIP,
+  jumlah entri di atas `MaxEntries`, ukuran tak terkompresi di atas `MaxUncompressed`, dan DTD atau
+  entity di bagian XML mana pun. Makro di file asli disimpan tetapi tidak pernah dijalankan, dan tidak ikut
+  ke unduhan yang dibuat dari isi dokumen.
+- **Impor `.docx`** membangun seluruh dokumen di memori, jadi batasnya lebih ketat daripada
+  pemeriksaan. Ukuran XML diperiksa dari deklarasinya sebelum dibaca, byte yang benar-benar dibaca
+  dihitung lagi (paling banyak 160 MiB), dan jumlah elemen diperiksa sebelum JSON di-decode. Yang
+  berubah atau hilang dicatat di `conversion.losses`. Teks di elemen yang tidak dikenal disimpan sebagai
+  teks biasa (`unknown_markup`). `internal/doctext` lalu menghitung ulang karakter dokumen asal dan hasil tanpa
+  memakai kode konverter. Selisih yang tidak dijelaskan dicatat sebagai `missing_text`, tanpa isi teksnya.
+- **Objek sesi penyuntingan** dihapus setelah transaksi terluar selesai (`idempotency.AfterCommit`), bukan
+  di dalamnya. Bila objek itu tetap hilang, item dibuka dari versi terakhir, kejadiannya dicatat sebagai
+  error di log, dan penyimpanan berikutnya menggantikan sesi tersebut.
 - **Unggahan knowledge**: satu unggahan per user, paling banyak `uploadTransfers` body diterima
   bersamaan, dan paling banyak `uploadSlots` body divalidasi atau ditulis bersamaan. Slot baru
   diambil setelah body diterima penuh, sehingga klien lambat tidak menahannya.
-- **Unduhan knowledge**: kolom `content` dokumen memakai `STORAGE EXTERNAL`, sehingga setiap
-  potongan `substring` hanya membaca chunk TOAST yang diperlukan. Setiap potongan (`documentChunk`)
-  dibaca di transaksi pendeknya sendiri, dipin ke digest dokumen terkini, dan tidak memakai slot.
+- **Unduhan knowledge**: file Word asli dialirkan dari object storage. Unduhan lain dibuat dari isi dokumen di
+  memori, jadi jumlah dan ukurannya dibatasi anggaran bersama.

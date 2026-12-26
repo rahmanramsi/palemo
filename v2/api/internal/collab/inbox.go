@@ -2,6 +2,7 @@ package collab
 
 import (
 	"context"
+	"hash/fnv"
 	"maps"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ const (
 	StateActive     = "active"
 	StateArchived   = "archived"
 	UnreadCountCap  = 100
+	otherDivisions  = 100
 	MaxReadSubjects = 100
 	groupScanBudget = 2100
 	groupScanChunk  = 51
@@ -95,9 +97,10 @@ type groupQuery struct {
 }
 
 type UnreadCount struct {
-	Count  int32
-	Capped bool
-	ETag   string
+	Count            int32
+	Capped           bool
+	OtherDivisionIDs []uuid.UUID
+	ETag             string
 }
 
 type groupRow = q.ListNotificationGroupsBeforeRow
@@ -557,11 +560,36 @@ func (s *Service) UnreadCount(ctx context.Context, divisionID uuid.UUID) (Unread
 		}
 		out.Count = intconv.SaturateInt32(min(visible, UnreadCountCap))
 		out.Capped = visible > UnreadCountCap
+		out.OtherDivisionIDs, err = otherDivisionsWithUnread(ctx, qq, p, divisionID)
+		if err != nil {
+			return err
+		}
 		out.ETag = `"` + divisionID.String() + "-" + strconv.Itoa(int(out.Count)) + "-" + newest.String() + "-" +
-			strconv.FormatInt(newestAt, 10) + `"`
+			strconv.FormatInt(newestAt, 10) + "-" + fingerprint(out.OtherDivisionIDs) + `"`
 		return nil
 	})
 	return out, err
+}
+
+func otherDivisionsWithUnread(ctx context.Context, qq *q.Queries, p authz.Principal, active uuid.UUID) ([]uuid.UUID, error) {
+	members := make([]uuid.UUID, 0, len(p.Memberships))
+	for _, m := range p.Memberships {
+		members = append(members, m.DivisionID)
+	}
+	ids, err := qq.ListOtherDivisionsWithUnread(ctx, q.ListOtherDivisionsWithUnreadParams{TenantID: p.TenantID, RecipientID: p.UserID,
+		ActiveDivisionID: active, SeesAllDivisions: p.SeesAllDivisions(), MemberDivisionIds: members, RowLimit: otherDivisions})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return !p.CanReadDivision(id) }), nil
+}
+
+func fingerprint(ids []uuid.UUID) string {
+	h := fnv.New64a()
+	for _, id := range ids {
+		h.Write([]byte(id.String()))
+	}
+	return strconv.FormatUint(h.Sum64(), 36)
 }
 
 func (s *Service) MarkRead(ctx context.Context, subjectIDs []uuid.UUID) error {

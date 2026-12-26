@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -1074,6 +1074,9 @@ export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMax = 2
 export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskMonitoringMin = 0;
 export const getDivisionMissionSummaryResponseItemsItemObjectiveRiskMonitoringMax = 2147483647;
 
+export const getDivisionMissionSummaryResponseItemsItemKpiCountMin = 0;
+export const getDivisionMissionSummaryResponseItemsItemKpiCountMax = 2147483647;
+
 export const getDivisionMissionSummaryResponseItemsItemMeasuredKpiCountMin = 0;
 export const getDivisionMissionSummaryResponseItemsItemMeasuredKpiCountMax = 2147483647;
 
@@ -1103,6 +1106,7 @@ export const GetDivisionMissionSummaryResponse = zod.object({
   "total": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
   "monitoring": zod.int().min(getDivisionMissionSummaryResponseItemsItemObjectiveRiskMonitoringMin).max(getDivisionMissionSummaryResponseItemsItemObjectiveRiskMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
 }).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
+  "kpi_count": zod.int().min(getDivisionMissionSummaryResponseItemsItemKpiCountMin).max(getDivisionMissionSummaryResponseItemsItemKpiCountMax).describe('All non-deleted KPIs of the objectives counted in `objective_count`, monitoring KPIs included. Summed over the items it equals the number of KPIs `GET /kpis?division_id=&year=` lists without other filters.'),
   "measured_kpi_count": zod.int().min(getDivisionMissionSummaryResponseItemsItemMeasuredKpiCountMin).max(getDivisionMissionSummaryResponseItemsItemMeasuredKpiCountMax).describe('Measured scored KPIs over the objectives counted in `objective_count`.'),
   "scored_kpi_count": zod.int().min(getDivisionMissionSummaryResponseItemsItemScoredKpiCountMin).max(getDivisionMissionSummaryResponseItemsItemScoredKpiCountMax).describe('Scored (non-monitoring) KPIs over those objectives.')
 })).max(getDivisionMissionSummaryResponseItemsMax).describe('Active missions in order, then archived missions that have objectives in `year`.')

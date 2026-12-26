@@ -16,7 +16,7 @@ const productionCsp = [
   "font-src 'self'",
   "connect-src 'self'",
   "manifest-src 'self'",
-  "worker-src 'none'",
+  "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
@@ -59,15 +59,15 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      "/canvas-editor": { target: apiTarget, changeOrigin: false },
       "/api": { target: apiTarget, changeOrigin: false },
-      "/editor": { target: apiTarget, changeOrigin: false },
     },
   },
   preview: {
     headers: { "Content-Security-Policy": productionCsp },
     proxy: {
+      "/canvas-editor": { target: apiTarget, changeOrigin: false },
       "/api": { target: apiTarget, changeOrigin: false },
-      "/editor": { target: apiTarget, changeOrigin: false },
     },
   },
   build: {

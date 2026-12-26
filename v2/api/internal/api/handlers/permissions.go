@@ -31,10 +31,14 @@ func objPerms(p authz.Principal, o objectives.Objective, today time.Time) *gen.O
 		CanManageKpis: f.CanManageKpis, CanManageWeights: f.CanManageWeights}
 }
 
+func kpiResource(p authz.Principal, k objectives.KPI) authz.Resource {
+	return authz.Resource{DivisionID: k.DivisionID, PastYear: k.PastYear, IsPIC: k.PicID != nil && *k.PicID == p.UserID ||
+		slices.ContainsFunc(k.PICs, func(pic objectives.KpiPic) bool { return pic.ID == p.UserID })}
+}
+
 func kpiPerms(p authz.Principal, k objectives.KPI) *gen.KpiPermissions {
-	f := authz.KpiFlagsSource(p, authz.Resource{DivisionID: k.DivisionID, PastYear: k.PastYear,
-		IsPIC: k.PicID != nil && *k.PicID == p.UserID}, k.Source == progress.SourceManual, k.Source == progress.SourceCheckins)
-	return &gen.KpiPermissions{CanEdit: f.CanEdit, CanUpdateActual: f.CanUpdateActual, CanDelete: f.CanDelete, CanCheckin: f.CanCheckin, CanGiveFeedback: f.CanGiveFeedback,
+	f := authz.KpiFlags(p, kpiResource(p, k), authz.KpiState{Checkins: k.Source == progress.SourceCheckins, ActualsClosed: k.ActualsClosed})
+	return &gen.KpiPermissions{CanEdit: f.CanEdit, CanDelete: f.CanDelete, CanCheckin: f.CanCheckin, CanGiveFeedback: f.CanGiveFeedback,
 		CanCreateTasks: f.CanCreateTasks}
 }
 

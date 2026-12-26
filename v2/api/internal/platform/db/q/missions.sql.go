@@ -68,7 +68,7 @@ WITH kr AS (
         SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
-          AND k.actual_source <> 'manual'
+          AND k.actual_source <> 'checkins'
     ) c ON true
     LEFT JOIN LATERAL (
         SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
@@ -79,20 +79,20 @@ WITH kr AS (
     CROSS JOIN LATERAL (
         SELECT progress_kpi_monitoring(k.tracking_only, k.target::float8) AS mon,
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                   progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                   progress_kpi_value(k.actual_source, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
     ) r
     WHERE k.tenant_id = $1
       AND k.deleted_at IS NULL
 ),
 ob AS (
-    SELECT o.id, o.mission_id, w.ach, w.scored, w.measured,
+    SELECT o.id, o.mission_id, w.ach, w.kpis, w.scored, w.measured,
            progress_year_risk(w.ach, $5::smallint, $6::date) AS risk
     FROM objectives o
     LEFT JOIN (
         SELECT kr.objective_id,
                sum(kr.weight * kr.cach) / sum(kr.weight) FILTER (WHERE kr.cach IS NOT NULL) AS ach,
-               count(*) FILTER (WHERE NOT kr.mon) AS scored, count(kr.cach) AS measured
+               count(*) AS kpis, count(*) FILTER (WHERE NOT kr.mon) AS scored, count(kr.cach) AS measured
         FROM kr
         GROUP BY kr.objective_id
     ) w ON w.objective_id = o.id
@@ -109,7 +109,7 @@ agg AS (
            count(*) FILTER (WHERE ob.risk = 'at_risk') AS at_risk,
            count(*) FILTER (WHERE ob.risk = 'late') AS late,
            count(*) FILTER (WHERE ob.risk = 'not_measured') AS not_measured,
-           sum(ob.scored) AS scored, sum(ob.measured) AS measured
+           sum(ob.kpis) AS kpis, sum(ob.scored) AS scored, sum(ob.measured) AS measured
     FROM ob
     GROUP BY ob.mission_id
 )
@@ -120,6 +120,7 @@ SELECT m.id, m.position, m.text, m.archived_at,
        coalesce(agg.at_risk, 0)::integer AS at_risk,
        coalesce(agg.late, 0)::integer AS late,
        coalesce(agg.not_measured, 0)::integer AS not_measured,
+       coalesce(agg.kpis, 0)::integer AS kpi_count,
        coalesce(agg.scored, 0)::integer AS scored_kpi_count,
        coalesce(agg.measured, 0)::integer AS measured_kpi_count
 FROM division_missions m
@@ -151,6 +152,7 @@ type DivisionMissionSummaryRow struct {
 	AtRisk           int32
 	Late             int32
 	NotMeasured      int32
+	KpiCount         int32
 	ScoredKpiCount   int32
 	MeasuredKpiCount int32
 }
@@ -182,6 +184,7 @@ func (q *Queries) DivisionMissionSummary(ctx context.Context, arg DivisionMissio
 			&i.AtRisk,
 			&i.Late,
 			&i.NotMeasured,
+			&i.KpiCount,
 			&i.ScoredKpiCount,
 			&i.MeasuredKpiCount,
 		); err != nil {

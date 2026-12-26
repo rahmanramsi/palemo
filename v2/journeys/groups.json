@@ -9,7 +9,7 @@
   "groups": [
     {
       "key": "staff",
-      "role_note": "staff@palemo.test as Staff, PIC KPI (J-K3) and knowledge author (J-W2, Wordcraft iframe). J-S6 and J-S8 are cross-role: staff → Sign out → supervisor (request revision) → Sign out → staff. UI language English.",
+      "role_note": "staff@palemo.test as Staff, PIC KPI (J-K3) and knowledge author (J-W2, canvas editor). J-S6 and J-S8 are cross-role: staff → Sign out → supervisor (request revision) → Sign out → staff. UI language English.",
       "journeys": [
         "J-N2",
         "J-N3",

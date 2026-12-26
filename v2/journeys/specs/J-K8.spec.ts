@@ -1,6 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
+import { createObjective, openMyDivision } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
+import { openEntry, openMyKpis, otherKpi, saveEntries } from "../lib/my-kpis";
 import { pickPeople } from "../lib/people";
 
 test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) => {
@@ -9,21 +11,15 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   const wrongValue = "60";
   const correctValue = "85";
   const main = page.getByRole("main");
-  const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
-  const myKpiItem = myKpis.getByRole("listitem").filter({ has: page.getByRole("link", { name: kpi, exact: true }) });
+  const kpiLink = main.getByRole("link", { name: kpi, exact: true });
   let period = "";
 
   await j.login("supervisor");
 
   await j.step(1, "Supervisor membuat objective JRN dan KPI bulanan dengan PIC Dev Staff", async () => {
+    await openMyDivision(j);
     await expect(page.getByRole("heading", { level: 2, name: "Objectives 2026" })).toBeVisible();
-    await page.getByRole("button", { name: "Create objective", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Create objective" });
-    await dialog.getByRole("textbox", { name: /Objective name/ }).fill(objective);
-    await dialog.getByRole("combobox", { name: /^Mission/ }).click();
-    await page.getByRole("option", { name: /Layanan andal/ }).click();
-    await dialog.getByRole("button", { name: "Create objective" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await createObjective(page, "Layanan andal", objective);
     await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: "Add KPI" }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Add KPI" })).toBeVisible();
     await page.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
@@ -39,22 +35,18 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
 
   await j.login("staff", { as: "PIC KPI (Staff)" });
 
-  await j.step(2, `My KPIs: Record actual periode berjalan, salah ketik ${wrongValue}`, async () => {
-    await j.nav("My KPIs");
-    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
-    await showMoreKpisUntilVisible(page, myKpiItem);
-    await myKpis.getByRole("button", { name: `Record actual for ${kpi}` }).click();
-    const dialog = page.getByRole("dialog", { name: "Record actual" });
-    period = (await dialog.getByRole("combobox", { name: "Period" }).innerText()).trim();
-    expect(period).toMatch(/^[A-Z][a-z]{2} \d{4}$/);
-    await dialog.getByRole("textbox", { name: /^Value/ }).fill(wrongValue);
-    await dialog.getByRole("button", { name: "Save actual" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(myKpiItem).toContainText(`${wrongValue}%`);
+  await j.step(2, `My KPIs: isi periode berjalan, salah ketik ${wrongValue}`, async () => {
+    await openMyKpis(j);
+    await showMoreKpisUntilVisible(page, kpiLink);
+    const entry = await openEntry(page, kpi);
+    period = entry.period;
+    await entry.input.fill(wrongValue);
+    await saveEntries(page, 1);
+    await expect(otherKpi(page, kpi)).toContainText(`${wrongValue}%`);
   });
 
   await j.step(3, "Buka Detail KPI dari My KPIs", async () => {
-    await myKpiItem.getByRole("link", { name: kpi, exact: true }).click();
+    await kpiLink.click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     await expect(await periodActual(page, j.isMobile, period)).toContainText(`${wrongValue}%`);
   });

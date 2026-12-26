@@ -127,13 +127,11 @@ const (
 	labelLatest     = "Terakhir"
 	labelYes        = "Ya"
 	labelNo         = "Tidak"
-	labelManual     = "Manual"
 	labelCheckins   = "Realisasi"
 	labelTasks      = "Task selesai"
 	labelTasksPct   = "Task selesai (%)"
 	directionHigher = "higher_is_better"
 	directionLower  = "lower_is_better"
-	sourceManual    = "manual"
 	sourceTasks     = "tasks_done"
 	sourceTasksPct  = "tasks_done_percent"
 	sourceCheckins  = "checkins"
@@ -219,8 +217,6 @@ func yesNoLabel(b bool) string {
 
 func parseSource(s string) (string, bool) {
 	switch norm(s) {
-	case "manual":
-		return sourceManual, true
 	case "realisasi", "realisasi per periode", "realisasi periode", "check-in", "checkin", "check in", "checkins":
 		return sourceCheckins, true
 	case "task selesai", "tasks_done", "jumlah task selesai":
@@ -233,14 +229,12 @@ func parseSource(s string) (string, bool) {
 
 func sourceLabel(s string) string {
 	switch s {
-	case sourceCheckins:
-		return labelCheckins
 	case sourceTasks:
 		return labelTasks
 	case sourceTasksPct:
 		return labelTasksPct
 	}
-	return labelManual
+	return labelCheckins
 }
 
 func monthIndex(s string) int {

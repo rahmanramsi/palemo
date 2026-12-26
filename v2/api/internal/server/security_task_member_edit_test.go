@@ -224,10 +224,10 @@ func TestOtherTaskRulesStayNarrow(t *testing.T) {
 		{"timer", "can_track_time", "", []string{"pic"}, func(e *memberEdit, _ *testing.T, id uuid.UUID, who string) *httptest.ResponseRecorder {
 			return do(e.h, startTimerReq(e.cookies[who], id))
 		}},
-		{"KPI actual", "", "", []string{"sup", "mgr", "admin"}, func(e *memberEdit, t *testing.T, _ uuid.UUID, who string) *httptest.ResponseRecorder {
+		{"KPI target", "", "", []string{"sup", "mgr", "admin"}, func(e *memberEdit, t *testing.T, _ uuid.UUID, who string) *httptest.ResponseRecorder {
 			t.Helper()
 			v := e.countRows(t, e.tenant, `SELECT version FROM kpis WHERE id = $1`, e.kpi)
-			return do(e.h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+e.kpi.String(), e.cookies[who], `{"actual":5}`, strconv.Itoa(v)))
+			return do(e.h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+e.kpi.String(), e.cookies[who], `{"target":5}`, strconv.Itoa(v)))
 		}},
 		{"objective", "", "", []string{"sup", "mgr", "admin"}, func(e *memberEdit, t *testing.T, _ uuid.UUID, who string) *httptest.ResponseRecorder {
 			t.Helper()

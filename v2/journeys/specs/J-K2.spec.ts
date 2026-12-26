@@ -103,7 +103,7 @@ test("J-K2 Mengimpor objective dan KPI divisi dari Excel", async ({ j, page }) =
 
   await j.step(3, `Organization › Divisions › ${division} › Import from Excel, Year ${YEAR}`, async () => {
     await openDivision(j, division);
-    await objectiveActions(main).click();
+    await divisionActions(main).click();
     await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Import objectives" })).toBeVisible();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
@@ -139,7 +139,7 @@ test("J-K2 Mengimpor objective dan KPI divisi dari Excel", async ({ j, page }) =
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
     await chooseYear(main, page, YEAR);
-    await expect(main.getByRole("heading", { level: 3, name: /^Mission 1 · JRN layanan cepat/ })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 3, name: /^Mission 1\s*JRN layanan cepat/ })).toBeVisible();
     for (const name of OBJECTIVES) await expect(main.getByRole("link", { name, exact: true })).toBeVisible();
     await main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
     await chooseYear(main, page, YEAR);
@@ -158,7 +158,7 @@ test("J-K2 Mengimpor objective dan KPI divisi dari Excel", async ({ j, page }) =
 
   await j.step(8, "Unggah ulang file yang sama: semua Unchanged, impor nonaktif", async () => {
     await main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "Objectives" }).click();
-    await objectiveActions(main).click();
+    await divisionActions(main).click();
     await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
     await upload(page, main, filled);
@@ -199,12 +199,10 @@ async function chooseYear(scope: Locator, page: Page, year: number) {
 }
 
 async function objectivesCount(main: Locator, year: number): Promise<string> {
-  const toggle = main.getByRole("button", { name: "About division" });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  const value = definition(main, `Objectives ${year}`);
-  await expect(value).toBeVisible();
-  await expect(value).toHaveText(/^\d+$/);
-  return ((await value.textContent()) ?? "").trim();
+  await expect(main.getByRole("heading", { level: 2, name: `Objectives ${year}` })).toBeVisible();
+  const tab = main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: /^Objectives/ });
+  await expect(tab).toHaveText(/^Objectives\s*\d+$/);
+  return ((await tab.textContent()) ?? "").replace(/^Objectives\s*/, "");
 }
 
 function definition(main: Locator, term: string): Locator {
@@ -233,6 +231,6 @@ async function expectSummary(preview: Locator, expected: Record<string, [number,
   }
 }
 
-function objectiveActions(main: Locator): Locator {
-  return main.getByRole("region", { name: /^Objectives \d+$/ }).getByRole("button", { name: "More", exact: true });
+function divisionActions(main: Locator): Locator {
+  return main.getByRole("button", { name: "More", exact: true });
 }

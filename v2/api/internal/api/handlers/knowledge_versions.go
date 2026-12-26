@@ -11,7 +11,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
-	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
@@ -25,9 +24,10 @@ func restoredFromOut(n *int32) nullable.Nullable[int32] {
 func knowVersionOut(v knowledge.DocumentVersion) gen.KnowledgeDocumentVersion {
 	return gen.KnowledgeDocumentVersion{
 		Id: v.ID, Number: v.Number, CreatedAt: v.CreatedAt, CreatedBy: gen.UserSummary{Id: v.CreatedBy, Name: v.CreatedByName},
-		SizeBytes: v.SizeBytes, MediaType: gen.KnowledgeDocumentMediaType(v.MediaType), Sha256: v.SHA256,
+		SizeBytes: v.SizeBytes, Sha256: v.SHA256,
 		ExtractionStatus: gen.KnowledgeExtractionStatus(v.ExtractionStatus), RestoredFromNumber: restoredFromOut(v.RestoredFromNumber),
 		IsCurrent: v.IsCurrent, Name: nullableOf(v.Name),
+		Conversion: knowConversionOut(v.Conversion),
 	}
 }
 
@@ -52,12 +52,12 @@ func (h *KnowledgeHandlers) GetKnowledgeDocumentVersion(ctx context.Context, req
 		return nil, err
 	}
 	base := apiBase + "/knowledge/" + req.KnowledgeId.String() + "/document/versions/" + d.ID.String() + "/media/"
-	reading := readingOut(d.Reading, func(name string) string { return base + name })
 	v := knowVersionOut(d.DocumentVersion)
 	return gen.GetKnowledgeDocumentVersion200JSONResponse{Body: gen.KnowledgeDocumentVersionDetail{
 		Id: v.Id, Number: v.Number, CreatedAt: v.CreatedAt, CreatedBy: v.CreatedBy, SizeBytes: v.SizeBytes,
-		MediaType: v.MediaType, Sha256: v.Sha256, ExtractionStatus: v.ExtractionStatus,
-		RestoredFromNumber: v.RestoredFromNumber, IsCurrent: v.IsCurrent, Reading: reading, Name: v.Name,
+		Sha256: v.Sha256, ExtractionStatus: v.ExtractionStatus,
+		RestoredFromNumber: v.RestoredFromNumber, IsCurrent: v.IsCurrent, Reading: readingOut(d.Reading, base), Name: v.Name,
+		Conversion: v.Conversion,
 	}, Headers: gen.GetKnowledgeDocumentVersion200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
@@ -66,19 +66,30 @@ func (h *KnowledgeHandlers) GetKnowledgeDocumentVersionFile(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	ext := ".docx"
+	return gen.GetKnowledgeDocumentVersionFile200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse{
+		Body: h.downloadBody(ctx, d), ContentLength: d.Size, Headers: gen.GetKnowledgeDocumentVersionFile200ResponseHeaders{
+			ContentDisposition: versionDisposition(d, ".docx"), XContentTypeOptions: "nosniff", XRequestId: reqctx.RequestID(ctx),
+		}}, nil
+}
+
+func versionDisposition(d knowledge.StoredDocument, ext string) string {
+	return ContentDisposition(d.Title+" v"+strconv.Itoa(int(d.Number)), ext)
+}
+
+func (h *KnowledgeHandlers) GetKnowledgeDocumentVersionOriginal(ctx context.Context, req gen.GetKnowledgeDocumentVersionOriginalRequestObject) (gen.GetKnowledgeDocumentVersionOriginalResponseObject, error) {
+	d, err := h.knowSvc().GetDocumentVersionOriginal(ctx, req.KnowledgeId, req.VersionId)
+	if err != nil {
+		return nil, err
+	}
+	hdr := gen.GetKnowledgeDocumentVersionOriginal200ResponseHeaders{
+		ContentDisposition: versionDisposition(d, ".docx"), XContentTypeOptions: "nosniff", XRequestId: reqctx.RequestID(ctx),
+	}
+	body := h.downloadBody(ctx, d)
 	if d.MediaType == docx.MediaDocm {
-		ext = ".docm"
+		hdr.ContentDisposition = versionDisposition(d, ".docm")
+		return gen.GetKnowledgeDocumentVersionOriginal200ApplicationvndMsWordDocumentMacroEnabled12Response{Body: body, Headers: hdr, ContentLength: d.Size}, nil
 	}
-	hdr := gen.GetKnowledgeDocumentVersionFile200ResponseHeaders{
-		ContentDisposition:  ContentDisposition(d.Title+" v"+strconv.Itoa(int(d.Number)), ext),
-		XContentTypeOptions: "nosniff", XRequestId: reqctx.RequestID(ctx),
-	}
-	body := httpx.ProgressBody(ctx, &abortOnError{ReadCloser: d.Body, ctx: ctx, h: h})
-	if d.MediaType == docx.MediaDocm {
-		return gen.GetKnowledgeDocumentVersionFile200ApplicationvndMsWordDocumentMacroEnabled12Response{Body: body, Headers: hdr, ContentLength: d.Size}, nil
-	}
-	return gen.GetKnowledgeDocumentVersionFile200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse{Body: body, Headers: hdr, ContentLength: d.Size}, nil
+	return gen.GetKnowledgeDocumentVersionOriginal200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse{Body: body, Headers: hdr, ContentLength: d.Size}, nil
 }
 
 func (h *KnowledgeHandlers) GetKnowledgeDocumentVersionMedia(ctx context.Context, req gen.GetKnowledgeDocumentVersionMediaRequestObject) (gen.GetKnowledgeDocumentVersionMediaResponseObject, error) {
@@ -112,6 +123,6 @@ func (h *KnowledgeHandlers) RestoreKnowledgeDocumentVersion(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return gen.RestoreKnowledgeDocumentVersion200JSONResponse{Body: knowDetailOut(i), Headers: gen.RestoreKnowledgeDocumentVersion200ResponseHeaders{
+	return gen.RestoreKnowledgeDocumentVersion200JSONResponse{Body: h.knowDetailOut(i), Headers: gen.RestoreKnowledgeDocumentVersion200ResponseHeaders{
 		ETag: ETag(i.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }

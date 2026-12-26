@@ -101,7 +101,7 @@ Input: JSON didecode dengan `encoding/json/v2` (`RejectUnknownMembers(true)`) di
 `role`), `divisions` (+ `vision`, `mission`), `division_supervisors`, `teams` (`division_id`),
 `team_members`, `objectives` (`division_id`, `year`, `name`, `description`, `created_by`,
 `deleted_at`), `kpis` (`objective_id`, `name`, `unit`, `baseline`, `target`, `actual_source`,
-`actual` (hanya untuk manual), `direction`, `weight`, `pic_id` nullable), `projects` (`division_id`, `name`, `type`, `status`,
+`direction`, `weight`, `pic_id` nullable), `projects` (`division_id`, `name`, `type`, `status`,
 `start_date`, `finish_date`, `template_id`, `source`, `source_ref`, `created_by`, `deleted_at`),
 `objective_people` dan `project_people` (member/reviewer, + `is_pic` untuk member), `tasks`
 (`division_id`, `kpi_id` nullable, `project_id` nullable, paling banyak satu; `assignee_id` =

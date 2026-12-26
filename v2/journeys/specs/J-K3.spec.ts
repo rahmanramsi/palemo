@@ -1,37 +1,31 @@
 import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
+import { noteAndEvidence, openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { expectActiveNav } from "../lib/shell";
 
 test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff", { as: "PIC KPI (Staff)" });
   const kpi = "Tiket selesai tepat waktu";
   const main = page.getByRole("main");
-  const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
   const valueDifferentEachRun = String(81 + (Math.floor(Date.now() / 1000) % 13));
   let period = "";
 
   await j.step(1, `Dari beranda buka My KPIs, temukan "${kpi}"`, async () => {
-    await j.nav("My KPIs");
-    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
-    await expect(myKpis).toBeVisible();
-    await expect(myKpis.getByRole("link", { name: kpi, exact: true })).toBeVisible();
+    await openMyKpis(j);
+    await expect(main.getByRole("link", { name: kpi, exact: true }).first()).toBeVisible();
   });
 
-  await j.step(2, `Record actual, isi nilai ${valueDifferentEachRun} untuk periode terbuka, simpan`, async () => {
-    await myKpis.getByRole("button", { name: `Record actual for ${kpi}` }).click();
-    const dialog = page.getByRole("dialog", { name: "Record actual" });
-    await expect(dialog).toBeVisible();
-    period = (await dialog.getByRole("combobox", { name: "Period" }).innerText()).trim();
-    expect(period).toMatch(/^[A-Z][a-z]{2} \d{4}$/);
-    await dialog.getByRole("textbox", { name: "Value" }).fill(valueDifferentEachRun);
-    await dialog.getByRole("textbox", { name: "Note" }).fill("JRN realisasi");
-    await dialog.getByRole("button", { name: "Save actual" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByRole("region", { name: "Notifications" }).getByText(new RegExp(`Actual for ${period} saved`)).first()).toBeVisible();
+  await j.step(2, `Isi nilai ${valueDifferentEachRun} dan catatan di baris KPI itu, simpan`, async () => {
+    const entry = await openEntry(page, kpi);
+    period = entry.period;
+    await entry.input.fill(valueDifferentEachRun);
+    await noteAndEvidence(page, kpi, period).click();
+    await entry.row.getByRole("textbox", { name: "Note" }).fill("JRN realisasi");
+    await saveEntries(page, 1);
   });
 
   await j.step(3, "Buka nama KPI (Detail KPI)", async () => {
-    await myKpis.getByRole("link", { name: kpi, exact: true }).click();
+    await main.getByRole("link", { name: kpi, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
   });
 

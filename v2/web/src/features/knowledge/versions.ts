@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { ifMatch } from "@/api/client";
+import { createIdempotencyKey, ifMatch, isConflictError } from "@/api/client";
 import {
   getGetKnowledgeDocumentVersionFileUrl,
+  getGetKnowledgeDocumentVersionOriginalUrl,
   getGetKnowledgeDocumentVersionQueryOptions,
   getListKnowledgeDocumentVersionsQueryKey,
   listKnowledgeDocumentVersions,
@@ -10,8 +11,11 @@ import {
 } from "@/api/generated/endpoints/knowledge/knowledge";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { KnowledgeDocumentVersion } from "@/api/generated/model/knowledgeDocumentVersion";
+import type { KnowledgeOriginalFile } from "@/api/generated/model/knowledgeOriginalFile";
 import { documentFileName } from "@/features/knowledge/document";
+import { contentMark } from "@/features/knowledge/editor/use-document-session";
 import {
+  fetchLatestKnowledge,
   invalidateKnowledgeLists,
   invalidateKnowledgeVersions,
   storeKnowledge,
@@ -48,24 +52,43 @@ export function useKnowledgeVersion(knowledgeId: string, versionId: string | und
 
 export function downloadKnowledgeVersion(
   item: Pick<KnowledgeDetail, "id" | "title">,
-  version: Pick<KnowledgeDocumentVersion, "id" | "number" | "media_type">,
+  version: Pick<KnowledgeDocumentVersion, "id" | "number">,
 ) {
-  const extension = version.media_type.includes("macroEnabled") ? "docm" : "docx";
   return downloadFile(
     getGetKnowledgeDocumentVersionFileUrl(item.id, version.id),
-    documentFileName(`${item.title} v${version.number}`, extension),
+    documentFileName(`${item.title} v${version.number}`),
+  );
+}
+
+export function downloadOriginalFile(
+  item: Pick<KnowledgeDetail, "id" | "title">,
+  versionId: string,
+  original: KnowledgeOriginalFile,
+) {
+  const extension = original.media_type.includes("macroEnabled") ? "docm" : "docx";
+  return downloadFile(
+    getGetKnowledgeDocumentVersionOriginalUrl(item.id, versionId),
+    documentFileName(item.title, extension),
   );
 }
 
 export async function restoreKnowledgeVersion(
   queryClient: QueryClient,
-  item: Pick<KnowledgeDetail, "id" | "version">,
+  item: KnowledgeDetail,
   versionId: string,
   idempotencyKey: string,
 ) {
-  const next = await restoreKnowledgeDocumentVersion(item.id, versionId, {
-    "Idempotency-Key": idempotencyKey,
-    "If-Match": ifMatch(item.version),
+  const restoreFrom = (version: number, key: string) =>
+    restoreKnowledgeDocumentVersion(item.id, versionId, {
+      "Idempotency-Key": key,
+      "If-Match": ifMatch(version),
+    });
+  const next = await restoreFrom(item.version, idempotencyKey).catch(async (error: unknown) => {
+    if (!isConflictError(error)) throw error;
+    const now = await fetchLatestKnowledge(queryClient, item.id).catch(() => null);
+    const opened = contentMark(item);
+    if (now === null || opened === "" || contentMark(now) !== opened) throw error;
+    return restoreFrom(now.version, createIdempotencyKey());
   });
   storeKnowledge(queryClient, next);
   void invalidateKnowledgeLists(queryClient);

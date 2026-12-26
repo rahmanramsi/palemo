@@ -37,14 +37,24 @@ func checkinAudit(freqAtWrite kpiperiod.Frequency, periodStart time.Time, value 
 	return audit.Fields{"checkin": f}
 }
 
+type checkinAuthorizer func(locked q.GetKpiRow, year int) (authz.Resource, error)
+
 type checkinKPI struct {
 	ID, ObjectiveID  uuid.UUID
 	Year             int
 	Frequency        kpiperiod.Frequency
 	EvidenceRequired bool
+	Resource         authz.Resource
 }
 
-func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, authorizeAfterLocking func(locked q.GetKpiRow, year int) error) (checkinKPI, error) {
+func (k checkinKPI) requireOpenPeriod(ctx context.Context, periodStart, today time.Time) error {
+	r := k.Resource
+	pd, ok := kpiperiod.PeriodOf(k.Frequency, periodStart)
+	r.PastYear = !ok || !kpiperiod.OpenForActuals(k.Frequency, k.Year, pd, today)
+	return authz.Require(ctx, authz.ActionKpiUpdateActual, r)
+}
+
+func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, authorizeAfterLocking checkinAuthorizer) (checkinKPI, error) {
 	g, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: tenantID, ID: kpiID})
 	if err != nil {
 		return checkinKPI{}, notFoundIfNoRows(err)
@@ -57,16 +67,19 @@ func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUI
 	if err != nil {
 		return checkinKPI{}, notFoundIfNoRows(err)
 	}
+	var res authz.Resource
 	if authorizeAfterLocking != nil {
 		locked, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: tenantID, ID: kpiID})
 		if err != nil {
 			return checkinKPI{}, notFoundIfNoRows(err)
 		}
-		if err := authorizeAfterLocking(locked, int(year)); err != nil {
+		if res, err = authorizeAfterLocking(locked, int(year)); err != nil {
 			return checkinKPI{}, err
 		}
 	}
-	return checkinKPIOf(l, int(year))
+	k, err := checkinKPIOf(l, int(year))
+	k.Resource = res
+	return k, err
 }
 
 func checkinKPIOf(l q.LockKpiForCheckinRow, year int) (checkinKPI, error) {
@@ -89,7 +102,7 @@ func checkValueNote(value float64, note *string) (float64, error) {
 	return Round4(value), v.OrNil()
 }
 
-func upsertCheckin(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.Time, authorize func(locked q.GetKpiRow, year int) error) (Checkin, bool, error) {
+func upsertCheckin(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.Time, authorize checkinAuthorizer) (Checkin, bool, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Checkin{}, false, err
@@ -102,6 +115,11 @@ func upsertCheckin(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.T
 	k, err := lockCheckinKPI(ctx, qq, p.TenantID, in.KpiID, authorize)
 	if err != nil {
 		return Checkin{}, false, err
+	}
+	if authorize != nil {
+		if err := k.requireOpenPeriod(ctx, in.PeriodStart, today); err != nil {
+			return Checkin{}, false, err
+		}
 	}
 	id, created, before, after, err := writeCheckin(ctx, qq, p, k, in, today)
 	if err != nil {
@@ -141,6 +159,9 @@ func writeCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, k check
 	created = errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !created {
 		return id, false, nil, nil, err
+	}
+	if !created && in.CreateOnly {
+		return id, false, nil, nil, errCheckinExists
 	}
 	if created {
 		if id, err = qq.InsertKpiCheckin(ctx, q.InsertKpiCheckinParams{TenantID: p.TenantID, KpiID: k.ID, PeriodStart: start,
@@ -280,21 +301,20 @@ func finishCheckinWrite(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID 
 	return Checkin{}, apperr.ErrNotFound
 }
 
-func (s *Service) authorizeCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID, today time.Time) (func(q.GetKpiRow, int) error, error) {
+func (s *Service) authorizeCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID, today time.Time) (checkinAuthorizer, error) {
 	g, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: p.TenantID, ID: kpiID})
 	if err != nil {
 		return nil, notFoundIfNoRows(err)
 	}
-	res := s.kpiRes(p, g, today)
-	if err := authz.Require(ctx, authz.ActionKpiUpdateActual, res); err != nil {
+	authorizeWithoutCapturingQueries := func(row q.GetKpiRow, year int) (authz.Resource, error) {
+		r := s.kpiRes(p, row, today)
+		r.PastYear = !kpiperiod.AnyOpenForActuals(kpiperiod.Frequency(row.Frequency), year, today)
+		return r, authz.Require(ctx, authz.ActionKpiUpdateActual, r)
+	}
+	if _, err := authorizeWithoutCapturingQueries(g, int(g.ObjectiveYear)); err != nil {
 		return nil, err
 	}
-	reauthorizeOnLockedRowWithoutCapturingQueries := func(locked q.GetKpiRow, year int) error {
-		r := s.kpiRes(p, locked, today)
-		r.PastYear = progress.IsPastYear(year, today)
-		return authz.Require(ctx, authz.ActionKpiUpdateActual, r)
-	}
-	return reauthorizeOnLockedRowWithoutCapturingQueries, nil
+	return authorizeWithoutCapturingQueries, nil
 }
 
 func (s *Service) ListCheckins(ctx context.Context, kpiID uuid.UUID) ([]Checkin, error) {
@@ -372,6 +392,9 @@ func (s *Service) UpdateCheckin(ctx context.Context, kpiID, checkinID uuid.UUID,
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
+		if err := k.requireOpenPeriod(ctx, cur.PeriodStart.Time, today); err != nil {
+			return err
+		}
 		if err := checkVersion(version, cur.Version); err != nil {
 			return err
 		}
@@ -418,6 +441,9 @@ func (s *Service) DeleteCheckin(ctx context.Context, kpiID, checkinID uuid.UUID,
 		cur, err := qq.GetKpiCheckin(ctx, q.GetKpiCheckinParams{TenantID: p.TenantID, ID: checkinID, KpiID: kpiID})
 		if err != nil {
 			return notFoundIfNoRows(err)
+		}
+		if err := k.requireOpenPeriod(ctx, cur.PeriodStart.Time, today); err != nil {
+			return err
 		}
 		if err := checkVersion(version, cur.Version); err != nil {
 			return err

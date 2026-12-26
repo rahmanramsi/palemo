@@ -9,7 +9,10 @@
 *.test
 *.out
 coverage.*
-# Wordcraft web editor (scripts/fetch-wordcraft.sh; ~200 MB, never commit)
+# Leftover download of the former Wordcraft editor (~200 MB); safe to delete
 /.wordcraft/
 # go build ./cmd/api output
 /api
+# Document editor built from its own repository (web/scripts/canvas-editor/install.sh; never commit)
+/.canvas-editor/
+/.canvas-editor.new/

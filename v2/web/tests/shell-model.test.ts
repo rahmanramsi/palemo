@@ -4,10 +4,12 @@ import type { Me } from "../src/api/generated/model/me";
 import type { MePermissions } from "../src/api/generated/model/mePermissions";
 import {
   activeItemsOf,
+  anythingWaiting,
   badgeCountOf,
   badgeText,
   bootHintOf,
   drawerPanelOf,
+  hasRailItem,
   hasWork,
   homeFor,
   inlinePanelOf,
@@ -163,11 +165,11 @@ describe("rail items per role (ADR 0050)", () => {
 
   test("Supervisor", () => {
     expect(rail(supervisor)).toEqual({
-      main: ["division", "reviews", "tasks", "my-kpis"],
+      main: ["tasks", "reviews", "my-kpis", "division"],
       more: ["overview", "workload", "knowledge"],
       installation: [],
     });
-    expect(homeOf(supervisor)).toBe("/division");
+    expect(homeOf(supervisor)).toBe("/tasks");
   });
 
   test("Manager", () => {
@@ -502,7 +504,7 @@ describe("rail top", () => {
 
 describe("badges", () => {
   test("reviews and inbox counts", () => {
-    const counts = { pendingReviews: 3, inboxUnread: 120 };
+    const counts = { pendingReviews: 3, inboxUnread: 120, actualsToFill: 0 };
     expect(badgeCountOf("reviews", counts)).toBe(3);
     expect(badgeCountOf("inbox", counts)).toBe(120);
     expect(badgeCountOf("tasks", counts)).toBe(0);
@@ -615,5 +617,58 @@ describe("bootHintOf", () => {
     ).toBe("manager:01");
     expect(bootHintOf(staff)).toBe("staff:01");
     expect(bootHintOf(noDivision)).toBe("staff:00");
+  });
+});
+
+describe("landing (ADR 0069)", () => {
+  const supervisorElsewhere = viewer({
+    tenant_role: null,
+    memberships: [{ division_id: "a", role: "supervisor" }],
+    active_division_id: "b",
+  });
+
+  test("a supervisor who is not a member of the active division lands on the start page", () => {
+    expect(homeOf(supervisorElsewhere)).toBe("/");
+  });
+
+  test("a supervisor who is only staff in the active division lands on Tasks", () => {
+    const user = viewer({
+      tenant_role: null,
+      memberships: [
+        { division_id: "a", role: "supervisor" },
+        { division_id: "b", role: "staff" },
+      ],
+      active_division_id: "b",
+    });
+    expect(homeOf(user)).toBe("/tasks");
+  });
+
+  test("whoever lands on Tasks has the Tasks item", () => {
+    for (const v of [staff, supervisor, manager, adminMember, admin, noDivision]) {
+      if (homeOf(v) === "/tasks") expect(hasRailItem(v, "tasks")).toBe(true);
+    }
+  });
+});
+
+describe("what is waiting (ADR 0069)", () => {
+  const nothing = { pendingReviews: 0, inboxUnread: 0, actualsToFill: 0 };
+
+  test("My KPIs carries the number of actuals to fill in", () => {
+    expect(badgeCountOf("my-kpis", { ...nothing, actualsToFill: 4 })).toBe(4);
+    expect(badgeCountOf("tasks", { ...nothing, actualsToFill: 4 })).toBe(0);
+  });
+
+  test("the number belongs to everyone with the My KPIs item, managers included", () => {
+    for (const v of [staff, supervisor, manager, adminMember]) {
+      expect(hasRailItem(v, "my-kpis")).toBe(true);
+    }
+    for (const v of [admin, noDivision]) expect(hasRailItem(v, "my-kpis")).toBe(false);
+  });
+
+  test("any one source is enough, and nothing left means no dot", () => {
+    expect(anythingWaiting(nothing)).toBe(false);
+    expect(anythingWaiting({ ...nothing, pendingReviews: 1 })).toBe(true);
+    expect(anythingWaiting({ ...nothing, inboxUnread: 1 })).toBe(true);
+    expect(anythingWaiting({ ...nothing, actualsToFill: 1 })).toBe(true);
   });
 });

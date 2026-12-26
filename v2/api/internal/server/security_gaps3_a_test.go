@@ -33,24 +33,24 @@ func TestGaps3NeedsCheckinOnlyCheckinKpis(t *testing.T) {
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	div := f.seedDivision(t, f.tenant, "Ops")
 	obj := f.seedObjective(t, f.tenant, div, f.admin, today.Year(), "O")
-	ckMon, manMon, ckScored := f.seedKPI(t, f.tenant, div, obj, f.admin, nil), f.seedKPI(t, f.tenant, div, obj, f.admin, nil),
+	ckMon, taskMon, ckScored := f.seedKPI(t, f.tenant, div, obj, f.admin, nil), f.seedKPI(t, f.tenant, div, obj, f.admin, nil),
 		f.seedKPI(t, f.tenant, div, obj, f.admin, nil)
 	f.exec(t, f.tenant, `UPDATE kpis SET target = NULL, actual_source = 'checkins', frequency = 'monthly' WHERE id = $1`, ckMon)
-	f.exec(t, f.tenant, `UPDATE kpis SET target = NULL, frequency = 'monthly' WHERE id = $1`, manMon)
+	f.exec(t, f.tenant, `UPDATE kpis SET target = NULL, actual_source = 'tasks_done', frequency = 'monthly' WHERE id = $1`, taskMon)
 	f.exec(t, f.tenant, `UPDATE kpis SET actual_source = 'checkins', frequency = 'monthly' WHERE id = $1`, ckScored)
-	f.exec(t, f.tenant, `UPDATE kpis SET created_at = make_date($2, 1, 1) WHERE id = ANY($1)`, []uuid.UUID{ckMon, manMon, ckScored}, today.Year())
+	f.exec(t, f.tenant, `UPDATE kpis SET created_at = make_date($2, 1, 1) WHERE id = ANY($1)`, []uuid.UUID{ckMon, taskMon, ckScored}, today.Year())
 
-	for k, want := range map[uuid.UUID]bool{ckMon: true, ckScored: true, manMon: false} {
+	for k, want := range map[uuid.UUID]bool{ckMon: true, ckScored: true, taskMon: false} {
 		if p := getKpiNeed(t, h, f.cookie, k); p.NeedsCheckin != want || p.CheckinOverdue != want {
 			t.Errorf("KPI %s needs_checkin=%v overdue=%v, want %v", k, p.NeedsCheckin, p.CheckinOverdue, want)
 		}
 	}
 	yes := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&needs_checkin=true", f.cookie, "")))
 	no := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&needs_checkin=false", f.cookie, "")))
-	if !slices.Contains(yes, ckMon.String()) || !slices.Contains(yes, ckScored.String()) || slices.Contains(yes, manMon.String()) {
+	if !slices.Contains(yes, ckMon.String()) || !slices.Contains(yes, ckScored.String()) || slices.Contains(yes, taskMon.String()) {
 		t.Errorf("needs_checkin=true = %v", yes)
 	}
-	if !slices.Contains(no, manMon.String()) || slices.Contains(no, ckMon.String()) {
+	if !slices.Contains(no, taskMon.String()) || slices.Contains(no, ckMon.String()) {
 		t.Errorf("needs_checkin=false = %v", no)
 	}
 }

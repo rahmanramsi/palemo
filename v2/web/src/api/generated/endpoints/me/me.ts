@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -42,6 +42,10 @@ import type {
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
+
+import type {
+  ActualsToFillCount
+} from '../../model/actualsToFillCount.ts';
 
 import type {
   ArchiveMyNotificationsParams
@@ -82,6 +86,10 @@ import type {
 import type {
   ForbiddenResponse
 } from '../../model/forbiddenResponse.ts';
+
+import type {
+  GetMyActualsToFillCountParams
+} from '../../model/getMyActualsToFillCountParams.ts';
 
 import type {
   GetMySnoozeParams
@@ -1159,7 +1167,7 @@ export const getGetMyUnreadNotificationCountUrl = (params: GetMyUnreadNotificati
 }
 
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export const getMyUnreadNotificationCount = async (params: GetMyUnreadNotificationCountParams,
@@ -1209,7 +1217,7 @@ export type GetMyUnreadNotificationCountQueryError = ErrorType<void | InvalidCur
 
 
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1224,7 +1232,7 @@ export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeo
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1239,7 +1247,7 @@ export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeo
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1248,7 +1256,7 @@ export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeo
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1258,6 +1266,126 @@ export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeo
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMyUnreadNotificationCountQueryOptions(params,headers,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetMyActualsToFillCountUrl = (params: GetMyActualsToFillCountParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/kpis/actuals-to-fill-count?${stringifiedParams}` : `/api/v1/me/kpis/actuals-to-fill-count`
+}
+
+/**
+ * Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin.
+ * @summary Number of KPI periods the caller has to fill in the active division
+ */
+export const getMyActualsToFillCount = async (params: GetMyActualsToFillCountParams, options?: Parameters<typeof apiFetch>[1]): Promise<ActualsToFillCount> => {
+
+  return apiFetch<ActualsToFillCount>(getGetMyActualsToFillCountUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyActualsToFillCountQueryKey = (params?: GetMyActualsToFillCountParams,) => {
+    return [
+    `/api/v1/me/kpis/actuals-to-fill-count`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMyActualsToFillCountQueryOptions = <TData = Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: GetMyActualsToFillCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyActualsToFillCountQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyActualsToFillCount>>> = ({ signal }) => getMyActualsToFillCount(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyActualsToFillCountQueryResult = NonNullable<Awaited<ReturnType<typeof getMyActualsToFillCount>>>
+export type GetMyActualsToFillCountQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin.
+ * @summary Number of KPI periods the caller has to fill in the active division
+ */
+export function useGetMyActualsToFillCount<TData = Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyActualsToFillCountParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyActualsToFillCount>>,
+          TError,
+          Awaited<ReturnType<typeof getMyActualsToFillCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin.
+ * @summary Number of KPI periods the caller has to fill in the active division
+ */
+export function useGetMyActualsToFillCount<TData = Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyActualsToFillCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyActualsToFillCount>>,
+          TError,
+          Awaited<ReturnType<typeof getMyActualsToFillCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin.
+ * @summary Number of KPI periods the caller has to fill in the active division
+ */
+export function useGetMyActualsToFillCount<TData = Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyActualsToFillCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin.
+ * @summary Number of KPI periods the caller has to fill in the active division
+ */
+export function useGetMyActualsToFillCount<TData = Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyActualsToFillCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyActualsToFillCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyActualsToFillCountQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { useStore, type AnyFieldApi } from "@tanstack/react-form";
+import type { ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -66,7 +67,7 @@ export function ProjectDateField({
   required?: boolean;
   label: string;
   min?: string | undefined;
-  description?: string;
+  description?: ReactNode;
   enterKeyHint?: "done" | "next";
 }) {
   const value = useText(field);

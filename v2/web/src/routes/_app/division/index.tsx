@@ -25,7 +25,7 @@ const searchSchema = listSearchSchema({
   mission: uuid,
   new: optionalEnum(["objective"]),
   edit: uuid,
-  about: optionalEnum(["mission", "vision"]),
+  about: optionalEnum(["mission", "vision", "division"]),
   editMission: uuid,
   from: originSearchParam,
 });

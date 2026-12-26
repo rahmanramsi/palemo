@@ -30,7 +30,7 @@ type comment struct {
 }
 
 var (
-	skippedDirs = []string{".git", ".bin", "bin", ".wordcraft", "node_modules", "research"}
+	skippedDirs = []string{".git", ".bin", "bin", ".canvas-editor", "node_modules", "research"}
 
 	generatedSnapshots = []string{"api-contract/openapi.baseline.yaml"}
 

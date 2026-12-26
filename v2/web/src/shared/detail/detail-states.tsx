@@ -2,7 +2,6 @@ import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link, type LinkOptions } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { useSession } from "@/app/session";
 import { areasFor, homeFor } from "@/app/shell/shell-model";
@@ -23,8 +22,6 @@ export function DetailHeaderSkeleton({
   meta = true,
   facts = 4,
   objectName,
-  context,
-  intro,
   actions = false,
   metaLinesOnPhone = 1,
 }: {
@@ -32,8 +29,6 @@ export function DetailHeaderSkeleton({
   meta?: boolean;
   facts?: number;
   objectName?: string | undefined;
-  context?: ReactNode;
-  intro?: ReactNode;
   actions?: SkeletonActions;
   metaLinesOnPhone?: 1 | 2;
 }) {
@@ -77,7 +72,6 @@ export function DetailHeaderSkeleton({
               ) : null}
             </div>
           ) : null}
-          {context ? <div className="pt-1">{context}</div> : null}
         </div>
         {actions ? (
           <div
@@ -105,7 +99,6 @@ export function DetailHeaderSkeleton({
           ))}
         </div>
       ) : null}
-      {intro}
     </div>
   );
 }

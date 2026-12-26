@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -26,18 +26,18 @@
  */
 
 /**
- * A picture embedded in the document (PNG, JPEG, GIF or WebP only; SVG, EMF, WMF and other formats, linked/external pictures and pictures whose bytes are missing are skipped, no block is emitted). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text.
+ * A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text.
  */
 export interface KnowledgeReadingImage {
   /**
-     * File name of the picture inside the package (`word/media/<name>`), e.g. `image1.png`.
-     * @minLength 1
-     * @maxLength 128
-     * @pattern ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$
+     * Name of the stored picture (`KnowledgeDocumentMedia.name`).
+     * @minLength 36
+     * @maxLength 37
+     * @pattern ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
      */
   name: string;
   /**
-     * Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}?v=<first 16 hex of document.sha256>` (`getKnowledgeDocumentMedia`). Built on every read, so it always matches the current document; use it as given. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`, no `v`).
+     * Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).
      * @maxLength 512
      */
   src: string;
@@ -48,7 +48,7 @@ export interface KnowledgeReadingImage {
      */
   alt: string | null;
   /**
-     * Displayed width in CSS pixels from the document layout (EMU ÷ 9525, rounded); null when unknown.
+     * Displayed width in CSS pixels from the document layout; null when unknown.
      * @minimum 1
      * @maximum 20000
      * @nullable

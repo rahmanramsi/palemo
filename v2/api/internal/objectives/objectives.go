@@ -32,7 +32,6 @@ const (
 	CodeKpiLimitReached         = "kpi_limit_reached"
 	CodeKpiWeightsNot100        = "kpi_weights_not_100"
 	CodeKpiWeightsIncomplete    = "kpi_weights_incomplete"
-	CodeKpiActualReadOnly       = "kpi_actual_read_only"
 	CodeKpiTargetEqualsBaseline = "kpi_target_equals_baseline"
 	CodeKpiSumBaselineNotZero   = "kpi_sum_baseline_not_zero"
 	CodePicNotInDivision        = "pic_not_in_division"
@@ -65,30 +64,31 @@ type Assignment struct {
 }
 
 type KPI struct {
-	ID          uuid.UUID
-	ObjectiveID uuid.UUID
-	DivisionID  uuid.UUID
-	Name        string
-	Unit        string
-	Baseline    *float64
-	Target      *float64
-	Direction   progress.Direction
-	Weight      int32
-	PicID       *uuid.UUID
-	PicName     string
-	PICs        []KpiPic
-	PastYear    bool
-	Source      progress.Source
-	Actual      *float64
-	Achievement *float64
-	Risk        progress.Risk
-	TasksDone   int32
-	TasksTotal  int32
-	Position    int32
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	HasTasks    *bool
+	ID            uuid.UUID
+	ObjectiveID   uuid.UUID
+	DivisionID    uuid.UUID
+	Name          string
+	Unit          string
+	Baseline      *float64
+	Target        *float64
+	Direction     progress.Direction
+	Weight        int32
+	PicID         *uuid.UUID
+	PicName       string
+	PICs          []KpiPic
+	PastYear      bool
+	ActualsClosed bool
+	Source        progress.Source
+	Actual        *float64
+	Achievement   *float64
+	Risk          progress.Risk
+	TasksDone     int32
+	TasksTotal    int32
+	Position      int32
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	HasTasks      *bool
 
 	Year              int
 	Frequency         kpiperiod.Frequency
@@ -108,6 +108,7 @@ type KPI struct {
 type PeriodValue struct {
 	Period       kpiperiod.Period
 	Completed    bool
+	Closed       bool
 	Checkin      *Checkin
 	Expected     *float64
 	ActualToDate *float64
@@ -217,7 +218,7 @@ func kpiFrom(r kpiRow, year int, today time.Time, loc *time.Location) KPI {
 		Baseline: baseline, Target: target, Direction: progress.Direction(r.Direction),
 		Weight: r.Weight, PicID: r.PicID, Source: src, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Position: r.Position, Version: r.Version, CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(),
-		PastYear: progress.IsPastYear(year, today), Year: year, Frequency: freq, Aggregation: agg,
+		PastYear: progress.IsPastYear(year, today), ActualsClosed: !kpiperiod.AnyOpenForActuals(freq, year, today), Year: year, Frequency: freq, Aggregation: agg,
 		Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly, EvidenceRequired: r.EvidenceRequired, Monitoring: progress.Monitoring(r.TrackingOnly, target),
 	}
 	if src == SourceCheckins {
@@ -241,7 +242,7 @@ func kpiFrom(r kpiRow, year int, today time.Time, loc *time.Location) KPI {
 	} else if cur, ok := kpiperiod.Current(freq, year, today); ok {
 		k.Checkin.Current = &cur
 	}
-	k.Actual = progress.ActualOf(src, numPtr(r.Actual), int(r.TasksDone), int(r.TasksTotal), ckActual)
+	k.Actual = progress.ActualOf(src, int(r.TasksDone), int(r.TasksTotal), ckActual)
 	k.Achievement = progress.KPIAchievementOf(baseline, target, k.Actual)
 	k.Risk = progress.KPIRiskOf(k.Achievement, year, today, k.Monitoring, src, agg, freq)
 	if r.Unit.Valid {

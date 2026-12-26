@@ -1,26 +1,22 @@
 import { expect, test } from "../lib/journey";
+import { noteAndEvidence, openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { cameraPhotoFile, chooseFiles, pdfFile } from "../lib/files";
 
 test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j, page }) => {
   await j.login("staff", { as: "PIC KPI (Staff)" });
   const kpi = "Inspeksi keselamatan dilakukan";
   const main = page.getByRole("main");
-  const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
-  const dialog = page.getByRole("dialog", { name: "Record actual" });
-  const evidence = dialog.locator('section[data-slot="checkin-evidence"]');
+  const evidence = main.locator('section[data-slot="checkin-evidence"]');
   const link = `https://example.test/${j.uid("laporan-k10").toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
   const file = "Berita acara inspeksi.pdf";
   const photoName = "Foto inspeksi lapangan.jpg";
-  let period = "";
 
-  await j.step(1, `Dari beranda buka My KPIs › Record actual untuk "${kpi}"`, async () => {
-    await j.nav("My KPIs");
-    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
-    await myKpis.getByRole("button", { name: `Record actual for ${kpi}` }).click();
-    await expect(dialog).toBeVisible();
-    period = (await dialog.getByRole("combobox", { name: "Period" }).innerText()).trim();
-    await dialog.getByRole("textbox", { name: "Value" }).fill("4");
-    await expect(evidence.getByRole("heading", { name: "Evidence" }).or(evidence.getByText("Evidence", { exact: true })).first()).toBeVisible();
+  await j.step(1, `Dari beranda buka My KPIs, isi "${kpi}" dan buka Note and evidence`, async () => {
+    await openMyKpis(j);
+    const entry = await openEntry(page, kpi);
+    await entry.input.fill("4");
+    await noteAndEvidence(page, kpi, entry.period).click();
+    await expect(evidence.getByText("Evidence", { exact: true }).first()).toBeVisible();
   });
 
   await j.step(2, "Evidence › Add link: isi tautan laporan", async () => {
@@ -45,14 +41,12 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
     await expect(evidence.getByText(photoName)).toBeVisible({ timeout: 60_000 });
   });
 
-  await j.step(5, "Save actual", async () => {
-    await dialog.getByRole("button", { name: "Save actual" }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
-    await expect(page.getByRole("region", { name: "Notifications" }).getByText(new RegExp(`Actual for ${period} saved`)).first()).toBeVisible();
+  await j.step(5, "Save 1 actual", async () => {
+    await saveEntries(page, 1);
   });
 
   await j.step(6, "Buka KPI › riwayat periode › 3 evidence items: tautan, berkas, dan foto", async () => {
-    await myKpis.getByRole("link", { name: kpi, exact: true }).click();
+    await main.getByRole("link", { name: kpi, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     const toggle = main.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
     await toggle.scrollIntoViewIfNeeded();

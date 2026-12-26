@@ -1,9 +1,13 @@
 # Deploy biner tunggal
 
-Satu biner API Palemo v2 menyajikan API, aplikasi web, dan editor Wordcraft dari satu origin. Panduan ini
+Satu biner API Palemo v2 menyajikan API, aplikasi web, dan file editor dokumen dari satu origin. Panduan ini
 menjelaskan cara membangun biner produksi, menjaga biner itu tanpa login dev, dan menguji penyajian web.
 
 ## Bangun biner produksi
+
+Bila database berisi dokumen dari sebelum migrasi `000087`, cadangkan database dan bucket sebelum
+menerapkan migrasi. Migrasi itu menghapus isi dokumen lama; lihat
+[Dokumen lama dihapus oleh `000087`](object-storage.md#dokumen-lama-dihapus-oleh-000087).
 
 Jalankan langkah berikut:
 
@@ -23,8 +27,12 @@ Jalankan langkah berikut:
    untuk `POST /api/v1/auth/dev-login`.
 
 3. Jalankan `bin/api` dengan `APP_ENV=production` dan variabel di [Konfigurasi API](../reference/api-config.md).
-   `WEB_DIST_DIR` (default `../web/dist`) relatif terhadap direktori kerja. `WORDCRAFT_DIR` menunjuk rilis
-   editor; lihat [Siapkan editor Wordcraft](wordcraft-editor.md).
+   `WEB_DIST_DIR` (default `../web/dist`) relatif terhadap direktori kerja. Pasang editor
+   dokumen di `PALEMO_CANVAS_EDITOR_DIR` lebih dulu; tanpa file itu API berhenti saat start. Lihat
+   [Siapkan editor dokumen](document-editor.md).
+
+4. Beri proses API memori minimal 1,5 GB dan isi `GOMEMLIMIT` di bawah batas itu, mis.
+   `GOMEMLIMIT=1200MiB`. Alasannya ada di [Memori server](document-editor.md#memori-server).
 
 ## Jaga biner produksi tanpa login dev
 
@@ -79,4 +87,4 @@ Perilaku penyajian adalah sebagai berikut:
   keluar dari direktori itu. `index.html` dimuat ulang bila waktu modifikasinya di disk berubah.
 
 Untuk hot reload, pakai server dev Vite (`cd ../web && bun run dev`), yang meneruskan `/api` dan
-`/editor` ke API.
+`/canvas-editor` ke API.

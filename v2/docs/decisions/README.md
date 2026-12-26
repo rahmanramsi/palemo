@@ -20,7 +20,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0013](0013-logging-dengan-slog.md) | Logging dengan `log/slog` | Diterima |
 | [0014](0014-background-job-dengan-river.md) | Background job dengan River | Diterima, belum diterapkan |
 | [0015](0015-lingkup-v1.md) | Lingkup v1 | Diterima |
-| [0016](0016-struktur-kerja-divisi-objective-kpi-task.md) | Struktur kerja: divisi, objective, KPI, dan task | Diterima, diganti sebagian oleh 0053, 0055, dan 0058 |
+| [0016](0016-struktur-kerja-divisi-objective-kpi-task.md) | Struktur kerja: divisi, objective, KPI, dan task | Diterima, diganti sebagian oleh 0053, 0055, 0058, dan 0068 |
 | [0017](0017-standar-api-rest.md) | Standar API REST | Diterima, diganti sebagian oleh 0058 |
 | [0018](0018-pengerasan-api.md) | Pengerasan API dari riset | Diterima, diganti sebagian oleh 0049 |
 | [0019](0019-api-hanya-tes-keamanan-inti.md) | API hanya punya tes keamanan inti | Diterima |
@@ -39,8 +39,8 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0032](0032-kode-orval-di-commit.md) | Kode hasil Orval di-commit | Diterima |
 | [0033](0033-skill-sebagai-patokan-kerja-ui.md) | Skill sebagai patokan kerja UI | Diterima |
 | [0034](0034-papan-task-sebagai-tampilan-daftar-task.md) | Papan task sebagai tampilan kedua daftar task | Diterima, diganti sebagian oleh 0037, 0040, 0056, dan 0058 |
-| [0035](0035-kpi-saya-halaman-sendiri-dan-daftar-task-satu-kolom.md) | KPI saya sebagai halaman sendiri dan daftar task satu kolom | Diterima, diganti sebagian oleh 0040, 0050, 0055, dan 0058 |
-| [0036](0036-dokumen-knowledge-langsung-di-editor.md) | Dokumen knowledge langsung terbuka di editor | Diterima, diganti sebagian oleh 0058 |
+| [0035](0035-kpi-saya-halaman-sendiri-dan-daftar-task-satu-kolom.md) | KPI saya sebagai halaman sendiri dan daftar task satu kolom | Diterima, diganti sebagian oleh 0040, 0050, 0055, 0058, dan 0066 |
+| [0036](0036-dokumen-knowledge-langsung-di-editor.md) | Dokumen knowledge langsung terbuka di editor | Diterima, diganti sebagian oleh 0058 dan 0064 |
 | [0037](0037-review-opsional-dan-urutan-papan-task.md) | Review opsional dan urutan kartu di papan task | Diterima, diganti sebagian oleh 0048, 0058, 0059, dan 0062 |
 | [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md) | Kartu cepat, label, kolom kustom, dan arsip di papan task | Diterima, diganti sebagian oleh 0053, 0055, 0056, dan 0059 |
 | [0039](0039-filter-urutan-task-di-daftar-dan-papan.md) | Filter dan urutan task yang sama di daftar dan papan | Diterima, diganti sebagian oleh 0040 dan 0056 |
@@ -54,20 +54,26 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0047](0047-digest-feedback-bukti-wajib-dan-pengikut.md) | Digest tim, feedback realisasi, bukti wajib, dan pengikut task | Diterima |
 | [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md) | Papan task bebas dan review yang tidak menahan pekerjaan | Diterima, diganti sebagian oleh 0053, 0059, dan 0062 |
 | [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md) | Divisi sebagai workspace dengan role per workspace | Diterima, diganti sebagian oleh 0058 |
-| [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) | Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel | Diterima, diganti sebagian oleh 0058 |
+| [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) | Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel | Diterima, diganti sebagian oleh 0058 dan 0069 |
 | [0051](0051-blok-work-dan-kotak-masuk.md) | Blok Work dan Kotak masuk | Diterima, diganti sebagian oleh 0058 dan 0061 |
 | [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md) | Sematkan, ikuti, tunda, dan urungkan | Diterima, diganti sebagian oleh 0058 dan 0060 |
 | [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md) | Status Backlog, Terhambat, dan Ditolak gabungan | Diterima, diganti sebagian oleh 0058 |
 | [0054](0054-nomor-task-dan-prefix-divisi.md) | Nomor task dan prefix divisi | Diterima, diganti sebagian oleh 0058 |
 | [0055](0055-sub-task-menggantikan-checklist.md) | Sub-task menggantikan checklist | Diterima, diganti sebagian oleh 0058 |
-| [0056](0056-papan-dan-kartu.md) | Papan dan kartu | Diterima |
-| [0057](0057-peta-tujuan-divisi.md) | Peta tujuan divisi | Diterima |
-| [0058](0058-dua-belas-pemangkasan-fitur.md) | Empat belas pemangkasan fitur | Diterima, diganti sebagian oleh 0060, 0061, dan 0062 |
+| [0056](0056-papan-dan-kartu.md) | Papan dan kartu | Diterima, diganti sebagian oleh 0069 |
+| [0057](0057-peta-tujuan-divisi.md) | Peta tujuan divisi | Diterima, diganti sebagian oleh 0065 |
+| [0058](0058-dua-belas-pemangkasan-fitur.md) | Empat belas pemangkasan fitur | Diterima, diganti sebagian oleh 0060, 0061, 0062, dan 0065 |
 | [0059](0059-anggota-divisi-boleh-mengubah-task.md) | Anggota divisi boleh mengubah task di divisinya | Diterima, diganti sebagian oleh 0062 |
 | [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md) | Mengubah task langsung di Detail task dan memutuskan review di sana | Diterima, diganti sebagian oleh 0062 dan 0063 |
 | [0061](0061-informasi-tampil-hanya-bila-berguna.md) | Informasi tampil hanya bila berguna | Diterima, diganti sebagian oleh 0063 |
 | [0062](0062-perlu-review-hanya-di-task.md) | Perlu review hanya diatur di task | Diterima |
 | [0063](0063-susunan-detail-task.md) | Susunan Detail task | Diterima |
+| [0064](0064-canvas-editor-menggantikan-wordcraft.md) | canvas-editor menggantikan Wordcraft | Diterima |
+| [0065](0065-halaman-divisi-berpusat-pada-misi.md) | Halaman Divisi berpusat pada misi | Diterima |
+| [0066](0066-kpi-saya-sebagai-lembar-isian.md) | KPI saya sebagai lembar isian | Diterima, diganti sebagian oleh 0069 |
+| [0067](0067-nilai-akhir-divisi-dengan-proyek.md) | Nilai akhir divisi: KPI ditambah proyek | Diterima |
+| [0068](0068-tanpa-sumber-manual-pada-kpi.md) | Tanpa sumber Manual pada KPI | Diterima |
+| [0069](0069-halaman-awal-tanpa-dashboard.md) | Halaman awal tanpa dashboard | Diterima |
 
 ## Tambah keputusan
 

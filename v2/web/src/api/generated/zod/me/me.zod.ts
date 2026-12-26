@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -509,7 +509,7 @@ export const ListMyNotificationsResponse = zod.object({
 })
 
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export const getMyUnreadNotificationCountQueryDivisionIdMax = 36;
@@ -531,11 +531,37 @@ export const GetMyUnreadNotificationCountHeader = zod.object({
 export const getMyUnreadNotificationCountResponseCountMin = 0;
 export const getMyUnreadNotificationCountResponseCountMax = 100;
 
+export const getMyUnreadNotificationCountResponseOtherDivisionIdsItemMax = 36;
+
+export const getMyUnreadNotificationCountResponseOtherDivisionIdsMax = 100;
+
 
 
 export const GetMyUnreadNotificationCountResponse = zod.object({
   "count": zod.int().min(getMyUnreadNotificationCountResponseCountMin).max(getMyUnreadNotificationCountResponseCountMax).describe('Active subjects of the division with at least one unread notification that is not archived.'),
-  "capped": zod.boolean().describe('True when there are at least 100 such subjects.')
+  "capped": zod.boolean().describe('True when there are at least 100 such subjects.'),
+  "other_division_ids": zod.array(zod.uuid().max(getMyUnreadNotificationCountResponseOtherDivisionIdsItemMax)).max(getMyUnreadNotificationCountResponseOtherDivisionIdsMax).describe('Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100.')
+})
+
+/**
+ * Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin.
+ * @summary Number of KPI periods the caller has to fill in the active division
+ */
+export const getMyActualsToFillCountQueryDivisionIdMax = 36;
+
+
+
+export const GetMyActualsToFillCountQueryParams = zod.object({
+  "division_id": zod.uuid().max(getMyActualsToFillCountQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.')
+})
+
+export const getMyActualsToFillCountResponseCountMin = 0;
+export const getMyActualsToFillCountResponseCountMax = 2147483647;
+
+
+
+export const GetMyActualsToFillCountResponse = zod.object({
+  "count": zod.int().min(getMyActualsToFillCountResponseCountMin).max(getMyActualsToFillCountResponseCountMax).describe('Periods to fill, one per KPI and period.')
 })
 
 /**

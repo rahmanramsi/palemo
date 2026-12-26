@@ -26,10 +26,9 @@ import { useDeleteKpi } from "@/features/objectives/mutations";
 import { KPI_LIMIT, useObjectiveKpis } from "@/features/objectives/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
-import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
+import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
 import { ViewAllLabel, viewAllLinkClass } from "@/shared/detail/view-all-link";
 
-const ActualDialog = lazyWithRetry(() => import("@/features/objectives/components/actual-dialog"));
 const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/components/delete-dialog"));
 const CheckinDialog = lazyWithRetry(
   () => import("@/features/objectives/components/checkin-dialog"),
@@ -61,8 +60,6 @@ export function KpiSection({
   const perms = objective.permissions;
   const canEdit = perms?.can_manage_kpis === true;
   const canWeights = perms?.can_manage_weights === true;
-  const canUpdateManualActual = (kpi: Kpi) =>
-    kpi.permissions?.can_update_actual === true && kpi.actual_source_v2 === "manual";
   const [editingWeights, setEditingWeights] = useState(false);
   const setWeightsRef = useRef<HTMLButtonElement>(null);
   const restoreWeightsFocus = useRef(false);
@@ -87,12 +84,6 @@ export function KpiSection({
     (checkinKpi === undefined || canCheckin(checkinKpi));
   const checkinMounted = useMountAfterFirstOpen(checkinOpen);
   const openCheckin = (k: Kpi) => checkin.open({ kpi: k.id, checkin: "new" });
-  const actualOverlay = useOverlayParam("actual");
-  const actualKpi = kpis.find((k) => k.id === actualOverlay.value);
-  const actualOpen = actualKpi !== undefined && canUpdateManualActual(actualKpi);
-  const actualMounted = useMountAfterFirstOpen(actualOpen);
-  const [shownActual, setShownActual] = useState(actualKpi);
-  if (actualKpi && actualKpi !== shownActual) setShownActual(actualKpi);
 
   const del = useDeleteKpi(objective.id);
   const [toDelete, setToDelete] = useState<{ kpi: Kpi; seq: number } | null>(null);
@@ -105,8 +96,6 @@ export function KpiSection({
       kpi={kpi}
       canEdit={kpi.permissions?.can_edit === true}
       canDelete={kpi.permissions?.can_delete === true}
-      canUpdateActual={canUpdateManualActual(kpi)}
-      onUpdateActual={(k) => actualOverlay.open(k.id)}
       canCheckin={canCheckin(kpi)}
       onCheckin={openCheckin}
       onDelete={(k) => {
@@ -115,7 +104,7 @@ export function KpiSection({
       }}
     />
   );
-  const hasActions = canEdit || kpis.some(canUpdateManualActual) || kpis.some(canCheckin);
+  const hasActions = canEdit || kpis.some(canCheckin);
   const stopEditingWeights = () => {
     restoreWeightsFocus.current = true;
     setEditingWeights(false);
@@ -166,9 +155,7 @@ export function KpiSection({
         },
         {
           id: "actual",
-          header: kpis.every((k) => k.actual_source_v2 === "checkins")
-            ? t`Actual to date`
-            : t`Actual`,
+          header: kpis.every((k) => k.actual_source === "checkins") ? t`Actual to date` : t`Actual`,
           align: "end",
           width: "10rem",
           cell: (k) => <KpiActualCompact kpi={k} />,
@@ -276,11 +263,6 @@ export function KpiSection({
           <ViewAllKpis total={kpis.length} />
         ) : null}
       </section>
-      {actualMounted ? (
-        <Suspense fallback={null}>
-          <ActualDialog open={actualOpen} onClose={actualOverlay.close} kpi={shownActual} />
-        </Suspense>
-      ) : null}
       {checkinMounted ? (
         <Suspense fallback={null}>
           <CheckinDialog

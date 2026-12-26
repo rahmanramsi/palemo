@@ -132,6 +132,10 @@ func (Unimplemented) CreateKnowledge(context.Context, gen.CreateKnowledgeRequest
 	return nil, notImplemented("CreateKnowledge")
 }
 
+func (Unimplemented) ImportKnowledge(context.Context, gen.ImportKnowledgeRequestObject) (gen.ImportKnowledgeResponseObject, error) {
+	return nil, notImplemented("ImportKnowledge")
+}
+
 func (Unimplemented) DeleteKnowledge(context.Context, gen.DeleteKnowledgeRequestObject) (gen.DeleteKnowledgeResponseObject, error) {
 	return nil, notImplemented("DeleteKnowledge")
 }
@@ -156,12 +160,48 @@ func (Unimplemented) ListKnowledgeComments(context.Context, gen.ListKnowledgeCom
 	return nil, notImplemented("ListKnowledgeComments")
 }
 
+func (Unimplemented) CreateKnowledgeComment(context.Context, gen.CreateKnowledgeCommentRequestObject) (gen.CreateKnowledgeCommentResponseObject, error) {
+	return nil, notImplemented("CreateKnowledgeComment")
+}
+
+func (Unimplemented) DeleteKnowledgeComment(context.Context, gen.DeleteKnowledgeCommentRequestObject) (gen.DeleteKnowledgeCommentResponseObject, error) {
+	return nil, notImplemented("DeleteKnowledgeComment")
+}
+
+func (Unimplemented) UpdateKnowledgeComment(context.Context, gen.UpdateKnowledgeCommentRequestObject) (gen.UpdateKnowledgeCommentResponseObject, error) {
+	return nil, notImplemented("UpdateKnowledgeComment")
+}
+
+func (Unimplemented) ReopenKnowledgeComment(context.Context, gen.ReopenKnowledgeCommentRequestObject) (gen.ReopenKnowledgeCommentResponseObject, error) {
+	return nil, notImplemented("ReopenKnowledgeComment")
+}
+
+func (Unimplemented) CreateKnowledgeCommentReply(context.Context, gen.CreateKnowledgeCommentReplyRequestObject) (gen.CreateKnowledgeCommentReplyResponseObject, error) {
+	return nil, notImplemented("CreateKnowledgeCommentReply")
+}
+
+func (Unimplemented) ResolveKnowledgeComment(context.Context, gen.ResolveKnowledgeCommentRequestObject) (gen.ResolveKnowledgeCommentResponseObject, error) {
+	return nil, notImplemented("ResolveKnowledgeComment")
+}
+
 func (Unimplemented) GetKnowledgeDocument(context.Context, gen.GetKnowledgeDocumentRequestObject) (gen.GetKnowledgeDocumentResponseObject, error) {
 	return nil, notImplemented("GetKnowledgeDocument")
 }
 
 func (Unimplemented) PutKnowledgeDocument(context.Context, gen.PutKnowledgeDocumentRequestObject) (gen.PutKnowledgeDocumentResponseObject, error) {
 	return nil, notImplemented("PutKnowledgeDocument")
+}
+
+func (Unimplemented) GetKnowledgeDocumentContent(context.Context, gen.GetKnowledgeDocumentContentRequestObject) (gen.GetKnowledgeDocumentContentResponseObject, error) {
+	return nil, notImplemented("GetKnowledgeDocumentContent")
+}
+
+func (Unimplemented) PutKnowledgeDocumentContent(context.Context, gen.PutKnowledgeDocumentContentRequestObject) (gen.PutKnowledgeDocumentContentResponseObject, error) {
+	return nil, notImplemented("PutKnowledgeDocumentContent")
+}
+
+func (Unimplemented) AddKnowledgeDocumentMedia(context.Context, gen.AddKnowledgeDocumentMediaRequestObject) (gen.AddKnowledgeDocumentMediaResponseObject, error) {
+	return nil, notImplemented("AddKnowledgeDocumentMedia")
 }
 
 func (Unimplemented) GetKnowledgeDocumentMedia(context.Context, gen.GetKnowledgeDocumentMediaRequestObject) (gen.GetKnowledgeDocumentMediaResponseObject, error) {
@@ -180,12 +220,20 @@ func (Unimplemented) GetKnowledgeDocumentVersion(context.Context, gen.GetKnowled
 	return nil, notImplemented("GetKnowledgeDocumentVersion")
 }
 
+func (Unimplemented) GetKnowledgeDocumentVersionContent(context.Context, gen.GetKnowledgeDocumentVersionContentRequestObject) (gen.GetKnowledgeDocumentVersionContentResponseObject, error) {
+	return nil, notImplemented("GetKnowledgeDocumentVersionContent")
+}
+
 func (Unimplemented) GetKnowledgeDocumentVersionFile(context.Context, gen.GetKnowledgeDocumentVersionFileRequestObject) (gen.GetKnowledgeDocumentVersionFileResponseObject, error) {
 	return nil, notImplemented("GetKnowledgeDocumentVersionFile")
 }
 
 func (Unimplemented) GetKnowledgeDocumentVersionMedia(context.Context, gen.GetKnowledgeDocumentVersionMediaRequestObject) (gen.GetKnowledgeDocumentVersionMediaResponseObject, error) {
 	return nil, notImplemented("GetKnowledgeDocumentVersionMedia")
+}
+
+func (Unimplemented) GetKnowledgeDocumentVersionOriginal(context.Context, gen.GetKnowledgeDocumentVersionOriginalRequestObject) (gen.GetKnowledgeDocumentVersionOriginalResponseObject, error) {
+	return nil, notImplemented("GetKnowledgeDocumentVersionOriginal")
 }
 
 func (Unimplemented) RestoreKnowledgeDocumentVersion(context.Context, gen.RestoreKnowledgeDocumentVersionRequestObject) (gen.RestoreKnowledgeDocumentVersionResponseObject, error) {
@@ -274,6 +322,10 @@ func (Unimplemented) GetMe(context.Context, gen.GetMeRequestObject) (gen.GetMeRe
 
 func (Unimplemented) UpdateMe(context.Context, gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
 	return nil, notImplemented("UpdateMe")
+}
+
+func (Unimplemented) GetMyActualsToFillCount(context.Context, gen.GetMyActualsToFillCountRequestObject) (gen.GetMyActualsToFillCountResponseObject, error) {
+	return nil, notImplemented("GetMyActualsToFillCount")
 }
 
 func (Unimplemented) ListMyNotifications(context.Context, gen.ListMyNotificationsRequestObject) (gen.ListMyNotificationsResponseObject, error) {

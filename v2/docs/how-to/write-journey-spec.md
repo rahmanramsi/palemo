@@ -43,8 +43,11 @@ Objek `j` disediakan oleh `lib/journey.ts`:
 | `j.reload()` | `page.reload()` lalu menunggu aplikasi tenang; overlay tetap ada. |
 | `j.settle(ms?)` | Menunggu jaringan idle (maks 8 detik) ditambah jeda singkat. Pakai setelah aksi yang memuat menu atau dialog secara lazy. |
 | `j.uid(label?)` | Membuat nama record `"JRN LABEL MMDD-HHmmss"`. |
-| `j.editor()` | `frameLocator` untuk iframe editor Wordcraft (`/editor/`). Klik kanvasnya sebelum mengetik. |
 | `j.isMobile`, `j.project`, `j.id`, `j.page` | Informasi konteks. |
+
+Helper dokumen Knowledge ada di `lib/knowledge.ts`: `documentCanvas(page)` untuk kanvas editor,
+`typeInDocument` untuk mengetik, `storedText(page)` untuk isi yang tersimpan di server, dan
+`openedForEditing(page, title)` untuk draf. Helper yang sama bekerja di desktop dan ponsel.
 
 `lib/journey.ts` juga mengekspor `either(a, b)`: locator pertama yang terlihat dari dua kandidat, mis.
 label `en` dan `id`.

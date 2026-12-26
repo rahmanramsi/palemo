@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { createObjective, openMyDivision } from "../lib/division";
 import { expect, test } from "../lib/journey";
 
 const kpiItem = (page: Page, name: string) => {
@@ -16,13 +17,8 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
   let before = "";
 
   await j.step(1, "Siapkan objective JRN dengan dua KPI dan realisasi (50 dan 80); \"Measured 1 of 2\" selama KPI B belum terisi", async () => {
-    await page.getByRole("button", { name: "Create objective", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Create objective" });
-    await dialog.getByRole("textbox", { name: /Objective name/ }).fill(objective);
-    await dialog.getByRole("combobox", { name: /^Mission/ }).click();
-    await page.getByRole("option", { name: /Layanan andal/ }).click();
-    await dialog.getByRole("button", { name: "Create objective" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await openMyDivision(j);
+    await createObjective(page, "Layanan andal", objective);
     for (const [name, value] of [
       [kpiA, "50"],
       [kpiB, "80"],

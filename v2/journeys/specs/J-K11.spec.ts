@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { createObjective, openMyDivision } from "../lib/division";
 import { expect, test } from "../lib/journey";
 import { pickPeople } from "../lib/people";
 import { openInbox } from "../lib/shell";
@@ -21,13 +22,8 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
   await j.login("supervisor");
 
   await j.step(1, "Buat objective JRN di misi Layanan andal", async () => {
-    await page.getByRole("button", { name: "Create objective", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Create objective" });
-    await dialog.getByRole("textbox", { name: /Objective name/ }).fill(objective);
-    await dialog.getByRole("combobox", { name: /^Mission/ }).click();
-    await page.getByRole("option", { name: /Layanan andal/ }).click();
-    await dialog.getByRole("button", { name: "Create objective" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await openMyDivision(j);
+    await createObjective(page, "Layanan andal", objective);
   });
 
   await j.step(2, "Add KPI: target 100, PIC Dev Staff, centang \"Evidence required\"", async () => {

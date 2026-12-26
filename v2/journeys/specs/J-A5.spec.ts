@@ -49,7 +49,7 @@ test("J-A5 Mengarsipkan dan memulihkan divisi", async ({ j, page }) => {
     await expect.soft(heading, "Baris terarsip membuka halaman divisi itu (web-screen-map: Organisasi › Divisi)").toBeVisible();
     if (await heading.isVisible()) {
       await expect(page.getByRole("main").getByText("Diarsipkan", { exact: true }).first()).toBeVisible();
-      await expect(page.getByRole("main").getByRole("button", { name: /^(Ubah nama divisi|Buat objective|Tambah misi|Tambah anggota|Buat tim)$/ })).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("button", { name: /^(Ubah nama divisi|Tambah (objective|KPI|misi|visi|anggota)|Ubah (visi dan )?misi|Pilih supervisor|Buat tim)/ })).toHaveCount(0);
       await expect(page.getByRole("main").getByRole("button", { name: /^Pulihkan/ })).toBeVisible();
     }
   });

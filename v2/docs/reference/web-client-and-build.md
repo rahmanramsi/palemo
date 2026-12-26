@@ -85,8 +85,9 @@ generate.
 
 ### Objective dan KPI
 
-- Pakai `Kpi.actual_source_v2` dan `actualSourceV2Labels`. Jangan pakai `actual_source` lama, yang
-  melaporkan KPI berbasis realisasi per periode (check-in) sebagai `manual`.
+- Label `manual` untuk sumber realisasi hanya ada di `audit/value-labels.ts`, untuk event audit lama.
+- `KpiPeriodValue.can_checkin` menentukan periode yang boleh diisi atau dikoreksi. Klien tidak menghitung
+  batas 6 Januari sendiri.
 - Detail Objective memuat seluruh KPI dalam satu request terbatas (paling banyak 50 menurut
   kontrak). Editor bobot, deep link `#kpi-ID`, dan batas 50 membutuhkan semua KPI. UI menampilkan 10
   pertama dengan **View all KPIs (n)**.
@@ -108,10 +109,9 @@ generate.
 - Pemilih **Share with** tidak pernah membuka daftar di atas field. Saat dibuka, field digulir ke
   atas (`scroll-mb-72`, sama dengan tinggi maksimum daftar) atau daftar diperkecil ke
   `--available-height`. Daftar tidak pernah menutupi label.
-- Jembatan host Wordcraft (rilis 0.21.0): editor mengirim `wordcraft:ready`, `wordcraft:save`,
-  `wordcraft:dirty`, dan `wordcraft:failed`; aplikasi mengirim `wordcraft:open`. Simpan `.docx` atau
-  `.docm` diunggah; ekspor lain diunduh. Simpan dari host memakai `file.saveAs` dengan nama dokumen
-  Word, agar retry tidak pernah menunggu file `.md`.
+- Palemo mendeklarasikan sendiri antarmuka canvas-editor yang dipakainya di
+  `features/knowledge/canvas/editor-library.ts`. File editor diunduh dari `/canvas-editor/` saat dokumen
+  dibuka; lihat [Siapkan editor dokumen](../how-to/document-editor.md).
 
 ### Zona waktu dan pencarian tersimpan
 

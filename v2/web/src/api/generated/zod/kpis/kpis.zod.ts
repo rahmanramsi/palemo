@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -225,7 +225,7 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "actual": zod.number().min(setObjectiveKpiWeightsResponseKpisItemActualMin).max(setObjectiveKpiWeightsResponseKpisItemActualMax).nullable(),
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "weight": zod.int().min(setObjectiveKpiWeightsResponseKpisItemWeightMin).max(setObjectiveKpiWeightsResponseKpisItemWeightMax),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "achievement": zod.number().min(setObjectiveKpiWeightsResponseKpisItemAchievementMin).max(setObjectiveKpiWeightsResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
@@ -233,14 +233,13 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponseKpisItemPicsItemNameMax),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
-}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(setObjectiveKpiWeightsResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(setObjectiveKpiWeightsResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
   "pic_id": zod.uuid().nullable(),
   "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
-  "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
   "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
@@ -253,23 +252,22 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "name": zod.string().max(setObjectiveKpiWeightsResponseKpisItemPicOneTeamsItemNameMax)
 })).max(setObjectiveKpiWeightsResponseKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
-  "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(setObjectiveKpiWeightsResponseKpisItemTargetValueMin).max(setObjectiveKpiWeightsResponseKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(setObjectiveKpiWeightsResponseKpisItemBaselineValueMin).max(setObjectiveKpiWeightsResponseKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(setObjectiveKpiWeightsResponseKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
-  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
   "last_checkin_period": zod.union([zod.object({
   "start": zod.iso.date().max(setObjectiveKpiWeightsResponseKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
   "end": zod.iso.date().max(setObjectiveKpiWeightsResponseKpisItemLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
   "index": zod.int().min(setObjectiveKpiWeightsResponseKpisItemLastCheckinPeriodOneIndexMin).max(setObjectiveKpiWeightsResponseKpisItemLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
   "label": zod.string().max(setObjectiveKpiWeightsResponseKpisItemLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
-}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
   "trend": zod.union([zod.object({
   "last_period": zod.object({
   "start": zod.iso.date().max(setObjectiveKpiWeightsResponseKpisItemTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -287,7 +285,7 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "previous_value": zod.number().min(setObjectiveKpiWeightsResponseKpisItemTrendOnePreviousValueMin).max(setObjectiveKpiWeightsResponseKpisItemTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
   "delta": zod.number().min(setObjectiveKpiWeightsResponseKpisItemTrendOneDeltaMin).max(setObjectiveKpiWeightsResponseKpisItemTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
   "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
-}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
 })).max(setObjectiveKpiWeightsResponseKpisMax).describe('All KPIs of the objective, ordered by position.'),
   "version": zod.int().min(setObjectiveKpiWeightsResponseVersionMin).max(setObjectiveKpiWeightsResponseVersionMax),
   "created_by": zod.uuid(),
@@ -427,6 +425,17 @@ export const listObjectiveKpisResponseItemsItemMissingCheckinCountMax = 12;
 
 export const listObjectiveKpisResponseItemsItemDuePeriodStartMax = 10;
 
+export const listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodStartMax = 10;
+
+export const listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodEndMax = 10;
+
+export const listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodIndexMin = 1;
+export const listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodIndexMax = 12;
+
+export const listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodLabelMax = 16;
+
+export const listObjectiveKpisResponseItemsItemPeriodsToFillMax = 12;
+
 export const listObjectiveKpisResponseItemsItemPeriodsItemPeriodStartMax = 10;
 
 export const listObjectiveKpisResponseItemsItemPeriodsItemPeriodEndMax = 10;
@@ -538,8 +547,8 @@ export const ListObjectiveKpisResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPicsItemNameMax),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
-}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listObjectiveKpisResponseItemsItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
-  "pic_id": zod.uuid().nullable().describe('Person in charge; may update `actual` when `actual_source` is `manual`.'),
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listObjectiveKpisResponseItemsItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
+  "pic_id": zod.uuid().nullable().describe('Person in charge (the first of `pics`).'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPicOneNameMax).describe('Display name.'),
@@ -550,8 +559,8 @@ export const ListObjectiveKpisResponse = zod.object({
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPicOneTeamsItemNameMax)
 })).max(listObjectiveKpisResponseItemsItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
-  "actual": zod.number().min(listObjectiveKpisResponseItemsItemActualMin).max(listObjectiveKpisResponseItemsItemActualMax).nullable().describe('Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective\'s year, null without check-ins).'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
+  "actual": zod.number().min(listObjectiveKpisResponseItemsItemActualMin).max(listObjectiveKpisResponseItemsItemActualMax).nullable().describe('Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.'),
   "achievement": zod.number().min(listObjectiveKpisResponseItemsItemAchievementMin).max(listObjectiveKpisResponseItemsItemAchievementMax).nullable().describe('(actual − baseline) ÷ (target − baseline) × 100, inverted for `lower_is_better`; a null baseline counts as 0. Not clamped: this is the KPI\'s real achievement (may exceed 120). Aggregates (objective, mission summary, dashboard) use min(this, 120) over scored KPIs only. Null when actual or target is null (also computed for `tracking_only` KPIs with a target, which aggregates still ignore). Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
@@ -563,25 +572,23 @@ export const ListObjectiveKpisResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(listObjectiveKpisResponseItemsItemCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listObjectiveKpisResponseItemsItemUpdatedAtMax),
   "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
-  "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
   "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller.'),
-  "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
-  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(listObjectiveKpisResponseItemsItemTargetValueMin).max(listObjectiveKpisResponseItemsItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(listObjectiveKpisResponseItemsItemBaselineValueMin).max(listObjectiveKpisResponseItemsItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(listObjectiveKpisResponseItemsItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
-  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
   "definition": zod.string().max(listObjectiveKpisResponseItemsItemDefinitionMax).nullable().describe('How the KPI is computed (plain text, "Target (teks)" in the Excel template).'),
   "current_period": zod.union([zod.object({
   "start": zod.iso.date().max(listObjectiveKpisResponseItemsItemCurrentPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -592,6 +599,15 @@ export const ListObjectiveKpisResponse = zod.object({
   "checkin_tracked_from": zod.iso.date().max(listObjectiveKpisResponseItemsItemCheckinTrackedFromMax).nullable().describe('Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI\'s creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.'),
   "missing_checkin_count": zod.int().min(listObjectiveKpisResponseItemsItemMissingCheckinCountMin).max(listObjectiveKpisResponseItemsItemMissingCheckinCountMax).describe('Check-in KPIs only (0 otherwise): ended periods of the objective\'s year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).'),
   "due_period_start": zod.iso.date().max(listObjectiveKpisResponseItemsItemDuePeriodStartMax).nullable().describe('The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null.'),
+  "periods_to_fill": zod.array(zod.object({
+  "period": zod.object({
+  "start": zod.iso.date().max(listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodIndexMin).max(listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(listObjectiveKpisResponseItemsItemPeriodsToFillItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),
+  "overdue": zod.boolean().describe('The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`).')
+}).describe('One period of a check-in KPI that has no value yet and is due or overdue.')).max(listObjectiveKpisResponseItemsItemPeriodsToFillMax).describe('Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.'),
   "periods": zod.array(zod.object({
   "period": zod.object({
   "start": zod.iso.date().max(listObjectiveKpisResponseItemsItemPeriodsItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -600,6 +616,7 @@ export const ListObjectiveKpisResponse = zod.object({
   "label": zod.string().max(listObjectiveKpisResponseItemsItemPeriodsItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
 }).describe('One check-in period of a KPI\'s objective year.'),
   "completed": zod.boolean().describe('The period has ended (end < today, organization time zone).'),
+  "can_checkin": zod.boolean().describe('The caller may fill, change or delete this period\'s check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started.'),
   "checkin": zod.union([zod.object({
   "id": zod.uuid(),
   "kpi_id": zod.uuid(),
@@ -637,7 +654,7 @@ export const ListObjectiveKpisResponse = zod.object({
   "end": zod.iso.date().max(listObjectiveKpisResponseItemsItemLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
   "index": zod.int().min(listObjectiveKpisResponseItemsItemLastCheckinPeriodOneIndexMin).max(listObjectiveKpisResponseItemsItemLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
   "label": zod.string().max(listObjectiveKpisResponseItemsItemLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
-}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
   "trend": zod.union([zod.object({
   "last_period": zod.object({
   "start": zod.iso.date().max(listObjectiveKpisResponseItemsItemTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -655,7 +672,7 @@ export const ListObjectiveKpisResponse = zod.object({
   "previous_value": zod.number().min(listObjectiveKpisResponseItemsItemTrendOnePreviousValueMin).max(listObjectiveKpisResponseItemsItemTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
   "delta": zod.number().min(listObjectiveKpisResponseItemsItemTrendOneDeltaMin).max(listObjectiveKpisResponseItemsItemTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
   "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
-}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
 })).max(listObjectiveKpisResponseItemsMax),
   "next_cursor": zod.string().max(listObjectiveKpisResponseNextCursorMax).nullable().describe('Opaque cursor for the next page; null on the last page.'),
   "prev_cursor": zod.string().max(listObjectiveKpisResponsePrevCursorMax).nullable().describe('Opaque cursor for the previous page; null on the first page.')
@@ -701,9 +718,6 @@ export const createKpiBodyPicIdsMax = 10;
 
 export const createKpiBodyPicIdMax = 36;
 
-export const createKpiBodyActualMin = -1000000000000;
-export const createKpiBodyActualMax = 1000000000000;
-
 export const createKpiBodyDefinitionMax = 1000;
 
 
@@ -716,10 +730,9 @@ export const CreateKpiBody = zod.object({
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "pic_ids": zod.array(zod.uuid().max(createKpiBodyPicIdsItemMax)).max(createKpiBodyPicIdsMax).optional().describe('All PICs, primary first (at most 10). Each must be an active member of the objective\'s division (422 `pic_not_in_division` on `pic_ids[i]`). Replaces `pic_id`; when both are sent, `pic_id` must equal the first entry (422 `not_allowed` on `pic_id`). An empty list removes every PIC.'),
   "pic_id": zod.uuid().max(createKpiBodyPicIdMax).nullish().describe('Must be an active member of the objective\'s division (422 `pic_not_in_division`).'),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Request values of `actual_source` (`KpiActualSource` plus `checkins`). `checkins`: the actual is derived from the KPI\'s periodic check-ins (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins); `actual` is then read-only (422 `kpi_actual_read_only`).'),
-  "actual": zod.number().min(createKpiBodyActualMin).max(createKpiBodyActualMax).nullish().describe('Only allowed when `actual_source` is `manual` (422 `kpi_actual_read_only`).'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "definition": zod.string().max(createKpiBodyDefinitionMax).nullish().describe('How the KPI is computed (plain text, trimmed; empty → null).'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).optional().describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).optional().describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).optional().describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().optional().describe('Monitor only: no achievement scoring and no weight (default false).'),
   "evidence_required": zod.boolean().optional().describe('Every period actual needs at least one evidence item (default false).')
@@ -797,6 +810,17 @@ export const createKpiResponseMissingCheckinCountMin = 0;
 export const createKpiResponseMissingCheckinCountMax = 12;
 
 export const createKpiResponseDuePeriodStartMax = 10;
+
+export const createKpiResponsePeriodsToFillItemPeriodStartMax = 10;
+
+export const createKpiResponsePeriodsToFillItemPeriodEndMax = 10;
+
+export const createKpiResponsePeriodsToFillItemPeriodIndexMin = 1;
+export const createKpiResponsePeriodsToFillItemPeriodIndexMax = 12;
+
+export const createKpiResponsePeriodsToFillItemPeriodLabelMax = 16;
+
+export const createKpiResponsePeriodsToFillMax = 12;
 
 export const createKpiResponsePeriodsItemPeriodStartMax = 10;
 
@@ -902,8 +926,8 @@ export const CreateKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKpiResponsePicsItemNameMax),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
-}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(createKpiResponsePicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
-  "pic_id": zod.uuid().nullable().describe('Person in charge; may update `actual` when `actual_source` is `manual`.'),
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(createKpiResponsePicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
+  "pic_id": zod.uuid().nullable().describe('Person in charge (the first of `pics`).'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKpiResponsePicOneNameMax).describe('Display name.'),
@@ -914,8 +938,8 @@ export const CreateKpiResponse = zod.object({
   "name": zod.string().max(createKpiResponsePicOneTeamsItemNameMax)
 })).max(createKpiResponsePicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
-  "actual": zod.number().min(createKpiResponseActualMin).max(createKpiResponseActualMax).nullable().describe('Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective\'s year, null without check-ins).'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
+  "actual": zod.number().min(createKpiResponseActualMin).max(createKpiResponseActualMax).nullable().describe('Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.'),
   "achievement": zod.number().min(createKpiResponseAchievementMin).max(createKpiResponseAchievementMax).nullable().describe('(actual − baseline) ÷ (target − baseline) × 100, inverted for `lower_is_better`; a null baseline counts as 0. Not clamped: this is the KPI\'s real achievement (may exceed 120). Aggregates (objective, mission summary, dashboard) use min(this, 120) over scored KPIs only. Null when actual or target is null (also computed for `tracking_only` KPIs with a target, which aggregates still ignore). Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
@@ -927,25 +951,23 @@ export const CreateKpiResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(createKpiResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(createKpiResponseUpdatedAtMax),
   "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
-  "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
   "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller.'),
-  "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
-  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(createKpiResponseTargetValueMin).max(createKpiResponseTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(createKpiResponseBaselineValueMin).max(createKpiResponseBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(createKpiResponseLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
-  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
   "definition": zod.string().max(createKpiResponseDefinitionMax).nullable().describe('How the KPI is computed (plain text, "Target (teks)" in the Excel template).'),
   "current_period": zod.union([zod.object({
   "start": zod.iso.date().max(createKpiResponseCurrentPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -956,6 +978,15 @@ export const CreateKpiResponse = zod.object({
   "checkin_tracked_from": zod.iso.date().max(createKpiResponseCheckinTrackedFromMax).nullable().describe('Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI\'s creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.'),
   "missing_checkin_count": zod.int().min(createKpiResponseMissingCheckinCountMin).max(createKpiResponseMissingCheckinCountMax).describe('Check-in KPIs only (0 otherwise): ended periods of the objective\'s year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).'),
   "due_period_start": zod.iso.date().max(createKpiResponseDuePeriodStartMax).nullable().describe('The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null.'),
+  "periods_to_fill": zod.array(zod.object({
+  "period": zod.object({
+  "start": zod.iso.date().max(createKpiResponsePeriodsToFillItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(createKpiResponsePeriodsToFillItemPeriodEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(createKpiResponsePeriodsToFillItemPeriodIndexMin).max(createKpiResponsePeriodsToFillItemPeriodIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(createKpiResponsePeriodsToFillItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),
+  "overdue": zod.boolean().describe('The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`).')
+}).describe('One period of a check-in KPI that has no value yet and is due or overdue.')).max(createKpiResponsePeriodsToFillMax).describe('Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.'),
   "periods": zod.array(zod.object({
   "period": zod.object({
   "start": zod.iso.date().max(createKpiResponsePeriodsItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -964,6 +995,7 @@ export const CreateKpiResponse = zod.object({
   "label": zod.string().max(createKpiResponsePeriodsItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
 }).describe('One check-in period of a KPI\'s objective year.'),
   "completed": zod.boolean().describe('The period has ended (end < today, organization time zone).'),
+  "can_checkin": zod.boolean().describe('The caller may fill, change or delete this period\'s check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started.'),
   "checkin": zod.union([zod.object({
   "id": zod.uuid(),
   "kpi_id": zod.uuid(),
@@ -1001,7 +1033,7 @@ export const CreateKpiResponse = zod.object({
   "end": zod.iso.date().max(createKpiResponseLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
   "index": zod.int().min(createKpiResponseLastCheckinPeriodOneIndexMin).max(createKpiResponseLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
   "label": zod.string().max(createKpiResponseLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
-}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
   "trend": zod.union([zod.object({
   "last_period": zod.object({
   "start": zod.iso.date().max(createKpiResponseTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -1019,7 +1051,7 @@ export const CreateKpiResponse = zod.object({
   "previous_value": zod.number().min(createKpiResponseTrendOnePreviousValueMin).max(createKpiResponseTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
   "delta": zod.number().min(createKpiResponseTrendOneDeltaMin).max(createKpiResponseTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
   "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
-}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
 })
 
 /**
@@ -1054,7 +1086,7 @@ export const ListKpisQueryParams = zod.object({
   "year": zod.int().min(listKpisQueryYearMin).max(listKpisQueryYearMax).optional().describe('Only KPIs of objectives of this year.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).optional().describe('Only KPIs with this `risk_status` (organization time zone; see `RiskStatus`). `not_measured` = KPIs without an actual that are not late; `at_risk` never includes them.'),
   "pic_id": zod.string().max(listKpisQueryPicIdMax).regex(listKpisQueryPicIdRegExp).optional().describe('Only KPIs whose PIC is this user; `me` = the caller ("KPIs I must update" in Pekerjaan saya: `?pic_id=me&needs_checkin=true`). With `pic_id=me` the caller\'s own KPIs are listed even outside the divisions they may read (the PIC may read them, as with `getKpi`); any other value keeps the normal visibility (readable divisions only). An unknown user gives an empty list.'),
-  "needs_checkin": zod.boolean().optional().describe('`true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source_v2` is `checkins` (monitoring KPIs included); `manual` and task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in.'),
+  "needs_checkin": zod.boolean().optional().describe('`true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source` is `checkins` (monitoring KPIs included); task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in.'),
   "q": zod.string().min(listKpisQueryQMin).max(listKpisQueryQMax).optional().describe('Case-insensitive substring match on the KPI name and the name of its objective (1–100 characters after trimming; 400 `invalid_parameter` otherwise). Part of the cursor filter set.'),
   "cursor": zod.string().max(listKpisQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
   "limit": zod.int().min(listKpisQueryLimitMin).max(listKpisQueryLimitMax).default(listKpisQueryLimitDefault).describe('Page size.')
@@ -1132,6 +1164,17 @@ export const listKpisResponseItemsItemKpiMissingCheckinCountMin = 0;
 export const listKpisResponseItemsItemKpiMissingCheckinCountMax = 12;
 
 export const listKpisResponseItemsItemKpiDuePeriodStartMax = 10;
+
+export const listKpisResponseItemsItemKpiPeriodsToFillItemPeriodStartMax = 10;
+
+export const listKpisResponseItemsItemKpiPeriodsToFillItemPeriodEndMax = 10;
+
+export const listKpisResponseItemsItemKpiPeriodsToFillItemPeriodIndexMin = 1;
+export const listKpisResponseItemsItemKpiPeriodsToFillItemPeriodIndexMax = 12;
+
+export const listKpisResponseItemsItemKpiPeriodsToFillItemPeriodLabelMax = 16;
+
+export const listKpisResponseItemsItemKpiPeriodsToFillMax = 12;
 
 export const listKpisResponseItemsItemKpiPeriodsItemPeriodStartMax = 10;
 
@@ -1250,8 +1293,8 @@ export const ListKpisResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpisResponseItemsItemKpiPicsItemNameMax),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
-}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listKpisResponseItemsItemKpiPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
-  "pic_id": zod.uuid().nullable().describe('Person in charge; may update `actual` when `actual_source` is `manual`.'),
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listKpisResponseItemsItemKpiPicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
+  "pic_id": zod.uuid().nullable().describe('Person in charge (the first of `pics`).'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpisResponseItemsItemKpiPicOneNameMax).describe('Display name.'),
@@ -1262,8 +1305,8 @@ export const ListKpisResponse = zod.object({
   "name": zod.string().max(listKpisResponseItemsItemKpiPicOneTeamsItemNameMax)
 })).max(listKpisResponseItemsItemKpiPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
-  "actual": zod.number().min(listKpisResponseItemsItemKpiActualMin).max(listKpisResponseItemsItemKpiActualMax).nullable().describe('Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective\'s year, null without check-ins).'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
+  "actual": zod.number().min(listKpisResponseItemsItemKpiActualMin).max(listKpisResponseItemsItemKpiActualMax).nullable().describe('Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.'),
   "achievement": zod.number().min(listKpisResponseItemsItemKpiAchievementMin).max(listKpisResponseItemsItemKpiAchievementMax).nullable().describe('(actual − baseline) ÷ (target − baseline) × 100, inverted for `lower_is_better`; a null baseline counts as 0. Not clamped: this is the KPI\'s real achievement (may exceed 120). Aggregates (objective, mission summary, dashboard) use min(this, 120) over scored KPIs only. Null when actual or target is null (also computed for `tracking_only` KPIs with a target, which aggregates still ignore). Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
@@ -1275,25 +1318,23 @@ export const ListKpisResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(listKpisResponseItemsItemKpiCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listKpisResponseItemsItemKpiUpdatedAtMax),
   "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
-  "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
   "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller.'),
-  "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
-  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(listKpisResponseItemsItemKpiTargetValueMin).max(listKpisResponseItemsItemKpiTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(listKpisResponseItemsItemKpiBaselineValueMin).max(listKpisResponseItemsItemKpiBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(listKpisResponseItemsItemKpiLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
-  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
   "definition": zod.string().max(listKpisResponseItemsItemKpiDefinitionMax).nullable().describe('How the KPI is computed (plain text, "Target (teks)" in the Excel template).'),
   "current_period": zod.union([zod.object({
   "start": zod.iso.date().max(listKpisResponseItemsItemKpiCurrentPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -1304,6 +1345,15 @@ export const ListKpisResponse = zod.object({
   "checkin_tracked_from": zod.iso.date().max(listKpisResponseItemsItemKpiCheckinTrackedFromMax).nullable().describe('Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI\'s creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.'),
   "missing_checkin_count": zod.int().min(listKpisResponseItemsItemKpiMissingCheckinCountMin).max(listKpisResponseItemsItemKpiMissingCheckinCountMax).describe('Check-in KPIs only (0 otherwise): ended periods of the objective\'s year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).'),
   "due_period_start": zod.iso.date().max(listKpisResponseItemsItemKpiDuePeriodStartMax).nullable().describe('The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null.'),
+  "periods_to_fill": zod.array(zod.object({
+  "period": zod.object({
+  "start": zod.iso.date().max(listKpisResponseItemsItemKpiPeriodsToFillItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(listKpisResponseItemsItemKpiPeriodsToFillItemPeriodEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(listKpisResponseItemsItemKpiPeriodsToFillItemPeriodIndexMin).max(listKpisResponseItemsItemKpiPeriodsToFillItemPeriodIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(listKpisResponseItemsItemKpiPeriodsToFillItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),
+  "overdue": zod.boolean().describe('The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`).')
+}).describe('One period of a check-in KPI that has no value yet and is due or overdue.')).max(listKpisResponseItemsItemKpiPeriodsToFillMax).describe('Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.'),
   "periods": zod.array(zod.object({
   "period": zod.object({
   "start": zod.iso.date().max(listKpisResponseItemsItemKpiPeriodsItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -1312,6 +1362,7 @@ export const ListKpisResponse = zod.object({
   "label": zod.string().max(listKpisResponseItemsItemKpiPeriodsItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
 }).describe('One check-in period of a KPI\'s objective year.'),
   "completed": zod.boolean().describe('The period has ended (end < today, organization time zone).'),
+  "can_checkin": zod.boolean().describe('The caller may fill, change or delete this period\'s check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started.'),
   "checkin": zod.union([zod.object({
   "id": zod.uuid(),
   "kpi_id": zod.uuid(),
@@ -1349,7 +1400,7 @@ export const ListKpisResponse = zod.object({
   "end": zod.iso.date().max(listKpisResponseItemsItemKpiLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
   "index": zod.int().min(listKpisResponseItemsItemKpiLastCheckinPeriodOneIndexMin).max(listKpisResponseItemsItemKpiLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
   "label": zod.string().max(listKpisResponseItemsItemKpiLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
-}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
   "trend": zod.union([zod.object({
   "last_period": zod.object({
   "start": zod.iso.date().max(listKpisResponseItemsItemKpiTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -1367,7 +1418,7 @@ export const ListKpisResponse = zod.object({
   "previous_value": zod.number().min(listKpisResponseItemsItemKpiTrendOnePreviousValueMin).max(listKpisResponseItemsItemKpiTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
   "delta": zod.number().min(listKpisResponseItemsItemKpiTrendOneDeltaMin).max(listKpisResponseItemsItemKpiTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
   "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
-}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
 }),
   "objective": zod.object({
   "id": zod.uuid(),
@@ -1464,6 +1515,17 @@ export const getKpiResponseMissingCheckinCountMin = 0;
 export const getKpiResponseMissingCheckinCountMax = 12;
 
 export const getKpiResponseDuePeriodStartMax = 10;
+
+export const getKpiResponsePeriodsToFillItemPeriodStartMax = 10;
+
+export const getKpiResponsePeriodsToFillItemPeriodEndMax = 10;
+
+export const getKpiResponsePeriodsToFillItemPeriodIndexMin = 1;
+export const getKpiResponsePeriodsToFillItemPeriodIndexMax = 12;
+
+export const getKpiResponsePeriodsToFillItemPeriodLabelMax = 16;
+
+export const getKpiResponsePeriodsToFillMax = 12;
 
 export const getKpiResponsePeriodsItemPeriodStartMax = 10;
 
@@ -1569,8 +1631,8 @@ export const GetKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKpiResponsePicsItemNameMax),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
-}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getKpiResponsePicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
-  "pic_id": zod.uuid().nullable().describe('Person in charge; may update `actual` when `actual_source` is `manual`.'),
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getKpiResponsePicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
+  "pic_id": zod.uuid().nullable().describe('Person in charge (the first of `pics`).'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKpiResponsePicOneNameMax).describe('Display name.'),
@@ -1581,8 +1643,8 @@ export const GetKpiResponse = zod.object({
   "name": zod.string().max(getKpiResponsePicOneTeamsItemNameMax)
 })).max(getKpiResponsePicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
-  "actual": zod.number().min(getKpiResponseActualMin).max(getKpiResponseActualMax).nullable().describe('Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective\'s year, null without check-ins).'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
+  "actual": zod.number().min(getKpiResponseActualMin).max(getKpiResponseActualMax).nullable().describe('Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.'),
   "achievement": zod.number().min(getKpiResponseAchievementMin).max(getKpiResponseAchievementMax).nullable().describe('(actual − baseline) ÷ (target − baseline) × 100, inverted for `lower_is_better`; a null baseline counts as 0. Not clamped: this is the KPI\'s real achievement (may exceed 120). Aggregates (objective, mission summary, dashboard) use min(this, 120) over scored KPIs only. Null when actual or target is null (also computed for `tracking_only` KPIs with a target, which aggregates still ignore). Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
@@ -1594,25 +1656,23 @@ export const GetKpiResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(getKpiResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(getKpiResponseUpdatedAtMax),
   "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
-  "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
   "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller.'),
-  "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
-  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(getKpiResponseTargetValueMin).max(getKpiResponseTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(getKpiResponseBaselineValueMin).max(getKpiResponseBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(getKpiResponseLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
-  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
   "definition": zod.string().max(getKpiResponseDefinitionMax).nullable().describe('How the KPI is computed (plain text, "Target (teks)" in the Excel template).'),
   "current_period": zod.union([zod.object({
   "start": zod.iso.date().max(getKpiResponseCurrentPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -1623,6 +1683,15 @@ export const GetKpiResponse = zod.object({
   "checkin_tracked_from": zod.iso.date().max(getKpiResponseCheckinTrackedFromMax).nullable().describe('Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI\'s creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.'),
   "missing_checkin_count": zod.int().min(getKpiResponseMissingCheckinCountMin).max(getKpiResponseMissingCheckinCountMax).describe('Check-in KPIs only (0 otherwise): ended periods of the objective\'s year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).'),
   "due_period_start": zod.iso.date().max(getKpiResponseDuePeriodStartMax).nullable().describe('The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null.'),
+  "periods_to_fill": zod.array(zod.object({
+  "period": zod.object({
+  "start": zod.iso.date().max(getKpiResponsePeriodsToFillItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(getKpiResponsePeriodsToFillItemPeriodEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(getKpiResponsePeriodsToFillItemPeriodIndexMin).max(getKpiResponsePeriodsToFillItemPeriodIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(getKpiResponsePeriodsToFillItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),
+  "overdue": zod.boolean().describe('The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`).')
+}).describe('One period of a check-in KPI that has no value yet and is due or overdue.')).max(getKpiResponsePeriodsToFillMax).describe('Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.'),
   "periods": zod.array(zod.object({
   "period": zod.object({
   "start": zod.iso.date().max(getKpiResponsePeriodsItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -1631,6 +1700,7 @@ export const GetKpiResponse = zod.object({
   "label": zod.string().max(getKpiResponsePeriodsItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
 }).describe('One check-in period of a KPI\'s objective year.'),
   "completed": zod.boolean().describe('The period has ended (end < today, organization time zone).'),
+  "can_checkin": zod.boolean().describe('The caller may fill, change or delete this period\'s check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started.'),
   "checkin": zod.union([zod.object({
   "id": zod.uuid(),
   "kpi_id": zod.uuid(),
@@ -1668,7 +1738,7 @@ export const GetKpiResponse = zod.object({
   "end": zod.iso.date().max(getKpiResponseLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
   "index": zod.int().min(getKpiResponseLastCheckinPeriodOneIndexMin).max(getKpiResponseLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
   "label": zod.string().max(getKpiResponseLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
-}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
   "trend": zod.union([zod.object({
   "last_period": zod.object({
   "start": zod.iso.date().max(getKpiResponseTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -1686,12 +1756,12 @@ export const GetKpiResponse = zod.object({
   "previous_value": zod.number().min(getKpiResponseTrendOnePreviousValueMin).max(getKpiResponseTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
   "delta": zod.number().min(getKpiResponseTrendOneDeltaMin).max(getKpiResponseTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
   "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
-}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
 })
 
 /**
- * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived.
- * @summary Update a KPI or its manual actual value
+ * Supervisor of the division, manager, admin (403 otherwise, also for the KPI's PIC). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived.
+ * @summary Update a KPI
  */
 export const updateKpiPathKpiIdMax = 36;
 
@@ -1726,9 +1796,6 @@ export const updateKpiBodyPicIdsMax = 10;
 
 export const updateKpiBodyPicIdMax = 36;
 
-export const updateKpiBodyActualMin = -1000000000000;
-export const updateKpiBodyActualMax = 1000000000000;
-
 export const updateKpiBodyDefinitionMax = 1000;
 
 
@@ -1741,10 +1808,9 @@ export const UpdateKpiBody = zod.object({
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).optional().describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "pic_ids": zod.array(zod.uuid().max(updateKpiBodyPicIdsItemMax)).max(updateKpiBodyPicIdsMax).optional().describe('All PICs, primary first (at most 10). Each must be an active member of the objective\'s division (422 `pic_not_in_division` on `pic_ids[i]`). Replaces `pic_id`; when both are sent, `pic_id` must equal the first entry (422 `not_allowed` on `pic_id`). An empty list removes every PIC.'),
   "pic_id": zod.uuid().max(updateKpiBodyPicIdMax).nullish(),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).optional().describe('Request values of `actual_source` (`KpiActualSource` plus `checkins`). `checkins`: the actual is derived from the KPI\'s periodic check-ins (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins); `actual` is then read-only (422 `kpi_actual_read_only`).'),
-  "actual": zod.number().min(updateKpiBodyActualMin).max(updateKpiBodyActualMax).nullish().describe('Writable only when the (resulting) `actual_source` is `manual` (422 `kpi_actual_read_only`). The KPI PIC may change only this field.'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).optional().describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
   "definition": zod.string().max(updateKpiBodyDefinitionMax).nullish().describe('How the KPI is computed (plain text, trimmed; empty → null).'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).optional().describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).optional().describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).optional().describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().optional().describe('Monitor only: no achievement scoring and no weight. Omitted = unchanged.'),
   "evidence_required": zod.boolean().optional().describe('Every period actual needs at least one evidence item. Existing actuals without evidence are kept; changing them needs evidence first. Omitted = unchanged.')
@@ -1822,6 +1888,17 @@ export const updateKpiResponseMissingCheckinCountMin = 0;
 export const updateKpiResponseMissingCheckinCountMax = 12;
 
 export const updateKpiResponseDuePeriodStartMax = 10;
+
+export const updateKpiResponsePeriodsToFillItemPeriodStartMax = 10;
+
+export const updateKpiResponsePeriodsToFillItemPeriodEndMax = 10;
+
+export const updateKpiResponsePeriodsToFillItemPeriodIndexMin = 1;
+export const updateKpiResponsePeriodsToFillItemPeriodIndexMax = 12;
+
+export const updateKpiResponsePeriodsToFillItemPeriodLabelMax = 16;
+
+export const updateKpiResponsePeriodsToFillMax = 12;
 
 export const updateKpiResponsePeriodsItemPeriodStartMax = 10;
 
@@ -1927,8 +2004,8 @@ export const UpdateKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiResponsePicsItemNameMax),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
-}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateKpiResponsePicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
-  "pic_id": zod.uuid().nullable().describe('Person in charge; may update `actual` when `actual_source` is `manual`.'),
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateKpiResponsePicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
+  "pic_id": zod.uuid().nullable().describe('Person in charge (the first of `pics`).'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiResponsePicOneNameMax).describe('Display name.'),
@@ -1939,8 +2016,8 @@ export const UpdateKpiResponse = zod.object({
   "name": zod.string().max(updateKpiResponsePicOneTeamsItemNameMax)
 })).max(updateKpiResponsePicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
-  "actual": zod.number().min(updateKpiResponseActualMin).max(updateKpiResponseActualMax).nullable().describe('Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective\'s year, null without check-ins).'),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
+  "actual": zod.number().min(updateKpiResponseActualMin).max(updateKpiResponseActualMax).nullable().describe('Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.'),
   "achievement": zod.number().min(updateKpiResponseAchievementMin).max(updateKpiResponseAchievementMax).nullable().describe('(actual − baseline) ÷ (target − baseline) × 100, inverted for `lower_is_better`; a null baseline counts as 0. Not clamped: this is the KPI\'s real achievement (may exceed 120). Aggregates (objective, mission summary, dashboard) use min(this, 120) over scored KPIs only. Null when actual or target is null (also computed for `tracking_only` KPIs with a target, which aggregates still ignore). Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
@@ -1952,25 +2029,23 @@ export const UpdateKpiResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(updateKpiResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(updateKpiResponseUpdatedAtMax),
   "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
-  "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
   "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller.'),
-  "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
-  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
-  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(updateKpiResponseTargetValueMin).max(updateKpiResponseTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(updateKpiResponseBaselineValueMin).max(updateKpiResponseBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(updateKpiResponseLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
-  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
   "definition": zod.string().max(updateKpiResponseDefinitionMax).nullable().describe('How the KPI is computed (plain text, "Target (teks)" in the Excel template).'),
   "current_period": zod.union([zod.object({
   "start": zod.iso.date().max(updateKpiResponseCurrentPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -1981,6 +2056,15 @@ export const UpdateKpiResponse = zod.object({
   "checkin_tracked_from": zod.iso.date().max(updateKpiResponseCheckinTrackedFromMax).nullable().describe('Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI\'s creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.'),
   "missing_checkin_count": zod.int().min(updateKpiResponseMissingCheckinCountMin).max(updateKpiResponseMissingCheckinCountMax).describe('Check-in KPIs only (0 otherwise): ended periods of the objective\'s year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).'),
   "due_period_start": zod.iso.date().max(updateKpiResponseDuePeriodStartMax).nullable().describe('The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null.'),
+  "periods_to_fill": zod.array(zod.object({
+  "period": zod.object({
+  "start": zod.iso.date().max(updateKpiResponsePeriodsToFillItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(updateKpiResponsePeriodsToFillItemPeriodEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(updateKpiResponsePeriodsToFillItemPeriodIndexMin).max(updateKpiResponsePeriodsToFillItemPeriodIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(updateKpiResponsePeriodsToFillItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),
+  "overdue": zod.boolean().describe('The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`).')
+}).describe('One period of a check-in KPI that has no value yet and is due or overdue.')).max(updateKpiResponsePeriodsToFillMax).describe('Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.'),
   "periods": zod.array(zod.object({
   "period": zod.object({
   "start": zod.iso.date().max(updateKpiResponsePeriodsItemPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -1989,6 +2073,7 @@ export const UpdateKpiResponse = zod.object({
   "label": zod.string().max(updateKpiResponsePeriodsItemPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
 }).describe('One check-in period of a KPI\'s objective year.'),
   "completed": zod.boolean().describe('The period has ended (end < today, organization time zone).'),
+  "can_checkin": zod.boolean().describe('The caller may fill, change or delete this period\'s check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started.'),
   "checkin": zod.union([zod.object({
   "id": zod.uuid(),
   "kpi_id": zod.uuid(),
@@ -2026,7 +2111,7 @@ export const UpdateKpiResponse = zod.object({
   "end": zod.iso.date().max(updateKpiResponseLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
   "index": zod.int().min(updateKpiResponseLastCheckinPeriodOneIndexMin).max(updateKpiResponseLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
   "label": zod.string().max(updateKpiResponseLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
-}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
   "trend": zod.union([zod.object({
   "last_period": zod.object({
   "start": zod.iso.date().max(updateKpiResponseTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
@@ -2044,7 +2129,7 @@ export const UpdateKpiResponse = zod.object({
   "previous_value": zod.number().min(updateKpiResponseTrendOnePreviousValueMin).max(updateKpiResponseTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
   "delta": zod.number().min(updateKpiResponseTrendOneDeltaMin).max(updateKpiResponseTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
   "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
-}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
 })
 
 /**
@@ -2064,13 +2149,13 @@ export const deleteKpiHeaderIfMatchMax = 64;
 
 
 export const DeleteKpiHeader = zod.object({
-  "If-Match": zod.string().max(deleteKpiHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
+  "If-Match": zod.string().max(deleteKpiHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.')
 })
 
 export const DeleteKpiResponse = zod.void()
 
 /**
- * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update, its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a KPI
  */
 export const listKpiActivityPathKpiIdMax = 36;
@@ -2299,7 +2384,7 @@ export const ListKpiCheckinsResponse = zod.object({
 })
 
 /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; 403 `objective_year_closed` for a closed period, 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored. With `create_only`, a period that already has a check-in is rejected with 409 `checkin_exists`.
  * @summary Record the value of a period (create or replace)
  */
 export const upsertKpiCheckinPathKpiIdMax = 36;
@@ -2328,6 +2413,7 @@ export const upsertKpiCheckinBodyValueMax = 1000000000000;
 
 export const upsertKpiCheckinBodyNoteMax = 1000;
 
+export const upsertKpiCheckinBodyCreateOnlyDefault = false;
 export const upsertKpiCheckinBodyEvidenceItemUrlMin = 8;
 export const upsertKpiCheckinBodyEvidenceItemUrlMax = 2048;
 
@@ -2346,6 +2432,7 @@ export const UpsertKpiCheckinBody = zod.object({
   "period_start": zod.iso.date().max(upsertKpiCheckinBodyPeriodStartMax).describe('First day of a period of the KPI\'s frequency within the objective\'s year (`Kpi.due_period_start`, `KpiPeriod.start`), not after today.'),
   "value": zod.number().min(upsertKpiCheckinBodyValueMin).max(upsertKpiCheckinBodyValueMax).describe('In the KPI\'s unit (percent points for `%`).'),
   "note": zod.string().max(upsertKpiCheckinBodyNoteMax).nullish().describe('Optional; trimmed, empty → null. Replaces the stored note when the period already has a check-in.'),
+  "create_only": zod.boolean().default(upsertKpiCheckinBodyCreateOnlyDefault).describe('`true`: never replace. When the period already has a check-in the request is rejected with 409 `checkin_exists` and nothing is stored.'),
   "evidence": zod.array(zod.object({
   "kind": zod.enum(['file', 'url', 'knowledge']),
   "url": zod.string().min(upsertKpiCheckinBodyEvidenceItemUrlMin).max(upsertKpiCheckinBodyEvidenceItemUrlMax).optional().describe('Required when `kind` is `url`.'),
@@ -2823,7 +2910,7 @@ export const ListKpiCheckinEvidenceResponse = zod.object({
 })
 
 /**
- * Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL).
+ * Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; 403 `objective_year_closed` for a closed period, 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL).
  * @summary Add a link as evidence of a check-in
  */
 export const createKpiCheckinEvidenceLinkPathKpiIdMax = 36;

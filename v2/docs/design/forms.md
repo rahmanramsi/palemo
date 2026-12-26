@@ -69,10 +69,11 @@ Penempatan form Palemo:
 
 | Form | Tempat | Catatan |
 |---|---|---|
-| Buat atau ubah objective (misi, nama, deskripsi, tahun) | Responsive dialog (`?new=objective`, `?edit=objective`) | Misi dipilih dengan `Combobox` dan wajib. Setelah dibuat, buka halaman objective untuk mengisi KPI. |
-| Buat atau ubah KPI | Route `/objectives/$objectiveId/kpis/new` dan `/objectives/$objectiveId/kpis/$kpiId/edit` | Berisi definisi, nilai awal dan target opsional, opsi **hanya dipantau**, frekuensi dan agregasi, serta bobot. Pilihan 2–3 opsi memakai `RadioGroup`; penanggung jawab memakai `Combobox`. |
+| Buat atau ubah objective (misi, nama, deskripsi, tahun) | Responsive dialog (`?new=objective`, `?edit=objective`) | Misi dipilih dengan `Combobox` dan wajib. Dari **Tambah objective** di sebuah misi, misi dan tahun sudah terisi; setelah dibuat, kembali ke daftar dengan baris barunya terlihat. Dari Peta, halaman objective terbuka. |
+| Buat atau ubah KPI | Route `/objectives/$objectiveId/kpis/new` dan `/objectives/$objectiveId/kpis/$kpiId/edit` | Berisi definisi, nilai awal dan target opsional, opsi **hanya dipantau**, frekuensi dan agregasi, serta bobot. Pilihan 2–3 opsi memakai `RadioGroup`; penanggung jawab memakai `Combobox`. Dibuka dari daftar objective divisi atau Peta: setelah dibuat, kembali ke sana. |
 | Editor bobot KPI | Di tempat, di halaman objective | Lihat [Divisi, objective, KPI, dan editor bobot](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot). |
-| Isi realisasi KPI | Responsive dialog (`?kpi=ID&checkin=new`) | Satu field angka dan catatan opsional. Dialog yang sama dipakai dari KPI saya, halaman objective, dan halaman KPI. |
+| Isi realisasi KPI milik sendiri | Di tempat, di [KPI saya](screen-patterns.md#kpi-saya) | Pengecualian aturan form di halaman daftar: halaman ini adalah lembar isian ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). |
+| Isi atau ubah realisasi satu KPI | Responsive dialog (`?kpi=ID&checkin=new`) di Detail objective dan Detail KPI | Angka, catatan, dan bukti. Periode kosong dikirim dengan `create_only`; periode terisi dengan `If-Match` versi yang dilihat, jadi angka orang lain yang lebih baru tampil sebagai konflik. |
 | Impor objective dari Excel | Route `/division/import` | Proses dengan beberapa langkah dan pratinjau. |
 | Buat project | Route `/projects/new` | Divisi, nama, deskripsi, tanggal mulai dan selesai. |
 | Buat task lepas | Responsive dialog (`?new=task`) | Judul, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
@@ -83,9 +84,7 @@ Penempatan form Palemo:
 | Buat user (nama, email, role, divisi) | Responsive dialog | 4 field. |
 | Ubah role user | `Select` + `AlertDialog` konfirmasi | Role memengaruhi akses. |
 | Nama divisi | Responsive dialog dari menu baris **Organisasi › Divisi** | Satu field. |
-| Visi saja | Responsive dialog `?about=vision` dari tombol **Ubah visi** di samping label Visi | Satu field. |
-| Tambah atau ubah satu misi | Responsive dialog `?about=mission` (tambah, dari **Tambah misi** di samping label Misi atau dari daftar objective kosong) dan `?editMission=ID` (ubah, dari menu per misi) | Satu field; disimpan lewat `PATCH /divisions/{id}` `missions` dengan `If-Match` (412 tampil sebagai konflik). Misi baru masuk paling bawah; urutan misi tidak bisa diubah di aplikasi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). |
-| Arsipkan satu misi | `AlertDialog` dari menu per misi | Menyebut jumlah objective tahun ini yang memakai misi itu; objective tetap menunjuk misi yang diarsipkan. |
+| Visi dan semua misi divisi | Satu responsive dialog **Ubah visi dan misi**: `?about=vision`, `?about=mission` (dengan baris misi baru), atau `?editMission=ID` (kursor di misi itu) | Pengecualian batas 4 field, karena semua isiannya sejenis ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)). Disimpan sekali lewat `PATCH /divisions/{id}` dengan `If-Match` (412 tampil sebagai konflik). `missions` berisi seluruh daftar: urutannya menjadi urutan misi, dan misi tersimpan yang tidak dikirim diarsipkan. Misi lama yang dikosongkan adalah error di barisnya; paling banyak 20 misi. |
 | Tambah anggota divisi | Responsive dialog dari **Tambah anggota** di Divisi › Anggota; role anggota yang sudah ada diubah lewat menu barisnya | User dan role. Role Supervisor hanya ada bila `can_manage_supervisors`. |
 | Tim dan anggota tim | Dialog `?new=team` dan `Sheet` `?team=ID` di halaman **Divisi › Tim** | — |
 | Arsipkan divisi | `AlertDialog`, lalu toast **Urungkan** | — |

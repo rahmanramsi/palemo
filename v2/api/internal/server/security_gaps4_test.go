@@ -52,13 +52,13 @@ func TestDeleteMonitoringKpiKeepsWeights(t *testing.T) {
 			ID string `json:"id"`
 		}](t, w, http.StatusCreated).ID
 	}
-	scored := `{"name":"K","unit":"","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"manual"}`
+	scored := `{"name":"K","unit":"","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"checkins"}`
 	ids := []string{create(scored), create(scored), create(scored)}
 	version := etagOf(t, do(h, req(http.MethodGet, o, f.cookie, "")))
 	body := `{"weights":[{"kpi_id":"` + ids[0] + `","weight":50},{"kpi_id":"` + ids[1] + `","weight":20},{"kpi_id":"` + ids[2] + `","weight":30}]}`
 	mustStatus(t, do(h, withIfMatch(http.MethodPut, o+"/kpi-weights", f.cookie, body, version)), http.StatusOK)
-	mon := create(`{"name":"Watch","unit":"","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"manual","tracking_only":true}`)
-	noTarget := create(`{"name":"Trend","unit":"","direction":"higher_is_better","actual_source":"manual"}`)
+	mon := create(`{"name":"Watch","unit":"","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"checkins","tracking_only":true}`)
+	noTarget := create(`{"name":"Trend","unit":"","direction":"higher_is_better","actual_source":"checkins"}`)
 
 	want := map[uuid.UUID]int{uuid.MustParse(ids[0]): 50, uuid.MustParse(ids[1]): 20, uuid.MustParse(ids[2]): 30}
 	check := func(stage string, want map[uuid.UUID]int) {
@@ -116,7 +116,7 @@ func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	v0 := etagOf(t, do(h, req(http.MethodGet, path, f.cookie, "")))
 	n0 := audits()
 
-	same := `{"name":"Revenue","baseline":0,"target":100,"actual_source":"manual","pic_id":"` + pic.String() + `"}`
+	same := `{"name":"Revenue","baseline":0,"target":100,"actual_source":"checkins","pic_id":"` + pic.String() + `"}`
 	w := do(h, withIfMatch(http.MethodPatch, path, f.cookie, same, v0))
 	if v := etagOf(t, w); v != v0 {
 		t.Fatalf("no-op PATCH changed the ETag %s → %s", v0, v)
@@ -127,12 +127,12 @@ func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, f.cookie, same, "999")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 
 	picCookie := f.login(t, pic)
-	v1 := etagOf(t, do(h, withIfMatch(http.MethodPatch, path, picCookie, `{"actual":42}`, v0)))
+	v1 := etagOf(t, do(h, withIfMatch(http.MethodPatch, path, f.cookie, `{"target":42}`, v0)))
 	if v1 == v0 || audits() != n0+1 {
 		t.Fatalf("real change: ETag %s → %s, audits %d → %d", v0, v1, n0, audits())
 	}
-	if v := etagOf(t, do(h, withIfMatch(http.MethodPatch, path, picCookie, `{"actual":42}`, v1))); v != v1 || audits() != n0+1 {
-		t.Fatalf("no-op actual PATCH: ETag %s → %s, audits %d", v1, v, audits())
+	if v := etagOf(t, do(h, withIfMatch(http.MethodPatch, path, f.cookie, `{"target":42}`, v1))); v != v1 || audits() != n0+1 {
+		t.Fatalf("no-op target PATCH: ETag %s → %s, audits %d", v1, v, audits())
 	}
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, picCookie, `{"name":"Revenue"}`, v1)), http.StatusForbidden, httpx.CodeForbidden)
 

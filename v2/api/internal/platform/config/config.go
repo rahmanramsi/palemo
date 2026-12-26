@@ -56,7 +56,10 @@ type Config struct {
 	LocalInsecureCookies   bool
 	ObjectStore            ObjectStore
 	Upload                 Upload
+	CanvasEditorDir        string
 }
+
+const DefaultCanvasEditorDir = ".canvas-editor"
 
 type PKCEMode string
 
@@ -242,6 +245,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		p.fail("PALEMO_JOBS must be on or off")
 	}
 
+	c.CanvasEditorDir = p.str("PALEMO_CANVAS_EDITOR_DIR", DefaultCanvasEditorDir)
+
 	if err := errors.Join(p.errs...); err != nil {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
 	}
@@ -308,6 +313,7 @@ func (c *Config) LogValue() slog.Value {
 		slog.Bool("jobs_enabled", c.JobsEnabled),
 		slog.Any("object_store", c.ObjectStore),
 		slog.Any("upload", c.Upload),
+		slog.String("canvas_editor_dir", c.CanvasEditorDir),
 	)
 }
 

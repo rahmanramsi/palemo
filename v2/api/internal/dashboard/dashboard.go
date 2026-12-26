@@ -55,12 +55,11 @@ type DivisionRef struct {
 
 type Summary struct {
 	Division                                                         DivisionRef
-	ObjectiveAchievement, KPIAchievement                             *float64
+	ObjectiveAchievement                                             *float64
 	Objectives, KPIs, Projects                                       RiskCounts
 	ScoredKPIs, MeasuredKPIs, KPIsNeedingCheckin, KPIsCheckinOverdue int
+	ProjectsOnTime, ProjectsCounted                                  int
 }
-
-type Totals struct{ Objectives, KPIs, Projects RiskCounts }
 
 type Overview struct {
 	Year        int
@@ -68,7 +67,6 @@ type Overview struct {
 	YearElapsed float64
 	Divisions   []Summary
 	Truncated   bool
-	Totals      Totals
 }
 
 type Person struct {
@@ -211,7 +209,6 @@ func summaryOf(r q.DashboardDivisionSummariesRow) Summary {
 	return Summary{
 		Division:             DivisionRef{ID: r.ID, Name: r.Name},
 		ObjectiveAchievement: optF(r.ObjectiveAchievement),
-		KPIAchievement:       optF(r.KpiAchievement),
 		Objectives:           RiskCounts{int(r.ObjOnTrack), int(r.ObjAtRisk), int(r.ObjLate), int(r.ObjNotMeasured), 0},
 		KPIs:                 RiskCounts{int(r.KpiOnTrack), int(r.KpiAtRisk), int(r.KpiLate), int(r.KpiNotMeasured), int(r.KpiMonitoring)},
 		Projects:             RiskCounts{int(r.PrjOnTrack), int(r.PrjAtRisk), int(r.PrjLate), 0, 0},
@@ -219,6 +216,8 @@ func summaryOf(r q.DashboardDivisionSummariesRow) Summary {
 		MeasuredKPIs:         int(r.KpiMeasured),
 		KPIsNeedingCheckin:   int(r.KpiNeedsCheckin),
 		KPIsCheckinOverdue:   int(r.KpiCheckinOverdue),
+		ProjectsOnTime:       int(r.PrjOnTime),
+		ProjectsCounted:      int(r.PrjCounted),
 	}
 }
 
@@ -248,14 +247,6 @@ func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 			RowLimit:     MaxDivisions + 1, Year: year16(y), Today: pgDate(ci.today), Tz: ci.loc.String()})
 		if err != nil {
 			return err
-		}
-		if len(rows) > 0 {
-			r := rows[0]
-			out.Totals = Totals{
-				Objectives: RiskCounts{int(r.TotObjOnTrack), int(r.TotObjAtRisk), int(r.TotObjLate), int(r.TotObjNotMeasured), 0},
-				KPIs:       RiskCounts{int(r.TotKpiOnTrack), int(r.TotKpiAtRisk), int(r.TotKpiLate), int(r.TotKpiNotMeasured), int(r.TotKpiMonitoring)},
-				Projects:   RiskCounts{int(r.TotPrjOnTrack), int(r.TotPrjAtRisk), int(r.TotPrjLate), 0, 0},
-			}
 		}
 		if len(rows) > MaxDivisions {
 			rows, out.Truncated = rows[:MaxDivisions], true

@@ -56,7 +56,6 @@ type kpiJSON struct {
 	Actual              *float64 `json:"actual"`
 	Achievement         *float64 `json:"achievement"`
 	ActualSource        string   `json:"actual_source"`
-	ActualSourceV2      string   `json:"actual_source_v2"`
 	RiskStatus          string   `json:"risk_status"`
 	Monitoring          bool     `json:"monitoring"`
 	Target              float64  `json:"target"`
@@ -72,8 +71,7 @@ type kpiJSON struct {
 		Label string `json:"label"`
 	} `json:"current_period"`
 	Permissions struct {
-		CanCheckin      bool `json:"can_checkin"`
-		CanUpdateActual bool `json:"can_update_actual"`
+		CanCheckin bool `json:"can_checkin"`
 	} `json:"permissions"`
 	Periods []struct {
 		Completed    bool            `json:"completed"`
@@ -97,7 +95,8 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	picCookie, staffCookie := f.login(t, pic), f.login(t, staff)
 	obj := f.seedObjective(t, f.tenant, div, f.admin, 2027, "Grow")
 	kpi := f.seedCheckinKPI(t, f.tenant, div, obj, f.admin, &pic)
-	manual := f.seedKPI(t, f.tenant, div, obj, f.admin, &pic)
+	fromTasks := f.seedKPI(t, f.tenant, div, obj, f.admin, &pic)
+	f.exec(t, f.tenant, `UPDATE kpis SET actual_source = 'tasks_done' WHERE tenant_id = $1 AND id = $2`, f.tenant, fromTasks)
 	base := "/api/v1/kpis/" + kpi.String()
 
 	other := f.db.SeedTenant(t, "Other")
@@ -136,7 +135,7 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		{base, `{"period_start":"2027-02-15","value":1}`, httpx.CodeValidation},
 		{base, `{"period_start":"2026-12-01","value":1}`, httpx.CodeValidation},
 		{base, `{"period_start":"2027-08-01","value":1}`, httpx.CodeValidation},
-		{"/api/v1/kpis/" + manual.String(), `{"period_start":"2027-01-01","value":1}`, "kpi_not_checkin_source"},
+		{"/api/v1/kpis/" + fromTasks.String(), `{"period_start":"2027-01-01","value":1}`, "kpi_not_checkin_source"},
 	} {
 		problemOf(t, do(h, idemReq(http.MethodPost, c.path+"/checkins", picCookie, c.body)), http.StatusUnprocessableEntity, c.code)
 	}
@@ -154,13 +153,13 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	w := do(h, req(http.MethodGet, base, picCookie, ""))
 	k := jsonOf[kpiJSON](t, w.Body.Bytes())
 	if !k.CheckinDue || !k.CheckinOverdue || !k.NeedsCheckin || k.MissingCheckinCount != 6 ||
-		k.DuePeriodStart == nil || *k.DuePeriodStart != "2027-01-01" || !k.Permissions.CanCheckin || k.Permissions.CanUpdateActual {
+		k.DuePeriodStart == nil || *k.DuePeriodStart != "2027-01-01" || !k.Permissions.CanCheckin {
 		t.Fatalf("initial check-in state: %+v", k)
 	}
-	if k.ActualSource != "manual" || k.ActualSourceV2 != "checkins" || k.Actual != nil || k.TargetValue == nil || k.BaselineValue != nil {
+	if k.ActualSource != "checkins" || k.Actual != nil || k.TargetValue == nil || k.BaselineValue != nil {
 		t.Fatalf("initial KPI fields: %+v", k)
 	}
-	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", picCookie, ""))); !slices.Contains(ids, kpi.String()) || slices.Contains(ids, manual.String()) {
+	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", picCookie, ""))); !slices.Contains(ids, kpi.String()) || slices.Contains(ids, fromTasks.String()) {
 		t.Fatalf("pic_id=me&needs_checkin=true = %v", ids)
 	}
 	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", staffCookie, ""))); len(ids) != 0 {

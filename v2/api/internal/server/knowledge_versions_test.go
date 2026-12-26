@@ -26,20 +26,25 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-func (f *fixture) seedDocumentVersion(t *testing.T, tenant, item, author uuid.UUID, content, reading []byte) uuid.UUID {
+func (f *fixture) seedDocumentVersion(t *testing.T, tenant, item, author uuid.UUID, original []byte) uuid.UUID {
 	t.Helper()
 	vid := uuid.NewV7()
 	key := knowledge.ObjectKey(tenant, item, vid)
-	if err := f.store.Put(context.Background(), key, bytes.NewReader(content), int64(len(content)), docx.MediaDocx); err != nil {
-		t.Fatal(err)
+	content := []byte(canvasText("foreign"))
+	put := func(key string, data []byte) [32]byte {
+		if err := f.store.Put(context.Background(), key, bytes.NewReader(data), int64(len(data)), "application/octet-stream"); err != nil {
+			t.Fatal(err)
+		}
+		return sha256.Sum256(data)
 	}
-	sum := sha256.Sum256(content)
+	sum, originalSum := put(key, content), put(knowledge.OriginalKey(tenant, item, vid), original)
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
 		ctx := context.Background()
-		if _, err := tx.Exec(ctx, `INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, media_type,
-			size_bytes, sha256, extraction_status, reading, created_by)
-			VALUES ($1, $2, $3, 1, $4, $5, $6, $7, 'ok', $8, $9)`,
-			tenant, vid, item, key, docx.MediaDocx, len(content), sum[:], reading, author); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key,
+			size_bytes, sha256, extraction_status, reading, created_by, comment_group_ids,
+			original_version_id, original_media_type, original_size_bytes, original_sha256, conversion_losses)
+			VALUES ($1, $2, $3, 1, $4, $5, $6, 'ok', '{"blocks":[],"truncated":false}', $7, '{}', $2, $8, $9, $10, '[]')`,
+			tenant, vid, item, key, len(content), sum[:], author, docx.MediaDocx, len(original), originalSum[:]); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO knowledge_documents (tenant_id, item_id, current_version_id, updated_by)
@@ -50,12 +55,13 @@ func (f *fixture) seedDocumentVersion(t *testing.T, tenant, item, author uuid.UU
 }
 
 type versionItem struct {
-	ID                 string `json:"id"`
-	Number             int32  `json:"number"`
-	SizeBytes          int64  `json:"size_bytes"`
-	Sha256             string `json:"sha256"`
-	IsCurrent          bool   `json:"is_current"`
-	RestoredFromNumber *int32 `json:"restored_from_number"`
+	ID                 string          `json:"id"`
+	Number             int32           `json:"number"`
+	SizeBytes          int64           `json:"size_bytes"`
+	Sha256             string          `json:"sha256"`
+	IsCurrent          bool            `json:"is_current"`
+	RestoredFromNumber *int32          `json:"restored_from_number"`
+	Conversion         *conversionJSON `json:"conversion"`
 	CreatedBy          struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -71,9 +77,10 @@ type versionPage struct {
 type docWithVersion struct {
 	Version  int32 `json:"version"`
 	Document struct {
-		VersionID     string `json:"version_id"`
-		VersionNumber int32  `json:"version_number"`
-		Sha256        string `json:"sha256"`
+		VersionID     string          `json:"version_id"`
+		VersionNumber int32           `json:"version_number"`
+		Sha256        string          `json:"sha256"`
+		Conversion    *conversionJSON `json:"conversion"`
 	} `json:"document"`
 }
 
@@ -185,20 +192,20 @@ func runVersionFlow(t *testing.T, f *fixture) {
 	}
 	w = do(h, putDoc(doc, ac, "2", docx.MediaDocx, v2))
 	detail := decodeOK[docWithVersion](t, w)
-	if detail.Document.VersionNumber != 2 || detail.Document.Sha256 != sha(v2) || detail.Version != 3 {
+	if detail.Document.VersionNumber != 2 || detail.Document.Conversion == nil || detail.Document.Conversion.Original.Sha256 != sha(v2) || detail.Version != 3 {
 		t.Fatalf("upload 2: %s", w.Body)
 	}
-	if keys := f.objectKeys(t, "tenants/"+f.tenant.String()+"/knowledge/"+itemID.String()+"/"); len(keys) != 2 {
+	if keys := f.objectKeys(t, "tenants/"+f.tenant.String()+"/knowledge/"+itemID.String()+"/"); len(keys) != 5 {
 		t.Fatalf("objects after two uploads: %v", keys)
 	}
 
 	page := decodeOK[versionPage](t, do(h, req(http.MethodGet, versions, rc, "")))
 	if len(page.Items) != 2 || page.Items[0].Number != 2 || !page.Items[0].IsCurrent || page.Items[1].Number != 1 ||
-		page.Items[1].IsCurrent || page.Items[1].Sha256 != sha(v1) || page.Items[1].SizeBytes != int64(len(v1)) ||
+		page.Items[1].IsCurrent || page.Items[1].Conversion == nil || page.Items[1].Conversion.Original.Sha256 != sha(v1) || page.Items[1].Conversion.Original.SizeBytes != int64(len(v1)) ||
 		page.Items[0].ID != detail.Document.VersionID || page.Items[1].CreatedBy.ID != author.String() || page.Items[1].RestoredFromNumber != nil {
 		t.Fatalf("versions: %+v", page)
 	}
-	first := page.Items[1].ID
+	first, firstSum := page.Items[1].ID, page.Items[1].Sha256
 
 	p1 := decodeOK[versionPage](t, do(h, req(http.MethodGet, versions+"?limit=1", ac, "")))
 	if len(p1.Items) != 1 || p1.Items[0].Number != 2 || p1.NextCursor == nil || p1.PrevCursor != nil {
@@ -234,11 +241,18 @@ func runVersionFlow(t *testing.T, f *fixture) {
 	problemOf(t, do(h, req(http.MethodGet, wantPrefix+"missing.png", rc, "")), http.StatusNotFound, httpx.CodeNotFound)
 
 	w = do(h, req(http.MethodGet, versions+"/"+first+"/file", rc, ""))
-	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), v1) || w.Header().Get("Content-Type") != docx.MediaDocx ||
+	if w.Code != http.StatusOK || !strings.Contains(wordFileText(t, w.Body.Bytes()), "Before") || w.Header().Get("Content-Type") != docx.MediaDocx ||
 		w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
 		!strings.Contains(w.Header().Get("Content-Disposition"), `filename="Handbook v1.docx"`) {
 		t.Fatalf("version file = %d %v", w.Code, w.Header())
 	}
+	w = do(h, req(http.MethodGet, versions+"/"+first+"/original", rc, ""))
+	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), v1) || w.Header().Get("Content-Type") != docx.MediaDocx ||
+		w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), `attachment; filename="Handbook v1.docx"`) {
+		t.Fatalf("version original = %d %v", w.Code, w.Header())
+	}
+	firstContent := do(h, req(http.MethodGet, versions+"/"+first+"/content", rc, "")).Body.String()
 
 	restore := versions + "/" + first + "/restore"
 	problemOf(t, do(h, restoreReq(restore, ac, "", "restore-key-1")), http.StatusPreconditionRequired, apicodec.CodePreconditionRequired)
@@ -255,15 +269,19 @@ func runVersionFlow(t *testing.T, f *fixture) {
 	if replay.Code != http.StatusOK || replay.Body.String() != body || replay.Header().Get("ETag") != `"4"` {
 		t.Fatalf("replay = %d %s", replay.Code, replay.Body)
 	}
-	if w := do(h, req(http.MethodGet, doc, rc, "")); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), v1) || w.Header().Get("ETag") != `"4"` {
+	if w := do(h, req(http.MethodGet, doc, rc, "")); w.Code != http.StatusOK || !strings.Contains(wordFileText(t, w.Body.Bytes()), "Before") || w.Header().Get("ETag") != `"4"` {
 		t.Fatalf("download after restore = %d", w.Code)
+	}
+	restoredTo := decodeOK[contentJSON](t, do(h, req(http.MethodGet, doc+"/content", rc, "")))
+	if !strings.Contains(firstContent, string(restoredTo.Content)) || *restoredTo.VersionNumber != 3 {
+		t.Fatalf("content after restore: %s", restoredTo.Content)
 	}
 	page = decodeOK[versionPage](t, do(h, req(http.MethodGet, versions, ac, "")))
 	if len(page.Items) != 3 || page.Items[0].Number != 3 || !page.Items[0].IsCurrent || page.Items[0].RestoredFromNumber == nil ||
-		*page.Items[0].RestoredFromNumber != 1 || page.Items[0].Sha256 != sha(v1) || page.Items[0].ID == first {
+		*page.Items[0].RestoredFromNumber != 1 || page.Items[0].Sha256 != firstSum || page.Items[0].ID == first {
 		t.Fatalf("versions after restore: %+v", page)
 	}
-	if keys := f.objectKeys(t, "tenants/"+f.tenant.String()+"/knowledge/"+itemID.String()+"/"); len(keys) != 3 {
+	if keys := f.objectKeys(t, "tenants/"+f.tenant.String()+"/knowledge/"+itemID.String()+"/"); len(keys) != 6 {
 		t.Fatalf("objects after restore: %v", keys)
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action = 'knowledge_item.restore_document_version'
@@ -277,10 +295,11 @@ func runVersionFlow(t *testing.T, f *fixture) {
 	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac,
 		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Other"}`), "ver-other"))
 	other := w.Header().Get("Location")
+	picture := strings.TrimPrefix(src, wantPrefix)
 	if w := do(h, putDoc(other+"/document", ac, "1", docx.MediaDocx, dt.Minimal("other"))); w.Code != http.StatusOK {
 		t.Fatalf("other upload = %d", w.Code)
 	}
-	for _, p := range []string{"", "/file", "/media/image1.png"} {
+	for _, p := range []string{"", "/file", "/original", "/content", "/media/" + picture} {
 		problemOf(t, do(h, req(http.MethodGet, other+"/document/versions/"+first+p, ac, "")), http.StatusNotFound, httpx.CodeNotFound)
 	}
 	problemOf(t, do(h, restoreReq(other+"/document/versions/"+first+"/restore", ac, "2", "restore-key-6")), http.StatusNotFound, httpx.CodeNotFound)
@@ -291,7 +310,7 @@ func runVersionFlow(t *testing.T, f *fixture) {
 		return err
 	})
 	problemOf(t, do(h, restoreReq(restore, ac, "4", "restore-key-7")), http.StatusConflict, "division_archived")
-	if keys := f.objectKeys(t, "tenants/"+f.tenant.String()+"/knowledge/"+itemID.String()+"/"); len(keys) != 3 {
+	if keys := f.objectKeys(t, "tenants/"+f.tenant.String()+"/knowledge/"+itemID.String()+"/"); len(keys) != 6 {
 		t.Fatalf("restore rejected by the archive guard left an object: %v", keys)
 	}
 }
@@ -305,13 +324,13 @@ func TestKnowledgeDocumentVersionsCrossTenant404(t *testing.T) {
 	otherDiv := f.seedDivision(t, other, "Secret")
 	id := uuid.NewV7()
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, body_markdown, content_format)
-			VALUES ($1, $2, $3, $4, 'guide', 'Secret', '', 'docx')`, id, other, otherDiv, otherAdmin)
+		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title)
+			VALUES ($1, $2, $3, $4, 'guide', 'Secret')`, id, other, otherDiv, otherAdmin)
 		return err
 	})
-	vid := f.seedDocumentVersion(t, other, id, otherAdmin, dt.Minimal("foreign"), nil)
+	vid := f.seedDocumentVersion(t, other, id, otherAdmin, dt.Minimal("foreign"))
 	base := "/api/v1/knowledge/" + id.String() + "/document/versions"
-	for _, p := range []string{"", "/" + vid.String(), "/" + vid.String() + "/file", "/" + vid.String() + "/media/image1.png"} {
+	for _, p := range []string{"", "/" + vid.String(), "/" + vid.String() + "/file", "/" + vid.String() + "/original", "/" + vid.String() + "/content", "/" + vid.String() + "/media/" + strings.Repeat("0", 32) + ".png"} {
 		problemOf(t, do(h, req(http.MethodGet, base+p, f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 	}
 	problemOf(t, do(h, restoreReq(base+"/"+vid.String()+"/restore", f.cookie, "1", "cross-tenant-restore")), http.StatusNotFound, httpx.CodeNotFound)
@@ -386,6 +405,8 @@ func TestKnowledgeDocumentOrphanCleanup(t *testing.T) {
 	foreign := knowledge.ObjectKey(uuid.NewV7(), uuid.NewV7(), uuid.NewV7())
 	odd := "tenants/not-a-key"
 	put(orphan)
+	orphanOriginal := knowledge.OriginalKey(f.tenant, itemID, uuid.NewV7())
+	put(orphanOriginal)
 	put(foreign)
 	put(odd)
 	otherDeployment := knowledge.ObjectKey(f.tenant, itemID, uuid.NewV7())
@@ -397,22 +418,22 @@ func TestKnowledgeDocumentOrphanCleanup(t *testing.T) {
 	}
 	cleaner := knowledge.NewOrphanCleaner(knowledge.OrphanDeps{Pool: f.db.App, Store: f.store, Owner: f.owner})
 	res, err := cleaner.Run(ctx, f.fake.Clock.Now())
-	if err != nil || res.Deleted != 0 || res.Scanned != 6 {
+	if err != nil || res.Deleted != 0 || res.Scanned != 8 {
 		t.Fatalf("fresh objects: %+v %v", res, err)
 	}
 	f.fake.Clock.Advance(knowledge.OrphanMinAge + time.Minute)
 	young := knowledge.ObjectKey(f.tenant, itemID, uuid.NewV7())
 	put(young)
 	ownerless := knowledge.NewOrphanCleaner(knowledge.OrphanDeps{Pool: f.db.App, Store: f.store})
-	if res, err := ownerless.Run(ctx, f.fake.Clock.Now()); err != nil || res.Deleted != 0 || res.Foreign != 3 {
+	if res, err := ownerless.Run(ctx, f.fake.Clock.Now()); err != nil || res.Deleted != 0 || res.Foreign != 4 {
 		t.Fatalf("cleaner without a deployment owner: %+v %v", res, err)
 	}
 	res, err = cleaner.Run(ctx, f.fake.Clock.Now())
-	if err != nil || res.Deleted != 1 || res.Kept != 2 || res.Foreign != 2 {
+	if err != nil || res.Deleted != 2 || res.Kept != 3 || res.Foreign != 2 {
 		t.Fatalf("cleanup: %+v %v", res, err)
 	}
 	keys := strings.Join(f.objectKeys(t, ""), " ")
-	if strings.Contains(keys, orphan) || !strings.Contains(keys, foreign) || !strings.Contains(keys, odd) || !strings.Contains(keys, young) ||
+	if strings.Contains(keys, orphan) || strings.Contains(keys, orphanOriginal) || !strings.Contains(keys, foreign) || !strings.Contains(keys, odd) || !strings.Contains(keys, young) ||
 		!strings.Contains(keys, otherDeployment) || !strings.Contains(keys, unmarked) {
 		t.Fatalf("after cleanup: %s", keys)
 	}
@@ -425,7 +446,7 @@ func TestKnowledgeDocumentOrphanCleanup(t *testing.T) {
 		return err
 	})
 	f.fake.Clock.Advance(knowledge.OrphanMinAge + time.Minute)
-	if res, err = cleaner.Run(ctx, f.fake.Clock.Now()); err != nil || res.Deleted != 2 {
+	if res, err = cleaner.Run(ctx, f.fake.Clock.Now()); err != nil || res.Deleted != 3 {
 		t.Fatalf("cleanup after a permanent delete: %+v %v", res, err)
 	}
 	if left := f.objectKeys(t, "tenants/"+f.tenant.String()+"/"); len(left) != 2 {

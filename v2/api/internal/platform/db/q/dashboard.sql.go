@@ -30,7 +30,7 @@ WITH kr AS (
         SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
-          AND k.actual_source <> 'manual'
+          AND k.actual_source <> 'checkins'
     ) c ON true
     LEFT JOIN LATERAL (
         SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
@@ -44,7 +44,7 @@ WITH kr AS (
     CROSS JOIN LATERAL (
         SELECT progress_kpi_monitoring(k.tracking_only, k.target::float8) AS mon,
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                   progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                   progress_kpi_value(k.actual_source, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
         OFFSET 0
     ) r
@@ -64,8 +64,7 @@ ka AS (
            count(*) FILTER (WHERE NOT kr.mon) AS scored,
            count(kr.cach) AS measured,
            count(*) FILTER (WHERE kr.needs) AS needs,
-           count(*) FILTER (WHERE kr.overdue) AS overdue,
-           avg(kr.cach) AS ach
+           count(*) FILTER (WHERE kr.overdue) AS overdue
     FROM kr
     GROUP BY kr.division_id
 ),
@@ -118,10 +117,27 @@ pa AS (
       AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
       AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
     GROUP BY p.division_id
+),
+po AS (
+    SELECT p.division_id,
+           count(*) FILTER (WHERE r.outcome = 'on_time') AS on_time,
+           count(r.outcome) AS counted
+    FROM projects p
+    CROSS JOIN LATERAL (
+        SELECT progress_project_outcome(p.status, p.finish_date, p.passed_finish_date,
+                                        timezone($8::text, p.completed_at)::date, $9::integer, $7::date) AS outcome
+    ) r
+    WHERE p.tenant_id = $1
+      AND p.deleted_at IS NULL
+      AND coalesce(p.passed_finish_date, p.finish_date)
+          BETWEEN make_date($9::integer, 1, 1) AND make_date($9::integer, 12, 31)
+      AND p.division_id = coalesce($2::uuid, p.division_id)
+      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+    GROUP BY p.division_id
 )
 SELECT d.id, d.name,
        oa.ach AS objective_achievement,
-       ka.ach AS kpi_achievement,
        coalesce(oa.on_track, 0)::integer AS obj_on_track,
        coalesce(oa.at_risk, 0)::integer AS obj_at_risk,
        coalesce(oa.late, 0)::integer AS obj_late,
@@ -138,23 +154,14 @@ SELECT d.id, d.name,
        coalesce(pa.on_track, 0)::integer AS prj_on_track,
        coalesce(pa.at_risk, 0)::integer AS prj_at_risk,
        coalesce(pa.late, 0)::integer AS prj_late,
-       (count(*) OVER ())::integer AS division_total,
-       (sum(coalesce(oa.on_track, 0)) OVER ())::integer AS tot_obj_on_track,
-       (sum(coalesce(oa.at_risk, 0)) OVER ())::integer AS tot_obj_at_risk,
-       (sum(coalesce(oa.late, 0)) OVER ())::integer AS tot_obj_late,
-       (sum(coalesce(oa.not_measured, 0)) OVER ())::integer AS tot_obj_not_measured,
-       (sum(coalesce(ka.on_track, 0)) OVER ())::integer AS tot_kpi_on_track,
-       (sum(coalesce(ka.at_risk, 0)) OVER ())::integer AS tot_kpi_at_risk,
-       (sum(coalesce(ka.late, 0)) OVER ())::integer AS tot_kpi_late,
-       (sum(coalesce(ka.not_measured, 0)) OVER ())::integer AS tot_kpi_not_measured,
-       (sum(coalesce(ka.monitoring, 0)) OVER ())::integer AS tot_kpi_monitoring,
-       (sum(coalesce(pa.on_track, 0)) OVER ())::integer AS tot_prj_on_track,
-       (sum(coalesce(pa.at_risk, 0)) OVER ())::integer AS tot_prj_at_risk,
-       (sum(coalesce(pa.late, 0)) OVER ())::integer AS tot_prj_late
+       coalesce(po.on_time, 0)::integer AS prj_on_time,
+       coalesce(po.counted, 0)::integer AS prj_counted,
+       (count(*) OVER ())::integer AS division_total
 FROM divisions d
 LEFT JOIN oa ON oa.division_id = d.id
 LEFT JOIN ka ON ka.division_id = d.id
 LEFT JOIN pa ON pa.division_id = d.id
+LEFT JOIN po ON po.division_id = d.id
 WHERE d.tenant_id = $1
   AND d.deleted_at IS NULL
   AND d.id = coalesce($2::uuid, d.id)
@@ -180,7 +187,6 @@ type DashboardDivisionSummariesRow struct {
 	ID                   uuid.UUID
 	Name                 string
 	ObjectiveAchievement pgtype.Float8
-	KpiAchievement       pgtype.Float8
 	ObjOnTrack           int32
 	ObjAtRisk            int32
 	ObjLate              int32
@@ -197,19 +203,9 @@ type DashboardDivisionSummariesRow struct {
 	PrjOnTrack           int32
 	PrjAtRisk            int32
 	PrjLate              int32
+	PrjOnTime            int32
+	PrjCounted           int32
 	DivisionTotal        int32
-	TotObjOnTrack        int32
-	TotObjAtRisk         int32
-	TotObjLate           int32
-	TotObjNotMeasured    int32
-	TotKpiOnTrack        int32
-	TotKpiAtRisk         int32
-	TotKpiLate           int32
-	TotKpiNotMeasured    int32
-	TotKpiMonitoring     int32
-	TotPrjOnTrack        int32
-	TotPrjAtRisk         int32
-	TotPrjLate           int32
 }
 
 func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardDivisionSummariesParams) ([]DashboardDivisionSummariesRow, error) {
@@ -235,7 +231,6 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 			&i.ID,
 			&i.Name,
 			&i.ObjectiveAchievement,
-			&i.KpiAchievement,
 			&i.ObjOnTrack,
 			&i.ObjAtRisk,
 			&i.ObjLate,
@@ -252,19 +247,9 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 			&i.PrjOnTrack,
 			&i.PrjAtRisk,
 			&i.PrjLate,
+			&i.PrjOnTime,
+			&i.PrjCounted,
 			&i.DivisionTotal,
-			&i.TotObjOnTrack,
-			&i.TotObjAtRisk,
-			&i.TotObjLate,
-			&i.TotObjNotMeasured,
-			&i.TotKpiOnTrack,
-			&i.TotKpiAtRisk,
-			&i.TotKpiLate,
-			&i.TotKpiNotMeasured,
-			&i.TotKpiMonitoring,
-			&i.TotPrjOnTrack,
-			&i.TotPrjAtRisk,
-			&i.TotPrjLate,
 		); err != nil {
 			return nil, err
 		}
@@ -378,7 +363,7 @@ WITH x AS (
         SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
-          AND k.actual_source <> 'manual'
+          AND k.actual_source <> 'checkins'
     ) c ON true
     LEFT JOIN LATERAL (
         SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
@@ -389,7 +374,7 @@ WITH x AS (
     CROSS JOIN LATERAL (
         SELECT progress_kpi_monitoring(k.tracking_only, k.target::float8) AS mon,
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                   progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                   progress_kpi_value(k.actual_source, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
         OFFSET 0
     ) a
@@ -476,7 +461,7 @@ WITH kr AS (
         SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
-          AND k.actual_source <> 'manual'
+          AND k.actual_source <> 'checkins'
     ) c ON true
     LEFT JOIN LATERAL (
         SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
@@ -487,7 +472,7 @@ WITH kr AS (
     CROSS JOIN LATERAL (
         SELECT progress_kpi_monitoring(k.tracking_only, k.target::float8) AS mon,
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                   progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                   progress_kpi_value(k.actual_source, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
     ) r
     WHERE k.tenant_id = $4

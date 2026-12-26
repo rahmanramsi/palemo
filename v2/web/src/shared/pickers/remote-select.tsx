@@ -22,7 +22,7 @@ import { OptionLabel } from "@/shared/pickers/option-label";
 export const REMOTE_Q_MAX = 100;
 export const REMOTE_LIMIT = 20;
 
-export type RemoteOption = { value: string; label: string };
+export type RemoteOption = { value: string; label: string; detail?: string | undefined };
 
 export type RemoteSearch = {
   q: string;
@@ -145,7 +145,7 @@ export function RemoteSelectControl({
       <ComboboxList aria-busy={isFetching || undefined}>
         {(o: RemoteOption) => (
           <ComboboxItem key={o.value} value={o}>
-            <OptionLabel label={o.label} />
+            <OptionLabel label={o.label} detail={o.detail} />
           </ComboboxItem>
         )}
       </ComboboxList>

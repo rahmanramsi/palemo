@@ -28,3 +28,10 @@ export function useObjectiveAccess(): ObjectiveAccess {
         : me.memberships.map((m) => m.division_id),
   };
 }
+
+export function setsUpDivision(division: Division): boolean {
+  return (
+    division.permissions.can_manage_supervisors === true ||
+    division.permissions.can_archive === true
+  );
+}

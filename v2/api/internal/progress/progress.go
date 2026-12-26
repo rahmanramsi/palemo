@@ -91,18 +91,19 @@ const (
 type Source string
 
 const (
-	SourceManual           Source = "manual"
+	SourceCheckins         Source = "checkins"
 	SourceTasksDone        Source = "tasks_done"
 	SourceTasksDonePercent Source = "tasks_done_percent"
-	SourceCheckins         Source = "checkins"
 )
 
 func (s Source) Valid() bool {
-	return s == SourceManual || s == SourceTasksDone || s == SourceTasksDonePercent || s == SourceCheckins
+	return s == SourceCheckins || s == SourceTasksDone || s == SourceTasksDonePercent
 }
 
-func Actual(src Source, stored *float64, done, total int) *float64 {
+func ActualOf(src Source, done, total int, checkinActual *float64) *float64 {
 	switch src {
+	case SourceCheckins:
+		return checkinActual
 	case SourceTasksDone:
 		v := float64(done)
 		return &v
@@ -112,9 +113,8 @@ func Actual(src Source, stored *float64, done, total int) *float64 {
 		}
 		v := float64(done) / float64(total) * 100
 		return &v
-	default:
-		return stored
 	}
+	return nil
 }
 
 func KPIAchievement(baseline, target float64, actual *float64) *float64 {
@@ -185,13 +185,6 @@ func ObjectiveAchievementCoverage(kpis []Weighted) (*float64, Coverage) {
 }
 
 func Monitoring(trackingOnly bool, target *float64) bool { return trackingOnly || target == nil }
-
-func ActualOf(src Source, stored *float64, done, total int, checkinActual *float64) *float64 {
-	if src == SourceCheckins {
-		return checkinActual
-	}
-	return Actual(src, stored, done, total)
-}
 
 func KPIAchievementOf(baseline, target, actual *float64) *float64 {
 	if target == nil {

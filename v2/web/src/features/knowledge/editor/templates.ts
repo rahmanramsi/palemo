@@ -31,10 +31,6 @@ const sections: Record<DocumentTemplate, readonly MessageDescriptor[]> = {
   guide: [msg`Overview`, msg`Before you start`, msg`Steps`, msg`Troubleshooting`],
 };
 
-export function templateMarkdown(i18n: I18n, template: DocumentTemplate): string {
-  return sections[template].map((heading) => `## ${i18n._(heading)}\n\n&nbsp;\n\n`).join("");
-}
-
-export function isDocumentTemplate(value: unknown): value is DocumentTemplate {
-  return typeof value === "string" && (documentTemplates as readonly string[]).includes(value);
+export function templateHeadings(i18n: I18n, template: DocumentTemplate): string[] {
+  return sections[template].map((heading) => i18n._(heading));
 }

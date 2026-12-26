@@ -73,10 +73,10 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 ### Sumber progres terlihat
 
-- **Lakukan**: objective dan KPI menampilkan apakah progres diisi manual atau dihitung dari KPI atau
+- **Lakukan**: objective dan KPI menampilkan apakah progres diisi per periode atau dihitung dari KPI atau
   task, dengan aturan agregasi sesuai jenis metrik (aturannya di popover bantuan). Realisasi adalah
   entri bertanggal dengan riwayat. Jendela hapus dihitung di zona waktu organisasi.
-- **Jangan**: mencampur progres manual dan hasil hitung tanpa label sumber.
+- **Jangan**: mencampur progres yang diisi dan hasil hitung tanpa label sumber.
 - **Cek**: di detail objective dan KPI, sumber progres terbaca tanpa membuka bantuan.
 - **Sumber**: [Atlassian goal status](https://support.atlassian.com/platform-experiences/docs/use-goal-status-to-track-objectives-and-key-results),
   [Asana progress, status, and connecting work to goals](https://help.asana.com/s/article/progress-status-and-connecting-work-to-goals).
@@ -225,8 +225,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 ### Semua detail memakai `DetailPage`
 
-- **Lakukan**: setiap route detail, kecuali Detail task ([0063](../decisions/0063-susunan-detail-task.md)),
-  memakai `DetailPage` di `src/shared/detail` (bersama
+- **Lakukan**: setiap route detail, kecuali Detail task ([0063](../decisions/0063-susunan-detail-task.md))
+  dan halaman Divisi ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)), memakai `DetailPage` di `src/shared/detail` (bersama
   `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailFallback`, `DetailSkeleton`, dan
   `DetailUnavailable`), dengan slot (header halaman umum `PageHeader` ada di
   `src/shared/components/page.tsx`):
@@ -257,8 +257,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 | `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Fakta: tanggal mulai dan selesai, progres, jumlah task. Main: task project yang dibatasi dengan **Lihat semua**, aktivitas. Aside: anggota, reviewer. Tutup atau arsip dengan alasan. |
 | `objectives/$objectiveId` | Header: nama, status risiko, **Dibuat oleh**, tahun bila bukan tahun berjalan. Fakta: progres dan sumbernya. Main: KPI dan editor bobot, realisasi, aktivitas. Aside: divisi, anggota. Objective tahun lalu hanya lihat. |
 | `kpis/$kpiId` | Breadcrumb Divisi › Objective › KPI. Header: nama, penanggung jawab, status. Fakta: satuan, nilai awal, target, realisasi, arah, sumber realisasi. Main: riwayat realisasi, task tertaut. |
-| `knowledge/$id` | Header: judul, status dan versi, **Dibuat oleh**, aksi utama **Ubah** (route `edit`). Main: tampilan baca ±65ch dari teks yang diekstrak server; editor Wordcraft hanya di halaman buat dan ubah. Aside: metadata, versi. Tanpa tab. |
+| `knowledge/$id` | Dokumen layar penuh, tanpa pola halaman detail ini; lihat [Knowledge: dokumen di editor penuh](screen-patterns.md#knowledge-dokumen-di-editor-penuh). |
 | `reviews/$reviewId` | Bukan halaman: mengalihkan ke `tasks/$taskId`, tempat keputusan diambil. |
-| `org/divisions/$divisionId` | Halaman **Divisi › Tim**, saudara dari halaman objective dan anggota divisi, dengan header divisi bersama (nama, **Tentang divisi**, menu **Lainnya** berisi **Ubah prefix nomor tugas** bila boleh). Main: tim yang dibatasi; tim diubah di sheet `?team=ID`. |
+| `org/divisions/$divisionId` | Halaman **Divisi › Tim**, saudara dari halaman objective dan anggota divisi, dengan bingkai divisi sendiri (bar atas, tab dengan jumlah, dan panel **Tentang divisi**; lihat [Divisi](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot)). Main: tim yang dibatasi; tim diubah di sheet `?team=ID`. |
 | User | Belum ada route detail (`/users` adalah daftar). Bila dibuat: header nama, role, status; fakta email dan divisi; **Ubah role** dengan konfirmasi; main berisi aktivitas dari audit; tanpa header halaman di dalam sheet. |
 | Event audit | Belum ada route detail (`/audit` adalah daftar). Bila dibuat: header aksi dan entitas, waktu di zona organisasi; fakta aktor, request ID yang bisa disalin, entitas tertaut; main berisi sebelum dan sesudah; hanya lihat. |

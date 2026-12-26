@@ -39,7 +39,7 @@ func EqualSplit(n int) []int32 {
 func kpiFromGet(r q.GetKpiRow, today time.Time, loc *time.Location) KPI {
 	return kpiFrom(kpiRow{
 		ID: r.ID, ObjectiveID: r.ObjectiveID, DivisionID: r.DivisionID, Name: r.Name, Unit: r.Unit,
-		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource, Actual: r.Actual,
+		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource,
 		Direction: r.Direction, Weight: r.Weight, PicID: r.PicID, PicName: r.PicName, Position: r.Position,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly,
@@ -285,7 +285,8 @@ func periodsOf(k KPI, checkins []Checkin, today time.Time) []PeriodValue {
 	completed := kpiperiod.Completed(k.Frequency, k.Year, today)
 	out := make([]PeriodValue, 0, len(ps))
 	for i, pd := range ps {
-		v := PeriodValue{Period: pd, Completed: pd.Index <= completed, Expected: exp[i], Checkin: byStart[pd.StartString()]}
+		v := PeriodValue{Period: pd, Completed: pd.Index <= completed,
+			Closed: !kpiperiod.OpenForActuals(k.Frequency, k.Year, pd, today), Expected: exp[i], Checkin: byStart[pd.StartString()]}
 		if toDate != nil {
 			v.ActualToDate = toDate[i]
 		}
@@ -303,7 +304,6 @@ type KPIInput struct {
 	PicID            *uuid.UUID
 	PicIDs           []uuid.UUID
 	Source           progress.Source
-	Actual           *float64
 	Definition       *string
 	Frequency        *kpiperiod.Frequency
 	Aggregation      *kpiperiod.Aggregation
@@ -311,16 +311,11 @@ type KPIInput struct {
 	EvidenceRequired bool
 }
 
-func checkRules(r KPIRules, actualSent bool) error {
-	if !actualSent {
-		r.Actual = nil
-	}
+func checkRules(r KPIRules) error {
 	fes := ValidateKPIRules(r)
-	for _, code := range []string{CodeKpiActualReadOnly, CodeKpiTargetEqualsBaseline} {
-		for _, fe := range fes {
-			if fe.Code == code {
-				return apperr.New(apperr.ErrValidation, code, fe.Message)
-			}
+	for _, fe := range fes {
+		if fe.Code == CodeKpiTargetEqualsBaseline {
+			return apperr.New(apperr.ErrValidation, fe.Code, fe.Message)
 		}
 	}
 	if len(fes) == 0 {
@@ -353,7 +348,6 @@ type kpiState struct {
 	Baseline         *float64
 	Target           *float64
 	Source           string
-	Actual           *float64
 	Direction        string
 	PicID            *uuid.UUID
 	PicIDs           []uuid.UUID
@@ -366,7 +360,7 @@ type kpiState struct {
 
 func (k kpiState) audit() audit.Fields {
 	f := audit.Fields{"name": k.Name, "unit": strOrNil(k.Unit), "baseline": numOrNil(k.Baseline), "target": numOrNil(k.Target),
-		"actual_source": k.Source, "direction": k.Direction, "actual": numOrNil(k.Actual), "pic_id": nil,
+		"actual_source": k.Source, "direction": k.Direction, "pic_id": nil,
 		"frequency": k.Frequency, "aggregation": k.Aggregation, "definition": strOrNil(k.Definition),
 		"tracking_only": k.TrackingOnly, "evidence_required": k.EvidenceRequired}
 	if k.PicID != nil {
@@ -382,7 +376,7 @@ func (k kpiState) audit() audit.Fields {
 
 func (k kpiState) equal(o kpiState) bool {
 	return k.Name == o.Name && eqPtr(k.Unit, o.Unit) && eqPtr(k.Baseline, o.Baseline) && eqPtr(k.Target, o.Target) &&
-		k.Source == o.Source && eqPtr(k.Actual, o.Actual) && k.Direction == o.Direction && eqPtr(k.PicID, o.PicID) && slices.Equal(k.PicIDs, o.PicIDs) &&
+		k.Source == o.Source && k.Direction == o.Direction && eqPtr(k.PicID, o.PicID) && slices.Equal(k.PicIDs, o.PicIDs) &&
 		k.Frequency == o.Frequency && k.Aggregation == o.Aggregation && eqPtr(k.Definition, o.Definition) &&
 		k.TrackingOnly == o.TrackingOnly && k.EvidenceRequired == o.EvidenceRequired
 }
@@ -401,12 +395,12 @@ func (k kpiState) rules() KPIRules {
 	}
 	return KPIRules{Unit: unit, Baseline: k.Baseline, Target: k.Target, Direction: progress.Direction(k.Direction),
 		Source: progress.Source(k.Source), Frequency: kpiperiod.Frequency(k.Frequency),
-		Aggregation: kpiperiod.Aggregation(k.Aggregation), TrackingOnly: k.TrackingOnly, Actual: k.Actual}
+		Aggregation: kpiperiod.Aggregation(k.Aggregation), TrackingOnly: k.TrackingOnly}
 }
 
 func stateOf(r q.GetKpiRow) kpiState {
 	return kpiState{Name: r.Name, Unit: textPtr(r.Unit), Baseline: numPtr(r.Baseline), Target: numPtr(r.Target),
-		Source: r.ActualSource, Actual: numPtr(r.Actual), Direction: r.Direction, PicID: r.PicID, PicIDs: r.PicIds,
+		Source: r.ActualSource, Direction: r.Direction, PicID: r.PicID, PicIDs: r.PicIds,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly,
 		EvidenceRequired: r.EvidenceRequired}
 }
@@ -418,7 +412,7 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 	}
 	today := s.today()
 	st := kpiState{Name: in.Name, Unit: in.Unit, Baseline: in.Baseline, Target: in.Target, Source: string(in.Source),
-		Actual: in.Actual, Direction: string(in.Direction), PicID: in.PicID, PicIDs: kpiPicList(in.PicID, in.PicIDs), Frequency: string(kpiperiod.DefaultFrequency),
+		Direction: string(in.Direction), PicID: in.PicID, PicIDs: kpiPicList(in.PicID, in.PicIDs), Frequency: string(kpiperiod.DefaultFrequency),
 		Definition: in.Definition, TrackingOnly: in.TrackingOnly, EvidenceRequired: in.EvidenceRequired}
 	if in.Frequency != nil {
 		st.Frequency = string(*in.Frequency)
@@ -455,7 +449,7 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		if n >= MaxKPIsPerObjective {
 			return apperr.New(apperr.ErrValidation, CodeKpiLimitReached, "An objective holds at most 50 KPIs.")
 		}
-		if err := checkRules(st.rules(), true); err != nil {
+		if err := checkRules(st.rules()); err != nil {
 			return err
 		}
 		st.PicID = primaryPic(st.PicIDs)
@@ -469,7 +463,7 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		id, err := qq.CreateKpi(ctx, q.CreateKpiParams{
 			TenantID: p.TenantID, DivisionID: lock.DivisionID, ObjectiveID: objectiveID, Name: in.Name,
 			Unit: ptrText(in.Unit), Baseline: floatPtr(in.Baseline), Target: floatPtr(in.Target), ActualSource: st.Source,
-			Actual: floatPtr(st.Actual), Direction: st.Direction, PicID: st.PicID, CreatedBy: p.UserID, Position: pos,
+			Direction: st.Direction, PicID: st.PicID, CreatedBy: p.UserID, Position: pos,
 			Frequency: st.Frequency, Aggregation: st.Aggregation, Definition: ptrText(in.Definition), TrackingOnly: in.TrackingOnly,
 		})
 		if err != nil {
@@ -532,20 +526,12 @@ type KPIPatch struct {
 	SetPics          bool
 	PicIDs           []uuid.UUID
 	Source           *progress.Source
-	SetActual        bool
-	Actual           *float64
 	SetDefinition    bool
 	Definition       *string
 	Frequency        *kpiperiod.Frequency
 	Aggregation      *kpiperiod.Aggregation
 	TrackingOnly     *bool
 	EvidenceRequired *bool
-}
-
-func (in KPIPatch) ActualOnly() bool {
-	return in.SetActual && in.Name == nil && !in.SetUnit && !in.SetBaseline && !in.SetTarget &&
-		in.Direction == nil && !in.SetPic && !in.SetPics && in.Source == nil && !in.SetDefinition && in.Frequency == nil &&
-		in.Aggregation == nil && in.TrackingOnly == nil && in.EvidenceRequired == nil
 }
 
 func (in KPIPatch) apply(cur kpiState) kpiState {
@@ -583,9 +569,6 @@ func (in KPIPatch) apply(cur kpiState) kpiState {
 	if in.Source != nil {
 		n.Source = string(*in.Source)
 	}
-	if in.SetActual {
-		n.Actual = in.Actual
-	}
 	if in.SetDefinition {
 		n.Definition = in.Definition
 	}
@@ -600,9 +583,6 @@ func (in KPIPatch) apply(cur kpiState) kpiState {
 	}
 	if in.EvidenceRequired != nil {
 		n.EvidenceRequired = *in.EvidenceRequired
-	}
-	if progress.Source(n.Source) != progress.SourceManual {
-		n.Actual = nil
 	}
 	return n
 }
@@ -620,11 +600,7 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		action := authz.ActionKpiWrite
-		if in.ActualOnly() {
-			action = authz.ActionKpiUpdateActual
-		}
-		if err := authz.Require(ctx, action, s.kpiRes(p, cur, today)); err != nil {
+		if err := authz.Require(ctx, authz.ActionKpiWrite, s.kpiRes(p, cur, today)); err != nil {
 			return err
 		}
 		before := stateOf(cur)
@@ -646,19 +622,14 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 		if year != cur.ObjectiveYear {
 			res := s.kpiRes(p, cur, today)
 			res.PastYear = progress.IsPastYear(int(year), today)
-			if err := authz.Require(ctx, action, res); err != nil {
+			if err := authz.Require(ctx, authz.ActionKpiWrite, res); err != nil {
 				return err
 			}
 		}
 		if err := checkVersion(version, cur.Version); err != nil {
 			return err
 		}
-		rules := next.rules()
-		rules.Actual = nil
-		if in.SetActual {
-			rules.Actual = in.Actual
-		}
-		if err := checkRules(rules, true); err != nil {
+		if err := checkRules(next.rules()); err != nil {
 			return err
 		}
 		if unchangedPatchIsNoOpWithoutWriteOrAudit := next.equal(before); unchangedPatchIsNoOpWithoutWriteOrAudit {
@@ -687,7 +658,7 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 		}
 		n, err := qq.UpdateKpi(ctx, q.UpdateKpiParams{
 			Name: next.Name, Unit: ptrText(next.Unit), Baseline: floatPtr(next.Baseline), Target: floatPtr(next.Target),
-			ActualSource: next.Source, Actual: floatPtr(next.Actual), Direction: next.Direction, PicID: next.PicID,
+			ActualSource: next.Source, Direction: next.Direction, PicID: next.PicID,
 			Frequency: next.Frequency, Aggregation: next.Aggregation, Definition: ptrText(next.Definition),
 			TrackingOnly: next.TrackingOnly, TenantID: p.TenantID, ID: id, Version: version,
 		})

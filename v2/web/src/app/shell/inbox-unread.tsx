@@ -13,19 +13,19 @@ function unreadBadgeText(count: number, capped: boolean): string {
   return capped || count > UNREAD_DISPLAY_MAX ? `${UNREAD_DISPLAY_MAX}+` : String(count);
 }
 
-function useUnreadCount(enabled: boolean) {
+function useUnreadCount() {
   const divisionId = useActiveDivisionId() ?? "";
   const params = { division_id: divisionId };
   return useQuery({
     queryKey: unreadCountQueryKey(params),
     queryFn: ({ signal }) => getUnreadCount(params, signal),
     staleTime: UNREAD_STALE_MS,
-    enabled: enabled && Boolean(divisionId),
+    enabled: Boolean(divisionId),
   });
 }
 
-export function useInboxUnread(enabled = true): { count: number; text: string | null } {
-  const query = useUnreadCount(enabled);
+export function useInboxUnread(): { count: number; text: string | null } {
+  const query = useUnreadCount();
   const count = query.data?.count ?? 0;
   return {
     count,
@@ -33,8 +33,14 @@ export function useInboxUnread(enabled = true): { count: number; text: string | 
   };
 }
 
+const NO_DIVISIONS: readonly string[] = [];
+
+export function useOtherDivisionsWithUnread(): readonly string[] {
+  return useUnreadCount().data?.other_division_ids ?? NO_DIVISIONS;
+}
+
 export function InboxAnnouncer() {
-  const query = useUnreadCount(true);
+  const query = useUnreadCount();
   const count = query.data?.count ?? 0;
   const previous = useRef<number | null>(null);
   const lastAnnounced = useRef(0);

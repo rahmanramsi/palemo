@@ -48,6 +48,7 @@ import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 
 type Close = (options?: { force?: boolean }) => void;
+type OnCreated = (objective: ObjectiveDetail) => void;
 
 function useMissionOptions(
   division: Division | undefined,
@@ -69,6 +70,7 @@ function ObjectiveForm({
   divisionId,
   year,
   missionId,
+  onCreated,
   onClose,
   onDirty,
 }: {
@@ -76,6 +78,7 @@ function ObjectiveForm({
   divisionId: string;
   year: number;
   missionId?: string | undefined;
+  onCreated?: OnCreated | undefined;
   onClose: Close;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -143,7 +146,9 @@ function ObjectiveForm({
           form.reset();
           onDirty(false);
           skipNextDiscardGuard();
-          void navigate({ to: "/objectives/$objectiveId", params: { objectiveId: created.id } });
+          if (onCreated) onCreated(created);
+          else
+            void navigate({ to: "/objectives/$objectiveId", params: { objectiveId: created.id } });
         }
       } catch (e) {
         errors.handleError(form, e);
@@ -251,7 +256,7 @@ function ObjectiveForm({
           {t`Cancel`}
         </Button>
         <SubmitButton form={form} pendingLabel={t`Saving…`}>
-          {objective ? t`Save objective` : t`Create objective`}
+          {objective ? t`Save objective` : t`Add objective`}
         </SubmitButton>
       </OverlayFooter>
     </ApiForm>
@@ -315,6 +320,7 @@ export default function ObjectiveDialog({
   divisionId,
   year,
   missionId,
+  onCreated,
 }: {
   open: boolean;
   onClose: Close;
@@ -322,6 +328,7 @@ export default function ObjectiveDialog({
   divisionId?: string | undefined;
   year: number;
   missionId?: string | undefined;
+  onCreated?: OnCreated | undefined;
 }) {
   const { t } = useLingui();
   const { dirty, setDirty, opening } = useOpening(open);
@@ -329,7 +336,7 @@ export default function ObjectiveDialog({
     <ResponsiveDialog
       open={open}
       onClose={onClose}
-      title={objectiveId ? t`Edit objective` : t`Create objective`}
+      title={objectiveId ? t`Edit objective` : t`Add objective`}
       dirty={dirty}
     >
       {objectiveId ? (
@@ -346,6 +353,7 @@ export default function ObjectiveDialog({
           divisionId={divisionId}
           year={year}
           missionId={missionId}
+          onCreated={onCreated}
           onClose={onClose}
           onDirty={setDirty}
         />

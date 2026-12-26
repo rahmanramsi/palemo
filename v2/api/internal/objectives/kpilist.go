@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
@@ -48,7 +49,7 @@ type kpiAcrossRow = q.ListKpisAcrossRow
 func kpiAcrossFrom(r kpiAcrossRow, today pgtype.Date, loc *time.Location) KPIWithObjective {
 	k := kpiFrom(kpiRow{
 		ID: r.ID, ObjectiveID: r.ObjectiveID, DivisionID: r.DivisionID, Name: r.Name, Unit: r.Unit,
-		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource, Actual: r.Actual,
+		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource,
 		Direction: r.Direction, Weight: r.Weight, PicID: r.PicID, PicName: r.PicName, Position: r.Position,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly, EvidenceRequired: r.EvidenceRequired,
@@ -199,4 +200,47 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 		return attachKpiPics(ctx, qq, p.TenantID, ptrs)
 	})
 	return out, err
+}
+
+func (s *Service) CountMyActualsToFill(ctx context.Context) (int, error) {
+	p, err := authz.MustPrincipal(ctx)
+	if err != nil {
+		return 0, err
+	}
+	sc, ok := authz.ScopeFrom(ctx)
+	if !ok {
+		return 0, apperr.ErrNotFound
+	}
+	if err := authz.Require(ctx, authz.ActionObjectiveList, authz.Resource{DivisionID: sc.DivisionID}); err != nil {
+		return 0, err
+	}
+	if !authz.CanFillActual(p, authz.Resource{DivisionID: sc.DivisionID, IsPIC: true}, false) {
+		return 0, nil
+	}
+	today := s.today()
+	n := 0
+	err = s.InTx(ctx, func(tx pgx.Tx) error {
+		qq := q.New(tx)
+		if err := scopedDivisionExists(ctx, qq, p.TenantID, sc.DivisionID); err != nil {
+			return err
+		}
+		rows, err := qq.ListMyKpiFillStates(ctx, q.ListMyKpiFillStatesParams{
+			TenantID: p.TenantID, UserID: p.UserID, DivisionID: sc.DivisionID,
+			FromYear: intconv.SaturateInt16(today.Year() - 1), ToYear: intconv.SaturateInt16(today.Year()),
+		})
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			freq, year := kpiperiod.Frequency(r.Frequency), int(r.Year)
+			have := make([]time.Time, 0, len(r.CheckinStarts))
+			for _, d := range r.CheckinStarts {
+				have = append(have, d.Time)
+			}
+			from := kpiperiod.TrackedFrom(freq, year, kpiperiod.Today(r.CreatedAt.Time, p.Loc()))
+			n += len(kpiperiod.CheckinStatus(freq, year, today, from, have).FillableBy(p.IsAdmin()))
+		}
+		return nil
+	})
+	return n, err
 }

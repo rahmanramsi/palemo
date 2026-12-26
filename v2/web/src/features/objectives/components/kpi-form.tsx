@@ -14,8 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChoiceGroup } from "@/features/objectives/components/choice-group";
 import { HelpPopover } from "@/shared/display/help-popover";
 import {
-  actualSourceV2Descriptions,
-  actualSourceV2Labels,
+  actualSourceDescriptions,
+  actualSourceLabels,
   aggregationDescriptions,
   aggregationLabels,
   directionDescriptions,
@@ -51,7 +51,7 @@ import { orderedPics } from "@/shared/display/pic-avatars";
 import { PIC_MAX } from "@/shared/tasks/schema";
 
 const directions = ["higher_is_better", "lower_is_better"] as const;
-const sources = ["checkins", "manual", "tasks_done", "tasks_done_percent"] as const;
+const sources = ["checkins", "tasks_done", "tasks_done_percent"] as const;
 const frequencies = ["monthly", "quarterly", "yearly"] as const;
 const aggregations = ["sum", "average", "latest"] as const;
 
@@ -95,8 +95,7 @@ export function KpiForm({
     direction: kpi?.direction ?? "higher_is_better",
     frequency: kpi?.frequency ?? "monthly",
     aggregation: kpi?.aggregation ?? defaultAggregation(""),
-    actual_source: kpi?.actual_source_v2 ?? "checkins",
-    actual: kpi?.actual_source_v2 === "manual" ? decimalToText(locale, kpi.actual) : "",
+    actual_source: kpi?.actual_source ?? "checkins",
     pic_ids: kpi ? orderedPics(kpi.pics) : [],
   };
   const aggregationChosen = useRef(kpi !== undefined);
@@ -136,7 +135,6 @@ export function KpiForm({
           ? { frequency: v.frequency, aggregation: v.aggregation }
           : {}),
         pic_ids: v.pic_ids.map((p) => p.id),
-        ...(v.actual_source === "manual" ? { actual: parseDecimal(locale, v.actual) } : {}),
       });
       let body: KpiCreate | KpiUpdate = toBody(value);
       if (kpi) {
@@ -190,7 +188,7 @@ export function KpiForm({
     </form.Field>
   );
   const number = (
-    name: "baseline" | "target" | "actual",
+    name: "baseline" | "target",
     label: string,
     required: boolean,
     description: string | undefined,
@@ -328,8 +326,8 @@ export function KpiForm({
               <OptionsHelp
                 label={t`Actual source`}
                 items={sources.map((s) => ({
-                  term: i18n._(actualSourceV2Labels[s]),
-                  text: i18n._(actualSourceV2Descriptions[s]),
+                  term: i18n._(actualSourceLabels[s]),
+                  text: i18n._(actualSourceDescriptions[s]),
                 }))}
               />
             }
@@ -337,7 +335,7 @@ export function KpiForm({
             required
             value={field.state.value}
             onChange={field.handleChange}
-            options={sources.map((s) => ({ value: s, label: i18n._(actualSourceV2Labels[s]) }))}
+            options={sources.map((s) => ({ value: s, label: i18n._(actualSourceLabels[s]) }))}
           />
         )}
       </form.Field>
@@ -428,9 +426,6 @@ export function KpiForm({
           </form.Field>
         </>
       ) : null}
-      {source === "manual"
-        ? number("actual", t`Actual`, false, t`Leave empty when there is no value yet`)
-        : null}
       <form.Field name="pic_ids">
         {(field) => (
           <FormField

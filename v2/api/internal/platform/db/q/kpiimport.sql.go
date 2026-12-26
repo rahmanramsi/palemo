@@ -14,12 +14,12 @@ import (
 
 const importCreateKpi = `-- name: ImportCreateKpi :one
 INSERT INTO kpis (tenant_id, division_id, objective_id, name, unit, baseline, target, actual_source,
-                  actual, direction, weight, pic_id, created_by, position, frequency, aggregation,
+                  direction, weight, pic_id, created_by, position, frequency, aggregation,
                   definition, tracking_only)
 VALUES ($1, $2, $3, $4, $5::text, $6::float8,
-        $7::float8, $8, $9::float8, $10, $11,
-        $12::uuid, $13, $14, $15, $16,
-        $17::text, $18)
+        $7::float8, $8, $9, $10,
+        $11::uuid, $12, $13, $14, $15,
+        $16::text, $17)
 RETURNING id
 `
 
@@ -32,7 +32,6 @@ type ImportCreateKpiParams struct {
 	Baseline     pgtype.Float8
 	Target       pgtype.Float8
 	ActualSource string
-	Actual       pgtype.Float8
 	Direction    string
 	Weight       int32
 	PicID        *uuid.UUID
@@ -54,7 +53,6 @@ func (q *Queries) ImportCreateKpi(ctx context.Context, arg ImportCreateKpiParams
 		arg.Baseline,
 		arg.Target,
 		arg.ActualSource,
-		arg.Actual,
 		arg.Direction,
 		arg.Weight,
 		arg.PicID,
@@ -300,7 +298,7 @@ func (q *Queries) ImportListDivisionPeople(ctx context.Context, arg ImportListDi
 }
 
 const importListKpis = `-- name: ImportListKpis :many
-SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
+SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
        k.direction, k.weight, k.pic_id, k.position, k.version, k.frequency, k.aggregation,
        k.definition, k.tracking_only, u.display_name AS pic_name
 FROM kpis k
@@ -324,7 +322,6 @@ type ImportListKpisRow struct {
 	Baseline     pgtype.Numeric
 	Target       pgtype.Numeric
 	ActualSource string
-	Actual       pgtype.Numeric
 	Direction    string
 	Weight       int32
 	PicID        *uuid.UUID
@@ -354,7 +351,6 @@ func (q *Queries) ImportListKpis(ctx context.Context, arg ImportListKpisParams) 
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -566,11 +562,11 @@ func (q *Queries) ImportSetDivisionVision(ctx context.Context, arg ImportSetDivi
 const importUpdateKpi = `-- name: ImportUpdateKpi :execrows
 UPDATE kpis
 SET name = $1, unit = $2::text, baseline = $3::float8,
-    target = $4::float8, actual_source = $5, actual = $6::float8,
-    direction = $7, pic_id = $8::uuid, frequency = $9,
-    aggregation = $10, definition = $11::text, tracking_only = $12,
+    target = $4::float8, actual_source = $5,
+    direction = $6, pic_id = $7::uuid, frequency = $8,
+    aggregation = $9, definition = $10::text, tracking_only = $11,
     version = version + 1
-WHERE tenant_id = $13 AND division_id = $14 AND id = $15 AND deleted_at IS NULL
+WHERE tenant_id = $12 AND division_id = $13 AND id = $14 AND deleted_at IS NULL
 `
 
 type ImportUpdateKpiParams struct {
@@ -579,7 +575,6 @@ type ImportUpdateKpiParams struct {
 	Baseline     pgtype.Float8
 	Target       pgtype.Float8
 	ActualSource string
-	Actual       pgtype.Float8
 	Direction    string
 	PicID        *uuid.UUID
 	Frequency    string
@@ -598,7 +593,6 @@ func (q *Queries) ImportUpdateKpi(ctx context.Context, arg ImportUpdateKpiParams
 		arg.Baseline,
 		arg.Target,
 		arg.ActualSource,
-		arg.Actual,
 		arg.Direction,
 		arg.PicID,
 		arg.Frequency,

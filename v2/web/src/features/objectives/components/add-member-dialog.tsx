@@ -20,11 +20,13 @@ import { PeoplePicker } from "@/shared/pickers/people-picker";
 export default function AddMemberDialog({
   divisionId,
   canAddSupervisor,
+  asSupervisor = false,
   open,
   onClose,
 }: {
   divisionId: string;
   canAddSupervisor: boolean;
+  asSupervisor?: boolean;
   open: boolean;
   onClose: (options?: { force?: boolean }) => void;
 }) {
@@ -33,9 +35,10 @@ export default function AddMemberDialog({
   const roleId = useId();
   const put = usePutDivisionMember(divisionId);
   const [person, setPerson] = useState<UserSummary | null>(null);
-  const [role, setRole] = useState<DivisionRole>("staff");
+  const initialRole: DivisionRole = asSupervisor ? "supervisor" : "staff";
+  const [role, setRole] = useState<DivisionRole>(initialRole);
   const [error, setError] = useState<unknown>(undefined);
-  const dirty = person !== null || role !== "staff";
+  const dirty = person !== null || role !== initialRole;
   const roles: DivisionRole[] = canAddSupervisor ? ["staff", "supervisor"] : ["staff"];
 
   const save = async () => {
@@ -46,15 +49,17 @@ export default function AddMemberDialog({
       const name = person.name;
       toast.add({ type: "success", title: t`${name} added` });
       setPerson(null);
-      setRole("staff");
+      setRole(initialRole);
       onClose({ force: true });
     } catch (e) {
       setError(e);
     }
   };
 
+  const action = asSupervisor ? t`Choose supervisor` : t`Add member`;
+
   return (
-    <ResponsiveDialog open={open} onClose={onClose} title={t`Add member`} dirty={dirty}>
+    <ResponsiveDialog open={open} onClose={onClose} title={action} dirty={dirty}>
       <form
         className="contents"
         onSubmit={(e) => {
@@ -76,15 +81,17 @@ export default function AddMemberDialog({
               setPerson(next);
             }}
           />
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor={roleId}>{t`Role`}</Label>
-            <SelectControl<DivisionRole>
-              id={roleId}
-              value={role}
-              options={roles.map((value) => ({ value, label: i18n._(roleLabels[value]) }))}
-              onValueChange={(next) => setRole(next ?? "staff")}
-            />
-          </div>
+          {asSupervisor ? null : (
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor={roleId}>{t`Role`}</Label>
+              <SelectControl<DivisionRole>
+                id={roleId}
+                value={role}
+                options={roles.map((value) => ({ value, label: i18n._(roleLabels[value]) }))}
+                onValueChange={(next) => setRole(next ?? "staff")}
+              />
+            </div>
+          )}
         </OverlayBody>
         <OverlayFooter>
           <Button type="button" variant="outline" onClick={() => onClose()}>
@@ -92,7 +99,7 @@ export default function AddMemberDialog({
           </Button>
           <Button type="submit" aria-disabled={put.isPending || !person || undefined}>
             <PendingLabel pending={put.isPending} pendingLabel={t`Saving…`}>
-              {t`Add member`}
+              {action}
             </PendingLabel>
           </Button>
         </OverlayFooter>

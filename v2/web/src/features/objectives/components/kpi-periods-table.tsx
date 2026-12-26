@@ -114,7 +114,7 @@ export function KpiPeriodsTable({
     );
   };
   const recordAction = (p: KpiPeriodValue, label: string) => {
-    if (!canCheckin || p.period.start > today) return null;
+    if (!canCheckin || !p.can_checkin || p.period.start > today) return null;
     return p.checkin ? (
       <Button
         variant="ghost"

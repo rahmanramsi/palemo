@@ -159,13 +159,42 @@ type KnowledgeDocument struct {
 	CurrentVersionID uuid.UUID
 }
 
+type KnowledgeDocumentComment struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	ItemID     uuid.UUID
+	ParentID   *uuid.UUID
+	GroupID    pgtype.Text
+	AnchorText pgtype.Text
+	AuthorID   *uuid.UUID
+	AuthorName pgtype.Text
+	Body       string
+	CreatedAt  pgtype.Timestamptz
+	EditedAt   pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	ResolvedBy *uuid.UUID
+	Version    int32
+}
+
+type KnowledgeDocumentMedium struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	ItemID    uuid.UUID
+	Name      string
+	ObjectKey string
+	MediaType string
+	SizeBytes int64
+	Sha256    []byte
+	CreatedBy uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
 type KnowledgeDocumentVersion struct {
 	ID                    uuid.UUID
 	TenantID              uuid.UUID
 	ItemID                uuid.UUID
 	Number                int32
 	ObjectKey             string
-	MediaType             string
 	SizeBytes             int64
 	Sha256                []byte
 	ExtractionStatus      string
@@ -175,8 +204,12 @@ type KnowledgeDocumentVersion struct {
 	CreatedBy             uuid.UUID
 	CreatedAt             pgtype.Timestamptz
 	Name                  pgtype.Text
-	Comments              []byte
-	OpenCommentCount      int32
+	CommentGroupIds       []string
+	OriginalVersionID     *uuid.UUID
+	OriginalMediaType     pgtype.Text
+	OriginalSizeBytes     pgtype.Int8
+	OriginalSha256        []byte
+	ConversionLosses      []byte
 }
 
 type KnowledgeDocumentWorking struct {
@@ -184,7 +217,6 @@ type KnowledgeDocumentWorking struct {
 	ItemID           uuid.UUID
 	ID               uuid.UUID
 	ObjectKey        string
-	MediaType        string
 	SizeBytes        int64
 	Sha256           []byte
 	ExtractionStatus string
@@ -193,8 +225,7 @@ type KnowledgeDocumentWorking struct {
 	StartedAt        pgtype.Timestamptz
 	UpdatedBy        uuid.UUID
 	UpdatedAt        pgtype.Timestamptz
-	Comments         []byte
-	OpenCommentCount int32
+	CommentGroupIds  []string
 }
 
 type KnowledgeItem struct {
@@ -204,13 +235,11 @@ type KnowledgeItem struct {
 	AuthorID         uuid.UUID
 	Kind             string
 	Title            string
-	BodyMarkdown     string
 	SearchVector     interface{}
 	Version          int32
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	DeletedAt        pgtype.Timestamptz
-	ContentFormat    string
 	DocumentText     string
 	VersionOffset    int16
 	Status           string
@@ -244,7 +273,6 @@ type Kpi struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -419,25 +447,27 @@ type PlatformAuditEvent struct {
 }
 
 type Project struct {
-	ID              uuid.UUID
-	TenantID        uuid.UUID
-	DivisionID      uuid.UUID
-	Name            string
-	Description     pgtype.Text
-	Status          string
-	StartDate       pgtype.Date
-	FinishDate      pgtype.Date
-	Source          string
-	SourceRef       pgtype.Text
-	CreatedBy       uuid.UUID
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	DeletedAt       pgtype.Timestamptz
-	Version         int32
-	CompletedAt     pgtype.Timestamptz
-	StatusChangedAt pgtype.Timestamptz
-	StatusChangedBy *uuid.UUID
-	StatusReason    pgtype.Text
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Description      pgtype.Text
+	Status           string
+	StartDate        pgtype.Date
+	FinishDate       pgtype.Date
+	Source           string
+	SourceRef        pgtype.Text
+	CreatedBy        uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+	Version          int32
+	CompletedAt      pgtype.Timestamptz
+	StatusChangedAt  pgtype.Timestamptz
+	StatusChangedBy  *uuid.UUID
+	StatusReason     pgtype.Text
+	FinishDateSetOn  pgtype.Date
+	PassedFinishDate pgtype.Date
 }
 
 type ProjectBoardColumn struct {

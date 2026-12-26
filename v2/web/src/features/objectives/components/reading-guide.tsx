@@ -20,6 +20,7 @@ export type ReadingGuideTopic =
   | "project-risk"
   | "time-elapsed"
   | "kpi-actuals"
+  | "division-score"
   | "division-order";
 
 function Topic({ title, children }: { title: string; children: ReactNode }) {
@@ -75,12 +76,24 @@ export function ReadingGuide({
           </Topic>
         ) : null}
         {shows("division-achievement") ? (
+          <Topic title={t`KPI achievement`}>
+            <li>{t`Mean of measured objectives’ achievement. Each KPI counts at most ${cap}%.`}</li>
+          </Topic>
+        ) : null}
+        {shows("division-score") ? (
           <>
-            <Topic title={t`Objective achievement`}>
-              <li>{t`Mean of measured objectives’ achievement. Each KPI counts at most ${cap}%.`}</li>
+            <Topic title={t`Final score`}>
+              <li>{t`KPI achievement + project points`}</li>
+              <li>{t`Empty until a KPI is measured`}</li>
             </Topic>
             <Topic title={t`KPI achievement`}>
-              <li>{t`Mean of KPIs with an actual. Each KPI counts at most ${cap}%.`}</li>
+              <li>{t`Mean of measured objectives’ achievement. Each KPI counts at most ${cap}%.`}</li>
+            </Topic>
+            <Topic title={t`Project points`}>
+              <li>{t`20 × projects on time ÷ projects counted`}</li>
+              <li>{t`Counted: due this year, and finished or past due. Not cancelled.`}</li>
+              <li>{t`On time: finished by the due date`}</li>
+              <li>{t`A due date moved after it passed still counts as late, in the year it passed`}</li>
             </Topic>
           </>
         ) : null}
@@ -106,7 +119,7 @@ export function ReadingGuide({
         ) : null}
         {shows("division-order") ? (
           <Topic title={t`Sort order`}>
-            <li>{t`Late first, then at risk, then by name`}</li>
+            <li>{t`Highest final score first`}</li>
           </Topic>
         ) : null}
       </PopoverContent>

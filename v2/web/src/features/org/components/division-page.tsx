@@ -19,9 +19,10 @@ function DivisionView({
   divisionId: string;
 }) {
   const canManageOrg = useCanManageOrg();
+  const { year } = routeApi.useSearch();
   const canManage = division?.permissions.can_manage_teams === true;
   return (
-    <DivisionFrame division={division} divisionId={divisionId} section="teams">
+    <DivisionFrame division={division} divisionId={divisionId} section="teams" year={year}>
       <TeamsSection
         divisionId={divisionId}
         canManage={canManage}

@@ -18,14 +18,13 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
 import type { KnowledgeDocument } from './knowledgeDocument.ts';
-import type { KnowledgeFormat } from './knowledgeFormat.ts';
 import type { KnowledgeKind } from './knowledgeKind.ts';
 import type { KnowledgePermissions } from './knowledgePermissions.ts';
 import type { KnowledgeReading } from './knowledgeReading.ts';
@@ -36,7 +35,7 @@ import type { UserSummary } from './userSummary.ts';
 
 export interface KnowledgeDetail {
   /**
-     * Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.
+     * Comment threads of the item that are not resolved, detached ones included.
      * @minimum 0
      * @maximum 500
      */
@@ -50,7 +49,7 @@ export interface KnowledgeDetail {
      * @nullable
      */
   published_at: string | null;
-  /** Autosaved content not yet kept as a version (`putKnowledgeDocument?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version. */
+  /** Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version. */
   working_copy: KnowledgeWorkingCopy | null;
   id: string;
   /** Owning division. */
@@ -68,7 +67,7 @@ export interface KnowledgeDetail {
      */
   version: number;
   /**
-     * Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.
+     * Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was saved or imported while the item was still at version 1 without a document (create, then the first save): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first save). Items that already had a document before this field existed keep `display_version` = `version`.
      * @minimum 1
      * @maximum 2147483647
      */
@@ -78,12 +77,6 @@ export interface KnowledgeDetail {
   /** @maxLength 35 */
   updated_at: string;
   /**
-     * Legacy content: raw Markdown text exactly as stored (at most 65536 bytes UTF-8). Never HTML. Kept for items created before documents (`format: markdown`); the web imports it into the editor. Unchanged when a document is uploaded.
-     * @deprecated
-     * @maxLength 65536
-     */
-  body_markdown: string;
-  /**
      * Divisions and teams the item is shared with (besides the owning division).
      * @maxItems 50
      */
@@ -92,9 +85,8 @@ export interface KnowledgeDetail {
   can_edit: boolean;
   /** Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility). */
   permissions?: KnowledgePermissions;
-  format: KnowledgeFormat;
-  /** Metadata of the stored .docx; null when no document has been uploaded (`format` is `markdown`). */
+  /** Metadata of the current document version; null when no version has been saved yet. */
   document: KnowledgeDocument | null;
-  /** Reading view extracted from the document; null without a document or when extraction failed. */
+  /** Reading view extracted from the document; null without a document. */
   reading: KnowledgeReading | null;
 }

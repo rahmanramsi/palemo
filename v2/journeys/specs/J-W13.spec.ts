@@ -3,14 +3,15 @@ import {
   closeEditor,
   documentMore,
   closeSheet,
+  documentCanvas,
   documentText,
-  editorText,
   expectSaved,
   expectViewing,
   newDocument,
   openInfo,
   renameDocument,
   shareDocument,
+  storedText,
   typeInDocument,
 } from "../lib/knowledge";
 
@@ -65,12 +66,12 @@ test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa me
   await j.step(3, "More: hanya aksi baca; Info menampilkan penulis", async () => {
     await documentMore(page).click();
     await expect(page.getByRole("menuitem")).toHaveText([
+      ...(j.isMobile ? ["Contents", "Page view"] : []),
       "Info",
       "Comments",
       "Version history",
       "Activity",
       "Download DOCX",
-      "Export PDF",
     ]);
     await page.keyboard.press("Escape");
     const info = await openInfo(page);
@@ -79,16 +80,16 @@ test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa me
     await closeSheet(page, info);
   });
 
-  await j.step(4, `Klik kanvas, ketik "${attempt}", hapus baris, Ctrl+S: isi dokumen tetap`, async () => {
-    const before = await editorText(j);
+  await j.step(4, `Klik isi dokumen, ketik "${attempt}", hapus baris, Ctrl+S: isi dokumen tetap`, async () => {
+    const before = await storedText(page);
     expect(before).toContain(body);
-    await j.editor().locator("canvas").first().click();
+    await (j.isMobile ? documentText(page).getByText(body) : documentCanvas(page)).click();
     await page.keyboard.type(attempt, { delay: 40 });
     await page.keyboard.press("Enter");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("ControlOrMeta+S");
     await j.settle(2500);
-    expect(await editorText(j)).toBe(before);
+    expect(await storedText(page)).toBe(before);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
@@ -97,7 +98,7 @@ test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa me
     await expectViewing(page, title);
     await expect(documentText(page)).toContainText(body);
     await expect(documentText(page)).not.toContainText(attempt);
-    expect(await editorText(j)).not.toContain(attempt);
+    expect(await storedText(page)).not.toContain(attempt);
     await closeEditor(j, page);
     expect(writes).toEqual([]);
   });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,16 +104,18 @@ type objectRef struct {
 	version uuid.UUID
 }
 
+var objectKinds = []string{"versions", "originals", "working", "media"}
+
 func ParseObjectKey(key string) (tenant, item, version uuid.UUID, ok bool) {
 	parts := strings.Split(key, "/")
-	if len(parts) != 6 || parts[0] != "tenants" || parts[2] != "knowledge" || (parts[4] != "versions" && parts[4] != "working") {
+	if len(parts) != 6 || parts[0] != "tenants" || parts[2] != "knowledge" || !slices.Contains(objectKinds, parts[4]) {
 		return tenant, item, version, false
 	}
 	var err1, err2, err3 error
 	tenant, err1 = uuid.Parse(parts[1])
 	item, err2 = uuid.Parse(parts[3])
 	version, err3 = uuid.Parse(parts[5])
-	if err1 != nil || err2 != nil || err3 != nil || (ObjectKey(tenant, item, version) != key && WorkingKey(tenant, item, version) != key) {
+	if err1 != nil || err2 != nil || err3 != nil || "tenants/"+tenant.String()+"/knowledge/"+item.String()+"/"+parts[4]+"/"+version.String() != key {
 		return tenant, item, version, false
 	}
 	return tenant, item, version, true
@@ -193,7 +196,11 @@ func (c *OrphanCleaner) cleanTenant(ctx context.Context, tenant uuid.UUID, refs 
 			return err
 		}
 		working, err := q.New(tx).ExistingKnowledgeWorkingIDs(ctx, q.ExistingKnowledgeWorkingIDsParams{TenantID: tenant, Ids: ids})
-		for _, id := range append(found, working...) {
+		if err != nil {
+			return err
+		}
+		media, err := q.New(tx).ExistingKnowledgeMediaIDs(ctx, q.ExistingKnowledgeMediaIDsParams{TenantID: tenant, Ids: ids})
+		for _, id := range slices.Concat(found, working, media) {
 			known[id] = true
 		}
 		return err

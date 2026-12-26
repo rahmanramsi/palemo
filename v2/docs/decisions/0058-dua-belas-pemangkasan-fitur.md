@@ -2,12 +2,15 @@
 
 Status: Diterima (keputusan pemilik, 2026-12-23), diganti sebagian oleh
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md),
-[0061](0061-informasi-tampil-hanya-bila-berguna.md), dan [0062](0062-perlu-review-hanya-di-task.md)
+[0061](0061-informasi-tampil-hanya-bila-berguna.md), [0062](0062-perlu-review-hanya-di-task.md), dan
+[0065](0065-halaman-divisi-berpusat-pada-misi.md)
 
 Bagian yang diganti 0060: dialog **Ubah** task, dan halaman review sebagai tempat memutuskan. Keduanya
 dihapus; task diubah di tempatnya dan review diputuskan di Detail task.
 
 Bagian yang diganti 0061: baris **Salin ID** di C23.
+
+Bagian yang diganti 0065: C11 (dialog gabungan visi dan misi) dan [Urutan misi](#urutan-misi).
 
 Keputusan ini mengganti sebagian ADR berikut. Bagian lain dari setiap ADR tetap berlaku.
 

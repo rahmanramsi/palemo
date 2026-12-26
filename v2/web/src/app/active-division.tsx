@@ -39,7 +39,8 @@ export function useSwitchActiveDivision() {
       }
       return { before };
     },
-    onSuccess: (me, divisionId) => {
+    onSuccess: async (me, divisionId) => {
+      await queryClient.cancelQueries(meQueryOptions);
       const current = queryClient.getQueryData(meQueryOptions.queryKey)?.active_division_id;
       if (current === divisionId) queryClient.setQueryData(meQueryOptions.queryKey, me);
     },

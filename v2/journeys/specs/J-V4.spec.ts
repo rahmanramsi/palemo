@@ -27,7 +27,7 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
 
   await j.step(1, `Siapkan data: My KPIs › "${PREPARED_KPI}", hapus realisasi ${PERIODS_TO_EMPTY.join(" dan ")}`, async () => {
     await j.nav("My KPIs");
-    await page.getByRole("region", { name: /^KPIs \d{4}$/ }).getByRole("link", { name: PREPARED_KPI, exact: true }).click();
+    await main.getByRole("link", { name: PREPARED_KPI, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: PREPARED_KPI })).toBeVisible();
     const showAll = page.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();

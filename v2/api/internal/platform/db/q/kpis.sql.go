@@ -32,12 +32,12 @@ func (q *Queries) CountObjectiveKpis(ctx context.Context, arg CountObjectiveKpis
 
 const createKpi = `-- name: CreateKpi :one
 INSERT INTO kpis (tenant_id, division_id, objective_id, name, unit, baseline, target, actual_source,
-                  actual, direction, weight, pic_id, created_by, position, frequency, aggregation,
+                  direction, weight, pic_id, created_by, position, frequency, aggregation,
                   definition, tracking_only)
 VALUES ($1, $2, $3, $4, $5::text, $6::float8,
-        $7::float8, $8, $9::float8, $10, 100,
-        $11::uuid, $12, $13, $14, $15,
-        $16::text, $17)
+        $7::float8, $8, $9, 100,
+        $10::uuid, $11, $12, $13, $14,
+        $15::text, $16)
 RETURNING id
 `
 
@@ -50,7 +50,6 @@ type CreateKpiParams struct {
 	Baseline     pgtype.Float8
 	Target       pgtype.Float8
 	ActualSource string
-	Actual       pgtype.Float8
 	Direction    string
 	PicID        *uuid.UUID
 	CreatedBy    uuid.UUID
@@ -71,7 +70,6 @@ func (q *Queries) CreateKpi(ctx context.Context, arg CreateKpiParams) (uuid.UUID
 		arg.Baseline,
 		arg.Target,
 		arg.ActualSource,
-		arg.Actual,
 		arg.Direction,
 		arg.PicID,
 		arg.CreatedBy,
@@ -87,7 +85,7 @@ func (q *Queries) CreateKpi(ctx context.Context, arg CreateKpiParams) (uuid.UUID
 }
 
 const getKpi = `-- name: GetKpi :one
-SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
+SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
        k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
@@ -127,7 +125,6 @@ type GetKpiRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -162,7 +159,6 @@ func (q *Queries) GetKpi(ctx context.Context, arg GetKpiParams) (GetKpiRow, erro
 		&i.Baseline,
 		&i.Target,
 		&i.ActualSource,
-		&i.Actual,
 		&i.Direction,
 		&i.Weight,
 		&i.PicID,
@@ -270,14 +266,14 @@ func (q *Queries) KpiHasTasks(ctx context.Context, arg KpiHasTasksParams) (bool,
 
 const listKpisAcross = `-- name: ListKpisAcross :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
-       x.actual, x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
+       x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
        x.updated_at, x.tasks_done, x.tasks_total, x.frequency, x.aggregation, x.definition,
        x.tracking_only, x.evidence_required, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
        x.last_checkin_at, x.objective_year,
        x.objective_name
 FROM (
     SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
-           k.actual, k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
+           k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
            k.created_at, k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total,
            k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
@@ -303,7 +299,7 @@ FROM (
     CROSS JOIN LATERAL (
         SELECT progress_kpi_monitoring(k.tracking_only, k.target::float8) AS mon,
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                   progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                   progress_kpi_value(k.actual_source, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
         OFFSET 0
     ) a
@@ -362,7 +358,6 @@ type ListKpisAcrossRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -420,7 +415,6 @@ func (q *Queries) ListKpisAcross(ctx context.Context, arg ListKpisAcrossParams) 
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -454,14 +448,14 @@ func (q *Queries) ListKpisAcross(ctx context.Context, arg ListKpisAcrossParams) 
 
 const listKpisAcrossBefore = `-- name: ListKpisAcrossBefore :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
-       x.actual, x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
+       x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
        x.updated_at, x.tasks_done, x.tasks_total, x.frequency, x.aggregation, x.definition,
        x.tracking_only, x.evidence_required, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
        x.last_checkin_at, x.objective_year,
        x.objective_name
 FROM (
     SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
-           k.actual, k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
+           k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
            k.created_at, k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total,
            k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
@@ -487,7 +481,7 @@ FROM (
     CROSS JOIN LATERAL (
         SELECT progress_kpi_monitoring(k.tracking_only, k.target::float8) AS mon,
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                   progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                   progress_kpi_value(k.actual_source, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
         OFFSET 0
     ) a
@@ -546,7 +540,6 @@ type ListKpisAcrossBeforeRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -604,7 +597,6 @@ func (q *Queries) ListKpisAcrossBefore(ctx context.Context, arg ListKpisAcrossBe
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -638,14 +630,14 @@ func (q *Queries) ListKpisAcrossBefore(ctx context.Context, arg ListKpisAcrossBe
 
 const listKpisAcrossPage = `-- name: ListKpisAcrossPage :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
-       x.actual, x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
+       x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
        x.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, x.frequency, x.aggregation,
        x.definition, x.tracking_only, x.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, x.objective_year, x.objective_name
 FROM (
     SELECT k.id, k.tenant_id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target,
-           k.actual_source, k.actual, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
+           k.actual_source, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
            k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required,
            o.year AS objective_year, o.name AS objective_name
     FROM objectives o
@@ -717,7 +709,6 @@ type ListKpisAcrossPageRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -774,7 +765,6 @@ func (q *Queries) ListKpisAcrossPage(ctx context.Context, arg ListKpisAcrossPage
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -808,14 +798,14 @@ func (q *Queries) ListKpisAcrossPage(ctx context.Context, arg ListKpisAcrossPage
 
 const listKpisAcrossPageBefore = `-- name: ListKpisAcrossPageBefore :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
-       x.actual, x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
+       x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
        x.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, x.frequency, x.aggregation,
        x.definition, x.tracking_only, x.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, x.objective_year, x.objective_name
 FROM (
     SELECT k.id, k.tenant_id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target,
-           k.actual_source, k.actual, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
+           k.actual_source, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
            k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required,
            o.year AS objective_year, o.name AS objective_name
     FROM objectives o
@@ -887,7 +877,6 @@ type ListKpisAcrossPageBeforeRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -944,7 +933,6 @@ func (q *Queries) ListKpisAcrossPageBefore(ctx context.Context, arg ListKpisAcro
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -977,7 +965,7 @@ func (q *Queries) ListKpisAcrossPageBefore(ctx context.Context, arg ListKpisAcro
 }
 
 const listKpisForObjectives = `-- name: ListKpisForObjectives :many
-SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
+SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
        k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
@@ -1016,7 +1004,6 @@ type ListKpisForObjectivesRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -1055,7 +1042,6 @@ func (q *Queries) ListKpisForObjectives(ctx context.Context, arg ListKpisForObje
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -1074,6 +1060,63 @@ func (q *Queries) ListKpisForObjectives(ctx context.Context, arg ListKpisForObje
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyKpiFillStates = `-- name: ListMyKpiFillStates :many
+SELECT k.frequency, k.created_at, o.year,
+       ARRAY(SELECT ci.period_start FROM kpi_checkins ci
+             WHERE ci.tenant_id = k.tenant_id AND ci.kpi_id = k.id)::date[] AS checkin_starts
+FROM kpi_pics kp
+JOIN kpis k ON k.tenant_id = kp.tenant_id AND k.id = kp.kpi_id AND k.deleted_at IS NULL AND k.actual_source = 'checkins'
+JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
+WHERE kp.tenant_id = $1 AND kp.user_id = $2 AND o.division_id = $3
+  AND o.year >= $4::smallint AND o.year <= $5::smallint
+`
+
+type ListMyKpiFillStatesParams struct {
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+	FromYear   int16
+	ToYear     int16
+}
+
+type ListMyKpiFillStatesRow struct {
+	Frequency     string
+	CreatedAt     pgtype.Timestamptz
+	Year          int16
+	CheckinStarts []pgtype.Date
+}
+
+func (q *Queries) ListMyKpiFillStates(ctx context.Context, arg ListMyKpiFillStatesParams) ([]ListMyKpiFillStatesRow, error) {
+	rows, err := q.db.Query(ctx, listMyKpiFillStates,
+		arg.TenantID,
+		arg.UserID,
+		arg.DivisionID,
+		arg.FromYear,
+		arg.ToYear,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyKpiFillStatesRow{}
+	for rows.Next() {
+		var i ListMyKpiFillStatesRow
+		if err := rows.Scan(
+			&i.Frequency,
+			&i.CreatedAt,
+			&i.Year,
+			&i.CheckinStarts,
 		); err != nil {
 			return nil, err
 		}
@@ -1125,7 +1168,7 @@ func (q *Queries) ListObjectiveKpiWeights(ctx context.Context, arg ListObjective
 }
 
 const listObjectiveKpis = `-- name: ListObjectiveKpis :many
-SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
+SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
        k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
@@ -1168,7 +1211,6 @@ type ListObjectiveKpisRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -1213,7 +1255,6 @@ func (q *Queries) ListObjectiveKpis(ctx context.Context, arg ListObjectiveKpisPa
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -1244,7 +1285,7 @@ func (q *Queries) ListObjectiveKpis(ctx context.Context, arg ListObjectiveKpisPa
 }
 
 const listObjectiveKpisBefore = `-- name: ListObjectiveKpisBefore :many
-SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
+SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
        k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
@@ -1287,7 +1328,6 @@ type ListObjectiveKpisBeforeRow struct {
 	Baseline         pgtype.Numeric
 	Target           pgtype.Numeric
 	ActualSource     string
-	Actual           pgtype.Numeric
 	Direction        string
 	Weight           int32
 	PicID            *uuid.UUID
@@ -1332,7 +1372,6 @@ func (q *Queries) ListObjectiveKpisBefore(ctx context.Context, arg ListObjective
 			&i.Baseline,
 			&i.Target,
 			&i.ActualSource,
-			&i.Actual,
 			&i.Direction,
 			&i.Weight,
 			&i.PicID,
@@ -1490,11 +1529,11 @@ func (q *Queries) SoftDeleteKpi(ctx context.Context, arg SoftDeleteKpiParams) (i
 const updateKpi = `-- name: UpdateKpi :execrows
 UPDATE kpis
 SET name = $1, unit = $2::text, baseline = $3::float8,
-    target = $4::float8, actual_source = $5, actual = $6::float8,
-    direction = $7, pic_id = $8::uuid, frequency = $9,
-    aggregation = $10, definition = $11::text, tracking_only = $12,
+    target = $4::float8, actual_source = $5,
+    direction = $6, pic_id = $7::uuid, frequency = $8,
+    aggregation = $9, definition = $10::text, tracking_only = $11,
     version = version + 1
-WHERE tenant_id = $13 AND id = $14 AND version = $15 AND deleted_at IS NULL
+WHERE tenant_id = $12 AND id = $13 AND version = $14 AND deleted_at IS NULL
 `
 
 type UpdateKpiParams struct {
@@ -1503,7 +1542,6 @@ type UpdateKpiParams struct {
 	Baseline     pgtype.Float8
 	Target       pgtype.Float8
 	ActualSource string
-	Actual       pgtype.Float8
 	Direction    string
 	PicID        *uuid.UUID
 	Frequency    string
@@ -1522,7 +1560,6 @@ func (q *Queries) UpdateKpi(ctx context.Context, arg UpdateKpiParams) (int64, er
 		arg.Baseline,
 		arg.Target,
 		arg.ActualSource,
-		arg.Actual,
 		arg.Direction,
 		arg.PicID,
 		arg.Frequency,

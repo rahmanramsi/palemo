@@ -1,21 +1,22 @@
-import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
   ArchiveIcon,
   ChevronDownIcon,
   EllipsisIcon,
   EyeIcon,
-  GaugeIcon,
   LayersIcon,
   RepeatIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
   TagIcon,
   UserCheckIcon,
   type LucideIcon,
 } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -26,10 +27,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover } from "@/components/ui/popover";
 import type { BoardBarDialog } from "@/features/tasks/board/board-model";
 import { preloadRecurringSeries } from "@/features/tasks/recurring/recurring-series-dialogs";
 import { useWorkViewLabels } from "@/features/tasks/work-views/labels";
 import { workViewIds, workViewSearch, type WorkViewId } from "@/features/tasks/work-views/model";
+import { FilterPopoverContent } from "@/shared/data-table/filter-button";
+import { ListSearchBox } from "@/shared/data-table/list-search-box";
+import { useListSearch } from "@/shared/data-table/use-list-search";
+
+export const TASK_SEARCH_MAX_LENGTH = 200;
 
 const viewIcons: Record<WorkViewId, LucideIcon> = {
   all: LayersIcon,
@@ -56,7 +63,7 @@ export function TaskViewPicker({ view }: { view: WorkViewId }) {
           />
         }
       >
-        <Icon aria-hidden="true" data-icon="inline-start" />
+        <Icon aria-hidden="true" data-icon="inline-start" className="max-md:hidden" />
         <span className="min-w-0 truncate">{current}</span>
         <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
       </DropdownMenuTrigger>
@@ -90,44 +97,71 @@ export function TaskViewPicker({ view }: { view: WorkViewId }) {
   );
 }
 
-export function KpiButton({ count, more }: { count: number; more: boolean }) {
+type SearchState = "resting" | "opened" | "closed";
+
+export function PhoneViewAndSearch({ view, q }: { view: WorkViewId; q: string | undefined }) {
   const { t } = useLingui();
-  if (count === 0) return null;
-  const shown = more ? `${count}+` : String(count);
+  const list = useListSearch();
+  const [state, setState] = useState<SearchState>("resting");
+  if (state === "opened" || q !== undefined) {
+    return (
+      <ListSearchBox
+        q={q}
+        maxLength={TASK_SEARCH_MAX_LENGTH}
+        placeholder={t`Title or number`}
+        className="min-w-0 flex-1"
+        autoFocus={state === "opened"}
+        onFocus={() => setState("opened")}
+        onClose={() => {
+          setState("closed");
+          if (q !== undefined) list.setFilters({ q: undefined }, { replace: true });
+        }}
+      />
+    );
+  }
   return (
-    <Link
-      to="/my-kpis"
-      aria-label={plural(count, { one: "# KPI to update", other: "# KPIs to update" })}
-      className={buttonVariants({ variant: "outline", className: "shrink-0 pointer-coarse:h-11" })}
-      data-task-kpi-button=""
-    >
-      <GaugeIcon aria-hidden="true" data-icon="inline-start" />
-      {t`KPI`}
-      <Badge variant="secondary" className="font-numeric tabular-nums">
-        {shown}
-      </Badge>
-    </Link>
+    <>
+      <TaskViewPicker view={view} />
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="ms-auto"
+        aria-label={t`Search`}
+        autoFocus={state === "closed"}
+        onFocus={() => setState("resting")}
+        onClick={() => setState("opened")}
+        data-task-search-button=""
+      >
+        <SearchIcon aria-hidden="true" />
+      </Button>
+    </>
   );
 }
 
 export function TaskBoardMenu({
   showRejected,
   canManageLabels,
+  filter,
   onDialog,
   onRecurring,
 }: {
   showRejected: boolean;
   canManageLabels: boolean;
+  filter?: { count: number; panel: ReactNode } | undefined;
   onDialog: (dialog: BoardBarDialog) => void;
   onRecurring: () => void;
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  return (
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
+            ref={triggerRef}
             type="button"
             variant="outline"
             size="icon"
@@ -141,6 +175,20 @@ export function TaskBoardMenu({
         <EllipsisIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
+        {filter ? (
+          <>
+            <DropdownMenuItem onClick={() => setFilterOpen(true)} data-task-filter-item="">
+              <SlidersHorizontalIcon aria-hidden="true" />
+              {t`Filter`}
+              {filter.count > 0 ? (
+                <Badge variant="secondary" className="ms-auto font-numeric tabular-nums">
+                  {filter.count}
+                </Badge>
+              ) : null}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuCheckboxItem
           checked={showRejected}
           onCheckedChange={(checked: boolean) =>
@@ -175,5 +223,22 @@ export function TaskBoardMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+  if (!filter) return menu;
+  return (
+    <>
+      {menu}
+      <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+        <FilterPopoverContent
+          title={t`Filter tasks`}
+          align="end"
+          anchor={triggerRef}
+          finalFocus={triggerRef}
+          panelProps={{ "data-task-filter-panel": "" }}
+        >
+          {filter.panel}
+        </FilterPopoverContent>
+      </Popover>
+    </>
   );
 }

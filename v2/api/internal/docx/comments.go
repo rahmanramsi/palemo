@@ -17,27 +17,16 @@ const (
 	MaxCommentAnchor   = 160
 	maxCommentTokens   = 2_000_000
 	maxCommentRawBytes = 8 << 10
-	maxOpenAnchors     = 64
 )
 
 type Comment struct {
-	ID       string     `json:"id"`
-	ParentID *string    `json:"parent_id"`
-	Author   string     `json:"author"`
-	Date     *time.Time `json:"created_at"`
-	Text     string     `json:"text"`
-	Resolved bool       `json:"resolved"`
-	Anchor   *string    `json:"anchor_text"`
-}
-
-func OpenComments(cs []Comment) int {
-	n := 0
-	for _, c := range cs {
-		if c.ParentID == nil && !c.Resolved {
-			n++
-		}
-	}
-	return n
+	ID       string
+	ParentID *string
+	Author   string
+	Date     *time.Time
+	Text     string
+	Resolved bool
+	Anchor   *string
 }
 
 type rawComment struct {
@@ -187,7 +176,7 @@ func (p *pkgFiles) parseCommentsExtended(ctx context.Context, name string) map[s
 	return out
 }
 
-func resolveComments(raw []rawComment, ext map[string]commentEx, anchors map[string]string) []Comment {
+func resolveComments(raw []rawComment, ext map[string]commentEx) []Comment {
 	byPara := map[string]int{}
 	for i, c := range raw {
 		for _, pid := range c.paraIDs {
@@ -226,65 +215,7 @@ func resolveComments(raw []rawComment, ext map[string]commentEx, anchors map[str
 			c.ParentID = &pid
 			c.Resolved = c.Resolved || raw[root].Resolved
 		}
-		if a, ok := anchors[c.ID]; ok {
-			if s := truncateRunes(cleanText(a), MaxCommentAnchor); s != "" {
-				c.Anchor = &s
-			}
-		}
 		out = append(out, c)
 	}
 	return out
-}
-
-type anchorSet struct {
-	open map[string]*strings.Builder
-	done map[string]string
-}
-
-func newAnchorSet() *anchorSet {
-	return &anchorSet{open: map[string]*strings.Builder{}, done: map[string]string{}}
-}
-
-func (a *anchorSet) start(id string) {
-	if a == nil || id == "" || len(a.open) >= maxOpenAnchors || len(a.done) >= MaxComments {
-		return
-	}
-	if _, ok := a.open[id]; ok {
-		return
-	}
-	a.open[id] = &strings.Builder{}
-}
-
-func (a *anchorSet) end(id string) {
-	if a == nil {
-		return
-	}
-	if b, ok := a.open[id]; ok {
-		a.done[id] = b.String()
-		delete(a.open, id)
-	}
-}
-
-func (a *anchorSet) add(s string) {
-	if a == nil {
-		return
-	}
-	for _, b := range a.open {
-		if room := MaxCommentAnchor*4 - b.Len(); room > 0 {
-			if len(s) > room {
-				s = s[:room]
-			}
-			b.WriteString(s)
-		}
-	}
-}
-
-func (a *anchorSet) result() map[string]string {
-	if a == nil {
-		return nil
-	}
-	for id, b := range a.open {
-		a.done[id] = b.String()
-	}
-	return a.done
 }

@@ -1,11 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, test, type Journey } from "../lib/journey";
+import { expect, test } from "../lib/journey";
 import {
-  clickDocumentText,
+  clickOnlyLinkInDocument,
   closeEditor,
   closeSheet,
   documentText,
-  editorLinks,
   expectSaved,
   expectViewing,
   newDocument,
@@ -14,6 +13,7 @@ import {
   renameDocument,
   shareDocument,
   startEditing,
+  storedLinks,
   titleBox,
   typeInDocument,
 } from "../lib/knowledge";
@@ -67,7 +67,7 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
   await j.step(3, `Edit: tambah "${second}", tautkan ke alamat task (Ctrl+K), tutup editor (versi 3)`, async () => {
     await startEditing(page, title);
     await typeInDocument(j, page, second, { append: true });
-    await linkCurrentLine(j, page, taskAddress);
+    await linkCurrentLine(page, taskAddress);
     await expectSaved(page);
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
@@ -102,23 +102,22 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
   await j.step(7, "Klik tautan di teks: task terbuka di aplikasi pada tab yang sama", async () => {
     await j.settle(1000);
     const pages = page.context().pages().length;
-    await clickDocumentText(j, page, second);
+    await clickOnlyLinkInDocument(page);
     await expect(page).toHaveURL(/\/tasks\//, { timeout: 30_000 });
     await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
     expect(page.context().pages()).toHaveLength(pages);
   });
 });
 
-async function linkCurrentLine(j: Journey, page: Page, address: string) {
+async function linkCurrentLine(page: Page, address: string) {
   await page.keyboard.press("Home");
   await page.keyboard.press("Shift+End");
   await page.keyboard.press("ControlOrMeta+K");
-  await j.settle(700);
-  await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.type(address, { delay: 10 });
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => editorLinks(j)).toContain(address);
+  const field = page.getByRole("textbox", { name: "Link address" });
+  await field.fill(address);
+  await field.press("Enter");
+  await expect(field).toBeHidden();
+  await expect.poll(() => storedLinks(page), { timeout: 30_000 }).toContain(address);
 }
 
 async function expectCurrentVersion(page: Page, number: number) {

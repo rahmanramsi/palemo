@@ -17,7 +17,6 @@ import {
   type ShellSpace,
   type ShellViewer,
 } from "@/app/shell/shell-model";
-import { useInboxUnread } from "@/app/shell/inbox-unread";
 import { ShellLink } from "@/app/shell/shell-link";
 
 function RailLogo({ to }: { to: ShellItem["to"] }) {
@@ -86,7 +85,7 @@ export interface RailProps {
   space: ShellSpace;
   activeItem: ShellItemId | null;
   activeCurrent: RailCurrent;
-  pendingReviews: number;
+  counts: BadgeCounts;
   divisionPicker: ReactNode;
   divisionTile: ReactNode;
   timer: ReactNode;
@@ -98,7 +97,7 @@ export function Rail({
   space,
   activeItem,
   activeCurrent,
-  pendingReviews,
+  counts,
   divisionPicker,
   divisionTile,
   timer,
@@ -106,8 +105,6 @@ export function Rail({
 }: RailProps) {
   const { t } = useLinguiMacro();
   const groups = railGroupsOf(viewer);
-  const inbox = useInboxUnread(groups.main.some((item) => item.id === "inbox"));
-  const counts: BadgeCounts = { pendingReviews, inboxUnread: inbox.count };
   const top = railTopOf(viewer, space);
   const home = homeFor(viewer.tenantRole ?? viewer.activeDivisionRole).to;
   const labelled = [

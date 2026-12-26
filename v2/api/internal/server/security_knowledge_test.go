@@ -34,12 +34,13 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	authorC, bC, b2C := f.login(t, author), f.login(t, staffB), f.login(t, staffB2)
 
 	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", authorC,
-		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Alpha SOP","body_markdown":"# Zebra\n<script>x</script> kangaroo"}`), "create"))
+		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Alpha SOP"}`), "create"))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", w.Code, w.Body)
 	}
 	item := w.Header().Get("Location")
 	id := item[len(item)-36:]
+	mustStatus(t, do(h, putContent(item, authorC, "1", canvasText("Zebra <script>x</script> kangaroo"))), http.StatusOK)
 
 	ownLists := []string{"/api/v1/knowledge?division_id=" + divA.String(), "/api/v1/knowledge?division_id=" + divA.String() + "&q=zebra",
 		"/api/v1/knowledge?division_id=" + divA.String() + "&q=kangaroo&kind=sop"}
@@ -86,34 +87,34 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 		t.Errorf("share-targets?type=team&q=a te = %v, want [team A]", ids)
 	}
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+divA.String(), bC, "")), http.StatusNotFound, httpx.CodeNotFound)
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "1")), http.StatusNotFound, httpx.CodeNotFound)
-	problemOf(t, do(h, withIfMatch(http.MethodDelete, item, bC, "", "1")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "2")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, withIfMatch(http.MethodDelete, item, bC, "", "2")), http.StatusNotFound, httpx.CodeNotFound)
 
-	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"division","id":"`+divB.String()+`"}]}`, "1")); w.Code != http.StatusOK {
+	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"division","id":"`+divB.String()+`"}]}`, "2")); w.Code != http.StatusOK {
 		t.Fatalf("share with B = %d %s", w.Code, w.Body)
 	}
 	outsider("staff B (division share)", bC, true)
 	outsider("staff B2 (division share)", b2C, true)
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "2")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "3")), http.StatusNotFound, httpx.CodeNotFound)
 
-	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"team","id":"`+teamB.String()+`"}]}`, "2")); w.Code != http.StatusOK {
+	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"team","id":"`+teamB.String()+`"}]}`, "3")); w.Code != http.StatusOK {
 		t.Fatalf("share with team B = %d %s", w.Code, w.Body)
 	}
 	outsider("staff B (team share)", bC, true)
 	outsider("staff B2 (other team)", b2C, false)
 
-	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[]}`, "3")); w.Code != http.StatusOK {
+	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[]}`, "4")); w.Code != http.StatusOK {
 		t.Fatalf("unshare = %d %s", w.Code, w.Body)
 	}
 	outsider("staff B (unshared)", bC, false)
-	problemOf(t, do(h, withIfMatch(http.MethodDelete, item, authorC, "", "3")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
-	if w := do(h, withIfMatch(http.MethodDelete, item, authorC, "", "4")); w.Code != http.StatusNoContent {
+	problemOf(t, do(h, withIfMatch(http.MethodDelete, item, authorC, "", "4")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
+	if w := do(h, withIfMatch(http.MethodDelete, item, authorC, "", "5")); w.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", w.Code, w.Body)
 	}
 	asAuthor("author (deleted)", false)
 
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_type = 'knowledge_item'`); n != 5 {
-		t.Errorf("knowledge audit rows = %d, want 5", n)
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_type = 'knowledge_item'`); n != 6 {
+		t.Errorf("knowledge audit rows = %d, want 6", n)
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE coalesce(before::text, '') || coalesce(after::text, '') ILIKE '%kangaroo%'`); n != 0 {
 		t.Errorf("audit stores the body (%d rows)", n)
@@ -130,7 +131,7 @@ func TestCrossTenantKnowledgeAre404(t *testing.T) {
 	otherDiv := f.seedDivision(t, other, "Secret Division")
 	id := uuid.NewV7()
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, body_markdown)
+		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, document_text)
 			VALUES ($1, $2, $3, $4, 'guide', 'Secret', 'platypus')`, id, other, otherDiv, otherAdmin)
 		return err
 	})
@@ -152,8 +153,8 @@ func TestCrossTenantKnowledgeAre404(t *testing.T) {
 		}
 	}
 	for key, body := range map[string]string{
-		"xt-div":   `{"division_id":"` + otherDiv.String() + `","kind":"note","title":"X","body_markdown":""}`,
-		"xt-share": `{"division_id":"` + ownDiv.String() + `","kind":"note","title":"X","body_markdown":"","shares":[{"type":"division","id":"` + otherDiv.String() + `"}]}`,
+		"xt-div":   `{"division_id":"` + otherDiv.String() + `","kind":"note","title":"X"}`,
+		"xt-share": `{"division_id":"` + ownDiv.String() + `","kind":"note","title":"X","shares":[{"type":"division","id":"` + otherDiv.String() + `"}]}`,
 	} {
 		problemOf(t, do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", f.cookie, body), key)), http.StatusUnprocessableEntity, httpx.CodeValidation)
 	}

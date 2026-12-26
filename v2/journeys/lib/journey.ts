@@ -65,7 +65,6 @@ export interface Journey {
   reload(): Promise<void>;
   settle(ms?: number): Promise<void>;
   uid(label?: string): string;
-  editor(): ReturnType<Page["frameLocator"]>;
 }
 
 const STEP_CAPTION_MIN_ON_SCREEN_MS = Number(process.env.STEP_MIN_MS ?? (isHumanPace ? 2500 : 0));
@@ -201,7 +200,7 @@ export const test = base.extend<{ j: Journey }>({
 
     const openDrawer = async () => {
       if (await drawer().isVisible().catch(() => false)) return drawer();
-      await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)$/ }).first().click();
+      await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)(,|$)/ }).first().click();
       await expect(drawer()).toBeVisible();
       return drawer();
     };
@@ -288,7 +287,6 @@ export const test = base.extend<{ j: Journey }>({
       },
       settle,
       uid: (label = "") => `JRN ${label ? label + " " : ""}${RUN_STAMP}`.replace(/\s+/g, " "),
-      editor: () => page.frameLocator('iframe[src*="/editor/"]'),
     };
 
     try {

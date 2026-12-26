@@ -16,16 +16,7 @@ const (
 	MaxUncompressed  = 500 << 20
 	MaxEntries       = 100_000
 
-	MaxTextBytes    = 256 << 10
-	MaxBlocks       = 5000
-	MaxInlines      = 500
-	MaxInlineRunes  = 10000
-	MaxRows         = 500
-	MaxCells        = 50
-	MaxCellRunes    = 4000
 	MaxHrefBytes    = 2048
-	maxReadingBytes = 1536 << 10
-	maxTokens       = 10_000_000
 	maxExtractBytes = 256 << 20
 )
 
@@ -34,80 +25,10 @@ const (
 	MediaDocm = "application/vnd.ms-word.document.macroEnabled.12"
 )
 
-const (
-	StatusOK      = "ok"
-	StatusPartial = "partial"
-	StatusFailed  = "failed"
-)
-
-const (
-	BlockHeading   = "heading"
-	BlockParagraph = "paragraph"
-	BlockListItem  = "list_item"
-	BlockTable     = "table"
-	BlockImage     = "image"
-)
-
 var (
 	ErrInvalid = errors.New("docx: not a readable zip package")
 	ErrUnsafe  = errors.New("docx: unsafe package")
 )
-
-type Inline struct {
-	Text string  `json:"text"`
-	Href *string `json:"href"`
-}
-
-type Block struct {
-	Type    string     `json:"type"`
-	Level   int        `json:"level"`
-	Ordered bool       `json:"ordered"`
-	Inlines []Inline   `json:"inlines"`
-	Rows    [][]string `json:"rows"`
-	Image   *Image     `json:"image,omitempty"`
-}
-
-type Reading struct {
-	Blocks    []Block `json:"blocks"`
-	Truncated bool    `json:"truncated"`
-}
-
-type Result struct {
-	MediaType string
-	Text      string
-	Reading   *Reading
-	Status    string
-	Err       error
-	Comments  []Comment
-}
-
-func Inspect(ctx context.Context, data []byte) (Result, error) {
-	if len(data) == 0 {
-		return Result{}, ErrInvalid
-	}
-	if n, ok := entryCount(data); ok && n > MaxEntries {
-		return Result{}, ErrUnsafe
-	}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
-		return Result{}, ErrInvalid
-	}
-	if len(zr.File) > MaxEntries {
-		return Result{}, ErrUnsafe
-	}
-	var total uint64
-	for _, f := range zr.File {
-		total += f.UncompressedSize64
-		if f.UncompressedSize64 > MaxUncompressed || total > MaxUncompressed {
-			return Result{}, ErrUnsafe
-		}
-	}
-	pkg := newPackage(zr)
-	if err := pkg.scanXMLParts(ctx); err != nil {
-		return Result{}, err
-	}
-	return pkg.extract(ctx), nil
-}
 
 func entryCount(data []byte) (uint64, bool) {
 	const eocdLen, maxComment = 22, 65535

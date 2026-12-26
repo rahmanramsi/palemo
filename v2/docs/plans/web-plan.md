@@ -55,7 +55,7 @@ Fase web mengikuti fase API di [rencana API](api-plan.md#fase).
 | W4. Review | Ajukan review, antrean review, keputusan, riwayat | fase 3 | Alur ajukan → revisi → ajukan ulang → setuju dicoba di preview |
 | W5. Timer | Timer di shell, start/stop dari task, tanda auto-stop | fase 4 | Satu timer aktif tercermin di semua tab |
 | W6. Dashboard | Beban kerja divisi, ringkasan semua divisi (manager), status risiko | fase 5 | Angka sama dengan respons API |
-| W7. Knowledge | Daftar, baca (struktur teks hasil ekstraksi server), cari, tulis di editor layar penuh Wordcraft dengan simpan otomatis, draf privat, dan versi per sesi | fase 6 | Konten berbahaya tidak dieksekusi; editor di-lazy-load; privasi draf ditegakkan di API |
+| W7. Knowledge | Daftar, baca (struktur teks hasil ekstraksi server), cari, tulis di editor layar penuh dengan simpan otomatis, draf privat, dan versi per sesi | fase 6 | Konten berbahaya tidak dieksekusi; editor di-lazy-load; privasi draf ditegakkan di API |
 | W8. Audit | Daftar audit dengan filter | fase 7 | Cursor pagination, tanpa data sensitif |
 | W9. Ecopa | Login lewat Ecopa, logout, sesi dicabut | fase 8 | Sesuai rencana Ecopa |
 

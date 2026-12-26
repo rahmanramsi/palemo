@@ -1,6 +1,6 @@
 -- name: ListDivisionKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
        k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
@@ -21,7 +21,7 @@ LIMIT @row_limit;
 
 -- name: ListDivisionKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
        k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
@@ -42,15 +42,18 @@ LIMIT @row_limit;
 
 -- name: GetKnowledge :one
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.body_markdown, k.version, k.version_offset, k.created_at, k.updated_at,
-       k.content_format, v.media_type AS doc_media_type, v.size_bytes AS doc_size_bytes, v.sha256 AS doc_sha256,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at,
+       v.size_bytes AS doc_size_bytes, v.sha256 AS doc_sha256,
        v.extraction_status AS doc_extraction_status, v.reading AS doc_reading,
        v.created_by AS doc_updated_by, v.created_at AS doc_updated_at,
        v.id AS doc_version_id, v.number AS doc_version_number, k.status, k.published_at,
-       w.media_type AS work_media_type, w.size_bytes AS work_size_bytes, w.sha256 AS work_sha256,
+       w.size_bytes AS work_size_bytes, w.sha256 AS work_sha256,
        w.extraction_status AS work_extraction_status, w.reading AS work_reading,
        w.updated_by AS work_updated_by, w.updated_at AS work_updated_at, w.started_at AS work_started_at,
-       e.id AS editor_id, e.display_name AS editor_name, k.open_comment_count
+       e.id AS editor_id, e.display_name AS editor_name, k.open_comment_count,
+       v.original_version_id AS doc_original_version_id, v.original_media_type AS doc_original_media_type,
+       v.original_size_bytes AS doc_original_size_bytes, v.original_sha256 AS doc_original_sha256,
+       v.conversion_losses AS doc_conversion_losses
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
@@ -61,9 +64,7 @@ JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, v.cr
 WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.deleted_at IS NULL;
 
 -- name: LockKnowledge :one
-SELECT id, division_id, author_id, kind, title, version, status, body_markdown = '' AS body_empty,
-       octet_length(body_markdown)::integer AS body_bytes,
-       encode(sha256(convert_to(body_markdown, 'UTF8')), 'hex')::text AS body_sha256
+SELECT id, division_id, author_id, kind, title, version, status
 FROM knowledge_items
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 FOR UPDATE;
@@ -103,17 +104,15 @@ WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 SELECT id FROM teams
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
--- name: CreateKnowledge :one
-INSERT INTO knowledge_items (tenant_id, division_id, author_id, kind, title, body_markdown, status, published_at)
-VALUES (@tenant_id, @division_id, @author_id, @kind, @title, @body_markdown, @status,
-        CASE WHEN @status::text = 'published' THEN now() END)
-RETURNING id;
+-- name: CreateKnowledge :exec
+INSERT INTO knowledge_items (tenant_id, id, division_id, author_id, kind, title, status, published_at)
+VALUES (@tenant_id, @id, @division_id, @author_id, @kind, @title, @status,
+        CASE WHEN @status::text = 'published' THEN now() END);
 
 -- name: UpdateKnowledge :one
 UPDATE knowledge_items
 SET kind = coalesce(sqlc.narg(kind)::text, kind),
     title = coalesce(sqlc.narg(title)::text, title),
-    body_markdown = coalesce(sqlc.narg(body_markdown)::text, body_markdown),
     status = CASE WHEN @publish::boolean THEN 'published' ELSE status END,
     published_at = CASE WHEN @publish::boolean AND status = 'draft' THEN now() ELSE published_at END,
     version = version + 1
@@ -150,9 +149,9 @@ WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
 -- name: GetKnowledgeDocumentHead :one
 SELECT k.title, k.version, coalesce(v.number, 0)::integer AS version_number,
-       coalesce(w.media_type, v.media_type)::text AS media_type,
        coalesce(w.size_bytes, v.size_bytes)::bigint AS size_bytes,
-       coalesce(w.object_key, v.object_key)::text AS object_key
+       coalesce(w.object_key, v.object_key)::text AS object_key,
+       (w.id IS NOT NULL)::boolean AS from_working, v.id AS version_id
 FROM knowledge_items k
 LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
 LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
@@ -160,36 +159,25 @@ LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_i
 WHERE k.tenant_id = @tenant_id AND k.id = @item_id AND k.deleted_at IS NULL
   AND coalesce(w.id, v.id) IS NOT NULL;
 
--- name: GetKnowledgeDocumentMediaHead :one
-SELECT coalesce(w.id, v.id)::uuid AS version_id, coalesce(w.size_bytes, v.size_bytes)::bigint AS size_bytes,
-       coalesce(w.sha256, v.sha256)::bytea AS sha256, coalesce(w.object_key, v.object_key)::text AS object_key,
-       coalesce(coalesce(w.reading, v.reading) -> 'blocks' @> jsonb_build_array(jsonb_build_object(
-           'type', 'image', 'image', jsonb_build_object('name', @name::text))), false)::boolean AS referenced
-FROM knowledge_items k
-LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
-LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
-LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
-WHERE k.tenant_id = @tenant_id AND k.id = @item_id AND k.deleted_at IS NULL
-  AND coalesce(w.id, v.id) IS NOT NULL
-  AND coalesce(w.extraction_status, v.extraction_status) <> 'failed';
-
 -- name: GetKnowledgeDocumentMeta :one
-SELECT v.id AS version_id, v.number AS version_number, v.media_type, v.size_bytes,
+SELECT v.id AS version_id, v.number AS version_number, v.size_bytes,
        encode(v.sha256, 'hex')::text AS sha256_hex, v.extraction_status
 FROM knowledge_documents kd
 JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
 WHERE kd.tenant_id = @tenant_id AND kd.item_id = @item_id;
 
 -- name: InsertKnowledgeDocumentVersion :one
-INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, media_type, size_bytes, sha256,
+INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, size_bytes, sha256,
                                          extraction_status, reading, document_text, restored_from_version_id,
-                                         created_by, name, comments, open_comment_count)
+                                         created_by, name, comment_group_ids, original_version_id, original_media_type,
+                                         original_size_bytes, original_sha256, conversion_losses)
 VALUES (@tenant_id, @id, @item_id,
         (SELECT coalesce(max(e.number), 0) + 1 FROM knowledge_document_versions e
          WHERE e.tenant_id = @tenant_id AND e.item_id = @item_id),
-        @object_key, @media_type, @size_bytes, @sha256, @extraction_status, sqlc.narg(reading)::jsonb,
+        @object_key, @size_bytes, @sha256, @extraction_status, @reading::jsonb,
         @document_text, sqlc.narg(restored_from_version_id)::uuid, @created_by, sqlc.narg(name)::text,
-        sqlc.narg(comments)::jsonb, @open_comment_count)
+        @comment_group_ids::text[], sqlc.narg(original_version_id)::uuid, sqlc.narg(original_media_type)::text,
+        sqlc.narg(original_size_bytes)::bigint, sqlc.narg(original_sha256)::bytea, sqlc.narg(conversion_losses)::jsonb)
 RETURNING number, created_at;
 
 -- name: SetKnowledgeDocumentCurrentVersion :exec
@@ -199,9 +187,10 @@ ON CONFLICT (tenant_id, item_id) DO UPDATE
 SET current_version_id = EXCLUDED.current_version_id, updated_by = EXCLUDED.updated_by;
 
 -- name: ListKnowledgeDocumentVersions :many
-SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes, v.media_type,
+SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
        v.sha256, v.extraction_status, r.number AS restored_from_number,
-       (v.id = kd.current_version_id)::boolean AS is_current, v.name
+       (v.id = kd.current_version_id)::boolean AS is_current, v.name, v.original_version_id,
+       v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
 JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
 LEFT JOIN knowledge_document_versions r ON r.tenant_id = v.tenant_id AND r.id = v.restored_from_version_id
@@ -212,9 +201,10 @@ ORDER BY v.number DESC
 LIMIT @row_limit;
 
 -- name: ListKnowledgeDocumentVersionsAfter :many
-SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes, v.media_type,
+SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
        v.sha256, v.extraction_status, r.number AS restored_from_number,
-       (v.id = kd.current_version_id)::boolean AS is_current, v.name
+       (v.id = kd.current_version_id)::boolean AS is_current, v.name, v.original_version_id,
+       v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
 JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
 LEFT JOIN knowledge_document_versions r ON r.tenant_id = v.tenant_id AND r.id = v.restored_from_version_id
@@ -225,9 +215,10 @@ ORDER BY v.number
 LIMIT @row_limit;
 
 -- name: GetKnowledgeDocumentVersion :one
-SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes, v.media_type,
+SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
        v.sha256, v.extraction_status, r.number AS restored_from_number,
-       (v.id = kd.current_version_id)::boolean AS is_current, v.reading, v.object_key, v.name
+       (v.id = kd.current_version_id)::boolean AS is_current, v.reading, v.object_key, v.name,
+       v.original_version_id, v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
 JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
 LEFT JOIN knowledge_document_versions r ON r.tenant_id = v.tenant_id AND r.id = v.restored_from_version_id
@@ -235,18 +226,10 @@ LEFT JOIN knowledge_documents kd ON kd.tenant_id = v.tenant_id AND kd.item_id = 
 WHERE v.tenant_id = @tenant_id AND v.item_id = @item_id AND v.id = @id;
 
 -- name: GetKnowledgeDocumentVersionSource :one
-SELECT id, number, object_key, media_type, size_bytes, sha256, extraction_status, reading, document_text,
-       comments, open_comment_count
+SELECT id, number, object_key, size_bytes, sha256, extraction_status, reading, document_text, comment_group_ids,
+       original_version_id, original_media_type, original_size_bytes, original_sha256, conversion_losses
 FROM knowledge_document_versions
 WHERE tenant_id = @tenant_id AND item_id = @item_id AND id = @id;
-
--- name: GetKnowledgeDocumentVersionMediaHead :one
-SELECT v.size_bytes, v.object_key,
-       coalesce(v.reading -> 'blocks' @> jsonb_build_array(jsonb_build_object(
-           'type', 'image', 'image', jsonb_build_object('name', @name::text))), false)::boolean AS referenced
-FROM knowledge_document_versions v
-WHERE v.tenant_id = @tenant_id AND v.item_id = @item_id AND v.id = @id
-  AND v.extraction_status <> 'failed';
 
 -- name: ExistingKnowledgeDocumentVersionIDs :many
 SELECT id
@@ -258,31 +241,22 @@ SELECT id
 FROM knowledge_document_working
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
 
--- name: SetKnowledgeDocumentText :one
-UPDATE knowledge_items
-SET content_format = 'docx', document_text = @document_text, open_comment_count = @open_comment_count, version = version + 1,
-    version_offset = CASE WHEN version = 1 AND @first_document::boolean THEN 1 ELSE version_offset END
-WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
-RETURNING version;
-
 -- name: GetKnowledgeWorking :one
-SELECT id, object_key, media_type, size_bytes, sha256, extraction_status, reading, document_text,
-       started_at, updated_by, updated_at, encode(sha256, 'hex')::text AS sha256_hex, comments, open_comment_count
+SELECT id, object_key, size_bytes, sha256, extraction_status, reading, document_text,
+       started_at, updated_by, updated_at, encode(sha256, 'hex')::text AS sha256_hex, comment_group_ids
 FROM knowledge_document_working
 WHERE tenant_id = @tenant_id AND item_id = @item_id
 FOR UPDATE;
 
 -- name: UpsertKnowledgeWorking :exec
-INSERT INTO knowledge_document_working (tenant_id, item_id, id, object_key, media_type, size_bytes, sha256,
-                                        extraction_status, reading, document_text, updated_by, comments,
-                                        open_comment_count)
-VALUES (@tenant_id, @item_id, @id, @object_key, @media_type, @size_bytes, @sha256, @extraction_status,
-        sqlc.narg(reading)::jsonb, @document_text, @updated_by, sqlc.narg(comments)::jsonb, @open_comment_count)
+INSERT INTO knowledge_document_working (tenant_id, item_id, id, object_key, size_bytes, sha256,
+                                        extraction_status, reading, document_text, updated_by, comment_group_ids)
+VALUES (@tenant_id, @item_id, @id, @object_key, @size_bytes, @sha256, @extraction_status,
+        @reading::jsonb, @document_text, @updated_by, @comment_group_ids::text[])
 ON CONFLICT (tenant_id, item_id) DO UPDATE
-SET id = EXCLUDED.id, object_key = EXCLUDED.object_key, media_type = EXCLUDED.media_type,
-    size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, extraction_status = EXCLUDED.extraction_status,
-    reading = EXCLUDED.reading, document_text = EXCLUDED.document_text, updated_by = EXCLUDED.updated_by,
-    comments = EXCLUDED.comments, open_comment_count = EXCLUDED.open_comment_count, updated_at = now();
+SET id = EXCLUDED.id, object_key = EXCLUDED.object_key, size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256,
+    extraction_status = EXCLUDED.extraction_status, reading = EXCLUDED.reading, document_text = EXCLUDED.document_text,
+    updated_by = EXCLUDED.updated_by, comment_group_ids = EXCLUDED.comment_group_ids, updated_at = now();
 
 -- name: DeleteKnowledgeWorking :exec
 DELETE FROM knowledge_document_working
@@ -298,7 +272,7 @@ RETURNING version;
 UPDATE knowledge_items k
 SET deleted_at = now(), version = k.version + 1
 WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.status = 'draft' AND k.author_id = @author_id
-  AND k.body_markdown = '' AND k.deleted_at IS NULL
+  AND k.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM knowledge_documents kd WHERE kd.tenant_id = k.tenant_id AND kd.item_id = k.id)
   AND NOT EXISTS (SELECT 1 FROM knowledge_document_working w WHERE w.tenant_id = k.tenant_id AND w.item_id = k.id)
   AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = k.tenant_id AND e.knowledge_id = k.id)
@@ -328,7 +302,7 @@ LIMIT @row_limit;
 
 -- name: ListKnowledgeItemsByIDs :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
        k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
@@ -340,44 +314,9 @@ SELECT locale, locale_follow_browser
 FROM users
 WHERE tenant_id = @tenant_id AND id = @id;
 
--- name: KnowledgeCommentSource :one
-SELECT coalesce(w.id, v.id)::uuid AS source_id
-FROM knowledge_items k
-LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
-LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
-LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
-WHERE k.tenant_id = @tenant_id AND k.id = @item_id AND k.deleted_at IS NULL
-  AND coalesce(w.id, v.id) IS NOT NULL;
-
--- name: ListKnowledgeComments :many
-SELECT e.ord::integer AS ord, e.c::jsonb AS comment
-FROM (SELECT w.comments FROM knowledge_document_working w
-      WHERE w.tenant_id = @tenant_id AND w.item_id = @item_id AND w.id = @source_id
-      UNION ALL
-      SELECT v.comments FROM knowledge_document_versions v
-      WHERE v.tenant_id = @tenant_id AND v.item_id = @item_id AND v.id = @source_id) s
-CROSS JOIN LATERAL jsonb_array_elements(coalesce(s.comments, '[]'::jsonb)) WITH ORDINALITY AS e(c, ord)
-WHERE e.ord > @after_ord::integer
-  AND (e.c ->> 'resolved') = ANY(@resolved_values::text[])
-ORDER BY e.ord
-LIMIT @row_limit;
-
--- name: ListKnowledgeCommentsBefore :many
-SELECT e.ord::integer AS ord, e.c::jsonb AS comment
-FROM (SELECT w.comments FROM knowledge_document_working w
-      WHERE w.tenant_id = @tenant_id AND w.item_id = @item_id AND w.id = @source_id
-      UNION ALL
-      SELECT v.comments FROM knowledge_document_versions v
-      WHERE v.tenant_id = @tenant_id AND v.item_id = @item_id AND v.id = @source_id) s
-CROSS JOIN LATERAL jsonb_array_elements(coalesce(s.comments, '[]'::jsonb)) WITH ORDINALITY AS e(c, ord)
-WHERE e.ord < @before_ord::integer
-  AND (e.c ->> 'resolved') = ANY(@resolved_values::text[])
-ORDER BY e.ord DESC
-LIMIT @row_limit;
-
 -- name: ListSharedKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
        k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
@@ -408,7 +347,7 @@ LIMIT @row_limit;
 
 -- name: ListSharedKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
        k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL

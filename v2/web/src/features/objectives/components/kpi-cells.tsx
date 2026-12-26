@@ -4,11 +4,7 @@ import { BotIcon, ClockIcon, EyeIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
-import {
-  actualSourceV2Labels,
-  directionLabels,
-  monitoringLabel,
-} from "@/features/objectives/labels";
+import { directionLabels, monitoringLabel } from "@/features/objectives/labels";
 import { KpiTrendIndicator } from "@/features/objectives/components/kpi-trend";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { KpiLink } from "@/shared/display/kpi-link";
@@ -275,7 +271,7 @@ export function KpiCard({
   showRisk?: boolean;
 }) {
   const { t } = useLingui();
-  const checkins = kpi.actual_source_v2 === "checkins";
+  const checkins = kpi.actual_source === "checkins";
   const risk = showRisk ? <KpiRiskMark kpi={kpi} /> : null;
   return (
     <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">

@@ -33,7 +33,7 @@ func TestSPAPolicyMatchesViteProductionCsp(t *testing.T) {
 
 func TestSPAPolicyAllowsOnlyWhatTheAppUses(t *testing.T) {
 	policy := buildCSP([]string{"'sha256-abc'"})
-	for _, want := range []string{"default-src 'self'", "script-src 'self' 'sha256-abc'", "img-src 'self';", "worker-src 'none'",
+	for _, want := range []string{"default-src 'self'", "script-src 'self' 'sha256-abc'", "img-src 'self';", "worker-src 'self'",
 		"object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'"} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("policy lacks %q: %s", want, policy)

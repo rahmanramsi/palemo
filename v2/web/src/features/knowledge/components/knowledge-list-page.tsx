@@ -2,7 +2,8 @@ import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, FileTextIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, FileTextIcon, FileUpIcon, PlusIcon } from "lucide-react";
+import { useRef } from "react";
 
 import { isForbiddenError } from "@/api/client";
 import type { KnowledgeItem } from "@/api/generated/model/knowledgeItem";
@@ -12,11 +13,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useKnowledgeAccess } from "@/features/knowledge/access";
-import { OpenCommentsBadge } from "@/features/knowledge/components/comment-list";
+import { OpenCommentsBadge } from "@/features/knowledge/components/open-comments-badge";
 import {
   DraftBadge,
   KindBadge,
@@ -26,12 +28,14 @@ import {
 } from "@/features/knowledge/components/knowledge-cells";
 import { documentTemplates, templateLabels } from "@/features/knowledge/editor/templates";
 import { useNewDocument } from "@/features/knowledge/editor/use-new-document";
+import { WORD_EXTENSIONS } from "@/features/knowledge/editor/word-file";
 import {
   knowledgeFilterKeys,
   KnowledgeFilters,
 } from "@/features/knowledge/components/knowledge-filters";
 import { useKnowledgeList, useRecentKnowledge } from "@/features/knowledge/queries";
 import { EmptyState } from "@/shared/async/empty-state";
+import { LoadingStatus } from "@/shared/async/skeletons";
 import { PageHeader } from "@/shared/components/page";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
@@ -42,27 +46,66 @@ const title = msg`Knowledge`;
 function NewDocumentButton() {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  const { start, pending } = useNewDocument();
+  const { start, importWord, cancelImport, pending } = useNewDocument();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wordFile = useRef<HTMLInputElement>(null);
+  const importing = pending === "word";
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button className="pointer-coarse:h-11" aria-disabled={pending !== null || undefined} />
-        }
-      >
-        <PlusIcon aria-hidden="true" data-icon="inline-start" />
-        {pending ? t`Creating…` : t`New document`}
-        <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        {documentTemplates.map((template) => (
-          <DropdownMenuItem key={template} onClick={() => void start(template)}>
-            <FileTextIcon aria-hidden="true" />
-            {i18n._(templateLabels[template])}
+    <>
+      {importing ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="pointer-coarse:h-11"
+          onClick={() => {
+            trigger.current?.focus();
+            cancelImport();
+          }}
+        >
+          {t`Cancel`}
+        </Button>
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          ref={trigger}
+          render={
+            <Button className="pointer-coarse:h-11" aria-disabled={pending !== null || undefined} />
+          }
+        >
+          <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          {importing ? t`Importing…` : pending ? t`Creating…` : t`New document`}
+          <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          {documentTemplates.map((template) => (
+            <DropdownMenuItem key={template} onClick={() => void start(template)}>
+              <FileTextIcon aria-hidden="true" />
+              {i18n._(templateLabels[template])}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => wordFile.current?.click()}>
+            <FileUpIcon aria-hidden="true" />
+            {t`Import Word file`}
           </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <input
+        ref={wordFile}
+        type="file"
+        hidden
+        aria-hidden="true"
+        tabIndex={-1}
+        accept={WORD_EXTENSIONS.join(",")}
+        data-slot="word-file"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void importWord(file);
+        }}
+      />
+      {importing ? <LoadingStatus label={t`Importing…`} /> : null}
+    </>
   );
 }
 

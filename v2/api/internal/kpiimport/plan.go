@@ -16,17 +16,19 @@ import (
 )
 
 const (
-	maxNameLen         = 200
-	maxObjectiveDesc   = 4000
-	maxVisionLen       = 5000
-	maxDefinitionLen   = 1000
-	maxUnitLen         = 50
-	maxTasksPerCell    = 100
-	maxIssueMessage    = 500
-	maxIssueValue      = 200
-	codeMatchedFuzzy   = "kpi_matched_by_words"
-	codeWeightsNot100  = "weights_not_100"
-	codeWeightsIgnored = "weights_ignored"
+	maxNameLen            = 200
+	maxObjectiveDesc      = 4000
+	maxVisionLen          = 5000
+	maxDefinitionLen      = 1000
+	maxUnitLen            = 50
+	maxTasksPerCell       = 100
+	maxIssueMessage       = 500
+	maxIssueValue         = 200
+	codeMatchedFuzzy      = "kpi_matched_by_words"
+	codeActualNotImported = "actual_not_imported"
+	codeActualDiffers     = "actual_differs_from_months"
+	codeWeightsNot100     = "weights_not_100"
+	codeWeightsIgnored    = "weights_ignored"
 )
 
 type entity struct {
@@ -104,6 +106,7 @@ type kpiPlan struct {
 	mainRow    *rowRef
 	fileWeight *int32
 	fileActual *float64
+	actualCol  string
 	source     string
 	hasValues  bool
 	tasks      []*taskPlan
@@ -526,7 +529,7 @@ func newKPIPlan(obj *objPlan, existing *kpiState, name string) *kpiPlan {
 		kp.vals = existing.vals
 		kp.position = existing.position
 	} else {
-		kp.vals = kpiVals{Name: name, Direction: directionHigher, Source: sourceManual, Weight: 100,
+		kp.vals = kpiVals{Name: name, Direction: directionHigher, Source: sourceCheckins, Weight: 100,
 			Frequency: kpiperiod.DefaultFrequency}
 	}
 	return kp
@@ -717,7 +720,7 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		kp.vals.Baseline = b
 	}
 	if a, ok := number(colActual, "actual"); ok {
-		kp.fileActual = a
+		kp.fileActual, kp.actualCol = a, col(colActual)
 	}
 	if v, ok := get(colPIC); ok {
 		if ids, ok := p.matchPeople(trim(v.raw)); ok {
@@ -756,7 +759,7 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		if s, ok := parseSource(v.raw); ok {
 			kp.source = s
 		} else {
-			fail("actual_source", "invalid_value", colSource, `"Sumber aktual" must be "Manual", "Realisasi", "Task selesai" or "Task selesai (%)".`)
+			fail("actual_source", "invalid_value", colSource, `"Sumber aktual" must be "Realisasi", "Task selesai" or "Task selesai (%)".`)
 		}
 	}
 	if v, ok := get(colWeight); ok && !fromMain {
@@ -957,7 +960,6 @@ func (p *planner) planMain() {
 				if kp.existing == nil {
 					created = true
 					kp.vals.TrackingOnly = true
-					kp.vals.Source = sourceCheckins
 				}
 				p.registerKPI(kp, key)
 			}
@@ -1006,7 +1008,7 @@ func (p *planner) planCheckins(kp *kpiPlan, fr fileMain) {
 		kp.hasValues = true
 		col := colName(fr.monthCol[mi])
 		per, _ := kpiperiod.PeriodOf(f, kpiperiod.Date(p.opts.Year, time.Month(mi), 1))
-		e := &entity{kind: EntityCheckin, key: "checkin:" + kp.obj.name + "/" + kp.vals.Name + "/" + per.Label, parentKey: ptr(kp.ent.key)}
+		e := checkinEntity(kp, per)
 		r := p.newRow(SheetKPIMain, fr.row, e)
 		v, kind, ok := parseNumber(c)
 		if !ok {
@@ -1015,7 +1017,7 @@ func (p *planner) planCheckins(kp *kpiPlan, fr fileMain) {
 			continue
 		}
 		v, scaled := inUnit(v, kind, pct)
-		e.name = per.Label + " = " + strconv.FormatFloat(v, 'f', -1, 64)
+		e.name = checkinName(per, v)
 		if scaled {
 			r.issueAbout(SeverityWarning, "percent_scaled", col, "value", strconv.FormatFloat(v, 'f', -1, 64), "Read as "+strconv.FormatFloat(v, 'f', -1, 64)+"%.")
 		}
@@ -1024,23 +1026,61 @@ func (p *planner) planCheckins(kp *kpiPlan, fr fileMain) {
 				monthLabels[mi-1]+" is not the start of a "+string(f)+" period; put the value in the first month of the period.")
 			continue
 		}
-		if per.Start.After(p.today) {
-			r.issue(SeverityError, "out_of_range", col, "period_start", per.Label+" has not started yet.")
-			continue
-		}
-		cp := &checkinPlan{ent: e, kpi: kp, period: per, value: v}
-		if kp.existing != nil {
-			if cur, ok := kp.existing.checkins[per.Start]; ok {
-				cp.existing = &cur
-				e.id = ptr(cur.id)
-				if cur.value != v {
-					e.change("value")
-				}
+		p.planCheckin(kp, r, col, per, v)
+	}
+}
+
+func checkinEntity(kp *kpiPlan, per kpiperiod.Period) *entity {
+	return &entity{kind: EntityCheckin, key: "checkin:" + kp.obj.name + "/" + kp.vals.Name + "/" + per.Label, parentKey: ptr(kp.ent.key)}
+}
+
+func checkinName(per kpiperiod.Period, v float64) string {
+	return per.Label + " = " + strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+func (p *planner) planCheckin(kp *kpiPlan, r *rowRef, col string, per kpiperiod.Period, v float64) {
+	if per.Start.After(p.today) {
+		r.issue(SeverityError, "out_of_range", col, "period_start", per.Label+" has not started yet.")
+		return
+	}
+	cp := &checkinPlan{ent: r.ent, kpi: kp, period: per, value: v}
+	if kp.existing != nil {
+		if cur, ok := kp.existing.checkins[per.Start]; ok {
+			cp.existing = &cur
+			r.ent.id = ptr(cur.id)
+			if cur.value != v {
+				r.ent.change("value")
 			}
 		}
-		kp.checkins = append(kp.checkins, cp)
-		p.checkins = append(p.checkins, cp)
 	}
+	kp.checkins = append(kp.checkins, cp)
+	p.checkins = append(p.checkins, cp)
+}
+
+func (p *planner) planFileActual(kp *kpiPlan, r *rowRef) {
+	if kp.fileActual == nil || kp.vals.Source != sourceCheckins || kp.fieldErr["frequency"] || kp.fieldErr["actual_source"] {
+		return
+	}
+	v := *kp.fileActual
+	text := strconv.FormatFloat(v, 'f', -1, 64)
+	if kp.vals.Frequency != kpiperiod.Yearly {
+		if !kp.hasValues {
+			r.issueAbout(SeverityWarning, codeActualNotImported, kp.actualCol, "actual", text,
+				`"Aktual" is imported only for yearly KPIs; enter period actuals in "KPI Utama".`)
+		}
+		return
+	}
+	if kp.hasValues {
+		if len(kp.checkins) == 1 && kp.checkins[0].value != v {
+			r.issueAbout(SeverityWarning, codeActualDiffers, kp.actualCol, "actual", text,
+				`"Aktual" differs from the value in "KPI Utama"; the value in "KPI Utama" is used.`)
+		}
+		return
+	}
+	per, _ := kpiperiod.Nth(kpiperiod.Yearly, p.opts.Year, 1)
+	e := checkinEntity(kp, per)
+	e.name = checkinName(per, v)
+	p.planCheckin(kp, p.newRow(r.sheet, r.row, e), kp.actualCol, per, v)
 }
 
 func eqF(a, b *float64) bool {
@@ -1083,13 +1123,6 @@ func (p *planner) finalizeKPIs() {
 		case kp.source != "":
 			kp.vals.Source = kp.source
 		}
-		if kp.vals.Source == sourceManual {
-			if kp.fileActual != nil {
-				kp.vals.Actual = kp.fileActual
-			}
-		} else {
-			kp.vals.Actual = nil
-		}
 		if kp.vals.Aggregation == "" || !kp.vals.Aggregation.Valid() {
 			unit := ""
 			if kp.vals.Unit != nil {
@@ -1104,6 +1137,7 @@ func (p *planner) finalizeKPIs() {
 			kp.fieldErr["frequency"] = true
 			r.issue(SeverityError, "kpi_frequency_locked", "", "frequency", "The KPI has period actuals; its frequency cannot change.")
 		}
+		p.planFileActual(kp, r)
 		p.validateKPI(kp, r)
 		if ex := kp.existing; ex != nil {
 			a, b := ex.vals, kp.vals
@@ -1112,7 +1146,7 @@ func (p *planner) finalizeKPIs() {
 				same bool
 			}{
 				{"name", a.Name == b.Name}, {"unit", eqS(a.Unit, b.Unit)}, {"baseline", eqF(a.Baseline, b.Baseline)},
-				{"target", eqF(a.Target, b.Target)}, {"actual", eqF(a.Actual, b.Actual)}, {"direction", a.Direction == b.Direction},
+				{"target", eqF(a.Target, b.Target)}, {"direction", a.Direction == b.Direction},
 				{"actual_source", a.Source == b.Source}, {"pic_id", eqID(a.PicID, b.PicID) && slices.Equal(a.PicIDs, b.PicIDs)}, {"frequency", a.Frequency == b.Frequency},
 				{"aggregation", a.Aggregation == b.Aggregation}, {"definition", eqS(a.Definition, b.Definition)},
 				{"tracking_only", a.TrackingOnly == b.TrackingOnly},
@@ -1164,7 +1198,7 @@ func (p *planner) validateKPI(kp *kpiPlan, r *rowRef) {
 	for _, fe := range objectives.ValidateKPIRules(objectives.KPIRules{
 		Unit: unit, Baseline: v.Baseline, Target: v.Target, Direction: progress.Direction(v.Direction),
 		Source: progress.Source(v.Source), Frequency: v.Frequency, Aggregation: v.Aggregation,
-		TrackingOnly: v.TrackingOnly, Actual: v.Actual,
+		TrackingOnly: v.TrackingOnly,
 	}) {
 		if kp.fieldErr[fe.Field] || kp.fieldErr[strings.Split(fe.Field, ".")[0]] {
 			continue

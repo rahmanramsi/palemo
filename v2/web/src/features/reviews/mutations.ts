@@ -1,6 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { ifMatch } from "@/api/client";
+import { meQueryKey } from "@/api/me-session";
 import { getListMyReviewsQueryKey } from "@/api/generated/endpoints/me/me";
 import { getGetReviewQueryKey, useDecideReview } from "@/api/generated/endpoints/reviews/reviews";
 import {
@@ -19,7 +20,10 @@ export function fetchLatestTask(queryClient: QueryClient, taskId: string) {
 }
 
 function invalidateQueue(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: getListMyReviewsQueryKey() });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: getListMyReviewsQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: meQueryKey(), exact: true }),
+  ]);
 }
 
 type SubmitPayload = { notes: string | null; version: number };

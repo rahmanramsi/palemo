@@ -180,9 +180,6 @@ func TestProgressLeavesRejectedOutOfNumeratorAndDenominator(t *testing.T) {
 			t.Errorf("mission summary = %+v; want achievement %v", ms.Items, kpiAch)
 		}
 		d := getJSON[gen.DashboardDivision](t, h, f.cookie, "/api/v1/dashboard/divisions/"+div.String())
-		if v := nullableNum[gen.AchievementPercent](t, "dashboard kpi achievement", d.KpiAchievement); !near(v, kpiAch, 0.05) {
-			t.Errorf("dashboard kpi_achievement %v; want %v", v, kpiAch)
-		}
 		if v := nullableNum[gen.AchievementPercent](t, "dashboard objective achievement", d.ObjectiveAchievement); !near(v, kpiAch, 0.05) {
 			t.Errorf("dashboard objective_achievement %v; want %v", v, kpiAch)
 		}

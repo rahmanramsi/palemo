@@ -34,7 +34,7 @@ LIMIT 501
 FOR UPDATE;
 
 -- name: ImportListKpis :many
-SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
+SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
        k.direction, k.weight, k.pic_id, k.position, k.version, k.frequency, k.aggregation,
        k.definition, k.tracking_only, u.display_name AS pic_name
 FROM kpis k
@@ -100,10 +100,10 @@ RETURNING version;
 
 -- name: ImportCreateKpi :one
 INSERT INTO kpis (tenant_id, division_id, objective_id, name, unit, baseline, target, actual_source,
-                  actual, direction, weight, pic_id, created_by, position, frequency, aggregation,
+                  direction, weight, pic_id, created_by, position, frequency, aggregation,
                   definition, tracking_only)
 VALUES (@tenant_id, @division_id, @objective_id, @name, sqlc.narg(unit)::text, sqlc.narg(baseline)::float8,
-        sqlc.narg(target)::float8, @actual_source, sqlc.narg(actual)::float8, @direction, @weight,
+        sqlc.narg(target)::float8, @actual_source, @direction, @weight,
         sqlc.narg(pic_id)::uuid, @created_by, @position, @frequency, @aggregation,
         sqlc.narg(definition)::text, @tracking_only)
 RETURNING id;
@@ -111,7 +111,7 @@ RETURNING id;
 -- name: ImportUpdateKpi :execrows
 UPDATE kpis
 SET name = @name, unit = sqlc.narg(unit)::text, baseline = sqlc.narg(baseline)::float8,
-    target = sqlc.narg(target)::float8, actual_source = @actual_source, actual = sqlc.narg(actual)::float8,
+    target = sqlc.narg(target)::float8, actual_source = @actual_source,
     direction = @direction, pic_id = sqlc.narg(pic_id)::uuid, frequency = @frequency,
     aggregation = @aggregation, definition = sqlc.narg(definition)::text, tracking_only = @tracking_only,
     version = version + 1

@@ -12,6 +12,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
+	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/objectives"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
@@ -78,13 +79,6 @@ func objKpiPicOut(k objectives.KPI) nullable.Nullable[gen.UserSummary] {
 	return nullable.NewNullableWithValue(gen.UserSummary{Id: *k.PicID, Name: k.PicName})
 }
 
-func objLegacySource(src progress.Source) gen.KpiActualSource {
-	if src == objectives.SourceCheckins {
-		return gen.KpiActualSourceManual
-	}
-	return gen.KpiActualSource(src)
-}
-
 func zeroIfNil(p *float64) float64 {
 	if p == nil {
 		return 0
@@ -121,6 +115,13 @@ func pctOut(p *float64) nullable.Nullable[float64] {
 	return nullable.NewNullableWithValue(round1(*p))
 }
 
+func objPeriodsToFillOut(ctx context.Context, st kpiperiod.Status) []gen.KpiPeriodToFill {
+	p, _ := caller(ctx)
+	return mapItems(st.FillableBy(p.IsAdmin()), func(x kpiperiod.PeriodToFill) gen.KpiPeriodToFill {
+		return gen.KpiPeriodToFill{Period: objKpiPeriodOut(x.Period), Overdue: x.Overdue}
+	})
+}
+
 func objCheckinOut(c objectives.Checkin) gen.KpiCheckin {
 	var name *string
 	if c.CreatedByName != "" {
@@ -132,14 +133,17 @@ func objCheckinOut(c objectives.Checkin) gen.KpiCheckin {
 		EvidenceCount: c.EvidenceCount, FeedbackCount: c.FeedbackCount}
 }
 
-func objPeriodsOut(ps []objectives.PeriodValue) *[]gen.KpiPeriodValue {
+func objPeriodsOut(ctx context.Context, k objectives.KPI) *[]gen.KpiPeriodValue {
+	ps := k.Periods
 	if ps == nil {
 		return nil
 	}
+	caller, _ := caller(ctx)
 	out := make([]gen.KpiPeriodValue, 0, len(ps))
 	for _, p := range ps {
 		v := gen.KpiPeriodValue{Period: objKpiPeriodOut(p.Period), Completed: p.Completed,
-			Expected: objFloat(p.Expected), ActualToDate: objFloat(p.ActualToDate),
+			CanCheckin: k.Source == objectives.SourceCheckins && authz.CanFillActual(caller, kpiResource(caller, k), p.Closed),
+			Expected:   objFloat(p.Expected), ActualToDate: objFloat(p.ActualToDate),
 			Checkin: nullable.NewNullNullable[gen.KpiCheckin]()}
 		if p.Checkin != nil {
 			v.Checkin = nullable.NewNullableWithValue(objCheckinOut(*p.Checkin))
@@ -153,9 +157,9 @@ func objKpiSummaryOut(k objectives.KPI) gen.KpiSummary {
 	return gen.KpiSummary{
 		Id: k.ID, Name: k.Name, Unit: k.Unit, Baseline: zeroIfNil(k.Baseline), Target: zeroIfNil(k.Target),
 		Actual: objFloat(k.Actual), Direction: gen.KpiDirection(k.Direction), Weight: k.Weight,
-		ActualSource: objLegacySource(k.Source), Achievement: pctOut(k.Achievement),
+		ActualSource: gen.KpiActualSource(k.Source), Achievement: pctOut(k.Achievement),
 		Risk: legacyRisk(k.Risk), RiskStatus: gen.RiskStatus(k.Risk), PicId: nullableOf(k.PicID), Pic: objKpiPicOut(k), Pics: objKpiPicsOut(k),
-		ActualSourceV2: gen.KpiActualSourceV2(k.Source), Frequency: gen.KpiFrequency(k.Frequency),
+		Frequency:   gen.KpiFrequency(k.Frequency),
 		Aggregation: gen.KpiAggregation(k.Aggregation), TrackingOnly: k.TrackingOnly, Monitoring: k.Monitoring,
 		TargetValue: objFloat(k.Target), BaselineValue: objFloat(k.Baseline), LastCheckinAt: nullableOf(k.LastCheckinAt),
 		CheckinDue: k.Checkin.Due, CheckinOverdue: k.Checkin.Overdue, NeedsCheckin: k.Checkin.Needs(),
@@ -192,17 +196,17 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 	return gen.Kpi{
 		Id: k.ID, ObjectiveId: k.ObjectiveID, DivisionId: k.DivisionID, Name: k.Name, Unit: k.Unit,
 		Baseline: zeroIfNil(k.Baseline), Target: zeroIfNil(k.Target), Direction: gen.KpiDirection(k.Direction), Weight: k.Weight,
-		PicId: nullableOf(k.PicID), Pic: pic, Pics: objKpiPicsOut(k), ActualSource: objLegacySource(k.Source),
+		PicId: nullableOf(k.PicID), Pic: pic, Pics: objKpiPicsOut(k), ActualSource: gen.KpiActualSource(k.Source),
 		Actual: objFloat(k.Actual), Achievement: pctOut(k.Achievement), Risk: legacyRisk(k.Risk), RiskStatus: gen.RiskStatus(k.Risk),
 		TasksTotal: k.TasksTotal, TasksDone: k.TasksDone, Position: k.Position, Version: k.Version,
 		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt, Permissions: perms,
-		ActualSourceV2: gen.KpiActualSourceV2(k.Source), Frequency: gen.KpiFrequency(k.Frequency),
+		Frequency:   gen.KpiFrequency(k.Frequency),
 		Aggregation: gen.KpiAggregation(k.Aggregation), Definition: nullableStr(k.Definition),
 		TrackingOnly: k.TrackingOnly, EvidenceRequired: k.EvidenceRequired, Monitoring: k.Monitoring,
 		TargetValue: objFloat(k.Target), BaselineValue: objFloat(k.Baseline), LastCheckinAt: nullableOf(k.LastCheckinAt),
 		CurrentPeriod: objNullablePeriod(k.Checkin.Current), CheckinDue: k.Checkin.Due, CheckinOverdue: k.Checkin.Overdue,
 		NeedsCheckin: k.Checkin.Needs(), MissingCheckinCount: intconv.SaturateInt32(k.Checkin.MissingCount),
-		DuePeriodStart: due, CheckinTrackedFrom: trackedFrom, Periods: objPeriodsOut(k.Periods),
+		DuePeriodStart: due, PeriodsToFill: objPeriodsToFillOut(ctx, k.Checkin), CheckinTrackedFrom: trackedFrom, Periods: objPeriodsOut(ctx, k),
 		LastCheckinPeriod: objNullablePeriod(k.LastCheckinPeriod), Trend: objTrendOut(k.Trend),
 		HasTasks: k.HasTasks,
 	}
@@ -293,9 +297,9 @@ func objDirection(v *apperr.ValidationError, d gen.KpiDirection) progress.Direct
 	return progress.Direction(d)
 }
 
-func objSource(v *apperr.ValidationError, s gen.KpiActualSourceInput) progress.Source {
+func objSource(v *apperr.ValidationError, s gen.KpiActualSource) progress.Source {
 	if !s.Valid() {
-		v.Add("actual_source", "not_allowed", "Unknown actual source.")
+		v.Add("actual_source", "not_allowed", "Must be checkins, tasks_done or tasks_done_percent.")
 	}
 	return progress.Source(s)
 }
@@ -330,15 +334,6 @@ func objPic(v *apperr.ValidationError, n nullable.Nullable[uuid.UUID]) (*uuid.UU
 		v.Add("pic_id", "invalid_format", "Must be a valid id.")
 	}
 	return id, set
-}
-
-func objActual(v *apperr.ValidationError, n nullable.Nullable[float64]) (*float64, bool) {
-	a, set := nullableIn(n)
-	if a != nil {
-		r := objNumber(v, "actual", *a)
-		a = &r
-	}
-	return a, set
 }
 
 func (h *ObjectiveHandlers) ListObjectives(ctx context.Context, req gen.ListObjectivesRequestObject) (gen.ListObjectivesResponseObject, error) {
@@ -408,6 +403,15 @@ func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisReques
 	})
 	return gen.ListKpis200JSONResponse{Body: gen.KpiWithObjectiveList{Items: items, NextCursor: next, PrevCursor: prev},
 		Headers: gen.ListKpis200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *ObjectiveHandlers) GetMyActualsToFillCount(ctx context.Context, _ gen.GetMyActualsToFillCountRequestObject) (gen.GetMyActualsToFillCountResponseObject, error) {
+	n, err := h.objSvc(ctx).CountMyActualsToFill(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetMyActualsToFillCount200JSONResponse{Body: gen.ActualsToFillCount{Count: intconv.SaturateInt32(n)},
+		Headers: gen.GetMyActualsToFillCount200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func (h *ObjectiveHandlers) CreateObjective(ctx context.Context, req gen.CreateObjectiveRequestObject) (gen.CreateObjectiveResponseObject, error) {
@@ -627,7 +631,6 @@ func (h *ObjectiveHandlers) CreateKpi(ctx context.Context, req gen.CreateKpiRequ
 	var picSet bool
 	in.PicID, picSet = objPic(v, b.PicId)
 	in.PicIDs, _ = objPicsIn(v, in.PicID, picSet, b.PicIds)
-	in.Actual, _ = objActual(v, b.Actual)
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
@@ -658,7 +661,7 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 	}
 	b := req.Body
 	if b.Name == nil && b.Unit == nil && !b.Baseline.IsSpecified() && !b.Target.IsSpecified() && b.Direction == nil &&
-		!b.PicId.IsSpecified() && b.PicIds == nil && b.ActualSource == nil && !b.Actual.IsSpecified() && !b.Definition.IsSpecified() &&
+		!b.PicId.IsSpecified() && b.PicIds == nil && b.ActualSource == nil && !b.Definition.IsSpecified() &&
 		b.Frequency == nil && b.Aggregation == nil && b.TrackingOnly == nil && b.EvidenceRequired == nil {
 		return nil, errNoFields()
 	}
@@ -688,7 +691,6 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 	}
 	in.PicID, in.SetPic = objPic(v, b.PicId)
 	in.PicIDs, in.SetPics = objPicsIn(v, in.PicID, in.SetPic, b.PicIds)
-	in.Actual, in.SetActual = objActual(v, b.Actual)
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}

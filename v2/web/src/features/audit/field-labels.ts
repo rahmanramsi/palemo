@@ -40,6 +40,7 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   email: msg`Email`,
   ended_at: msg`Ended`,
   finish_date: msg`End date`,
+  passed_finish_date: msg`End date that passed`,
   identity_status: msg`Ecopa account status`,
   kind: msg`Kind`,
   kpi_id: msg`KPI`,

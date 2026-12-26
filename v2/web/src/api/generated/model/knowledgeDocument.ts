@@ -18,23 +18,24 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { KnowledgeDocumentMediaType } from './knowledgeDocumentMediaType.ts';
+import type { KnowledgeConversion } from './knowledgeConversion.ts';
 import type { KnowledgeExtractionStatus } from './knowledgeExtractionStatus.ts';
 
 /**
- * Metadata of the current document version (the bytes are at `GET /knowledge/{id}/document`; earlier versions at `listKnowledgeDocumentVersions`).
+ * Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).
  */
 export interface KnowledgeDocument {
-  media_type: KnowledgeDocumentMediaType;
+  /** Set when the current version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise. */
+  conversion: KnowledgeConversion | null;
   /**
-     * @minimum 0
-     * @maximum 52428800
+     * @minimum 1
+     * @maximum 33554432
      */
   size_bytes: number;
   /**
@@ -45,11 +46,11 @@ export interface KnowledgeDocument {
      */
   sha256: string;
   /**
-     * When the current document version was saved (upload or restore).
+     * When the current document version was saved (save, import or restore).
      * @maxLength 35
      */
   updated_at: string;
-  /** User who saved (uploaded or restored) the current document version. */
+  /** User who saved (or imported or restored) the current document version. */
   updated_by: string;
   extraction_status: KnowledgeExtractionStatus;
   /** Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`). */

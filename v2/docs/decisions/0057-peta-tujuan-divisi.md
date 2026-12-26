@@ -1,6 +1,9 @@
 # 0057. Peta tujuan divisi
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0065](0065-halaman-divisi-berpusat-pada-misi.md)
+
+Bagian yang diganti: grup misi di **Daftar** tidak lagi bisa dilipat, dan state lipatnya tidak lagi
+disimpan. Peta tidak berubah.
 
 ## Konteks
 

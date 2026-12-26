@@ -1,6 +1,6 @@
 import { expect, test } from "../lib/journey";
-import { aboutDivision, addUser, divisionTabs, memberRow, newUserIdentity, openMembers, openTeam, openTeams, openUsers, signOut } from "../lib/admin-users";
-import { openDivision } from "../lib/division";
+import { addUser, divisionTabs, memberRow, newUserIdentity, openMembers, openTeam, openTeams, openUsers, signOut } from "../lib/admin-users";
+import { aboutDivision, openDivision, openMyDivision } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { boardCard, openTasks } from "../lib/tasks";
 
@@ -116,6 +116,7 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
   await j.login("supervisor", { as: "Supervisor JRN", email: sup.email });
 
   await j.step(9, `Supervisor baru: My division = ${division}; Tasks › Create task bernomor ${prefix}-1`, async () => {
+    await openMyDivision(j);
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
     await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).first().click();

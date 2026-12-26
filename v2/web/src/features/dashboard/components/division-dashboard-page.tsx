@@ -1,7 +1,6 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link, type LinkOptions } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate, type LinkOptions } from "@tanstack/react-router";
 import { UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -14,39 +13,30 @@ import {
   AsOfLine,
   DashboardError,
   useThisYear,
-  YearSelect,
 } from "@/features/dashboard/components/dashboard-controls";
 import { DivisionTopLists } from "@/features/dashboard/components/division-top-lists";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
+import { OverviewFrame } from "@/features/dashboard/components/overview-frame";
 import { RiskLine } from "@/features/dashboard/components/risk-counts";
 import { NotMeasured, StatTile } from "@/features/dashboard/components/stat-tile";
-import {
-  prefetchOverview,
-  prefetchWorkload,
-  useDashboardDivision,
-} from "@/features/dashboard/queries";
-import { LoadingStatus, skeletonPulseClass } from "@/shared/async/skeletons";
-import { PAGE_HEADING_ID, PageHeader } from "@/shared/components/page";
-import { PageTitleRow } from "@/shared/components/page-header-lead";
-import { DetailBreadcrumb } from "@/shared/detail/detail-page";
+import { prefetchWorkload, useDashboardDivision } from "@/features/dashboard/queries";
+import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
-import { useListSearch } from "@/shared/data-table/use-list-search";
+import type { DetailCrumb } from "@/shared/detail/detail-page";
+import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
 import { useFormat } from "@/shared/lib/format";
+import { todayInZone } from "@/shared/lib/org-date";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 
-const fallbackTitle = msg`Division performance`;
 const routeApi = getRouteApi("/_app/overview/");
-const headingClass =
-  "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]";
 
 export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   const { t } = useLingui();
   const format = useFormat();
   const search = routeApi.useSearch();
-  const list = useListSearch();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const prefetchAll = () => prefetchOverview(queryClient, { year: search.year });
   const prefetchLoad = () => prefetchWorkload(queryClient, { division_id: divisionId });
   const thisYear = useThisYear();
   const year = search.year ?? thisYear;
@@ -58,53 +48,51 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   const heading = data?.division.name ?? knownName;
   useRecordPageDocumentTitle(heading, t`Performance`);
 
+  const crumbs: DetailCrumb[] = [
+    { label: t`Performance`, link: { to: "/overview", search: { year: search.year } } },
+  ];
+
   if (query.error && !data)
     return (
-      <DashboardError
-        error={query.error}
-        onRetry={() => void query.refetch()}
-        title={t`Division performance couldn’t be loaded`}
-        header={
-          <>
-            <PageHeader title={fallbackTitle} />
-            <div className="mb-6 sm:w-32">
-              <YearSelect year={year} onChange={(y) => list.setFilters({ year: y })} />
-            </div>
-          </>
-        }
-      />
+      <OverviewFrame year={year} title={t`Division performance`} crumbs={crumbs}>
+        <DashboardError
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title={t`Division performance couldn’t be loaded`}
+        />
+      </OverviewFrame>
     );
 
   const percent = (value: number | null | undefined) =>
     value === undefined ? undefined : value === null ? <NotMeasured /> : format.percent(value);
 
+  const title = heading !== undefined ? t`${heading} performance` : t`Division performance`;
+  const outdated = data && data.as_of !== todayInZone(format.timeZone);
+
   return (
-    <>
-      <header className="mb-6 grid gap-2 md:mb-8">
-        <div onMouseEnter={prefetchAll} onFocus={prefetchAll} className="min-w-0">
-          <DetailBreadcrumb
-            crumbs={[
-              { label: t`Performance`, link: { to: "/overview", search: { year: search.year } } },
-            ]}
-            current={heading !== undefined ? t`${heading} performance` : ""}
-          />
-        </div>
-        <PageTitleRow>
-          <h1
-            id={PAGE_HEADING_ID}
-            tabIndex={-1}
-            className={`${headingClass} line-clamp-2`}
-            title={heading !== undefined ? t`${heading} performance` : undefined}
-          >
-            {heading !== undefined ? (
-              t`${heading} performance`
-            ) : (
-              <span
-                aria-hidden="true"
-                className={`inline-block h-[1lh] w-56 max-w-full rounded-lg bg-muted align-top ${skeletonPulseClass} animate-pulse`}
-              />
-            )}
-          </h1>
+    <OverviewFrame
+      year={year}
+      title={title}
+      heading={
+        heading !== undefined ? (
+          title
+        ) : (
+          <>
+            <span className="sr-only">{title}</span>
+            <SkeletonText width="9rem" className="h-5" />
+          </>
+        )
+      }
+      crumbs={crumbs}
+      guide={
+        <ReadingGuide
+          topics={["division-achievement", "kpi-actuals", "risk", "project-risk", "time-elapsed"]}
+          year={year}
+          elapsedPercent={data?.year_elapsed_percent}
+        />
+      }
+      actions={
+        <>
           <Link
             to="/workload"
             search={{ division_id: divisionId }}
@@ -112,37 +100,33 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             onFocus={prefetchLoad}
             className={buttonVariants({
               variant: "outline",
-              className: "ms-auto shrink-0 pointer-coarse:h-11",
+              className: "max-sm:hidden pointer-coarse:h-11",
             })}
           >
             <UsersIcon aria-hidden="true" data-icon="inline-start" />
             {t`Weekly workload`}
           </Link>
-        </PageTitleRow>
-        {data ? null : <LoadingStatus />}
-      </header>
-      <div className="grid gap-6">
-        <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-end">
-          <YearSelect year={year} onChange={(y) => list.setFilters({ year: y })} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <AsOfLine data={data} />
-            <ReadingGuide
-              topics={[
-                "division-achievement",
-                "kpi-actuals",
-                "risk",
-                "project-risk",
-                "time-elapsed",
+          <div className="sm:hidden">
+            <DetailOverflowMenu
+              variant="ghost"
+              actions={[
+                {
+                  id: "workload",
+                  label: t`Weekly workload`,
+                  icon: UsersIcon,
+                  onSelect: () =>
+                    void navigate({ to: "/workload", search: { division_id: divisionId } }),
+                },
               ]}
-              year={year}
-              elapsedPercent={data?.year_elapsed_percent}
             />
           </div>
-        </div>
-        <div
-          aria-busy={busy || undefined}
-          className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
-        >
+        </>
+      }
+    >
+      {data ? null : <LoadingStatus />}
+      <div className="grid gap-6">
+        {outdated ? <AsOfLine data={data} /> : null}
+        <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatTile
             label={t`Overdue tasks`}
             value={
@@ -179,7 +163,7 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             busy={busy}
           />
           <StatTile
-            label={t`Objective achievement`}
+            label={t`KPI achievement`}
             value={
               data ? (
                 <TileLink
@@ -190,35 +174,6 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
                   }}
                 >
                   {percent(data.objective_achievement)}
-                </TileLink>
-              ) : undefined
-            }
-            note={
-              data ? (
-                <AttentionNote
-                  divisionId={divisionId}
-                  counts={data.objectives}
-                  link={(risk) => ({
-                    to: "/division",
-                    search: { from: "overview", year: search.year, risk },
-                  })}
-                />
-              ) : null
-            }
-            busy={busy}
-          />
-          <StatTile
-            label={t`KPI achievement`}
-            value={
-              data ? (
-                <TileLink
-                  divisionId={divisionId}
-                  link={{
-                    to: "/division/kpis",
-                    search: { from: "overview", year: search.year },
-                  }}
-                >
-                  {percent(data.kpi_achievement)}
                 </TileLink>
               ) : undefined
             }
@@ -280,7 +235,7 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
         </div>
         <DivisionTopLists query={query} data={data} />
       </div>
-    </>
+    </OverviewFrame>
   );
 }
 

@@ -20,6 +20,7 @@ export type DivisionSelectControlProps = Partial<FieldControlProps> & {
   value: string | undefined;
   onValueChange: (value: string | undefined) => void;
   knownLabel?: string | undefined;
+  detailOf?: ((divisionId: string) => string | undefined) | undefined;
   permission?: keyof DivisionPermissions | undefined;
   allLabel?: string | undefined;
   placeholder?: string | undefined;
@@ -34,6 +35,7 @@ export function DivisionSelectControl({
   value,
   permission,
   knownLabel,
+  detailOf,
   ...props
 }: DivisionSelectControlProps) {
   const { t } = useLingui();
@@ -54,7 +56,11 @@ export function DivisionSelectControl({
       ? divisionsWhere(result.data, permission)
       : result.data
     : undefined;
-  const options: RemoteOption[] | undefined = found?.map((d) => ({ value: d.id, label: d.name }));
+  const options: RemoteOption[] | undefined = found?.map((d) => ({
+    value: d.id,
+    label: d.name,
+    detail: detailOf?.(d.id),
+  }));
   return (
     <RemoteSelectControl
       {...props}

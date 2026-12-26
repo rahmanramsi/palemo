@@ -16,6 +16,8 @@ import (
 	"time"
 	"uuid"
 
+	"encoding/json/jsontext"
+
 	"github.com/oapi-codegen/nullable"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -465,18 +467,42 @@ func (e ImportRowStatus) Valid() bool {
 	}
 }
 
-// Defines values for KnowledgeDocumentMediaType.
+// Defines values for KnowledgeConversionLossEffect.
 const (
-	KnowledgeDocumentMediaTypeApplicationvndMsWordDocumentMacroEnabled12                         KnowledgeDocumentMediaType = "application/vnd.ms-word.document.macroEnabled.12"
-	KnowledgeDocumentMediaTypeApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocument KnowledgeDocumentMediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	Changed KnowledgeConversionLossEffect = "changed"
+	Lost    KnowledgeConversionLossEffect = "lost"
 )
 
-// Valid indicates whether the value is a known member of the KnowledgeDocumentMediaType enum.
-func (e KnowledgeDocumentMediaType) Valid() bool {
+// Valid indicates whether the value is a known member of the KnowledgeConversionLossEffect enum.
+func (e KnowledgeConversionLossEffect) Valid() bool {
 	switch e {
-	case KnowledgeDocumentMediaTypeApplicationvndMsWordDocumentMacroEnabled12:
+	case Changed:
 		return true
-	case KnowledgeDocumentMediaTypeApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocument:
+	case Lost:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KnowledgeDocumentMediaMediaType.
+const (
+	KnowledgeDocumentMediaMediaTypeImagegif  KnowledgeDocumentMediaMediaType = "image/gif"
+	KnowledgeDocumentMediaMediaTypeImagejpeg KnowledgeDocumentMediaMediaType = "image/jpeg"
+	KnowledgeDocumentMediaMediaTypeImagepng  KnowledgeDocumentMediaMediaType = "image/png"
+	KnowledgeDocumentMediaMediaTypeImagewebp KnowledgeDocumentMediaMediaType = "image/webp"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeDocumentMediaMediaType enum.
+func (e KnowledgeDocumentMediaMediaType) Valid() bool {
+	switch e {
+	case KnowledgeDocumentMediaMediaTypeImagegif:
+		return true
+	case KnowledgeDocumentMediaMediaTypeImagejpeg:
+		return true
+	case KnowledgeDocumentMediaMediaTypeImagepng:
+		return true
+	case KnowledgeDocumentMediaMediaTypeImagewebp:
 		return true
 	default:
 		return false
@@ -485,7 +511,6 @@ func (e KnowledgeDocumentMediaType) Valid() bool {
 
 // Defines values for KnowledgeExtractionStatus.
 const (
-	Failed  KnowledgeExtractionStatus = "failed"
 	Ok      KnowledgeExtractionStatus = "ok"
 	Partial KnowledgeExtractionStatus = "partial"
 )
@@ -493,29 +518,9 @@ const (
 // Valid indicates whether the value is a known member of the KnowledgeExtractionStatus enum.
 func (e KnowledgeExtractionStatus) Valid() bool {
 	switch e {
-	case Failed:
-		return true
 	case Ok:
 		return true
 	case Partial:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for KnowledgeFormat.
-const (
-	Docx     KnowledgeFormat = "docx"
-	Markdown KnowledgeFormat = "markdown"
-)
-
-// Valid indicates whether the value is a known member of the KnowledgeFormat enum.
-func (e KnowledgeFormat) Valid() bool {
-	switch e {
-	case Docx:
-		return true
-	case Markdown:
 		return true
 	default:
 		return false
@@ -546,6 +551,24 @@ func (e KnowledgeKind) Valid() bool {
 	}
 }
 
+// Defines values for KnowledgeOriginalFileMediaType.
+const (
+	KnowledgeOriginalFileMediaTypeApplicationvndMsWordDocumentMacroEnabled12                         KnowledgeOriginalFileMediaType = "application/vnd.ms-word.document.macroEnabled.12"
+	KnowledgeOriginalFileMediaTypeApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocument KnowledgeOriginalFileMediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeOriginalFileMediaType enum.
+func (e KnowledgeOriginalFileMediaType) Valid() bool {
+	switch e {
+	case KnowledgeOriginalFileMediaTypeApplicationvndMsWordDocumentMacroEnabled12:
+		return true
+	case KnowledgeOriginalFileMediaTypeApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocument:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for KnowledgeReadingBlockType.
 const (
 	Heading   KnowledgeReadingBlockType = "heading"
@@ -564,6 +587,33 @@ func (e KnowledgeReadingBlockType) Valid() bool {
 	case Paragraph:
 		return true
 	case Table:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KnowledgeReadingNumberStyle.
+const (
+	Decimal    KnowledgeReadingNumberStyle = "decimal"
+	LowerAlpha KnowledgeReadingNumberStyle = "lower_alpha"
+	LowerRoman KnowledgeReadingNumberStyle = "lower_roman"
+	UpperAlpha KnowledgeReadingNumberStyle = "upper_alpha"
+	UpperRoman KnowledgeReadingNumberStyle = "upper_roman"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeReadingNumberStyle enum.
+func (e KnowledgeReadingNumberStyle) Valid() bool {
+	switch e {
+	case Decimal:
+		return true
+	case LowerAlpha:
+		return true
+	case LowerRoman:
+		return true
+	case UpperAlpha:
+		return true
+	case UpperRoman:
 		return true
 	default:
 		return false
@@ -623,67 +673,19 @@ func (e KnowledgeUpdateStatus) Valid() bool {
 
 // Defines values for KpiActualSource.
 const (
-	KpiActualSourceManual           KpiActualSource = "manual"
-	KpiActualSourceTasksDone        KpiActualSource = "tasks_done"
-	KpiActualSourceTasksDonePercent KpiActualSource = "tasks_done_percent"
+	Checkins         KpiActualSource = "checkins"
+	TasksDone        KpiActualSource = "tasks_done"
+	TasksDonePercent KpiActualSource = "tasks_done_percent"
 )
 
 // Valid indicates whether the value is a known member of the KpiActualSource enum.
 func (e KpiActualSource) Valid() bool {
 	switch e {
-	case KpiActualSourceManual:
+	case Checkins:
 		return true
-	case KpiActualSourceTasksDone:
+	case TasksDone:
 		return true
-	case KpiActualSourceTasksDonePercent:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for KpiActualSourceInput.
-const (
-	KpiActualSourceInputCheckins         KpiActualSourceInput = "checkins"
-	KpiActualSourceInputManual           KpiActualSourceInput = "manual"
-	KpiActualSourceInputTasksDone        KpiActualSourceInput = "tasks_done"
-	KpiActualSourceInputTasksDonePercent KpiActualSourceInput = "tasks_done_percent"
-)
-
-// Valid indicates whether the value is a known member of the KpiActualSourceInput enum.
-func (e KpiActualSourceInput) Valid() bool {
-	switch e {
-	case KpiActualSourceInputCheckins:
-		return true
-	case KpiActualSourceInputManual:
-		return true
-	case KpiActualSourceInputTasksDone:
-		return true
-	case KpiActualSourceInputTasksDonePercent:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for KpiActualSourceV2.
-const (
-	KpiActualSourceV2Checkins         KpiActualSourceV2 = "checkins"
-	KpiActualSourceV2Manual           KpiActualSourceV2 = "manual"
-	KpiActualSourceV2TasksDone        KpiActualSourceV2 = "tasks_done"
-	KpiActualSourceV2TasksDonePercent KpiActualSourceV2 = "tasks_done_percent"
-)
-
-// Valid indicates whether the value is a known member of the KpiActualSourceV2 enum.
-func (e KpiActualSourceV2) Valid() bool {
-	switch e {
-	case KpiActualSourceV2Checkins:
-		return true
-	case KpiActualSourceV2Manual:
-		return true
-	case KpiActualSourceV2TasksDone:
-		return true
-	case KpiActualSourceV2TasksDonePercent:
+	case TasksDonePercent:
 		return true
 	default:
 		return false
@@ -1947,6 +1949,12 @@ type ActivityPerson struct {
 	UserId uuid.UUID `json:"user_id"`
 }
 
+// ActualsToFillCount defines model for ActualsToFillCount.
+type ActualsToFillCount struct {
+	// Count Periods to fill, one per KPI and period.
+	Count int32 `json:"count"`
+}
+
 // AuditActorType `system` = an action taken by the server itself (e.g. a timer auto-closed after 12 hours); `actor_id` is then null.
 type AuditActorType string
 
@@ -2079,9 +2087,6 @@ type DashboardDivision struct {
 	AsOf     openapi_types.Date `json:"as_of"`
 	Division DivisionRef        `json:"division"`
 
-	// KpiAchievement Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-	KpiAchievement nullable.Nullable[AchievementPercent] `json:"kpi_achievement"`
-
 	// Kpis Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
 	Kpis RiskCounts `json:"kpis"`
 
@@ -2128,9 +2133,6 @@ type DashboardDivision struct {
 type DashboardDivisionSummary struct {
 	Division DivisionRef `json:"division"`
 
-	// KpiAchievement Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-	KpiAchievement nullable.Nullable[AchievementPercent] `json:"kpi_achievement"`
-
 	// Kpis Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
 	Kpis RiskCounts `json:"kpis"`
 
@@ -2146,8 +2148,20 @@ type DashboardDivisionSummary struct {
 	// Objectives Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
 	Objectives RiskCounts `json:"objectives"`
 
+	// ProjectPoints 20 × `projects_on_time` ÷ `projects_counted`; 0 when no project counts. Rounded to 1 decimal.
+	ProjectPoints float64 `json:"project_points"`
+
 	// Projects Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
 	Projects RiskCounts `json:"projects"`
+
+	// ProjectsCounted Projects due in `year` that are completed or past due; cancelled projects are left out. A project whose `finish_date` was moved after it had passed keeps counting against the date that passed.
+	ProjectsCounted int32 `json:"projects_counted"`
+
+	// ProjectsOnTime Counted projects completed on or before their due date (organization time zone).
+	ProjectsOnTime int32 `json:"projects_on_time"`
+
+	// Score Final score of the division (ADR 0067): `objective_achievement` + `project_points`, at most 140. Null when no objective is measured. Rounded to 1 decimal after adding the unrounded parts.
+	Score nullable.Nullable[AchievementPercent] `json:"score"`
 
 	// ScoredKpiCount Non-monitoring KPIs of `year`.
 	ScoredKpiCount int32 `json:"scored_kpi_count"`
@@ -2179,16 +2193,15 @@ type DashboardObjectiveItem struct {
 }
 
 // DashboardOverview `objective_achievement` = mean of the division's objective achievements (each the KPI-weighted average, Q8, with every KPI capped at 120), objectives without any measured KPI excluded.
-// `kpi_achievement` = mean of min(achievement, 120) of the division's KPIs that have an actual value (cap per KPI: 120). Objectives and KPIs of `year`; projects = active projects (any year).
+// Objectives and KPIs of `year`; projects = active projects (any year).
 type DashboardOverview struct {
 	// AsOf Today in the organization time zone.
 	AsOf openapi_types.Date `json:"as_of"`
 
 	// Divisions Visible divisions ordered by name (at most 500).
 	Divisions []DashboardDivisionSummary `json:"divisions"`
-	Totals    DashboardTotals            `json:"totals"`
 
-	// Truncated True when more than 500 divisions are visible (only the first 500 by name are listed; totals still cover all).
+	// Truncated True when more than 500 divisions are visible (only the first 500 by name are listed).
 	Truncated bool  `json:"truncated"`
 	Year      int32 `json:"year"`
 
@@ -2221,18 +2234,6 @@ type DashboardTaskItem struct {
 	// Status In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).
 	Status TaskStatus `json:"status"`
 	Title  string     `json:"title"`
-}
-
-// DashboardTotals defines model for DashboardTotals.
-type DashboardTotals struct {
-	// Kpis Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
-	Kpis RiskCounts `json:"kpis"`
-
-	// Objectives Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
-	Objectives RiskCounts `json:"objectives"`
-
-	// Projects Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.
-	Projects RiskCounts `json:"projects"`
 }
 
 // DashboardWorkload defines model for DashboardWorkload.
@@ -2575,7 +2576,7 @@ type ImportEntityCount struct {
 
 // ImportIssue A problem found in the file. `code` is stable (web translates it); `message` is English for logs.
 type ImportIssue struct {
-	// Code e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a "KPI Utama" row matches a "KPI Detail" row that has an error), `kpi_matched_by_words` (warning: a "KPI Utama" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`.
+	// Code e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `actual_not_imported` (warning: a monthly or quarterly KPI has a number in "Aktual" but no period values in "KPI Utama"; the number is not stored. For a yearly KPI the number is imported as the actual of the year), `actual_differs_from_months` (warning: a yearly KPI has a number in "Aktual" that differs from its value in "KPI Utama"; the value in "KPI Utama" is used), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a "KPI Utama" row matches a "KPI Detail" row that has an error), `kpi_matched_by_words` (warning: a "KPI Utama" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`.
 	Code string `json:"code"`
 
 	// Column Excel column letter (`A`…`XFD`).
@@ -2592,7 +2593,7 @@ type ImportIssue struct {
 	Severity ImportIssueSeverity       `json:"severity"`
 	Sheet    nullable.Nullable[string] `json:"sheet"`
 
-	// Value The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code.
+	// Value The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in "Aktual" as a plain decimal. Null for every other code.
 	Value nullable.Nullable[string] `json:"value"`
 }
 
@@ -2643,6 +2644,9 @@ type ImportSummary struct {
 	WarningCount int32               `json:"warning_count"`
 }
 
+// KnowledgeCanvasContent A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.
+type KnowledgeCanvasContent = jsontext.Value
+
 // KnowledgeCloseResult defines model for KnowledgeCloseResult.
 type KnowledgeCloseResult struct {
 	// Discarded True when an empty draft was deleted.
@@ -2650,22 +2654,52 @@ type KnowledgeCloseResult struct {
 	Item      nullable.Nullable[KnowledgeDetail] `json:"item"`
 }
 
-// KnowledgeComment A comment or reply from the document (Word/Wordcraft comments).
+// KnowledgeComment A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).
 type KnowledgeComment struct {
-	// AnchorText Document text the comment is attached to; null when the comment has no range (replies).
+	// AnchorText Document text the comment is attached to; null for replies. It is the text when the comment was added and does not follow later edits.
 	AnchorText nullable.Nullable[string] `json:"anchor_text"`
 
-	// Author Author name stored in the document (the name the editor was opened with).
-	Author    string                       `json:"author"`
+	// Author The author's current display name; for comments taken over from a Word file the author name stored in that file.
+	Author string `json:"author"`
+
+	// AuthorId Palemo user who wrote the comment; null for comments taken over from a Word file.
+	AuthorId nullable.Nullable[uuid.UUID] `json:"author_id"`
+
+	// CanEdit Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.
+	CanEdit   bool                         `json:"can_edit"`
 	CreatedAt nullable.Nullable[time.Time] `json:"created_at"`
 
-	// Id Comment id inside the document (`w:id`); unique within one saved content only.
+	// Detached True when the thread's group is not in the content shown.
+	Detached bool `json:"detached"`
+
+	// EditedAt Last edit of the text; null when never edited.
+	EditedAt nullable.Nullable[time.Time] `json:"edited_at"`
+
+	// GroupId Group in the content (`groupIds`) that marks the passage; null for replies.
+	GroupId nullable.Nullable[string] `json:"group_id"`
+
+	// Id Comment id (UUID), stable.
 	Id string `json:"id"`
 
 	// ParentId `id` of the thread's first comment for a reply; null for a thread.
 	ParentId nullable.Nullable[string] `json:"parent_id"`
 	Resolved bool                      `json:"resolved"`
 	Text     string                    `json:"text"`
+
+	// Version Concurrency version of the comment (its `ETag`).
+	Version int32 `json:"version"`
+}
+
+// KnowledgeCommentCreate defines model for KnowledgeCommentCreate.
+type KnowledgeCommentCreate struct {
+	// AnchorText The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422.
+	AnchorText string `json:"anchor_text"`
+
+	// GroupId Group that marks the passage in the content; choose a random value.
+	GroupId string `json:"group_id"`
+
+	// Text Plain text, trimmed; blank → 422 `required`.
+	Text string `json:"text"`
 }
 
 // KnowledgeCommentList defines model for KnowledgeCommentList.
@@ -2679,12 +2713,38 @@ type KnowledgeCommentList struct {
 	PrevCursor nullable.Nullable[string] `json:"prev_cursor"`
 }
 
+// KnowledgeCommentText defines model for KnowledgeCommentText.
+type KnowledgeCommentText struct {
+	// Text Plain text, trimmed; blank → 422 `required`.
+	Text string `json:"text"`
+}
+
+// KnowledgeConversion The Word file an imported version was made from, and what the import changed.
+type KnowledgeConversion struct {
+	// Losses Empty when nothing was lost.
+	Losses []KnowledgeConversionLoss `json:"losses"`
+
+	// Original The uploaded Word file, unchanged. Download: `getKnowledgeDocumentVersionOriginal` of the version that has this `conversion`.
+	Original KnowledgeOriginalFile `json:"original"`
+}
+
+// KnowledgeConversionLoss One kind of change made by a conversion.
+type KnowledgeConversionLoss struct {
+	// Code What was changed or left out, for example text_box, equation_layout, remote_image, image_format, nested_table, tracked_changes_accepted or field_frozen. `unknown_markup`: text inside markup the converter does not know, kept as plain text. `hidden_text`: text the original did not show, left out. `unread_part`: a part of the original that could not be read. `missing_text`: the text check found characters in the original that are not in the result and that no other code explains. Clients should show a general text for a value they do not know.
+	Code string `json:"code"`
+
+	// Count How often it occurred. For `missing_text`: the number of missing characters, without white space.
+	Count int32 `json:"count"`
+
+	// Effect `changed`: kept in another form; `lost`: left out.
+	Effect KnowledgeConversionLossEffect `json:"effect"`
+}
+
+// KnowledgeConversionLossEffect `changed`: kept in another form; `lost`: left out.
+type KnowledgeConversionLossEffect string
+
 // KnowledgeCreate Only `division_id` is required, so `{"division_id": …}` creates an untitled item in that division.
 type KnowledgeCreate struct {
-	// BodyMarkdown Legacy raw Markdown. Optional (default empty): new items get their content through `PUT /knowledge/{id}/document`. At most 65536 bytes of valid UTF-8 without NUL characters (422 field `body_markdown`, codes `too_long` / `invalid_format`).
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	BodyMarkdown *string `json:"body_markdown,omitempty"`
-
 	// DivisionId Owning division (immutable): the active division of the request. A division the caller cannot read → 404 `not_found`.
 	DivisionId uuid.UUID `json:"division_id"`
 
@@ -2706,32 +2766,25 @@ type KnowledgeDetail struct {
 	// Author Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
 	Author UserSummary `json:"author"`
 
-	// BodyMarkdown Legacy content: raw Markdown text exactly as stored (at most 65536 bytes UTF-8). Never HTML. Kept for items created before documents (`format: markdown`); the web imports it into the editor. Unchanged when a document is uploaded.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	BodyMarkdown string `json:"body_markdown"`
-
 	// CanEdit Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.
 	CanEdit   bool      `json:"can_edit"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// DisplayVersion Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.
+	// DisplayVersion Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was saved or imported while the item was still at version 1 without a document (create, then the first save): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first save). Items that already had a document before this field existed keep `display_version` = `version`.
 	DisplayVersion int32 `json:"display_version"`
 
 	// DivisionId Owning division.
 	DivisionId   uuid.UUID `json:"division_id"`
 	DivisionName string    `json:"division_name"`
 
-	// Document Metadata of the stored .docx; null when no document has been uploaded (`format` is `markdown`).
+	// Document Metadata of the current document version; null when no version has been saved yet.
 	Document nullable.Nullable[KnowledgeDocument] `json:"document"`
-
-	// Format How the item's content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).
-	Format KnowledgeFormat `json:"format"`
-	Id     uuid.UUID       `json:"id"`
+	Id       uuid.UUID                            `json:"id"`
 
 	// Kind `sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.
 	Kind KnowledgeKind `json:"kind"`
 
-	// OpenCommentCount Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.
+	// OpenCommentCount Comment threads of the item that are not resolved, detached ones included.
 	OpenCommentCount int32 `json:"open_comment_count"`
 
 	// Permissions Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).
@@ -2740,7 +2793,7 @@ type KnowledgeDetail struct {
 	// PublishedAt When the item was published; null for a draft.
 	PublishedAt nullable.Nullable[time.Time] `json:"published_at"`
 
-	// Reading Reading view extracted from the document; null without a document or when extraction failed.
+	// Reading Reading view extracted from the document; null without a document.
 	Reading nullable.Nullable[KnowledgeReading] `json:"reading"`
 
 	// Shares Divisions and teams the item is shared with (besides the owning division).
@@ -2757,26 +2810,26 @@ type KnowledgeDetail struct {
 	// Version Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.
 	Version int32 `json:"version"`
 
-	// WorkingCopy Autosaved content not yet kept as a version (`putKnowledgeDocument?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.
+	// WorkingCopy Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.
 	WorkingCopy nullable.Nullable[KnowledgeWorkingCopy] `json:"working_copy"`
 }
 
-// KnowledgeDocument Metadata of the current document version (the bytes are at `GET /knowledge/{id}/document`; earlier versions at `listKnowledgeDocumentVersions`).
+// KnowledgeDocument Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).
 type KnowledgeDocument struct {
-	// ExtractionStatus Server-side text extraction of the stored document. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits); `failed`: the document is stored but could not be read (search by title only, `reading` null). Clients should treat unknown future values like `failed`.
-	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
+	// Conversion Set when the current version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise.
+	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
 
-	// MediaType Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.
-	MediaType KnowledgeDocumentMediaType `json:"media_type"`
+	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
+	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
 
 	// Sha256 Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).
 	Sha256    string `json:"sha256"`
 	SizeBytes int64  `json:"size_bytes"`
 
-	// UpdatedAt When the current document version was saved (upload or restore).
+	// UpdatedAt When the current document version was saved (save, import or restore).
 	UpdatedAt time.Time `json:"updated_at"`
 
-	// UpdatedBy User who saved (uploaded or restored) the current document version.
+	// UpdatedBy User who saved (or imported or restored) the current document version.
 	UpdatedBy uuid.UUID `json:"updated_by"`
 
 	// VersionId Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).
@@ -2786,34 +2839,58 @@ type KnowledgeDocument struct {
 	VersionNumber int32 `json:"version_number"`
 }
 
-// KnowledgeDocumentMediaType Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.
-type KnowledgeDocumentMediaType string
+// KnowledgeDocumentContent Content for the editor.
+type KnowledgeDocumentContent struct {
+	// Content A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.
+	Content KnowledgeCanvasContent `json:"content"`
 
-// KnowledgeDocumentVersion One immutable saved version of a knowledge item's document (one per upload or restore).
+	// Conversion Set when this content is the direct result of a Word import, also when it is a restored or named copy of such a version; null for the working copy and for content saved in the editor.
+	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
+
+	// VersionId Version the content is from; null for the working copy.
+	VersionId nullable.Nullable[uuid.UUID] `json:"version_id"`
+
+	// VersionNumber `number` of that version; null for the working copy.
+	VersionNumber nullable.Nullable[int32] `json:"version_number"`
+}
+
+// KnowledgeDocumentMedia A picture stored for the document.
+type KnowledgeDocumentMedia struct {
+	MediaType KnowledgeDocumentMediaMediaType `json:"media_type"`
+
+	// Name Name to use as `value` of the picture element and in `getKnowledgeDocumentMedia`.
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
+// KnowledgeDocumentMediaMediaType defines model for KnowledgeDocumentMedia.MediaType.
+type KnowledgeDocumentMediaMediaType string
+
+// KnowledgeDocumentVersion One immutable saved version of a knowledge item's document (one per save, import or restore).
 type KnowledgeDocumentVersion struct {
+	// Conversion Set when this version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise.
+	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
+
 	// CreatedAt When this version was saved.
 	CreatedAt time.Time `json:"created_at"`
 
-	// CreatedBy Who saved (uploaded or restored) this version.
+	// CreatedBy Who saved (or imported or restored) this version.
 	CreatedBy UserSummary `json:"created_by"`
 
-	// ExtractionStatus Server-side text extraction of the stored document. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits); `failed`: the document is stored but could not be read (search by title only, `reading` null). Clients should treat unknown future values like `failed`.
+	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
 	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
 	Id               uuid.UUID                 `json:"id"`
 
 	// IsCurrent True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`).
 	IsCurrent bool `json:"is_current"`
 
-	// MediaType Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.
-	MediaType KnowledgeDocumentMediaType `json:"media_type"`
-
 	// Name Name given with `createKnowledgeDocumentVersion`; null for an unnamed version.
 	Name nullable.Nullable[string] `json:"name"`
 
-	// Number Document version number to show ("Versi n"): 1 for the first saved document of the item, then +1 per upload or restore. Independent of the item `version`/`display_version`, which also change on metadata edits.
+	// Number Document version number to show ("Versi n"): 1 for the first saved document of the item, then +1 per save, import or restore. Independent of the item `version`/`display_version`, which also change on metadata edits.
 	Number int32 `json:"number"`
 
-	// RestoredFromNumber `number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for an upload.
+	// RestoredFromNumber `number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for a save or an import.
 	RestoredFromNumber nullable.Nullable[int32] `json:"restored_from_number"`
 
 	// Sha256 Lowercase hex SHA-256 of the bytes of this version.
@@ -2823,18 +2900,17 @@ type KnowledgeDocumentVersion struct {
 
 // KnowledgeDocumentVersionDetail One document version with the reading view extracted from it.
 type KnowledgeDocumentVersionDetail struct {
-	CreatedAt time.Time `json:"created_at"`
+	// Conversion Same as `KnowledgeDocumentVersion.conversion`.
+	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
+	CreatedAt  time.Time                              `json:"created_at"`
 
 	// CreatedBy Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
 	CreatedBy UserSummary `json:"created_by"`
 
-	// ExtractionStatus Server-side text extraction of the stored document. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits); `failed`: the document is stored but could not be read (search by title only, `reading` null). Clients should treat unknown future values like `failed`.
+	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
 	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
 	Id               uuid.UUID                 `json:"id"`
 	IsCurrent        bool                      `json:"is_current"`
-
-	// MediaType Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.
-	MediaType KnowledgeDocumentMediaType `json:"media_type"`
 
 	// Name Name given with `createKnowledgeDocumentVersion`; null for an unnamed version.
 	Name nullable.Nullable[string] `json:"name"`
@@ -2842,11 +2918,11 @@ type KnowledgeDocumentVersionDetail struct {
 	// Number Same as `KnowledgeDocumentVersion.number`.
 	Number int32 `json:"number"`
 
-	// Reading Reading view of this version; null when its extraction failed. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version.
-	Reading            nullable.Nullable[KnowledgeReading] `json:"reading"`
-	RestoredFromNumber nullable.Nullable[int32]            `json:"restored_from_number"`
-	Sha256             string                              `json:"sha256"`
-	SizeBytes          int64                               `json:"size_bytes"`
+	// Reading Reading view of this version. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version.
+	Reading            KnowledgeReading         `json:"reading"`
+	RestoredFromNumber nullable.Nullable[int32] `json:"restored_from_number"`
+	Sha256             string                   `json:"sha256"`
+	SizeBytes          int64                    `json:"size_bytes"`
 }
 
 // KnowledgeDocumentVersionList defines model for KnowledgeDocumentVersionList.
@@ -2860,11 +2936,8 @@ type KnowledgeDocumentVersionList struct {
 	PrevCursor nullable.Nullable[string] `json:"prev_cursor"`
 }
 
-// KnowledgeExtractionStatus Server-side text extraction of the stored document. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits); `failed`: the document is stored but could not be read (search by title only, `reading` null). Clients should treat unknown future values like `failed`.
+// KnowledgeExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
 type KnowledgeExtractionStatus string
-
-// KnowledgeFormat How the item's content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).
-type KnowledgeFormat string
 
 // KnowledgeItem List item (no body).
 type KnowledgeItem struct {
@@ -2878,15 +2951,12 @@ type KnowledgeItem struct {
 	// DivisionId Owning division.
 	DivisionId   uuid.UUID `json:"division_id"`
 	DivisionName string    `json:"division_name"`
-
-	// Format How the item's content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).
-	Format KnowledgeFormat `json:"format"`
-	Id     uuid.UUID       `json:"id"`
+	Id           uuid.UUID `json:"id"`
 
 	// Kind `sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.
 	Kind KnowledgeKind `json:"kind"`
 
-	// OpenCommentCount Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.
+	// OpenCommentCount Comment threads of the item that are not resolved, detached ones included.
 	OpenCommentCount int32 `json:"open_comment_count"`
 
 	// SharesCount Number of divisions and teams the item is shared with, counting only targets that are not deleted (the same targets `GET /knowledge/{id}` lists in `shares`). The share list itself is detail-only.
@@ -2915,6 +2985,19 @@ type KnowledgeList struct {
 	PrevCursor nullable.Nullable[string] `json:"prev_cursor"`
 }
 
+// KnowledgeOriginalFile The uploaded Word file, unchanged. Download: `getKnowledgeDocumentVersionOriginal` of the version that has this `conversion`.
+type KnowledgeOriginalFile struct {
+	// MediaType Follows the main part of the package when it declares a type, otherwise the declared type of the upload.
+	MediaType KnowledgeOriginalFileMediaType `json:"media_type"`
+
+	// Sha256 Lowercase hex SHA-256 of the file.
+	Sha256    string `json:"sha256"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
+// KnowledgeOriginalFileMediaType Follows the main part of the package when it declares a type, otherwise the declared type of the upload.
+type KnowledgeOriginalFileMediaType string
+
 // KnowledgePermissions Display-only hints for this knowledge item (author, supervisor of the owning division, manager, admin).
 type KnowledgePermissions struct {
 	// CanDelete `DELETE /knowledge/{id}`.
@@ -2924,22 +3007,34 @@ type KnowledgePermissions struct {
 	CanEdit bool `json:"can_edit"`
 }
 
-// KnowledgeReading Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.
+// KnowledgeReading Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.
 type KnowledgeReading struct {
 	Blocks    []KnowledgeReadingBlock `json:"blocks"`
 	Truncated bool                    `json:"truncated"`
 }
 
-// KnowledgeReadingBlock One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.
+// KnowledgeReadingBlock One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.
 type KnowledgeReadingBlock struct {
+	// Continuation True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.
+	Continuation *bool `json:"continuation,omitempty"`
+
 	// Image The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.
 	Image   nullable.Nullable[KnowledgeReadingImage] `json:"image"`
 	Inlines []KnowledgeReadingInline                 `json:"inlines"`
 	Level   int32                                    `json:"level"`
-	Ordered bool                                     `json:"ordered"`
 
-	// Rows Simple table as rows of plain-text cells (merged/nested cells flattened to text).
-	Rows [][]string `json:"rows"`
+	// Marker Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.
+	Marker *string `json:"marker,omitempty"`
+
+	// Number Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.
+	Number *int32 `json:"number,omitempty"`
+
+	// NumberStyle How the number of an ordered list item is written: 1, a, A, i, I.
+	NumberStyle *KnowledgeReadingNumberStyle `json:"number_style,omitempty"`
+	Ordered     bool                         `json:"ordered"`
+
+	// Rows Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.
+	Rows [][][]KnowledgeReadingInline `json:"rows"`
 
 	// Type Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).
 	Type KnowledgeReadingBlockType `json:"type"`
@@ -2948,7 +3043,7 @@ type KnowledgeReadingBlock struct {
 // KnowledgeReadingBlockType Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).
 type KnowledgeReadingBlockType string
 
-// KnowledgeReadingImage A picture embedded in the document (PNG, JPEG, GIF or WebP only; SVG, EMF, WMF and other formats, linked/external pictures and pictures whose bytes are missing are skipped, no block is emitted). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text.
+// KnowledgeReadingImage A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text.
 type KnowledgeReadingImage struct {
 	// Alt Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).
 	Alt nullable.Nullable[string] `json:"alt"`
@@ -2956,22 +3051,31 @@ type KnowledgeReadingImage struct {
 	// Height Displayed height in CSS pixels; null when unknown.
 	Height nullable.Nullable[int32] `json:"height"`
 
-	// Name File name of the picture inside the package (`word/media/<name>`), e.g. `image1.png`.
+	// Name Name of the stored picture (`KnowledgeDocumentMedia.name`).
 	Name string `json:"name"`
 
-	// Src Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}?v=<first 16 hex of document.sha256>` (`getKnowledgeDocumentMedia`). Built on every read, so it always matches the current document; use it as given. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`, no `v`).
+	// Src Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).
 	Src string `json:"src"`
 
-	// Width Displayed width in CSS pixels from the document layout (EMU ÷ 9525, rounded); null when unknown.
+	// Width Displayed width in CSS pixels from the document layout; null when unknown.
 	Width nullable.Nullable[int32] `json:"width"`
 }
 
-// KnowledgeReadingInline A run of plain text, optionally a link. Never HTML; render as text.
+// KnowledgeReadingInline A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.
 type KnowledgeReadingInline struct {
+	// Bold True for bold text; absent otherwise. A heading that is bold throughout is sent without it.
+	Bold *bool `json:"bold,omitempty"`
+
 	// Href Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).
 	Href nullable.Nullable[string] `json:"href"`
-	Text string                    `json:"text"`
+
+	// Italic True for italic text; absent otherwise.
+	Italic *bool  `json:"italic,omitempty"`
+	Text   string `json:"text"`
 }
+
+// KnowledgeReadingNumberStyle How the number of an ordered list item is written: 1, a, A, i, I.
+type KnowledgeReadingNumberStyle string
 
 // KnowledgeShare defines model for KnowledgeShare.
 type KnowledgeShare struct {
@@ -2995,10 +3099,6 @@ type KnowledgeStatus string
 
 // KnowledgeUpdate Send at least one field; omitted fields are unchanged. `shares` replaces the whole list.
 type KnowledgeUpdate struct {
-	// BodyMarkdown Same rules as in `KnowledgeCreate` (legacy).
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	BodyMarkdown *string `json:"body_markdown,omitempty"`
-
 	// Kind `sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.
 	Kind   *KnowledgeKind         `json:"kind,omitempty"`
 	Shares *[]KnowledgeShareInput `json:"shares,omitempty"`
@@ -3019,13 +3119,10 @@ type KnowledgeVersionCreate struct {
 
 // KnowledgeWorkingCopy Autosaved content of the open editing session.
 type KnowledgeWorkingCopy struct {
-	// ExtractionStatus Server-side text extraction of the stored document. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits); `failed`: the document is stored but could not be read (search by title only, `reading` null). Clients should treat unknown future values like `failed`.
+	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
 	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
-
-	// MediaType Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.
-	MediaType KnowledgeDocumentMediaType `json:"media_type"`
-	Sha256    string                     `json:"sha256"`
-	SizeBytes int64                      `json:"size_bytes"`
+	Sha256           string                    `json:"sha256"`
+	SizeBytes        int64                     `json:"size_bytes"`
 
 	// StartedAt First autosave of the session.
 	StartedAt time.Time `json:"started_at"`
@@ -3040,14 +3137,11 @@ type Kpi struct {
 	// Achievement (actual − baseline) ÷ (target − baseline) × 100, inverted for `lower_is_better`; a null baseline counts as 0. Not clamped: this is the KPI's real achievement (may exceed 120). Aggregates (objective, mission summary, dashboard) use min(this, 120) over scored KPIs only. Null when actual or target is null (also computed for `tracking_only` KPIs with a target, which aggregates still ignore). Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.
 	Achievement nullable.Nullable[float64] `json:"achievement"`
 
-	// Actual Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective's year, null without check-ins).
+	// Actual Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.
 	Actual nullable.Nullable[float64] `json:"actual"`
 
-	// ActualSource `manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.
+	// ActualSource Where a KPI's `actual` comes from; always computed on read and never written directly. `checkins`: the KPI's period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.
 	ActualSource KpiActualSource `json:"actual_source"`
-
-	// ActualSourceV2 Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.
-	ActualSourceV2 KpiActualSourceV2 `json:"actual_source_v2"`
 
 	// Aggregation How the check-ins of the objective's year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.
 	Aggregation KpiAggregation `json:"aggregation"`
@@ -3058,10 +3152,10 @@ type Kpi struct {
 	// BaselineValue The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.
 	BaselineValue nullable.Nullable[float64] `json:"baseline_value"`
 
-	// CheckinDue Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.
+	// CheckinDue Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.
 	CheckinDue bool `json:"checkin_due"`
 
-	// CheckinOverdue Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).
+	// CheckinOverdue Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).
 	CheckinOverdue bool `json:"checkin_overdue"`
 
 	// CheckinTrackedFrom Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI's creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.
@@ -3081,10 +3175,10 @@ type Kpi struct {
 	// DuePeriodStart The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null.
 	DuePeriodStart nullable.Nullable[openapi_types.Date] `json:"due_period_start"`
 
-	// EvidenceRequired Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.
+	// EvidenceRequired Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`.
 	EvidenceRequired bool `json:"evidence_required"`
 
-	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.
+	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.
 	Frequency KpiFrequency `json:"frequency"`
 
 	// HasTasks Present in `getKpi` only: true while any live task references the KPI, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `kpi_has_tasks` guard of `deleteKpi`.
@@ -3094,7 +3188,7 @@ type Kpi struct {
 	// LastCheckinAt When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".
 	LastCheckinAt nullable.Nullable[time.Time] `json:"last_checkin_at"`
 
-	// LastCheckinPeriod Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.
+	// LastCheckinPeriod Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.
 	LastCheckinPeriod nullable.Nullable[KpiPeriod] `json:"last_checkin_period"`
 
 	// MissingCheckinCount Check-in KPIs only (0 otherwise): ended periods of the objective's year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).
@@ -3104,21 +3198,24 @@ type Kpi struct {
 	Monitoring bool   `json:"monitoring"`
 	Name       string `json:"name"`
 
-	// NeedsCheckin `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).
+	// NeedsCheckin `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).
 	NeedsCheckin bool      `json:"needs_checkin"`
 	ObjectiveId  uuid.UUID `json:"objective_id"`
 
 	// Periods Every period of the objective's year in order, with its check-in (if any), the expected value and the actual to date (chart and period table). Sent on single-KPI responses (`GET`/`PATCH /kpis/{kpi_id}`, `POST /objectives/{objective_id}/kpis`); omitted elsewhere. Present for every KPI (for non check-in KPIs `checkin` is always null).
 	Periods *[]KpiPeriodValue `json:"periods,omitempty"`
 
+	// PeriodsToFill Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.
+	PeriodsToFill []KpiPeriodToFill `json:"periods_to_fill"`
+
 	// Permissions Display hints for the caller.
 	Permissions *KpiPermissions                `json:"permissions,omitempty"`
 	Pic         nullable.Nullable[UserSummary] `json:"pic"`
 
-	// PicId Person in charge; may update `actual` when `actual_source` is `manual`.
+	// PicId Person in charge (the first of `pics`).
 	PicId nullable.Nullable[uuid.UUID] `json:"pic_id"`
 
-	// Pics All PICs of the KPI, primary first. Every PIC may update the actual value and check in.
+	// Pics All PICs of the KPI, primary first. Every PIC may check in.
 	Pics     []TaskAssignee `json:"pics"`
 	Position int32          `json:"position"`
 
@@ -3141,7 +3238,7 @@ type Kpi struct {
 	// TrackingOnly Set by the user: the KPI is only monitored (no achievement scoring, no weight).
 	TrackingOnly bool `json:"tracking_only"`
 
-	// Trend Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).
+	// Trend Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).
 	Trend     nullable.Nullable[KpiTrend] `json:"trend"`
 	Unit      string                      `json:"unit"`
 	UpdatedAt time.Time                   `json:"updated_at"`
@@ -3151,14 +3248,8 @@ type Kpi struct {
 	Weight int32 `json:"weight"`
 }
 
-// KpiActualSource `manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.
+// KpiActualSource Where a KPI's `actual` comes from; always computed on read and never written directly. `checkins`: the KPI's period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.
 type KpiActualSource string
-
-// KpiActualSourceInput Request values of `actual_source` (`KpiActualSource` plus `checkins`). `checkins`: the actual is derived from the KPI's periodic check-ins (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins); `actual` is then read-only (422 `kpi_actual_read_only`).
-type KpiActualSourceInput string
-
-// KpiActualSourceV2 Full actual source of a KPI (response): as `KpiActualSource` plus `checkins` (actual derived from check-ins, see `KpiActualSourceInput`).
-type KpiActualSourceV2 string
 
 // KpiAggregation How the check-ins of the objective's year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.
 type KpiAggregation string
@@ -3206,6 +3297,9 @@ type KpiCheckinUpdate struct {
 
 // KpiCheckinUpsert defines model for KpiCheckinUpsert.
 type KpiCheckinUpsert struct {
+	// CreateOnly `true`: never replace. When the period already has a check-in the request is rejected with 409 `checkin_exists` and nothing is stored.
+	CreateOnly *bool `json:"create_only,omitempty"`
+
 	// Evidence Evidence to add with the value (added to the existing evidence of the period). Needed when `Kpi.evidence_required` is true and the period has no evidence yet.
 	Evidence *[]KpiEvidenceDraft `json:"evidence,omitempty"`
 
@@ -3221,11 +3315,8 @@ type KpiCheckinUpsert struct {
 
 // KpiCreate No `weight`: creating a scored KPI resets the weights of the objective's scored KPIs to an equal split (integers, remainder to the first KPIs); creating a monitoring KPI (`tracking_only` or no target) leaves them unchanged. Use `PUT /objectives/{objective_id}/kpi-weights` to set custom weights. Defaults: `frequency` `monthly`, `aggregation` by unit (`%` → `average`, else `sum`), `tracking_only` false, `baseline`/`target` null.
 type KpiCreate struct {
-	// Actual Only allowed when `actual_source` is `manual` (422 `kpi_actual_read_only`).
-	Actual nullable.Nullable[float64] `json:"actual,omitempty"`
-
-	// ActualSource Request values of `actual_source` (`KpiActualSource` plus `checkins`). `checkins`: the actual is derived from the KPI's periodic check-ins (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins); `actual` is then read-only (422 `kpi_actual_read_only`).
-	ActualSource KpiActualSourceInput `json:"actual_source"`
+	// ActualSource Where a KPI's `actual` comes from; always computed on read and never written directly. `checkins`: the KPI's period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.
+	ActualSource KpiActualSource `json:"actual_source"`
 
 	// Aggregation How the check-ins of the objective's year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.
 	Aggregation *KpiAggregation `json:"aggregation,omitempty"`
@@ -3242,7 +3333,7 @@ type KpiCreate struct {
 	// EvidenceRequired Every period actual needs at least one evidence item (default false).
 	EvidenceRequired *bool `json:"evidence_required,omitempty"`
 
-	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.
+	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.
 	Frequency *KpiFrequency `json:"frequency,omitempty"`
 	Name      string        `json:"name"`
 
@@ -3383,7 +3474,7 @@ type KpiFeedbackList struct {
 	Items     []KpiFeedback `json:"items"`
 }
 
-// KpiFrequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.
+// KpiFrequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.
 type KpiFrequency string
 
 // KpiList defines model for KpiList.
@@ -3420,10 +3511,22 @@ type KpiPeriod struct {
 	Start openapi_types.Date `json:"start"`
 }
 
+// KpiPeriodToFill One period of a check-in KPI that has no value yet and is due or overdue.
+type KpiPeriodToFill struct {
+	// Overdue The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`).
+	Overdue bool `json:"overdue"`
+
+	// Period One check-in period of a KPI's objective year.
+	Period KpiPeriod `json:"period"`
+}
+
 // KpiPeriodValue One period of a KPI's year with its check-in and chart values.
 type KpiPeriodValue struct {
 	// ActualToDate `aggregation` over the check-ins of this and earlier periods (the actual line of the chart); null while none exists.
 	ActualToDate nullable.Nullable[float64] `json:"actual_to_date"`
+
+	// CanCheckin The caller may fill, change or delete this period's check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started.
+	CanCheckin bool `json:"can_checkin"`
 
 	// Checkin The period's check-in (value, note, version for `If-Match`), null when none.
 	Checkin nullable.Nullable[KpiCheckin] `json:"checkin"`
@@ -3440,7 +3543,7 @@ type KpiPeriodValue struct {
 
 // KpiPermissions Display-only hints for this KPI (same rules as the mutations).
 type KpiPermissions struct {
-	// CanCheckin `POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI's PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.
+	// CanCheckin `POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI's PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.
 	CanCheckin bool `json:"can_checkin"`
 
 	// CanCreateTasks `POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI's division, manager, admin (past year: admin only). It does not include changing the target or the actual.
@@ -3449,14 +3552,11 @@ type KpiPermissions struct {
 	// CanDelete `DELETE /kpis/{id}`.
 	CanDelete bool `json:"can_delete"`
 
-	// CanEdit `PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).
+	// CanEdit `PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).
 	CanEdit bool `json:"can_edit"`
 
-	// CanGiveFeedback `createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.
+	// CanGiveFeedback `createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.
 	CanGiveFeedback bool `json:"can_give_feedback"`
-
-	// CanUpdateActual `PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI's PIC; always false unless `actual_source` is `manual`.
-	CanUpdateActual bool `json:"can_update_actual"`
 }
 
 // KpiSummary defines model for KpiSummary.
@@ -3465,11 +3565,8 @@ type KpiSummary struct {
 	Achievement nullable.Nullable[float64] `json:"achievement"`
 	Actual      nullable.Nullable[float64] `json:"actual"`
 
-	// ActualSource `manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.
+	// ActualSource Where a KPI's `actual` comes from; always computed on read and never written directly. `checkins`: the KPI's period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.
 	ActualSource KpiActualSource `json:"actual_source"`
-
-	// ActualSourceV2 Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.
-	ActualSourceV2 KpiActualSourceV2 `json:"actual_source_v2"`
 
 	// Aggregation How the check-ins of the objective's year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.
 	Aggregation KpiAggregation `json:"aggregation"`
@@ -3480,30 +3577,30 @@ type KpiSummary struct {
 	// BaselineValue The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.
 	BaselineValue nullable.Nullable[float64] `json:"baseline_value"`
 
-	// CheckinDue Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.
+	// CheckinDue Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.
 	CheckinDue bool `json:"checkin_due"`
 
-	// CheckinOverdue Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).
+	// CheckinOverdue Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).
 	CheckinOverdue bool `json:"checkin_overdue"`
 
 	// Direction Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).
 	Direction KpiDirection `json:"direction"`
 
-	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.
+	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.
 	Frequency KpiFrequency `json:"frequency"`
 	Id        uuid.UUID    `json:"id"`
 
 	// LastCheckinAt When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".
 	LastCheckinAt nullable.Nullable[time.Time] `json:"last_checkin_at"`
 
-	// LastCheckinPeriod Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.
+	// LastCheckinPeriod Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.
 	LastCheckinPeriod nullable.Nullable[KpiPeriod] `json:"last_checkin_period"`
 
 	// Monitoring True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".
 	Monitoring bool   `json:"monitoring"`
 	Name       string `json:"name"`
 
-	// NeedsCheckin `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).
+	// NeedsCheckin `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).
 	NeedsCheckin bool `json:"needs_checkin"`
 
 	// Permissions Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.
@@ -3513,7 +3610,7 @@ type KpiSummary struct {
 	Pic   nullable.Nullable[UserSummary] `json:"pic"`
 	PicId nullable.Nullable[uuid.UUID]   `json:"pic_id"`
 
-	// Pics All PICs of the KPI, primary first. Every PIC may update the actual value and check in.
+	// Pics All PICs of the KPI, primary first. Every PIC may check in.
 	Pics []TaskAssignee `json:"pics"`
 
 	// Risk Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.
@@ -3531,7 +3628,7 @@ type KpiSummary struct {
 	// TrackingOnly Set by the user: the KPI is only monitored (no achievement scoring, no weight).
 	TrackingOnly bool `json:"tracking_only"`
 
-	// Trend Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).
+	// Trend Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).
 	Trend  nullable.Nullable[KpiTrend] `json:"trend"`
 	Unit   string                      `json:"unit"`
 	Weight int32                       `json:"weight"`
@@ -3560,11 +3657,8 @@ type KpiTrend struct {
 
 // KpiUpdate Weights are not editable here because a single change would break the 100% total; use `PUT /objectives/{objective_id}/kpi-weights`. A change that turns a KPI from monitoring into scored or back (`tracking_only`, `target` set/cleared) resets the scored KPIs' weights to an equal split. Changing `frequency` while the KPI has check-ins → 409 `kpi_has_checkins` (delete them first). Changing `aggregation` or `actual_source` keeps the check-ins.
 type KpiUpdate struct {
-	// Actual Writable only when the (resulting) `actual_source` is `manual` (422 `kpi_actual_read_only`). The KPI PIC may change only this field.
-	Actual nullable.Nullable[float64] `json:"actual,omitempty"`
-
-	// ActualSource Request values of `actual_source` (`KpiActualSource` plus `checkins`). `checkins`: the actual is derived from the KPI's periodic check-ins (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins); `actual` is then read-only (422 `kpi_actual_read_only`).
-	ActualSource *KpiActualSourceInput `json:"actual_source,omitempty"`
+	// ActualSource Where a KPI's `actual` comes from; always computed on read and never written directly. `checkins`: the KPI's period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.
+	ActualSource *KpiActualSource `json:"actual_source,omitempty"`
 
 	// Aggregation How the check-ins of the objective's year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.
 	Aggregation *KpiAggregation `json:"aggregation,omitempty"`
@@ -3581,7 +3675,7 @@ type KpiUpdate struct {
 	// EvidenceRequired Every period actual needs at least one evidence item. Existing actuals without evidence are kept; changing them needs evidence first. Omitted = unchanged.
 	EvidenceRequired *bool `json:"evidence_required,omitempty"`
 
-	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.
+	// Frequency Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.
 	Frequency *KpiFrequency                `json:"frequency,omitempty"`
 	Name      *string                      `json:"name,omitempty"`
 	PicId     nullable.Nullable[uuid.UUID] `json:"pic_id,omitempty"`
@@ -3799,6 +3893,9 @@ type MissionSummaryItem struct {
 	// Achievement Average achievement (percent, 1 decimal) of those objectives that have one; null when none does. Uses the capped objective achievement (each KPI contributes at most 120, see `Objective.achievement`).
 	Achievement nullable.Nullable[float64] `json:"achievement"`
 
+	// KpiCount All non-deleted KPIs of the objectives counted in `objective_count`, monitoring KPIs included. Summed over the items it equals the number of KPIs `GET /kpis?division_id=&year=` lists without other filters.
+	KpiCount int32 `json:"kpi_count"`
+
 	// MeasuredKpiCount Measured scored KPIs over the objectives counted in `objective_count`.
 	MeasuredKpiCount int32 `json:"measured_kpi_count"`
 
@@ -3988,6 +4085,9 @@ type NotificationUnreadCount struct {
 
 	// Count Active subjects of the division with at least one unread notification that is not archived.
 	Count int32 `json:"count"`
+
+	// OtherDivisionIds Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100.
+	OtherDivisionIds []uuid.UUID `json:"other_division_ids"`
 }
 
 // Objective defines model for Objective.
@@ -4400,6 +4500,9 @@ type ProjectDetail struct {
 	DivisionId    uuid.UUID                      `json:"division_id"`
 	FinishDate    openapi_types.Date             `json:"finish_date"`
 
+	// FinishDatePassed True when `finish_date`, or an earlier finish date it replaced, has passed (organization time zone). Moving `finish_date` then no longer changes how the project counts in the division score: an unfinished project stays late, in the year of the date that passed. A date that was already past when it was chosen can still be corrected on the same day.
+	FinishDatePassed bool `json:"finish_date_passed"`
+
 	// HasTasks True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`.
 	HasTasks bool               `json:"has_tasks"`
 	Id       uuid.UUID          `json:"id"`
@@ -4773,7 +4876,7 @@ type RiskCounts struct {
 	Total int32 `json:"total"`
 }
 
-// RiskStatus Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as "Dipantau" (monitored) from the flag, not from this value. KPIs with `actual_source_v2` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged.
+// RiskStatus Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as "Dipantau" (monitored) from the flag, not from this value. KPIs with `actual_source` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged.
 type RiskStatus string
 
 // ShareTarget A division or team that can be chosen as a knowledge share target. Names only.
@@ -6038,6 +6141,18 @@ type CreateKnowledgeParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ImportKnowledgeParams defines parameters for ImportKnowledge.
+type ImportKnowledgeParams struct {
+	// DivisionId The owning division.
+	DivisionId uuid.UUID `form:"division_id" json:"division_id"`
+
+	// FileName Name of the uploaded file, used for the title.
+	FileName string `form:"file_name" json:"file_name"`
+
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // DeleteKnowledgeParams defines parameters for DeleteKnowledge.
 type DeleteKnowledgeParams struct {
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
@@ -6077,19 +6192,61 @@ type ListKnowledgeCommentsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CreateKnowledgeCommentParams defines parameters for CreateKnowledgeComment.
+type CreateKnowledgeCommentParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DeleteKnowledgeCommentParams defines parameters for DeleteKnowledgeComment.
+type DeleteKnowledgeCommentParams struct {
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
+	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
+}
+
+// UpdateKnowledgeCommentParams defines parameters for UpdateKnowledgeComment.
+type UpdateKnowledgeCommentParams struct {
+	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
+	IfMatch IfMatch `json:"If-Match"`
+}
+
+// ReopenKnowledgeCommentParams defines parameters for ReopenKnowledgeComment.
+type ReopenKnowledgeCommentParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CreateKnowledgeCommentReplyParams defines parameters for CreateKnowledgeCommentReply.
+type CreateKnowledgeCommentReplyParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ResolveKnowledgeCommentParams defines parameters for ResolveKnowledgeComment.
+type ResolveKnowledgeCommentParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // PutKnowledgeDocumentParams defines parameters for PutKnowledgeDocument.
 type PutKnowledgeDocumentParams struct {
-	// Autosave `true` stores the file as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: the working copy is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. A file identical to the working copy (same SHA-256) changes nothing. When the working copy is older than 30 minutes it first becomes a version (a new editing session). Audited as `knowledge_item.autosave_document`. A save without `autosave` first keeps any working copy as a version, then adds the uploaded file as a version.
+	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
+	IfMatch IfMatch `json:"If-Match"`
+}
+
+// PutKnowledgeDocumentContentParams defines parameters for PutKnowledgeDocumentContent.
+type PutKnowledgeDocumentContentParams struct {
+	// Autosave `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.
 	Autosave *bool `form:"autosave,omitempty" json:"autosave,omitempty"`
 
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
 	IfMatch IfMatch `json:"If-Match"`
 }
 
-// GetKnowledgeDocumentMediaParams defines parameters for GetKnowledgeDocumentMedia.
-type GetKnowledgeDocumentMediaParams struct {
-	// V Document fingerprint from `src`: the first 16 lowercase hex characters of `KnowledgeDocument.sha256`. Missing or not matching the pattern → 400 `invalid_parameter` (field `v`); well-formed but not the current document → 404.
-	V string `form:"v" json:"v"`
+// AddKnowledgeDocumentMediaParams defines parameters for AddKnowledgeDocumentMedia.
+type AddKnowledgeDocumentMediaParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ListKnowledgeDocumentVersionsParams defines parameters for ListKnowledgeDocumentVersions.
@@ -6139,7 +6296,7 @@ type ListKpisParams struct {
 	// PicId Only KPIs whose PIC is this user; `me` = the caller ("KPIs I must update" in Pekerjaan saya: `?pic_id=me&needs_checkin=true`). With `pic_id=me` the caller's own KPIs are listed even outside the divisions they may read (the PIC may read them, as with `getKpi`); any other value keeps the normal visibility (readable divisions only). An unknown user gives an empty list.
 	PicId *string `form:"pic_id,omitempty" json:"pic_id,omitempty"`
 
-	// NeedsCheckin `true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source_v2` is `checkins` (monitoring KPIs included); `manual` and task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in.
+	// NeedsCheckin `true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source` is `checkins` (monitoring KPIs included); task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in.
 	NeedsCheckin *bool `form:"needs_checkin,omitempty" json:"needs_checkin,omitempty"`
 
 	// Q Case-insensitive substring match on the KPI name and the name of its objective (1–100 characters after trimming; 400 `invalid_parameter` otherwise). Part of the cursor filter set.
@@ -6154,7 +6311,7 @@ type ListKpisParams struct {
 
 // DeleteKpiParams defines parameters for DeleteKpi.
 type DeleteKpiParams struct {
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6231,6 +6388,12 @@ type CreateKpiEvidenceUploadParams struct {
 type UpdateLabelParams struct {
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
 	IfMatch IfMatch `json:"If-Match"`
+}
+
+// GetMyActualsToFillCountParams defines parameters for GetMyActualsToFillCount.
+type GetMyActualsToFillCountParams struct {
+	// DivisionId The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization's id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.
+	DivisionId ScopeDivisionId `form:"division_id" json:"division_id"`
 }
 
 // ListMyNotificationsParams defines parameters for ListMyNotifications.
@@ -6451,7 +6614,7 @@ type CreateObjectiveParams struct {
 
 // DeleteObjectiveParams defines parameters for DeleteObjective.
 type DeleteObjectiveParams struct {
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6579,7 +6742,7 @@ type CreateProjectParams struct {
 
 // DeleteProjectParams defines parameters for DeleteProject.
 type DeleteProjectParams struct {
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6753,7 +6916,7 @@ type GetTaskByKeyParams struct {
 
 // DeleteTaskParams defines parameters for DeleteTask.
 type DeleteTaskParams struct {
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6810,7 +6973,7 @@ type CreateTaskCommentParams struct {
 
 // DeleteTaskCommentParams defines parameters for DeleteTaskComment.
 type DeleteTaskCommentParams struct {
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6849,7 +7012,7 @@ type MoveTaskParams struct {
 	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6858,7 +7021,7 @@ type SubmitTaskParams struct {
 	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
 }
 
@@ -6984,6 +7147,18 @@ type CreateKnowledgeJSONRequestBody = KnowledgeCreate
 
 // UpdateKnowledgeJSONRequestBody defines body for UpdateKnowledge for application/json ContentType.
 type UpdateKnowledgeJSONRequestBody = KnowledgeUpdate
+
+// CreateKnowledgeCommentJSONRequestBody defines body for CreateKnowledgeComment for application/json ContentType.
+type CreateKnowledgeCommentJSONRequestBody = KnowledgeCommentCreate
+
+// UpdateKnowledgeCommentJSONRequestBody defines body for UpdateKnowledgeComment for application/json ContentType.
+type UpdateKnowledgeCommentJSONRequestBody = KnowledgeCommentText
+
+// CreateKnowledgeCommentReplyJSONRequestBody defines body for CreateKnowledgeCommentReply for application/json ContentType.
+type CreateKnowledgeCommentReplyJSONRequestBody = KnowledgeCommentText
+
+// PutKnowledgeDocumentContentJSONRequestBody defines body for PutKnowledgeDocumentContent for application/json ContentType.
+type PutKnowledgeDocumentContentJSONRequestBody = KnowledgeCanvasContent
 
 // CreateKnowledgeDocumentVersionJSONRequestBody defines body for CreateKnowledgeDocumentVersion for application/json ContentType.
 type CreateKnowledgeDocumentVersionJSONRequestBody = KnowledgeVersionCreate
@@ -7319,10 +7494,13 @@ type ServerInterface interface {
 	// CreateKnowledge Create a knowledge item
 	// (POST /knowledge)
 	CreateKnowledge(w http.ResponseWriter, r *http.Request, params CreateKnowledgeParams)
+	// ImportKnowledge Create a knowledge item from a Word file
+	// (POST /knowledge/import)
+	ImportKnowledge(w http.ResponseWriter, r *http.Request, params ImportKnowledgeParams)
 	// DeleteKnowledge Delete a knowledge item (soft delete)
 	// (DELETE /knowledge/{knowledge_id})
 	DeleteKnowledge(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params DeleteKnowledgeParams)
-	// GetKnowledge Get a knowledge item with its raw Markdown body
+	// GetKnowledge Get a knowledge item
 	// (GET /knowledge/{knowledge_id})
 	GetKnowledge(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId)
 	// UpdateKnowledge Update a knowledge item
@@ -7337,15 +7515,42 @@ type ServerInterface interface {
 	// ListKnowledgeComments Comments in the knowledge item's document
 	// (GET /knowledge/{knowledge_id}/comments)
 	ListKnowledgeComments(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params ListKnowledgeCommentsParams)
-	// GetKnowledgeDocument Download the knowledge item's .docx document
+	// CreateKnowledgeComment Comment on a passage of the document
+	// (POST /knowledge/{knowledge_id}/comments)
+	CreateKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params CreateKnowledgeCommentParams)
+	// DeleteKnowledgeComment Delete a comment or a thread
+	// (DELETE /knowledge/{knowledge_id}/comments/{comment_id})
+	DeleteKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params DeleteKnowledgeCommentParams)
+	// UpdateKnowledgeComment Edit the text of my comment
+	// (PATCH /knowledge/{knowledge_id}/comments/{comment_id})
+	UpdateKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params UpdateKnowledgeCommentParams)
+	// ReopenKnowledgeComment Reopen a resolved thread
+	// (POST /knowledge/{knowledge_id}/comments/{comment_id}/reopen)
+	ReopenKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params ReopenKnowledgeCommentParams)
+	// CreateKnowledgeCommentReply Reply to a comment
+	// (POST /knowledge/{knowledge_id}/comments/{comment_id}/replies)
+	CreateKnowledgeCommentReply(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params CreateKnowledgeCommentReplyParams)
+	// ResolveKnowledgeComment Mark a thread as resolved
+	// (POST /knowledge/{knowledge_id}/comments/{comment_id}/resolve)
+	ResolveKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params ResolveKnowledgeCommentParams)
+	// GetKnowledgeDocument Download the knowledge item as a Word file
 	// (GET /knowledge/{knowledge_id}/document)
 	GetKnowledgeDocument(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId)
-	// PutKnowledgeDocument Upload or replace the knowledge item's .docx document
+	// PutKnowledgeDocument Import a Word file into the knowledge item
 	// (PUT /knowledge/{knowledge_id}/document)
 	PutKnowledgeDocument(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params PutKnowledgeDocumentParams)
+	// GetKnowledgeDocumentContent Content of the document for the editor
+	// (GET /knowledge/{knowledge_id}/document/content)
+	GetKnowledgeDocumentContent(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId)
+	// PutKnowledgeDocumentContent Save the content of the document
+	// (PUT /knowledge/{knowledge_id}/document/content)
+	PutKnowledgeDocumentContent(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params PutKnowledgeDocumentContentParams)
+	// AddKnowledgeDocumentMedia Add a picture to the document
+	// (POST /knowledge/{knowledge_id}/document/media)
+	AddKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params AddKnowledgeDocumentMediaParams)
 	// GetKnowledgeDocumentMedia Picture of the knowledge item's document (reading view)
 	// (GET /knowledge/{knowledge_id}/document/media/{name})
-	GetKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, name string, params GetKnowledgeDocumentMediaParams)
+	GetKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, name string)
 	// ListKnowledgeDocumentVersions Version history of the knowledge item's document
 	// (GET /knowledge/{knowledge_id}/document/versions)
 	ListKnowledgeDocumentVersions(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params ListKnowledgeDocumentVersionsParams)
@@ -7355,12 +7560,18 @@ type ServerInterface interface {
 	// GetKnowledgeDocumentVersion One document version with its reading view
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id})
 	GetKnowledgeDocumentVersion(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId)
-	// GetKnowledgeDocumentVersionFile Download one version of the knowledge item's document
+	// GetKnowledgeDocumentVersionContent Content of one document version for the editor
+	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/content)
+	GetKnowledgeDocumentVersionContent(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId)
+	// GetKnowledgeDocumentVersionFile Download one document version as a Word file
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/file)
 	GetKnowledgeDocumentVersionFile(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId)
 	// GetKnowledgeDocumentVersionMedia Picture of one document version (reading view of that version)
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/media/{name})
 	GetKnowledgeDocumentVersionMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId, name string)
+	// GetKnowledgeDocumentVersionOriginal Download the Word file a version was imported from
+	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/original)
+	GetKnowledgeDocumentVersionOriginal(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId)
 	// RestoreKnowledgeDocumentVersion Restore an earlier document version as the new current version
 	// (POST /knowledge/{knowledge_id}/document/versions/{version_id}/restore)
 	RestoreKnowledgeDocumentVersion(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId, params RestoreKnowledgeDocumentVersionParams)
@@ -7373,7 +7584,7 @@ type ServerInterface interface {
 	// GetKpi Get a KPI
 	// (GET /kpis/{kpi_id})
 	GetKpi(w http.ResponseWriter, r *http.Request, kpiId KpiId)
-	// UpdateKpi Update a KPI or its manual actual value
+	// UpdateKpi Update a KPI
 	// (PATCH /kpis/{kpi_id})
 	UpdateKpi(w http.ResponseWriter, r *http.Request, kpiId KpiId, params UpdateKpiParams)
 	// ListKpiActivity Activity of a KPI
@@ -7427,6 +7638,9 @@ type ServerInterface interface {
 	// UpdateMe Update own preferences (locale, theme, active division)
 	// (PATCH /me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// GetMyActualsToFillCount Number of KPI periods the caller has to fill in the active division
+	// (GET /me/kpis/actuals-to-fill-count)
+	GetMyActualsToFillCount(w http.ResponseWriter, r *http.Request, params GetMyActualsToFillCountParams)
 	// ListMyNotifications Notification inbox of the active division, one row per subject
 	// (GET /me/notifications)
 	ListMyNotifications(w http.ResponseWriter, r *http.Request, params ListMyNotificationsParams)
@@ -9194,6 +9408,77 @@ func (siw *ServerInterfaceWrapper) CreateKnowledge(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ImportKnowledge operation middleware
+func (siw *ServerInterfaceWrapper) ImportKnowledge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportKnowledgeParams
+
+	// ------------- Required query parameter "division_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "division_id", r.URL.Query(), &params.DivisionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "division_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "division_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "file_name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "file_name", r.URL.Query(), &params.FileName, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "file_name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "file_name", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportKnowledge(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteKnowledge operation middleware
 func (siw *ServerInterfaceWrapper) DeleteKnowledge(w http.ResponseWriter, r *http.Request) {
 
@@ -9505,6 +9790,371 @@ func (siw *ServerInterfaceWrapper) ListKnowledgeComments(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// CreateKnowledgeComment operation middleware
+func (siw *ServerInterfaceWrapper) CreateKnowledgeComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateKnowledgeCommentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateKnowledgeComment(w, r, knowledgeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteKnowledgeComment operation middleware
+func (siw *ServerInterfaceWrapper) DeleteKnowledgeComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "comment_id" -------------
+	var commentId CommentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "comment_id", r.PathValue("comment_id"), &commentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteKnowledgeCommentParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchOptional
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteKnowledgeComment(w, r, knowledgeId, commentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateKnowledgeComment operation middleware
+func (siw *ServerInterfaceWrapper) UpdateKnowledgeComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "comment_id" -------------
+	var commentId CommentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "comment_id", r.PathValue("comment_id"), &commentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateKnowledgeCommentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateKnowledgeComment(w, r, knowledgeId, commentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReopenKnowledgeComment operation middleware
+func (siw *ServerInterfaceWrapper) ReopenKnowledgeComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "comment_id" -------------
+	var commentId CommentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "comment_id", r.PathValue("comment_id"), &commentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReopenKnowledgeCommentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReopenKnowledgeComment(w, r, knowledgeId, commentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateKnowledgeCommentReply operation middleware
+func (siw *ServerInterfaceWrapper) CreateKnowledgeCommentReply(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "comment_id" -------------
+	var commentId CommentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "comment_id", r.PathValue("comment_id"), &commentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateKnowledgeCommentReplyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateKnowledgeCommentReply(w, r, knowledgeId, commentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResolveKnowledgeComment operation middleware
+func (siw *ServerInterfaceWrapper) ResolveKnowledgeComment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "comment_id" -------------
+	var commentId CommentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "comment_id", r.PathValue("comment_id"), &commentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResolveKnowledgeCommentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolveKnowledgeComment(w, r, knowledgeId, commentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetKnowledgeDocument operation middleware
 func (siw *ServerInterfaceWrapper) GetKnowledgeDocument(w http.ResponseWriter, r *http.Request) {
 
@@ -9549,6 +10199,86 @@ func (siw *ServerInterfaceWrapper) PutKnowledgeDocument(w http.ResponseWriter, r
 	// Parameter object where we will unmarshal all parameters from the context
 	var params PutKnowledgeDocumentParams
 
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutKnowledgeDocument(w, r, knowledgeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKnowledgeDocumentContent operation middleware
+func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKnowledgeDocumentContent(w, r, knowledgeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutKnowledgeDocumentContent operation middleware
+func (siw *ServerInterfaceWrapper) PutKnowledgeDocumentContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutKnowledgeDocumentContentParams
+
 	// ------------- Optional query parameter "autosave" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "autosave", r.URL.Query(), &params.Autosave, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -9588,7 +10318,61 @@ func (siw *ServerInterfaceWrapper) PutKnowledgeDocument(w http.ResponseWriter, r
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutKnowledgeDocument(w, r, knowledgeId, params)
+		siw.Handler.PutKnowledgeDocumentContent(w, r, knowledgeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddKnowledgeDocumentMedia operation middleware
+func (siw *ServerInterfaceWrapper) AddKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddKnowledgeDocumentMediaParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddKnowledgeDocumentMedia(w, r, knowledgeId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9622,24 +10406,8 @@ func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentMedia(w http.ResponseWrit
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetKnowledgeDocumentMediaParams
-
-	// ------------- Required query parameter "v" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "v", r.URL.Query(), &params.V, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "v"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "v", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetKnowledgeDocumentMedia(w, r, knowledgeId, name, params)
+		siw.Handler.GetKnowledgeDocumentMedia(w, r, knowledgeId, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9829,6 +10597,41 @@ func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentVersion(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
+// GetKnowledgeDocumentVersionContent operation middleware
+func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentVersionContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version_id" -------------
+	var versionId KnowledgeDocumentVersionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version_id", r.PathValue("version_id"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKnowledgeDocumentVersionContent(w, r, knowledgeId, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetKnowledgeDocumentVersionFile operation middleware
 func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentVersionFile(w http.ResponseWriter, r *http.Request) {
 
@@ -9899,6 +10702,41 @@ func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentVersionMedia(w http.Respo
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetKnowledgeDocumentVersionMedia(w, r, knowledgeId, versionId, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKnowledgeDocumentVersionOriginal operation middleware
+func (siw *ServerInterfaceWrapper) GetKnowledgeDocumentVersionOriginal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "knowledge_id" -------------
+	var knowledgeId KnowledgeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "knowledge_id", r.PathValue("knowledge_id"), &knowledgeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "knowledge_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version_id" -------------
+	var versionId KnowledgeDocumentVersionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version_id", r.PathValue("version_id"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKnowledgeDocumentVersionOriginal(w, r, knowledgeId, versionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11064,6 +11902,39 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyActualsToFillCount operation middleware
+func (siw *ServerInterfaceWrapper) GetMyActualsToFillCount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyActualsToFillCountParams
+
+	// ------------- Required query parameter "division_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "division_id", r.URL.Query(), &params.DivisionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "division_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "division_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyActualsToFillCount(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16411,6 +17282,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/{task_id}/mention-candidates", wrapper.ListMentionCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/notifications", wrapper.ListMyNotifications)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/notifications/unread-count", wrapper.GetMyUnreadNotificationCount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/kpis/actuals-to-fill-count", wrapper.GetMyActualsToFillCount)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/notifications/read", wrapper.MarkMyNotificationsRead)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/notifications/unread", wrapper.MarkMyNotificationsUnread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/notifications/archive", wrapper.ArchiveMyNotifications)
@@ -16439,17 +17311,29 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/time-entries/stop", wrapper.StopTimer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge", wrapper.ListKnowledge)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge", wrapper.CreateKnowledge)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/import", wrapper.ImportKnowledge)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/knowledge/{knowledge_id}", wrapper.DeleteKnowledge)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}", wrapper.GetKnowledge)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/knowledge/{knowledge_id}", wrapper.UpdateKnowledge)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document", wrapper.GetKnowledgeDocument)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/knowledge/{knowledge_id}/document", wrapper.PutKnowledgeDocument)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/content", wrapper.GetKnowledgeDocumentContent)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/content", wrapper.PutKnowledgeDocumentContent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/media", wrapper.AddKnowledgeDocumentMedia)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/media/{name}", wrapper.GetKnowledgeDocumentMedia)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments", wrapper.ListKnowledgeComments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments", wrapper.CreateKnowledgeComment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments/{comment_id}", wrapper.DeleteKnowledgeComment)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments/{comment_id}", wrapper.UpdateKnowledgeComment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments/{comment_id}/replies", wrapper.CreateKnowledgeCommentReply)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments/{comment_id}/resolve", wrapper.ResolveKnowledgeComment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/comments/{comment_id}/reopen", wrapper.ReopenKnowledgeComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions", wrapper.ListKnowledgeDocumentVersions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions", wrapper.CreateKnowledgeDocumentVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions/{version_id}", wrapper.GetKnowledgeDocumentVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions/{version_id}/file", wrapper.GetKnowledgeDocumentVersionFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions/{version_id}/original", wrapper.GetKnowledgeDocumentVersionOriginal)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions/{version_id}/content", wrapper.GetKnowledgeDocumentVersionContent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}", wrapper.GetKnowledgeDocumentVersionMedia)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/document/versions/{version_id}/restore", wrapper.RestoreKnowledgeDocumentVersion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/knowledge/{knowledge_id}/close", wrapper.CloseKnowledgeEditor)
@@ -25256,6 +26140,362 @@ func (response CreateKnowledge503ApplicationProblemPlusJSONResponse) VisitCreate
 	return err
 }
 
+type ImportKnowledgeRequestObject struct {
+	Params ImportKnowledgeParams
+	Body   io.Reader
+}
+
+type ImportKnowledgeResponseObject interface {
+	VisitImportKnowledgeResponse(w http.ResponseWriter) error
+}
+
+type ImportKnowledge201ResponseHeaders struct {
+	ETag       string
+	Location   string
+	XRequestId string
+}
+
+type ImportKnowledge201JSONResponse struct {
+	Body    KnowledgeDetail
+	Headers ImportKnowledge201ResponseHeaders
+}
+
+func (response ImportKnowledge201JSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Location", response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uri-reference"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Location: %w", err)
+		}
+		w.Header().Set("Location", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge400ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge401ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge403ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge404ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge409ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge413ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge415ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge422ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge429ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge500ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportKnowledge503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response ImportKnowledge503ApplicationProblemPlusJSONResponse) VisitImportKnowledgeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteKnowledgeRequestObject struct {
 	KnowledgeId KnowledgeId `json:"knowledge_id"`
 	Params      DeleteKnowledgeParams
@@ -26999,6 +28239,1988 @@ func (response ListKnowledgeComments503ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type CreateKnowledgeCommentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	Params      CreateKnowledgeCommentParams
+	Body        *CreateKnowledgeCommentJSONRequestBody
+}
+
+type CreateKnowledgeCommentResponseObject interface {
+	VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error
+}
+
+type CreateKnowledgeComment201ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type CreateKnowledgeComment201JSONResponse struct {
+	Body    KnowledgeComment
+	Headers CreateKnowledgeComment201ResponseHeaders
+}
+
+func (response CreateKnowledgeComment201JSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment400ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment401ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment403ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment404ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment409ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment413ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment415ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment422ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment429ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment500ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeComment503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeComment503ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeCommentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	CommentId   CommentId   `json:"comment_id"`
+	Params      DeleteKnowledgeCommentParams
+}
+
+type DeleteKnowledgeCommentResponseObject interface {
+	VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error
+}
+
+type DeleteKnowledgeComment204Response = NoContentResponse
+
+func (response DeleteKnowledgeComment204Response) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteKnowledgeComment400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment400ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment401ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment403ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment404ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment409ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment412ApplicationProblemPlusJSONResponse struct {
+	PreconditionFailedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment412ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment429ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment500ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteKnowledgeComment503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteKnowledgeComment503ApplicationProblemPlusJSONResponse) VisitDeleteKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeCommentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	CommentId   CommentId   `json:"comment_id"`
+	Params      UpdateKnowledgeCommentParams
+	Body        *UpdateKnowledgeCommentJSONRequestBody
+}
+
+type UpdateKnowledgeCommentResponseObject interface {
+	VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error
+}
+
+type UpdateKnowledgeComment200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type UpdateKnowledgeComment200JSONResponse struct {
+	Body    KnowledgeComment
+	Headers UpdateKnowledgeComment200ResponseHeaders
+}
+
+func (response UpdateKnowledgeComment200JSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment400ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment401ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment403ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment404ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment409ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment412ApplicationProblemPlusJSONResponse struct {
+	PreconditionFailedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment412ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment413ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment415ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment422ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment428ApplicationProblemPlusJSONResponse struct {
+	PreconditionRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment428ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment429ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment500ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateKnowledgeComment503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateKnowledgeComment503ApplicationProblemPlusJSONResponse) VisitUpdateKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeCommentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	CommentId   CommentId   `json:"comment_id"`
+	Params      ReopenKnowledgeCommentParams
+}
+
+type ReopenKnowledgeCommentResponseObject interface {
+	VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error
+}
+
+type ReopenKnowledgeComment200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type ReopenKnowledgeComment200JSONResponse struct {
+	Body    KnowledgeComment
+	Headers ReopenKnowledgeComment200ResponseHeaders
+}
+
+func (response ReopenKnowledgeComment200JSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment400ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment401ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment403ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment404ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment409ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment422ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment429ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment500ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenKnowledgeComment503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response ReopenKnowledgeComment503ApplicationProblemPlusJSONResponse) VisitReopenKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReplyRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	CommentId   CommentId   `json:"comment_id"`
+	Params      CreateKnowledgeCommentReplyParams
+	Body        *CreateKnowledgeCommentReplyJSONRequestBody
+}
+
+type CreateKnowledgeCommentReplyResponseObject interface {
+	VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error
+}
+
+type CreateKnowledgeCommentReply201ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type CreateKnowledgeCommentReply201JSONResponse struct {
+	Body    KnowledgeComment
+	Headers CreateKnowledgeCommentReply201ResponseHeaders
+}
+
+func (response CreateKnowledgeCommentReply201JSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply400ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply401ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply403ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply404ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply409ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply413ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply415ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply422ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply429ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply500ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateKnowledgeCommentReply503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response CreateKnowledgeCommentReply503ApplicationProblemPlusJSONResponse) VisitCreateKnowledgeCommentReplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeCommentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	CommentId   CommentId   `json:"comment_id"`
+	Params      ResolveKnowledgeCommentParams
+}
+
+type ResolveKnowledgeCommentResponseObject interface {
+	VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error
+}
+
+type ResolveKnowledgeComment200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type ResolveKnowledgeComment200JSONResponse struct {
+	Body    KnowledgeComment
+	Headers ResolveKnowledgeComment200ResponseHeaders
+}
+
+func (response ResolveKnowledgeComment200JSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment400ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment401ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment403ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment404ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment409ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment422ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment429ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment500ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveKnowledgeComment503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response ResolveKnowledgeComment503ApplicationProblemPlusJSONResponse) VisitResolveKnowledgeCommentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetKnowledgeDocumentRequestObject struct {
 	KnowledgeId KnowledgeId `json:"knowledge_id"`
 }
@@ -27012,55 +30234,6 @@ type GetKnowledgeDocument200ResponseHeaders struct {
 	ETag                string
 	XContentTypeOptions string
 	XRequestId          string
-}
-
-type GetKnowledgeDocument200ApplicationvndMsWordDocumentMacroEnabled12Response struct {
-	Body          io.Reader
-	Headers       GetKnowledgeDocument200ResponseHeaders
-	ContentLength int64
-}
-
-func (response GetKnowledgeDocument200ApplicationvndMsWordDocumentMacroEnabled12Response) VisitGetKnowledgeDocumentResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "application/vnd.ms-word.document.macroEnabled.12")
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
-		}
-		w.Header().Set("Content-Disposition", v)
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header ETag: %w", err)
-		}
-		w.Header().Set("ETag", v)
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
-		}
-		w.Header().Set("X-Content-Type-Options", v)
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
-		}
-		w.Header().Set("X-Request-Id", v)
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
-	return err
 }
 
 type GetKnowledgeDocument200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse struct {
@@ -27209,6 +30382,38 @@ func (response GetKnowledgeDocument404ApplicationProblemPlusJSONResponse) VisitG
 		w.Header().Set("X-Request-Id", v)
 	}
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocument409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocument409ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27718,10 +30923,1000 @@ func (response PutKnowledgeDocument503ApplicationProblemPlusJSONResponse) VisitP
 	return err
 }
 
+type GetKnowledgeDocumentContentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+}
+
+type GetKnowledgeDocumentContentResponseObject interface {
+	VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error
+}
+
+type GetKnowledgeDocumentContent200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type GetKnowledgeDocumentContent200JSONResponse struct {
+	Body    KnowledgeDocumentContent
+	Headers GetKnowledgeDocumentContent200ResponseHeaders
+}
+
+func (response GetKnowledgeDocumentContent200JSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent400ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent401ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent403ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent404ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent429ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent500ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentContent503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentContent503ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContentRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	Params      PutKnowledgeDocumentContentParams
+	Body        *PutKnowledgeDocumentContentJSONRequestBody
+}
+
+type PutKnowledgeDocumentContentResponseObject interface {
+	VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error
+}
+
+type PutKnowledgeDocumentContent200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type PutKnowledgeDocumentContent200JSONResponse struct {
+	Body    KnowledgeDetail
+	Headers PutKnowledgeDocumentContent200ResponseHeaders
+}
+
+func (response PutKnowledgeDocumentContent200JSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent400ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent401ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent403ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent404ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent409ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent412ApplicationProblemPlusJSONResponse struct {
+	PreconditionFailedApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent412ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent413ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent415ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent422ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent428ApplicationProblemPlusJSONResponse struct {
+	PreconditionRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent428ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent429ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent500ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutKnowledgeDocumentContent503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response PutKnowledgeDocumentContent503ApplicationProblemPlusJSONResponse) VisitPutKnowledgeDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMediaRequestObject struct {
+	KnowledgeId KnowledgeId `json:"knowledge_id"`
+	Params      AddKnowledgeDocumentMediaParams
+	Body        io.Reader
+}
+
+type AddKnowledgeDocumentMediaResponseObject interface {
+	VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error
+}
+
+type AddKnowledgeDocumentMedia201ResponseHeaders struct {
+	XRequestId string
+}
+
+type AddKnowledgeDocumentMedia201JSONResponse struct {
+	Body    KnowledgeDocumentMedia
+	Headers AddKnowledgeDocumentMedia201ResponseHeaders
+}
+
+func (response AddKnowledgeDocumentMedia201JSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia400ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia401ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia403ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia404ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia409ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia413ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia415ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia422ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia429ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia500ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddKnowledgeDocumentMedia503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response AddKnowledgeDocumentMedia503ApplicationProblemPlusJSONResponse) VisitAddKnowledgeDocumentMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetKnowledgeDocumentMediaRequestObject struct {
 	KnowledgeId KnowledgeId `json:"knowledge_id"`
 	Name        string      `json:"name"`
-	Params      GetKnowledgeDocumentMediaParams
 }
 
 type GetKnowledgeDocumentMediaResponseObject interface {
@@ -29026,6 +33221,254 @@ func (response GetKnowledgeDocumentVersion503ApplicationProblemPlusJSONResponse)
 	return err
 }
 
+type GetKnowledgeDocumentVersionContentRequestObject struct {
+	KnowledgeId KnowledgeId                `json:"knowledge_id"`
+	VersionId   KnowledgeDocumentVersionId `json:"version_id"`
+}
+
+type GetKnowledgeDocumentVersionContentResponseObject interface {
+	VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error
+}
+
+type GetKnowledgeDocumentVersionContent200ResponseHeaders struct {
+	XRequestId string
+}
+
+type GetKnowledgeDocumentVersionContent200JSONResponse struct {
+	Body    KnowledgeDocumentContent
+	Headers GetKnowledgeDocumentVersionContent200ResponseHeaders
+}
+
+func (response GetKnowledgeDocumentVersionContent200JSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent400ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent401ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent403ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent404ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent429ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent500ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionContent503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionContent503ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetKnowledgeDocumentVersionFileRequestObject struct {
 	KnowledgeId KnowledgeId                `json:"knowledge_id"`
 	VersionId   KnowledgeDocumentVersionId `json:"version_id"`
@@ -29039,48 +33482,6 @@ type GetKnowledgeDocumentVersionFile200ResponseHeaders struct {
 	ContentDisposition  string
 	XContentTypeOptions string
 	XRequestId          string
-}
-
-type GetKnowledgeDocumentVersionFile200ApplicationvndMsWordDocumentMacroEnabled12Response struct {
-	Body          io.Reader
-	Headers       GetKnowledgeDocumentVersionFile200ResponseHeaders
-	ContentLength int64
-}
-
-func (response GetKnowledgeDocumentVersionFile200ApplicationvndMsWordDocumentMacroEnabled12Response) VisitGetKnowledgeDocumentVersionFileResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "application/vnd.ms-word.document.macroEnabled.12")
-	if response.ContentLength != 0 {
-		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
-		}
-		w.Header().Set("Content-Disposition", v)
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
-		}
-		w.Header().Set("X-Content-Type-Options", v)
-	}
-	{
-		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
-		}
-		w.Header().Set("X-Request-Id", v)
-	}
-	w.WriteHeader(200)
-
-	if closer, ok := response.Body.(io.ReadCloser); ok {
-		defer closer.Close()
-	}
-	_, err := io.Copy(w, response.Body)
-	return err
 }
 
 type GetKnowledgeDocumentVersionFile200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse struct {
@@ -29222,6 +33623,38 @@ func (response GetKnowledgeDocumentVersionFile404ApplicationProblemPlusJSONRespo
 		w.Header().Set("X-Request-Id", v)
 	}
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionFile409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionFile409ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -29719,6 +34152,316 @@ type GetKnowledgeDocumentVersionMedia503ApplicationProblemPlusJSONResponse struc
 }
 
 func (response GetKnowledgeDocumentVersionMedia503ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginalRequestObject struct {
+	KnowledgeId KnowledgeId                `json:"knowledge_id"`
+	VersionId   KnowledgeDocumentVersionId `json:"version_id"`
+}
+
+type GetKnowledgeDocumentVersionOriginalResponseObject interface {
+	VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error
+}
+
+type GetKnowledgeDocumentVersionOriginal200ResponseHeaders struct {
+	ContentDisposition  string
+	XContentTypeOptions string
+	XRequestId          string
+}
+
+type GetKnowledgeDocumentVersionOriginal200ApplicationvndMsWordDocumentMacroEnabled12Response struct {
+	Body          io.Reader
+	Headers       GetKnowledgeDocumentVersionOriginal200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetKnowledgeDocumentVersionOriginal200ApplicationvndMsWordDocumentMacroEnabled12Response) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/vnd.ms-word.document.macroEnabled.12")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse struct {
+	Body          io.Reader
+	Headers       GetKnowledgeDocumentVersionOriginal200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetKnowledgeDocumentVersionOriginal200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+		}
+		w.Header().Set("X-Content-Type-Options", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal400ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal401ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal403ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal404ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal429ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal500ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetKnowledgeDocumentVersionOriginal503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response GetKnowledgeDocumentVersionOriginal503ApplicationProblemPlusJSONResponse) VisitGetKnowledgeDocumentVersionOriginalResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -36479,6 +41222,253 @@ type UpdateMe503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateMe503ApplicationProblemPlusJSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCountRequestObject struct {
+	Params GetMyActualsToFillCountParams
+}
+
+type GetMyActualsToFillCountResponseObject interface {
+	VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error
+}
+
+type GetMyActualsToFillCount200ResponseHeaders struct {
+	XRequestId string
+}
+
+type GetMyActualsToFillCount200JSONResponse struct {
+	Body    ActualsToFillCount
+	Headers GetMyActualsToFillCount200ResponseHeaders
+}
+
+func (response GetMyActualsToFillCount200JSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount400ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount401ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount403ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount404ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount429ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount500ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyActualsToFillCount503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyActualsToFillCount503ApplicationProblemPlusJSONResponse) VisitGetMyActualsToFillCountResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -65826,10 +70816,13 @@ type StrictServerInterface interface {
 	// CreateKnowledge Create a knowledge item
 	// (POST /knowledge)
 	CreateKnowledge(ctx context.Context, request CreateKnowledgeRequestObject) (CreateKnowledgeResponseObject, error)
+	// ImportKnowledge Create a knowledge item from a Word file
+	// (POST /knowledge/import)
+	ImportKnowledge(ctx context.Context, request ImportKnowledgeRequestObject) (ImportKnowledgeResponseObject, error)
 	// DeleteKnowledge Delete a knowledge item (soft delete)
 	// (DELETE /knowledge/{knowledge_id})
 	DeleteKnowledge(ctx context.Context, request DeleteKnowledgeRequestObject) (DeleteKnowledgeResponseObject, error)
-	// GetKnowledge Get a knowledge item with its raw Markdown body
+	// GetKnowledge Get a knowledge item
 	// (GET /knowledge/{knowledge_id})
 	GetKnowledge(ctx context.Context, request GetKnowledgeRequestObject) (GetKnowledgeResponseObject, error)
 	// UpdateKnowledge Update a knowledge item
@@ -65844,12 +70837,39 @@ type StrictServerInterface interface {
 	// ListKnowledgeComments Comments in the knowledge item's document
 	// (GET /knowledge/{knowledge_id}/comments)
 	ListKnowledgeComments(ctx context.Context, request ListKnowledgeCommentsRequestObject) (ListKnowledgeCommentsResponseObject, error)
-	// GetKnowledgeDocument Download the knowledge item's .docx document
+	// CreateKnowledgeComment Comment on a passage of the document
+	// (POST /knowledge/{knowledge_id}/comments)
+	CreateKnowledgeComment(ctx context.Context, request CreateKnowledgeCommentRequestObject) (CreateKnowledgeCommentResponseObject, error)
+	// DeleteKnowledgeComment Delete a comment or a thread
+	// (DELETE /knowledge/{knowledge_id}/comments/{comment_id})
+	DeleteKnowledgeComment(ctx context.Context, request DeleteKnowledgeCommentRequestObject) (DeleteKnowledgeCommentResponseObject, error)
+	// UpdateKnowledgeComment Edit the text of my comment
+	// (PATCH /knowledge/{knowledge_id}/comments/{comment_id})
+	UpdateKnowledgeComment(ctx context.Context, request UpdateKnowledgeCommentRequestObject) (UpdateKnowledgeCommentResponseObject, error)
+	// ReopenKnowledgeComment Reopen a resolved thread
+	// (POST /knowledge/{knowledge_id}/comments/{comment_id}/reopen)
+	ReopenKnowledgeComment(ctx context.Context, request ReopenKnowledgeCommentRequestObject) (ReopenKnowledgeCommentResponseObject, error)
+	// CreateKnowledgeCommentReply Reply to a comment
+	// (POST /knowledge/{knowledge_id}/comments/{comment_id}/replies)
+	CreateKnowledgeCommentReply(ctx context.Context, request CreateKnowledgeCommentReplyRequestObject) (CreateKnowledgeCommentReplyResponseObject, error)
+	// ResolveKnowledgeComment Mark a thread as resolved
+	// (POST /knowledge/{knowledge_id}/comments/{comment_id}/resolve)
+	ResolveKnowledgeComment(ctx context.Context, request ResolveKnowledgeCommentRequestObject) (ResolveKnowledgeCommentResponseObject, error)
+	// GetKnowledgeDocument Download the knowledge item as a Word file
 	// (GET /knowledge/{knowledge_id}/document)
 	GetKnowledgeDocument(ctx context.Context, request GetKnowledgeDocumentRequestObject) (GetKnowledgeDocumentResponseObject, error)
-	// PutKnowledgeDocument Upload or replace the knowledge item's .docx document
+	// PutKnowledgeDocument Import a Word file into the knowledge item
 	// (PUT /knowledge/{knowledge_id}/document)
 	PutKnowledgeDocument(ctx context.Context, request PutKnowledgeDocumentRequestObject) (PutKnowledgeDocumentResponseObject, error)
+	// GetKnowledgeDocumentContent Content of the document for the editor
+	// (GET /knowledge/{knowledge_id}/document/content)
+	GetKnowledgeDocumentContent(ctx context.Context, request GetKnowledgeDocumentContentRequestObject) (GetKnowledgeDocumentContentResponseObject, error)
+	// PutKnowledgeDocumentContent Save the content of the document
+	// (PUT /knowledge/{knowledge_id}/document/content)
+	PutKnowledgeDocumentContent(ctx context.Context, request PutKnowledgeDocumentContentRequestObject) (PutKnowledgeDocumentContentResponseObject, error)
+	// AddKnowledgeDocumentMedia Add a picture to the document
+	// (POST /knowledge/{knowledge_id}/document/media)
+	AddKnowledgeDocumentMedia(ctx context.Context, request AddKnowledgeDocumentMediaRequestObject) (AddKnowledgeDocumentMediaResponseObject, error)
 	// GetKnowledgeDocumentMedia Picture of the knowledge item's document (reading view)
 	// (GET /knowledge/{knowledge_id}/document/media/{name})
 	GetKnowledgeDocumentMedia(ctx context.Context, request GetKnowledgeDocumentMediaRequestObject) (GetKnowledgeDocumentMediaResponseObject, error)
@@ -65862,12 +70882,18 @@ type StrictServerInterface interface {
 	// GetKnowledgeDocumentVersion One document version with its reading view
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id})
 	GetKnowledgeDocumentVersion(ctx context.Context, request GetKnowledgeDocumentVersionRequestObject) (GetKnowledgeDocumentVersionResponseObject, error)
-	// GetKnowledgeDocumentVersionFile Download one version of the knowledge item's document
+	// GetKnowledgeDocumentVersionContent Content of one document version for the editor
+	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/content)
+	GetKnowledgeDocumentVersionContent(ctx context.Context, request GetKnowledgeDocumentVersionContentRequestObject) (GetKnowledgeDocumentVersionContentResponseObject, error)
+	// GetKnowledgeDocumentVersionFile Download one document version as a Word file
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/file)
 	GetKnowledgeDocumentVersionFile(ctx context.Context, request GetKnowledgeDocumentVersionFileRequestObject) (GetKnowledgeDocumentVersionFileResponseObject, error)
 	// GetKnowledgeDocumentVersionMedia Picture of one document version (reading view of that version)
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/media/{name})
 	GetKnowledgeDocumentVersionMedia(ctx context.Context, request GetKnowledgeDocumentVersionMediaRequestObject) (GetKnowledgeDocumentVersionMediaResponseObject, error)
+	// GetKnowledgeDocumentVersionOriginal Download the Word file a version was imported from
+	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/original)
+	GetKnowledgeDocumentVersionOriginal(ctx context.Context, request GetKnowledgeDocumentVersionOriginalRequestObject) (GetKnowledgeDocumentVersionOriginalResponseObject, error)
 	// RestoreKnowledgeDocumentVersion Restore an earlier document version as the new current version
 	// (POST /knowledge/{knowledge_id}/document/versions/{version_id}/restore)
 	RestoreKnowledgeDocumentVersion(ctx context.Context, request RestoreKnowledgeDocumentVersionRequestObject) (RestoreKnowledgeDocumentVersionResponseObject, error)
@@ -65880,7 +70906,7 @@ type StrictServerInterface interface {
 	// GetKpi Get a KPI
 	// (GET /kpis/{kpi_id})
 	GetKpi(ctx context.Context, request GetKpiRequestObject) (GetKpiResponseObject, error)
-	// UpdateKpi Update a KPI or its manual actual value
+	// UpdateKpi Update a KPI
 	// (PATCH /kpis/{kpi_id})
 	UpdateKpi(ctx context.Context, request UpdateKpiRequestObject) (UpdateKpiResponseObject, error)
 	// ListKpiActivity Activity of a KPI
@@ -65934,6 +70960,9 @@ type StrictServerInterface interface {
 	// UpdateMe Update own preferences (locale, theme, active division)
 	// (PATCH /me)
 	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// GetMyActualsToFillCount Number of KPI periods the caller has to fill in the active division
+	// (GET /me/kpis/actuals-to-fill-count)
+	GetMyActualsToFillCount(ctx context.Context, request GetMyActualsToFillCountRequestObject) (GetMyActualsToFillCountResponseObject, error)
 	// ListMyNotifications Notification inbox of the active division, one row per subject
 	// (GET /me/notifications)
 	ListMyNotifications(ctx context.Context, request ListMyNotificationsRequestObject) (ListMyNotificationsResponseObject, error)
@@ -67149,6 +72178,34 @@ func (sh *strictHandler) CreateKnowledge(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ImportKnowledge operation middleware
+func (sh *strictHandler) ImportKnowledge(w http.ResponseWriter, r *http.Request, params ImportKnowledgeParams) {
+	var request ImportKnowledgeRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportKnowledge(ctx, request.(ImportKnowledgeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportKnowledge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportKnowledgeResponseObject); ok {
+		if err := validResponse.VisitImportKnowledgeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteKnowledge operation middleware
 func (sh *strictHandler) DeleteKnowledge(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params DeleteKnowledgeParams) {
 	var request DeleteKnowledgeRequestObject
@@ -67317,6 +72374,194 @@ func (sh *strictHandler) ListKnowledgeComments(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// CreateKnowledgeComment operation middleware
+func (sh *strictHandler) CreateKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params CreateKnowledgeCommentParams) {
+	var request CreateKnowledgeCommentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.Params = params
+
+	var body CreateKnowledgeCommentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateKnowledgeComment(ctx, request.(CreateKnowledgeCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateKnowledgeComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateKnowledgeCommentResponseObject); ok {
+		if err := validResponse.VisitCreateKnowledgeCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteKnowledgeComment operation middleware
+func (sh *strictHandler) DeleteKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params DeleteKnowledgeCommentParams) {
+	var request DeleteKnowledgeCommentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.CommentId = commentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteKnowledgeComment(ctx, request.(DeleteKnowledgeCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteKnowledgeComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteKnowledgeCommentResponseObject); ok {
+		if err := validResponse.VisitDeleteKnowledgeCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateKnowledgeComment operation middleware
+func (sh *strictHandler) UpdateKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params UpdateKnowledgeCommentParams) {
+	var request UpdateKnowledgeCommentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.CommentId = commentId
+	request.Params = params
+
+	var body UpdateKnowledgeCommentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateKnowledgeComment(ctx, request.(UpdateKnowledgeCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateKnowledgeComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateKnowledgeCommentResponseObject); ok {
+		if err := validResponse.VisitUpdateKnowledgeCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReopenKnowledgeComment operation middleware
+func (sh *strictHandler) ReopenKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params ReopenKnowledgeCommentParams) {
+	var request ReopenKnowledgeCommentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.CommentId = commentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReopenKnowledgeComment(ctx, request.(ReopenKnowledgeCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReopenKnowledgeComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReopenKnowledgeCommentResponseObject); ok {
+		if err := validResponse.VisitReopenKnowledgeCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateKnowledgeCommentReply operation middleware
+func (sh *strictHandler) CreateKnowledgeCommentReply(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params CreateKnowledgeCommentReplyParams) {
+	var request CreateKnowledgeCommentReplyRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.CommentId = commentId
+	request.Params = params
+
+	var body CreateKnowledgeCommentReplyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateKnowledgeCommentReply(ctx, request.(CreateKnowledgeCommentReplyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateKnowledgeCommentReply")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateKnowledgeCommentReplyResponseObject); ok {
+		if err := validResponse.VisitCreateKnowledgeCommentReplyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResolveKnowledgeComment operation middleware
+func (sh *strictHandler) ResolveKnowledgeComment(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, commentId CommentId, params ResolveKnowledgeCommentParams) {
+	var request ResolveKnowledgeCommentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.CommentId = commentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ResolveKnowledgeComment(ctx, request.(ResolveKnowledgeCommentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResolveKnowledgeComment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResolveKnowledgeCommentResponseObject); ok {
+		if err := validResponse.VisitResolveKnowledgeCommentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetKnowledgeDocument operation middleware
 func (sh *strictHandler) GetKnowledgeDocument(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId) {
 	var request GetKnowledgeDocumentRequestObject
@@ -67372,13 +72617,101 @@ func (sh *strictHandler) PutKnowledgeDocument(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// GetKnowledgeDocumentContent operation middleware
+func (sh *strictHandler) GetKnowledgeDocumentContent(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId) {
+	var request GetKnowledgeDocumentContentRequestObject
+
+	request.KnowledgeId = knowledgeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetKnowledgeDocumentContent(ctx, request.(GetKnowledgeDocumentContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetKnowledgeDocumentContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetKnowledgeDocumentContentResponseObject); ok {
+		if err := validResponse.VisitGetKnowledgeDocumentContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutKnowledgeDocumentContent operation middleware
+func (sh *strictHandler) PutKnowledgeDocumentContent(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params PutKnowledgeDocumentContentParams) {
+	var request PutKnowledgeDocumentContentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.Params = params
+
+	var body PutKnowledgeDocumentContentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutKnowledgeDocumentContent(ctx, request.(PutKnowledgeDocumentContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutKnowledgeDocumentContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutKnowledgeDocumentContentResponseObject); ok {
+		if err := validResponse.VisitPutKnowledgeDocumentContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddKnowledgeDocumentMedia operation middleware
+func (sh *strictHandler) AddKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params AddKnowledgeDocumentMediaParams) {
+	var request AddKnowledgeDocumentMediaRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddKnowledgeDocumentMedia(ctx, request.(AddKnowledgeDocumentMediaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddKnowledgeDocumentMedia")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddKnowledgeDocumentMediaResponseObject); ok {
+		if err := validResponse.VisitAddKnowledgeDocumentMediaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetKnowledgeDocumentMedia operation middleware
-func (sh *strictHandler) GetKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, name string, params GetKnowledgeDocumentMediaParams) {
+func (sh *strictHandler) GetKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, name string) {
 	var request GetKnowledgeDocumentMediaRequestObject
 
 	request.KnowledgeId = knowledgeId
 	request.Name = name
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetKnowledgeDocumentMedia(ctx, request.(GetKnowledgeDocumentMediaRequestObject))
@@ -67491,6 +72824,33 @@ func (sh *strictHandler) GetKnowledgeDocumentVersion(w http.ResponseWriter, r *h
 	}
 }
 
+// GetKnowledgeDocumentVersionContent operation middleware
+func (sh *strictHandler) GetKnowledgeDocumentVersionContent(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId) {
+	var request GetKnowledgeDocumentVersionContentRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.VersionId = versionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetKnowledgeDocumentVersionContent(ctx, request.(GetKnowledgeDocumentVersionContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetKnowledgeDocumentVersionContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetKnowledgeDocumentVersionContentResponseObject); ok {
+		if err := validResponse.VisitGetKnowledgeDocumentVersionContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetKnowledgeDocumentVersionFile operation middleware
 func (sh *strictHandler) GetKnowledgeDocumentVersionFile(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId) {
 	var request GetKnowledgeDocumentVersionFileRequestObject
@@ -67539,6 +72899,33 @@ func (sh *strictHandler) GetKnowledgeDocumentVersionMedia(w http.ResponseWriter,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetKnowledgeDocumentVersionMediaResponseObject); ok {
 		if err := validResponse.VisitGetKnowledgeDocumentVersionMediaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetKnowledgeDocumentVersionOriginal operation middleware
+func (sh *strictHandler) GetKnowledgeDocumentVersionOriginal(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId) {
+	var request GetKnowledgeDocumentVersionOriginalRequestObject
+
+	request.KnowledgeId = knowledgeId
+	request.VersionId = versionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetKnowledgeDocumentVersionOriginal(ctx, request.(GetKnowledgeDocumentVersionOriginalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetKnowledgeDocumentVersionOriginal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetKnowledgeDocumentVersionOriginalResponseObject); ok {
+		if err := validResponse.VisitGetKnowledgeDocumentVersionOriginalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -68185,6 +73572,32 @@ func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
 		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyActualsToFillCount operation middleware
+func (sh *strictHandler) GetMyActualsToFillCount(w http.ResponseWriter, r *http.Request, params GetMyActualsToFillCountParams) {
+	var request GetMyActualsToFillCountRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyActualsToFillCount(ctx, request.(GetMyActualsToFillCountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyActualsToFillCount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyActualsToFillCountResponseObject); ok {
+		if err := validResponse.VisitGetMyActualsToFillCountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

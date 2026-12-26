@@ -25,7 +25,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/files"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
-	"github.com/palemo/palemo/v2/api/internal/knowledge/docmigrate"
 	"github.com/palemo/palemo/v2/api/internal/objectives"
 	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/clientip"
@@ -40,6 +39,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/realtime"
 	"github.com/palemo/palemo/v2/api/internal/server"
 	"github.com/palemo/palemo/v2/api/internal/tasks"
+	"github.com/palemo/palemo/v2/api/internal/web"
 )
 
 const (
@@ -51,12 +51,6 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "ecopa" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		code := cli.Main(ctx, os.Args[2:], cli.IO{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv})
-		stop()
-		os.Exit(code)
-	}
-	if len(os.Args) > 1 && os.Args[1] == "knowledge" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		code := docmigrate.Main(ctx, os.Args[2:], docmigrate.IO{Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv})
 		stop()
 		os.Exit(code)
 	}
@@ -83,6 +77,13 @@ func run() error {
 	}
 	logger := logx.New(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(logger)
+	if err := web.CheckDocumentEditor(cfg.CanvasEditorDir); err != nil {
+		if cfg.Env != config.EnvDevelopment {
+			return fmt.Errorf("the document editor must be installed in PALEMO_CANVAS_EDITOR_DIR: %w", err)
+		}
+		logger.Warn("document editor not installed; "+web.DocumentEditorPrefix+"/ answers 404 (run web/scripts/canvas-editor/install.sh)",
+			slog.String("error", err.Error()))
+	}
 
 	ctx, restoreDefaultSignalHandling := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer restoreDefaultSignalHandling()
@@ -194,6 +195,8 @@ func run() error {
 		ClientIP:    ips,
 		Limiter:     limiter,
 		Stream:      realtime.NewStream(hub, sessions, logger),
+
+		CanvasEditorDir: cfg.CanvasEditorDir,
 	})
 	if err != nil {
 		return err

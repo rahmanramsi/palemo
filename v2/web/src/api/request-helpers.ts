@@ -5,7 +5,7 @@ export function isInvalidCursorError(error: unknown): error is ApiError {
 }
 
 export function isConflictError(error: unknown): error is ApiError {
-  return isApiError(error) && error.status === 412;
+  return isApiError(error) && (error.status === 412 || error.code === "checkin_exists");
 }
 
 export const isVersionMismatchError = isConflictError;

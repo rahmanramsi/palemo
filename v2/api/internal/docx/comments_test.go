@@ -1,6 +1,7 @@
 package docx_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -29,35 +30,38 @@ func withComments(body, comments, extended string) []byte {
 	return dt.Zip(parts...)
 }
 
-func TestCommentsThreadsResolvedAndAnchors(t *testing.T) {
+func commentsOf(t *testing.T, data []byte) []docx.Comment {
+	t.Helper()
+	if _, err := docx.Check(t.Context(), data); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	pkg, err := docx.OpenPackage(t.Context(), data)
+	if err != nil {
+		t.Fatalf("OpenPackage: %v", err)
+	}
+	return pkg.Comments(t.Context())
+}
+
+func TestCommentsThreadsAndResolved(t *testing.T) {
 	t.Parallel()
 	body := `<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Paragraf ketiga</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:t>.</w:t></w:r></w:p>` +
 		`<w:p><w:commentRangeStart w:id="1"/><w:r><w:t>Judul</w:t></w:r><w:commentRangeEnd w:id="1"/></w:p>`
 	comments := commentXML("0", "Rina Penulis", "10000001", "Komentar A") + commentXML("1", "Budi", "10000002", "Komentar B") +
 		commentXML("2", "Budi", "10000003", "Balasan")
 	ext := `<w15:commentEx w15:paraId="10000001" w15:done="0"/><w15:commentEx w15:paraId="10000002" w15:done="1"/><w15:commentEx w15:paraId="10000003" w15:paraIdParent="10000001" w15:done="0"/>`
-	res := inspect(t, withComments(body, comments, ext))
-	if len(res.Comments) != 3 {
-		t.Fatalf("comments = %+v", res.Comments)
+	res := commentsOf(t, withComments(body, comments, ext))
+	if len(res) != 3 {
+		t.Fatalf("comments = %+v", res)
 	}
-	a, b, r := res.Comments[0], res.Comments[1], res.Comments[2]
+	a, b, r := res[0], res[1], res[2]
 	if a.ID != "0" || a.Author != "Rina Penulis" || a.Text != "Komentar A" || a.Resolved || a.ParentID != nil || a.Date == nil {
 		t.Fatalf("a = %+v", a)
 	}
-	if a.Anchor == nil || *a.Anchor != "Paragraf ketiga" {
-		t.Fatalf("anchor a = %v", a.Anchor)
-	}
-	if !b.Resolved || b.Anchor == nil || *b.Anchor != "Judul" {
+	if !b.Resolved || b.ParentID != nil {
 		t.Fatalf("b = %+v", b)
 	}
-	if r.ParentID == nil || *r.ParentID != "0" || r.Resolved || r.Anchor != nil {
+	if r.ParentID == nil || *r.ParentID != "0" || r.Resolved {
 		t.Fatalf("reply = %+v", r)
-	}
-	if got := docx.OpenComments(res.Comments); got != 1 {
-		t.Fatalf("open = %d", got)
-	}
-	if res.Text != "Paragraf ketiga.\nJudul" {
-		t.Fatalf("text = %q", res.Text)
 	}
 }
 
@@ -65,29 +69,29 @@ func TestCommentsReplyOfResolvedThreadCountsResolved(t *testing.T) {
 	t.Parallel()
 	comments := commentXML("5", "A", "AA", "root") + commentXML("6", "B", "BB", "reply")
 	ext := `<w15:commentEx w15:paraId="aa" w15:done="1"/><w15:commentEx w15:paraId="BB" w15:paraIdParent="AA" w15:done="0"/>`
-	res := inspect(t, withComments(dt.Para("x"), comments, ext))
-	if len(res.Comments) != 2 || !res.Comments[1].Resolved || docx.OpenComments(res.Comments) != 0 {
-		t.Fatalf("comments = %+v", res.Comments)
+	res := commentsOf(t, withComments(dt.Para("x"), comments, ext))
+	if len(res) != 2 || !res[1].Resolved {
+		t.Fatalf("comments = %+v", res)
 	}
 }
 
 func TestCommentsWithoutExtendedAreOpen(t *testing.T) {
 	t.Parallel()
-	res := inspect(t, withComments(dt.Para("x"), commentXML("0", "A", "1", "hi"), ""))
-	if len(res.Comments) != 1 || res.Comments[0].Resolved || docx.OpenComments(res.Comments) != 1 {
-		t.Fatalf("comments = %+v", res.Comments)
+	res := commentsOf(t, withComments(dt.Para("x"), commentXML("0", "A", "1", "hi"), ""))
+	if len(res) != 1 || res[0].Resolved {
+		t.Fatalf("comments = %+v", res)
 	}
 }
 
 func TestCommentsMalformedXMLGiveNoCommentsButKeepDocument(t *testing.T) {
 	t.Parallel()
-	res := inspect(t, withComments(dt.Para("still here"), commentXML("0", "A", "1", "hi")+`<w:comment w:id="1"><w:p>`, ""))
-	if len(res.Comments) != 0 || res.Status != docx.StatusOK || res.Text != "still here" {
+	res := commentsOf(t, withComments(dt.Para("still here"), commentXML("0", "A", "1", "hi")+`<w:comment w:id="1"><w:p>`, ""))
+	if len(res) != 0 {
 		t.Fatalf("res = %+v", res)
 	}
-	res = inspect(t, withComments(dt.Para("x"), commentXML("0", "A", "1", "hi"), `<w15:commentEx w15:paraId="1" w15:done="1">`))
-	if len(res.Comments) != 1 || res.Comments[0].Resolved {
-		t.Fatalf("broken extended = %+v", res.Comments)
+	res = commentsOf(t, withComments(dt.Para("x"), commentXML("0", "A", "1", "hi"), `<w15:commentEx w15:paraId="1" w15:done="1">`))
+	if len(res) != 1 || res[0].Resolved {
+		t.Fatalf("broken extended = %+v", res)
 	}
 }
 
@@ -97,19 +101,16 @@ func TestCommentsCappedAndTruncated(t *testing.T) {
 	for i := range docx.MaxComments + 50 {
 		b.WriteString(commentXML(fmt.Sprint(i), strings.Repeat("N", 300), fmt.Sprintf("%08X", i+1), strings.Repeat("kata ", 400)))
 	}
-	res := inspect(t, withComments(`<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>`+strings.Repeat("anchor ", 200)+`</w:t></w:r><w:commentRangeEnd w:id="0"/></w:p>`, b.String(), ""))
-	if len(res.Comments) != docx.MaxComments {
-		t.Fatalf("count = %d", len(res.Comments))
+	res := commentsOf(t, withComments(`<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>`+strings.Repeat("anchor ", 200)+`</w:t></w:r><w:commentRangeEnd w:id="0"/></w:p>`, b.String(), ""))
+	if len(res) != docx.MaxComments {
+		t.Fatalf("count = %d", len(res))
 	}
-	c := res.Comments[0]
+	c := res[0]
 	if n := utf8.RuneCountInString(c.Text); n != docx.MaxCommentRunes || !strings.HasSuffix(c.Text, "…") {
 		t.Fatalf("text runes = %d", n)
 	}
 	if n := utf8.RuneCountInString(c.Author); n != docx.MaxCommentAuthor {
 		t.Fatalf("author runes = %d", n)
-	}
-	if c.Anchor == nil || utf8.RuneCountInString(*c.Anchor) > docx.MaxCommentAnchor {
-		t.Fatalf("anchor = %v", c.Anchor)
 	}
 }
 
@@ -117,14 +118,14 @@ func TestCommentsDTDRejected(t *testing.T) {
 	t.Parallel()
 	data := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.DocumentRels(relComments), dt.Document(dt.Para("x")),
 		dt.Part{Name: "word/comments.xml", Data: []byte(`<?xml version="1.0"?><!DOCTYPE c [<!ENTITY e "boom">]><w:comments ` + nsComments + `>&e;</w:comments>`)})
-	if _, err := docx.Inspect(t.Context(), data); err == nil {
-		t.Fatal("DTD in comments.xml accepted")
+	if _, err := docx.Check(t.Context(), data); !errors.Is(err, docx.ErrUnsafe) {
+		t.Fatalf("DTD in comments.xml: %v", err)
 	}
 }
 
 func TestNoCommentsPartGivesNil(t *testing.T) {
 	t.Parallel()
-	if res := inspect(t, dt.Minimal("x")); res.Comments != nil {
-		t.Fatalf("comments = %+v", res.Comments)
+	if res := commentsOf(t, dt.Minimal("x")); res != nil {
+		t.Fatalf("comments = %+v", res)
 	}
 }

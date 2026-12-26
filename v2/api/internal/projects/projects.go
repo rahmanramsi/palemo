@@ -78,6 +78,8 @@ type Project struct {
 	StatusReason        *string
 	PICs                []Person
 	HasTasks            bool
+	Deadline            progress.ProjectDeadline
+	FinishDatePassed    bool
 }
 
 func decorateProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
@@ -146,6 +148,21 @@ func ptrDate(t *time.Time) pgtype.Date {
 		return pgtype.Date{}
 	}
 	return pgDate(*t)
+}
+
+func datePtr(d pgtype.Date) *time.Time {
+	if !d.Valid {
+		return nil
+	}
+	v := dateOf(d)
+	return &v
+}
+
+func dateOrNil(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return dateStr(*t)
 }
 
 func dateOf(d pgtype.Date) time.Time {
@@ -237,6 +254,7 @@ func (s *Service) loadProject(ctx context.Context, qq *q.Queries, tenantID, id u
 	if err := loadStatusMeta(ctx, qq, tenantID, ps); err != nil {
 		return Project{}, err
 	}
+	ps[0].FinishDatePassed = ps[0].Deadline.MoveStaysLate(s.today())
 	if ps[0].HasTasks, err = qq.ProjectHasTasks(ctx, q.ProjectHasTasksParams{TenantID: tenantID, ProjectID: &id}); err != nil {
 		return Project{}, err
 	}
@@ -269,8 +287,14 @@ func loadStatusMeta(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps [
 		ps[i].StatusChangedBy = r.StatusChangedBy
 		ps[i].StatusChangedByName = textPtr(r.StatusChangedByName)
 		ps[i].StatusReason = textPtr(r.StatusReason)
+		ps[i].Deadline = deadlineOf(r)
 	}
 	return nil
+}
+
+func deadlineOf(r q.ProjectsStatusMetaRow) progress.ProjectDeadline {
+	finish := dateOf(r.FinishDate)
+	return progress.ProjectDeadline{Finish: &finish, PassedFinish: datePtr(r.PassedFinishDate), SetOn: dateOf(r.FinishDateSetOn)}
 }
 
 func completionBlockers(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]q.ProjectsCompletionBlockersRow, error) {
@@ -348,6 +372,7 @@ func (s *Service) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 			return err
 		}
 		out = ps[0]
+		out.FinishDatePassed = out.Deadline.MoveStaysLate(s.today())
 		out.HasTasks, err = qq.ProjectHasTasks(ctx, q.ProjectHasTasksParams{TenantID: p.TenantID, ProjectID: &id})
 		return err
 	})
@@ -519,11 +544,11 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		before := audit.Fields{"name": cur.Name, "description": strOrNil(textPtr(cur.Description)),
 			"status": cur.Status, "completed_at": timeOrNil(timePtr(cur.CompletedAt)),
 			"start_date": dateStr(dateOf(cur.StartDate)), "finish_date": dateStr(dateOf(cur.FinishDate)), "version": cur.Version,
-			"status_reason": strOrNil(textPtr(cur.StatusReason))}
+			"passed_finish_date": dateOrNil(datePtr(cur.PassedFinishDate)), "status_reason": strOrNil(textPtr(cur.StatusReason))}
 		after := audit.Fields{"name": out.Name, "description": strOrNil(out.Description),
 			"status": out.Status, "completed_at": timeOrNil(out.CompletedAt),
 			"start_date": dateStr(out.StartDate), "finish_date": dateStr(out.FinishDate), "version": out.Version,
-			"status_reason": strOrNil(out.StatusReason)}
+			"passed_finish_date": dateOrNil(out.Deadline.PassedFinish), "status_reason": strOrNil(out.StatusReason)}
 		if statusChanged {
 			before["status_changed_by"] = idOrNil(cur.StatusChangedBy)
 			after["status_changed_by"] = idOrNil(out.StatusChangedBy)

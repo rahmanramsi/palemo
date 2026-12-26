@@ -8,7 +8,7 @@ import (
 
 func TestKpiStateEqualCoversEveryFieldSoNoChangeIsSilentlyDropped(t *testing.T) {
 	f, s, id := 1.5, "x", uuid.New()
-	base := kpiState{Name: "n", Unit: &s, Baseline: &f, Target: &f, Source: "manual", Actual: &f, Direction: "higher_is_better",
+	base := kpiState{Name: "n", Unit: &s, Baseline: &f, Target: &f, Source: "checkins", Direction: "higher_is_better",
 		PicID: &id, PicIDs: []uuid.UUID{id}, Frequency: "monthly", Aggregation: "sum", Definition: &s, TrackingOnly: false}
 	if !base.equal(base) {
 		t.Fatal("state not equal to itself")

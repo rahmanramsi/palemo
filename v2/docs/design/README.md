@@ -29,7 +29,7 @@ Istilah yang dipakai di seluruh pedoman:
 | Ecopa | Penyedia identitas (OIDC) organisasi. User masuk ke Palemo lewat Ecopa; lihat [README API](../../api/README.md). |
 | Admin platform | User yang mengelola instalasi Palemo (mis. **Integrasi Ecopa**), terpisah dari role organisasi. Menu instalasi tampil di grup **Instalasi**. |
 | Task lepas | Task yang tidak berasal dari KPI atau project. |
-| Wordcraft | Editor dokumen yang dipakai untuk membuat dan mengubah knowledge. |
+| canvas-editor | Editor dokumen yang dipakai untuk membuat dan mengubah knowledge. |
 
 
 ### Cara membaca aturan

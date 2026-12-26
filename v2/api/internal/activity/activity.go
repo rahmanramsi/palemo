@@ -276,7 +276,7 @@ func (s *Service) ForKnowledge(ctx context.Context, id uuid.UUID, cursor *string
 		}
 		sc := newScope()
 		sc.add(audit.EntityKnowledgeItem, k.ID, strPtr(k.Title))
-		sc.hidden = []string{"knowledge_item.autosave_document"}
+		sc.hidden = []string{"knowledge_item.autosave_document", "knowledge_item.add_document_media"}
 		return sc, nil
 	})
 }

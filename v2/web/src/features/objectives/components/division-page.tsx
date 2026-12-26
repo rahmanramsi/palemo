@@ -16,7 +16,6 @@ import { PageTitleRow } from "@/shared/components/page-header-lead";
 import { isUnavailableError } from "@/shared/detail/detail-nav";
 import { detailHeadingClass } from "@/shared/detail/detail-page";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
-import { usePermissions } from "@/shared/lib/permissions";
 
 const routeApi = getRouteApi("/_app/division/");
 
@@ -74,7 +73,6 @@ function DivisionObjectivesPage() {
   const year = search.year ?? currentYear();
   const divisionId = useActiveDivisionId();
   const division = useDivisionDetail(divisionId ?? undefined);
-  const mayManage = usePermissions()?.manage_objectives === true;
 
   if (!divisionId || division.isError)
     return <DivisionPageProblem divisionId={divisionId} division={division} />;
@@ -94,7 +92,6 @@ function DivisionObjectivesPage() {
         canCreate={access.canCreate(division.data, year)}
         canManage={access.canManage(division.data)}
         canEditMissions={access.canEditStatement(division.data)}
-        permissionsPending={division.isPending && mayManage}
       />
     </DivisionFrame>
   );

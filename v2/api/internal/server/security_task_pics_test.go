@@ -297,7 +297,7 @@ func TestTaskCreateWithPICsIsIdempotent(t *testing.T) {
 	problemOf(t, do(h, r3), http.StatusUnprocessableEntity, "idempotency_key_reused")
 }
 
-func TestKpiMultiplePICsMayUpdateActual(t *testing.T) {
+func TestEveryKpiPICMayFillActuals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
@@ -311,7 +311,6 @@ func TestKpiMultiplePICsMayUpdateActual(t *testing.T) {
 	kp := "/api/v1/kpis/" + kpi.String()
 	v := etagOf(t, do(h, req(http.MethodGet, kp, f.cookie, "")))
 	w := do(h, withIfMatch(http.MethodPatch, kp, f.cookie, `{"pic_ids":`+idList(s1, s2)+`}`, strings.Trim(v, `"`)))
-	v = etagOf(t, w)
 	var k struct {
 		Pics []struct {
 			ID        string `json:"id"`
@@ -321,11 +320,11 @@ func TestKpiMultiplePICsMayUpdateActual(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &k); err != nil || len(k.Pics) != 2 || k.Pics[0].ID != s1.String() || !k.Pics[0].IsPrimary {
 		t.Fatalf("pics = %+v %v", k.Pics, err)
 	}
-	if w := do(h, withIfMatch(http.MethodPatch, kp, f.login(t, s2), `{"actual":5}`, strings.Trim(v, `"`))); w.Code != http.StatusOK {
-		t.Fatalf("secondary PIC update actual = %d %s", w.Code, w.Body)
+	january := `{"period_start":"` + strconv.Itoa(time.Now().Year()) + `-01-01","value":5}`
+	if w := do(h, idemReq(http.MethodPost, kp+"/checkins", f.login(t, s2), january)); w.Code != http.StatusCreated {
+		t.Fatalf("secondary PIC actual = %d %s", w.Code, w.Body)
 	}
-	v = etagOf(t, do(h, req(http.MethodGet, kp, f.cookie, "")))
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, kp, f.login(t, s3), `{"actual":6}`, strings.Trim(v, `"`))), http.StatusForbidden, authz.CodeForbidden)
+	problemOf(t, do(h, idemReq(http.MethodPost, kp+"/checkins", f.login(t, s3), january)), http.StatusForbidden, authz.CodeForbidden)
 	if w := do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&division_id="+div.String(), f.login(t, s2), "")); !strings.Contains(w.Body.String(), kpi.String()) {
 		ids := w.Body.String()
 		t.Fatalf("pic_id=me misses the secondary PIC: %v", ids)

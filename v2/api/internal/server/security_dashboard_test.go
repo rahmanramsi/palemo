@@ -45,16 +45,16 @@ func TestDashboardSupervisorSeesOnlySupervisedDivisions(t *testing.T) {
 	}
 	for _, c := range []string{supC, supXC} {
 		o := overview(c)
-		if len(o.Divisions) != 1 || o.Divisions[0].Division.Id != divA || o.Totals.Objectives.Total != 1 {
-			t.Errorf("supervisor overview = %d divisions, %d objectives; want only A with 1", len(o.Divisions), o.Totals.Objectives.Total)
+		if len(o.Divisions) != 1 || o.Divisions[0].Division.Id != divA || o.Divisions[0].Objectives.Total != 1 {
+			t.Errorf("supervisor overview = %+v; want only A with 1 objective", o.Divisions)
 		}
 	}
 	staffA := f.addUser(t, f.tenant, "staffa@example.test", "staff")
 	f.addMember(t, f.tenant, divA, staffA, "staff")
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/dashboard/overview", f.login(t, staffA), "")), http.StatusForbidden, authz.CodeForbidden)
 	for _, c := range []string{f.cookie, mgrC} {
-		if o := overview(c); len(o.Divisions) != 2 || o.Totals.Objectives.Total != 2 {
-			t.Errorf("admin/manager overview = %d divisions, %d objectives; want 2, 2", len(o.Divisions), o.Totals.Objectives.Total)
+		if o := overview(c); len(o.Divisions) != 2 || o.Divisions[0].Objectives.Total != 1 || o.Divisions[1].Objectives.Total != 1 {
+			t.Errorf("admin/manager overview = %+v; want 2 divisions with 1 objective each", o.Divisions)
 		}
 	}
 

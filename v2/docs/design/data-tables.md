@@ -25,6 +25,8 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
   di layar pertama. Tombol itu membuka filter lain di tempat.
 - Semua tombol **Filter** menampilkan jumlah filter aktif seperti `TaskFilterButton`: `Badge` secondary
   dengan angka tabular di samping label, dan nama aksesibel yang menyebut jumlahnya.
+- Di Divisi › Objective, filter **Misi** dan **Risiko** ada di satu tombol **Filter** (`FilterButton`) di
+  semua lebar layar, dan pilihan **Tahun** ada di bar atas divisi.
 - Semua tombol **Filter** memakai satu ikon, `SlidersHorizontalIcon` ([temuan UI #11](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
 - Baris filter di atas daftar tidak punya label terlihat: setiap kontrol memakai `aria-label` dan
   nilai "Semua …", termasuk di Organisasi dan Pengguna ([temuan UI #12](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). Pemilih **Tahun** juga tanpa label
@@ -98,10 +100,11 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
 
 | Layar | Kolom desktop (urutan prioritas untuk ponsel) | Filter di URL | Ponsel |
 |---|---|---|---|
-| KPI saya | KPI dan objective, capaian, risiko, realisasi terakhir, **Isi realisasi** | `year` | Kartu berlabel (lihat [KPI saya](screen-patterns.md#kpi-saya)) |
+| KPI saya | Tanpa `DataTable`: KPI dan objective, target, terakhir, isian, catatan dan bukti | `year` | Tetap tabel; di bawah `lg` target dan terakhir berada di kiri isian (lihat [KPI saya](screen-patterns.md#kpi-saya)) |
 | Antrean review | Task (judul membuka Detail task), KPI atau Project, PIC utama, lama menunggu | `status` | Kartu: task, PIC utama, lama menunggu |
 | Project | Nama (tautan), divisi, risiko, progres (bar dan jumlah selesai; kolom tidak ada saat filter status Selesai atau Dibatalkan), tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, risiko, progres, tanggal selesai |
+| Objective (di divisi) | Satu tabel per misi, tanpa `DataTable`: objective (tautan) dengan panah untuk membuka KPI-nya sebagai baris, capaian, risiko, aksi | `year`, `mission`, `risk`, `view` | Tetap tabel; capaian dan risiko turun ke bawah nama |
 | KPI (di objective dan divisi) | KPI, target, realisasi, capaian %, bobot %, penanggung jawab, sumber, risiko | `year`, `risk`, `view` | Kartu: nama, realisasi dan target, capaian, risiko. Bobot hanya di editor bobot. |
 | User | Nama, email (`truncate`), role, divisi, status (terlihat bila bukan Aktif), aksi | `role`, `division_id`, `q` | Kartu: nama, role, divisi |
 | Log audit | Waktu (absolut, sampai detik), aktor, aksi, entitas, request ID (monospace, tombol salin) | `entity_type`, `entity_id`, `actor_id`, `from`, `to` | Kartu. Detail sebelum dan sesudah di `Sheet` (desktop) atau route (ponsel). Rentang tanggal wajib dibatasi. |
-| Ringkasan | Divisi, capaian objective %, capaian KPI %, jumlah per status risiko | `year`, `division` | Kartu, divisi berisiko di atas |
+| Kinerja | Divisi, nilai akhir, bar, capaian KPI, proyek, perlu perhatian | `year`, `division` | Kartu, nilai akhir tertinggi di atas |

@@ -3,17 +3,15 @@ import {
   closeEditor,
   documentMore,
   closeSheet,
-  documentMode,
   documentText,
-  editorText,
-  expectDocumentOpen,
   expectSaved,
   expectViewing,
   newDocument,
+  openedForEditing,
   openInfo,
   renameDocument,
   shareDocument,
-  titleBox,
+  storedText,
   typeInDocument,
 } from "../lib/knowledge";
 
@@ -51,7 +49,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
     await j.nav("Knowledge");
     await newDocument(j, page, "Blank document");
     await expect(page.getByRole("navigation", { name: /^(Main|Utama)$/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+    if (!j.isMobile) await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
     await expect(documentMore(page)).toBeVisible();
     await typeInDocument(j, page, body, { click: false });
     await expectSaved(page);
@@ -69,10 +67,8 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
 
   await j.step(3, "Buka draf: isi tersimpan, status \"Draft · Only you\"; keluar", async () => {
     await results.getByRole("link", { name: title, exact: true }).click();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
-    await expect(documentMode(page)).toHaveAttribute("data-mode", "editing");
-    await expectDocumentOpen(page);
-    expect(await editorText(j)).toContain(body);
+    await openedForEditing(page, title);
+    expect(await storedText(page)).toContain(body);
     const info = await openInfo(page);
     await expect(info.getByText("Draft · Only you")).toBeVisible();
     await closeSheet(page, info);
@@ -95,7 +91,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
     await j.nav("Knowledge");
     await showMyDrafts();
     await results.getByRole("link", { name: title, exact: true }).click();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    await openedForEditing(page, title);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
     const info = await openInfo(page);

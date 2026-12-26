@@ -16,6 +16,7 @@ import (
 const (
 	CodeKpiNotCheckinSource = "kpi_not_checkin_source"
 	CodeKpiHasCheckins      = "kpi_has_checkins"
+	CodeCheckinExists       = "checkin_exists"
 )
 
 const SourceCheckins = progress.SourceCheckins
@@ -26,7 +27,10 @@ type CheckinInput struct {
 	Value       float64
 	Note        *string
 	Evidence    []EvidenceDraft
+	CreateOnly  bool
 }
+
+var errCheckinExists = apperr.New(apperr.ErrConflict, CodeCheckinExists, "This period already has an actual.")
 
 type Checkin struct {
 	ID            uuid.UUID
@@ -57,7 +61,6 @@ type KPIRules struct {
 	Frequency    kpiperiod.Frequency
 	Aggregation  kpiperiod.Aggregation
 	TrackingOnly bool
-	Actual       *float64
 }
 
 const MaxNumber = 1e12
@@ -68,7 +71,7 @@ func ValidateKPIRules(r KPIRules) []apperr.FieldError {
 		out = append(out, apperr.FieldError{Field: field, Code: code, Message: msg})
 	}
 	if !r.Source.Valid() {
-		add("actual_source", "not_allowed", "Unknown actual source.")
+		add("actual_source", "not_allowed", "Must be checkins, tasks_done or tasks_done_percent.")
 	}
 	if r.Direction != progress.HigherIsBetter && r.Direction != progress.LowerIsBetter {
 		add("direction", "not_allowed", "Unknown direction.")
@@ -85,16 +88,13 @@ func ValidateKPIRules(r KPIRules) []apperr.FieldError {
 	for _, f := range []struct {
 		name string
 		v    *float64
-	}{{"baseline", r.Baseline}, {"target", r.Target}, {"actual", r.Actual}} {
+	}{{"baseline", r.Baseline}, {"target", r.Target}} {
 		if outsideNumberBounds(f.v) {
 			add(f.name, "out_of_range", "Must be between -1e12 and 1e12.")
 		}
 	}
 	if len(out) > 0 {
 		return out
-	}
-	if r.Source != progress.SourceManual && r.Actual != nil {
-		add("actual", CodeKpiActualReadOnly, "The actual value is computed for this KPI (tasks or period actuals).")
 	}
 	if r.Source == progress.SourceTasksDonePercent {
 		if r.Baseline != nil && (*r.Baseline < 0 || *r.Baseline > 100) {

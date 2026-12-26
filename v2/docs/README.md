@@ -7,8 +7,8 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 
 | Dokumen | Isi |
 |---|---|
-| [Siapkan object storage dokumen Knowledge](how-to/object-storage.md) | SeaweedFS lokal, kunci objek, pembersih objek yatim, dan pemindahan dokumen lama. |
-| [Siapkan editor Wordcraft](how-to/wordcraft-editor.md) | Memasang, menyajikan, dan membatasi unggah editor dokumen Knowledge. |
+| [Siapkan object storage dokumen Knowledge](how-to/object-storage.md) | SeaweedFS lokal, kunci objek, file Word asli, pembersih objek yatim, dan penghapusan dokumen lama. |
+| [Siapkan editor dokumen](how-to/document-editor.md) | Memasang dan menyajikan canvas-editor, memori server, serta batas dokumen, impor, dan ekspor Word. |
 | [Uji SSO Ecopa lokal dengan Keycloak](how-to/local-sso-keycloak.md) | Realm dev, login, back-channel logout, PKCE, dan rotasi rahasia. |
 | [Deploy biner tunggal](how-to/deploy-single-binary.md) | Biner produksi tanpa login dev, dengan aplikasi web dari origin yang sama. |
 | [Perbarui baseline OpenAPI](how-to/update-openapi-baseline.md) | Menerima breaking change yang disengaja pada kontrak. |

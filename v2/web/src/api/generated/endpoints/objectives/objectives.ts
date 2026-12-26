@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -515,7 +515,7 @@ export const useCommitObjectiveImport = <TError = ErrorType<BadRequestResponse |
 }
 
 /**
- * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source_v2` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
+ * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
  * @summary Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
  */
 export const exportObjectives = async (divisionId: string,
@@ -566,7 +566,7 @@ export type ExportObjectivesQueryError = ErrorType<InvalidCursorResponse | Unaut
 
 
 /**
- * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source_v2` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
+ * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
  * @summary Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
  */
 export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -581,7 +581,7 @@ export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObje
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source_v2` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
+ * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
  * @summary Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
  */
 export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -596,7 +596,7 @@ export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObje
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source_v2` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
+ * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
  * @summary Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
  */
 export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -605,7 +605,7 @@ export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObje
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source_v2` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
+ * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
  * @summary Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
  */
 export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1105,7 +1105,7 @@ export const useDeleteObjective = <TError = ErrorType<BadRequestResponse | Unaut
 }
 
 /**
- * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update incl. `actual`, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of an objective
  */
 export const listObjectiveActivity = async (objectiveId: string,
@@ -1156,7 +1156,7 @@ export type ListObjectiveActivityQueryError = ErrorType<InvalidCursorResponse | 
 
 
 /**
- * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update incl. `actual`, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of an objective
  */
 export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listObjectiveActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1171,7 +1171,7 @@ export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listO
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update incl. `actual`, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of an objective
  */
 export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listObjectiveActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1186,7 +1186,7 @@ export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listO
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update incl. `actual`, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of an objective
  */
 export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listObjectiveActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1195,7 +1195,7 @@ export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listO
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update incl. `actual`, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of an objective
  */
 export function useListObjectiveActivity<TData = Awaited<ReturnType<typeof listObjectiveActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

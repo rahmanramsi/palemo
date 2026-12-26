@@ -150,17 +150,18 @@
 - **Langkah:**
   1. Rail › My division; bila halaman membuka divisi lain (staff anggota lebih dari satu divisi), pilih
      Operations lewat "Switch division".
-  2. Di misi "Layanan andal", temukan objective "Menjaga layanan operasional tepat waktu" dan bukalah.
+  2. Di misi "Layanan andal", temukan objective "Menjaga layanan operasional tepat waktu", buka KPI-nya
+     lewat panah di barisnya, lalu buka objective itu.
   3. Lihat KPI "Tiket selesai tepat waktu" di daftar KPI objective.
   4. Buka menu aksi KPI itu, lalu tutup.
   5. Buka KPI itu, lalu kembali ke objective lewat breadcrumb.
   6. Buka KPI milik orang lain ("Skor kepuasan pelanggan"), lalu kembali ke objective.
-- **Kriteria berhasil:** halaman divisi menandai objective dengan "View only"; baris objective menampilkan
-  capaian (%) dan status risiko; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
+- **Kriteria berhasil:** menu "More" di bar atas divisi hanya berisi "Activity" dan "Export Excel"; baris
+  objective menampilkan capaian (%) dan status risiko, dan panahnya menampilkan KPI saya; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
   orang lain; Detail KPI saya menampilkan Person in charge "Dev Staff" dan bobot (%), Detail KPI orang lain
-  tidak menyebut "Dev Staff" sebagai PIC; tidak ada kontrol "Create objective", "Edit objective",
-  "Delete objective", "Add KPI", "Edit KPI", "Delete KPI", "Edit vision", "Add mission", atau "Import from
-  Excel" di divisi, objective, maupun Detail KPI; KPI milik orang lain tidak punya menu aksi atau "Record
+  tidak menyebut "Dev Staff" sebagai PIC; tidak ada kontrol "Add objective", "Edit objective",
+  "Delete objective", "Add KPI", "Edit KPI", "Delete KPI", "Edit vision and missions", "Add mission", atau
+  "Import from Excel" di divisi, objective, maupun Detail KPI; KPI milik orang lain tidak punya menu aksi atau "Record
   actual"; menu aksi KPI saya hanya berisi "Record actual".
 - **Data:** objective dan KPI seed Operations 2026 (hanya dibaca).
 - **Ponsel (360×780):** tidak
@@ -287,8 +288,8 @@
 - **Titik awal:** Beranda (Tasks), lalu navigasi › My KPIs.
 - **Langkah:**
   1. Dari beranda buka My KPIs lewat rail (di ponsel lewat laci "Navigation" dari "Open navigation"); temukan "Tiket
-     selesai tepat waktu" di bagian "KPIs 2026".
-  2. "Record actual", isi nilai periode terbuka (mis. 91) dan simpan.
+     selesai tepat waktu".
+  2. Isi nilai periode terbuka (mis. 91) di barisnya, tambah catatan lewat ikon klip, lalu "Save 1 actual".
   3. Buka nama KPI (Detail KPI).
   4. Lihat tabel periode/grafik dan Activity.
 - **Kriteria berhasil:** toast sukses; Detail KPI menampilkan nilai baru di periode itu dan "Last actual"
@@ -302,16 +303,16 @@
   (`staff@palemo.test`)
 - **Tujuan:** Sebagai penanggung jawab KPI saya ingin memperbaiki realisasi yang salah saya isi supaya
   capaian KPI divisi memakai angka yang benar.
-- **Titik awal:** Beranda supervisor (Divisi saya), lalu beranda staff dan navigasi › My KPIs.
+- **Titik awal:** Beranda supervisor (Tasks) › My division, lalu beranda staff dan navigasi › My KPIs.
 - **Langkah:**
   1. Supervisor membuat objective "JRN objective K8 ‹waktu›" di misi "Layanan andal" dan menambah KPI
      bulanan (unit %, baseline 0, target 100) dengan Person in charge "Dev Staff"; keluar.
-  2. Staff: navigasi › My KPIs › "Record actual" KPI itu, periode berjalan, nilai salah 60.
+  2. Staff: navigasi › My KPIs › isi periode berjalan KPI itu dengan nilai salah 60, simpan.
   3. Buka KPI dari My KPIs (Detail KPI).
   4. Tabel Periods › "Edit actual" periode itu, ganti menjadi 85 dengan catatan "JRN koreksi salah
      ketik", simpan.
   5. Muat ulang, lihat Activity.
-- **Kriteria berhasil:** setelah Record actual My KPIs menampilkan 60%; dialog Edit actual terisi 60;
+- **Kriteria berhasil:** setelah disimpan "Other KPIs" menampilkan 60%; dialog Edit actual terisi 60;
   setelah simpan dan setelah muat ulang periode itu bernilai 85%; Activity mencatat "Actual changed" oleh
   "Dev Staff" untuk periode itu dengan "60 → 85".
 - **Data:** objective dan KPI JRN baru; KPI seed tidak diubah.
@@ -324,16 +325,15 @@
   mengisi realisasi supaya atasan bisa memeriksa dasar angka itu di riwayat periode.
 - **Titik awal:** Beranda (Tasks), lalu navigasi › My KPIs.
 - **Langkah:**
-  1. Navigasi › My KPIs › "Record actual" untuk "Inspeksi keselamatan dilakukan"; isi nilai 4.
+  1. Navigasi › My KPIs › isi "Inspeksi keselamatan dilakukan" dengan nilai 4; buka ikon klip.
   2. Di "Evidence" tekan "Add link"; isi "Link" dengan alamat laporan dan "Label (optional)" dengan
      "Laporan inspeksi"; tekan "Add link".
   3. "Add file" dan pilih "Berita acara inspeksi.pdf".
   4. "Add file" dan pilih "Foto inspeksi lapangan.jpg" (foto kamera 4032×3024, sekitar 5 MB).
-  5. "Save actual".
+  5. "Save 1 actual".
   6. Buka nama KPI; di riwayat periode tekan "3 evidence items".
   7. Muat ulang.
-- **Kriteria berhasil:** ketiga bukti tampil di dialog sebelum disimpan; toast "Actual for ‹periode›
-  saved"; di Detail KPI periode itu menampilkan "3 evidence items", dan daftarnya memuat tautan
+- **Kriteria berhasil:** ketiga bukti tampil di bawah barisnya sebelum disimpan; toast "1 actual saved"; di Detail KPI periode itu menampilkan "3 evidence items", dan daftarnya memuat tautan
   "Laporan inspeksi" ke alamat yang diisi serta tombol unduh berkas PDF dan foto; setelah muat ulang
   penanda bukti tetap ada.
 - **Data:** KPI seed Operations dengan penanggung jawab staff; bukti dibuat oleh journey (foto 5 MB
@@ -349,11 +349,11 @@
 - **Langkah:**
   1. "Create task" (judul JRN), "Open task" di toast, dan salin alamat halaman task.
   2. Knowledge › "New document" › SOP; ubah judul menjadi "JRN SOP ‹waktu›", ketik "JRN langkah
-     pertama" di kanvas Wordcraft, tutup editor; buka lagi dari "Recently opened" (draf terbuka dalam
+     pertama" di dokumen, tutup editor; buka lagi dari "Recently opened" (draf terbuka dalam
      Editing); "Share" › "Publish"; tutup editor dan buka lagi. Sesi pembuatan menjadi Version 1 dan
      sesi publikasi Version 2.
   3. "Edit" di bar atas, tambah paragraf "JRN langkah kedua", pilih kalimat itu (Home, Shift+End),
-     `Ctrl+K`, isi alamat task di dialog Insert Hyperlink milik Wordcraft, Tab ke OK, Enter; tutup
+     `Ctrl+K`, isi alamat task di "Link address", Enter; tutup
      editor (Version 3); buka lagi dari "Recently opened".
   4. Keluar.
   5. Supervisor: Knowledge › cari judulnya › buka.
@@ -376,9 +376,9 @@
   perubahan yang keliru bisa dibatalkan tanpa kehilangan riwayat.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › "Blank document"; tanpa klik, ketik "JRN teks satu"; ubah judul menjadi "JRN versi
-     ‹waktu›"; tutup editor.
-  2. Buka draf dari daftar (terbuka dalam Editing); ganti isi menjadi "JRN teks dua"; tutup editor;
+  1. "New document" › "Blank document"; tanpa klik, ketik "JRN teks satu"; ubah judul menjadi
+     "JRN versi ‹waktu›"; tutup editor.
+  2. Buka draf dari daftar (terbuka dalam Editing; di ponsel: "Edit"); ganti isi menjadi "JRN teks dua"; tutup editor;
      buka lagi.
   3. "More" › "Version history": buka "Version 1".
   4. Baca tampilan versi 1.
@@ -403,7 +403,7 @@
   dibaca saat luring.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. Siapkan SOP JRN: "New document" › SOP, tulis isi di kanvas Wordcraft, tutup editor, buka lagi
+  1. Siapkan SOP JRN: "New document" › SOP, tulis isi, tutup editor, buka lagi
      dari "Recently opened", "Share" › "Publish", lalu tutup editor ("Back").
   2. Knowledge di rail: ketik kata kunci di Search, filter Kind = SOP.
   3. Buka hasil.
@@ -421,16 +421,17 @@
   lalu membagikannya ke divisi saat siap.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › "Blank document"; tanpa klik, ketik "JRN catatan serah terima shift"; ubah judul.
+  1. "New document" › "Blank document"; tanpa klik, ketik "JRN
+     catatan serah terima shift"; ubah judul.
   2. Tutup editor; filter Show = "My drafts".
-  3. Buka draf (terbuka dalam Editing); "More" › "Info"; tutup editor; keluar.
+  3. Buka draf (terbuka dalam Editing; di ponsel: "Edit"); "More" › "Info"; tutup editor; keluar.
   4. Supervisor: Knowledge › cari judul draf; keluar.
   5. Staff: Knowledge › Show = "My drafts" › buka draf › "Share" › "Publish"; "More" › "Info";
      tutup editor.
   6. Knowledge › Show = "My drafts" › cari judulnya; keluar.
   7. Supervisor: Knowledge › cari judulnya › buka; "More" › "Info".
 - **Kriteria berhasil:** editor terbuka layar penuh dengan "Share" dan "More" terlihat (di ponsel
-  "Share" tetap tombol terlihat); teks yang diketik tanpa klik tersimpan; setelah ditutup, dokumen tampil
+  "Share" ada di "More"); teks yang diketik tanpa klik tersimpan; setelah ditutup, dokumen tampil
   di "Recently opened" dan di filter My drafts dengan badge "Draft"; draf terbuka dalam Editing dengan
   isinya, dan "Info" menampilkan "Draft · Only you"; supervisor tidak menemukan draf ("No results for
   …"); setelah publikasi, "Info" menampilkan "Division Operations" tanpa "Draft · Only you", dan My
@@ -439,7 +440,7 @@
 - **Data:** knowledge JRN baru.
 - **Ponsel (360×780):** ya
 
-## J-W11 — Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo
+## J-W11 — Reviewer mengomentari dokumen, penulis melihat komentarnya
 
 - **Role:** Penulis knowledge — Staff (`staff@palemo.test`) → Reviewer — Supervisor
   (`supervisor@palemo.test`) → Staff
@@ -449,9 +450,9 @@
 - **Langkah:**
   1. "New document" › "Blank document"; judul dan isi; tutup editor; buka lagi; "Share" › "Publish";
      tutup editor; keluar.
-  2. Supervisor: Knowledge › cari judul › buka (Viewing) › "Edit"; pilih baris pertama; `Ctrl+Alt+M` (New Comment); ketik
-     komentar; Tab, Enter.
-  3. "More" › "Comments" › klik komentar; tutup editor; keluar.
+  2. Supervisor: Knowledge › cari judul › buka (Viewing) › "Edit"; pilih baris pertama; `Ctrl+Alt+M`; ketik
+     komentar di sheet Comments; "Comment".
+  3. "More" › "Comments" › klik kutipan komentar; tutup editor; keluar.
   4. Staff: Knowledge › filter Comments = "Has open comments".
   5. Buka dokumen › "More" › "Info"; "More" › "Comments".
   6. Muat ulang; "More" › "Info".
@@ -466,18 +467,16 @@
 ## J-W12 — Draf tampil dengan watermark, file tersimpan tanpa watermark
 
 - **Role:** Penulis knowledge — Staff (`staff@palemo.test`)
-- **Tujuan:** Sebagai penulis knowledge saya ingin draf jelas bertanda DRAFT di editor dan PDF, tanpa
+- **Tujuan:** Sebagai penulis knowledge saya ingin draf jelas bertanda DRAFT di editor, tanpa
   tanda itu ikut tersimpan atau terbit.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
   1. "New document" › "Blank document"; judul dan isi.
-  2. "More" › "Export PDF".
-  3. "More" › "Download DOCX".
-  4. "Share" › "Publish" dari editor.
-  5. Tutup editor; buka lagi dari "Recently opened" dan muat ulang (Viewing); "More" ›
+  2. "More" › "Download DOCX".
+  3. "Share" › "Publish" dari editor.
+  4. Tutup editor; buka lagi dari "Recently opened" dan muat ulang (Viewing); "More" ›
      "Download DOCX".
-- **Kriteria berhasil:** editor draf menampilkan watermark diagonal "DRAFT" (screenshot langkah 1) dan
-  PDF memuatnya; DOCX draf dan DOCX terbit tidak memuat bentuk `PowerPlusWaterMarkObject`; DOCX draf
+- **Kriteria berhasil:** editor draf menampilkan watermark diagonal "DRAFT" (screenshot langkah 1); DOCX draf dan DOCX terbit tidak memuat bentuk `PowerPlusWaterMarkObject`; DOCX draf
   memuat isi; setelah publikasi badge Draft dan watermark hilang dari editor.
 - **Data:** knowledge JRN baru.
 - **Ponsel (360×780):** tidak
@@ -571,7 +570,7 @@
 - **Tujuan:** Sebagai staff saya ingin membaca notifikasi dari panel Work, menandainya belum dibaca bila
   perlu ditindaklanjuti, dan mengarsipkannya tanpa kehilangan notifikasi itu, supaya Kotak masuk saya
   hanya berisi hal yang masih perlu saya kerjakan.
-- **Titik awal:** Beranda (Tasks) untuk Staff; Divisi saya untuk Supervisor.
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Staff: "Create task" dengan judul "JRN kotak masuk ‹waktu›" untuk diri sendiri.
   2. Supervisor (jendela kedua): navigasi › Tasks; cari judul; buka kartunya; di "Comment" ketik
@@ -625,7 +624,7 @@
 - **Tujuan:** Sebagai staff saya ingin mengikuti task rekan yang memengaruhi pekerjaan saya dan berhenti
   mengikutinya langsung dari Kotak masuk saat tidak lagi relevan, supaya saya tidak perlu membuka task
   itu hanya untuk berhenti menerima pembaruannya.
-- **Titik awal:** Beranda (Tasks) untuk Staff; Divisi saya untuk Supervisor.
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Supervisor (jendela kedua): navigasi › Tasks; "Create task" dengan judul "JRN diikuti ‹waktu›" dan
      PIC Dev Supervisor.
@@ -655,7 +654,7 @@
   browser kedua yang terbuka bersamaan)
 - **Tujuan:** Sebagai staff saya ingin menunda task yang belum bisa saya kerjakan sampai waktu tertentu,
   supaya task itu keluar dari Kotak masuk dan kembali saat saya siap menanganinya.
-- **Titik awal:** Beranda (Tasks) untuk Staff; Divisi saya untuk Supervisor.
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Staff: "Create task" dengan judul "JRN tunda ‹waktu›" untuk diri sendiri.
   2. Supervisor (jendela kedua): navigasi › Tasks; cari judul; buka kartunya; komentar "JRN tunda

@@ -1,42 +1,31 @@
-import { msg } from "@lingui/core/macro";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link, type LinkOptions } from "@tanstack/react-router";
-import { ArrowDownWideNarrowIcon } from "lucide-react";
+import { getRouteApi, Link } from "@tanstack/react-router";
 
-import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivisionSummary } from "@/api/generated/model/dashboardDivisionSummary";
-import type { RiskStatus } from "@/api/generated/model/riskStatus";
-import { DashboardDivisionPage } from "@/features/dashboard/components/division-dashboard-page";
 import {
   AsOfLine,
   DashboardError,
   useThisYear,
-  YearSelect,
 } from "@/features/dashboard/components/dashboard-controls";
-import { RiskCountsInline, RiskTile } from "@/features/dashboard/components/risk-counts";
+import { DashboardDivisionPage } from "@/features/dashboard/components/division-dashboard-page";
+import { OverviewFrame } from "@/features/dashboard/components/overview-frame";
+import { RiskLine } from "@/features/dashboard/components/risk-counts";
+import { ScoreBar, ScoreLegend, usePointsText } from "@/features/dashboard/components/score-bar";
+import { NotMeasured } from "@/features/dashboard/components/stat-tile";
+import { byScoreThenName } from "@/features/dashboard/division-score";
 import { asListQuery } from "@/features/dashboard/list-adapter";
-import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { prefetchOverview, useDashboardOverview } from "@/features/dashboard/queries";
+import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { EmptyState } from "@/shared/async/empty-state";
-import { PageHeader } from "@/shared/components/page";
-import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { DataTable } from "@/shared/data-table/data-table";
-import { useListSearch } from "@/shared/data-table/use-list-search";
-import { useRememberListSearch } from "@/shared/lib/list-memory";
-import { ProgressBar } from "@/shared/display/progress-bar";
 import { useFormat } from "@/shared/lib/format";
+import { useRememberListSearch } from "@/shared/lib/list-memory";
+import { todayInZone } from "@/shared/lib/org-date";
 import { cn } from "@/shared/lib/utils";
 
-const title = msg`Performance`;
 const routeApi = getRouteApi("/_app/overview/");
-
-function riskTier(d: DashboardDivisionSummary): number {
-  const groups = [d.objectives, d.kpis, d.projects];
-  if (groups.some((g) => g.late > 0)) return 2;
-  if (groups.some((g) => g.at_risk > 0)) return 1;
-  return 0;
-}
 
 const OVERVIEW_LIST_PARAMS = ["division", "year"] as const;
 
@@ -49,258 +38,178 @@ export function DashboardOverviewPage() {
 
 function OverviewContent() {
   const { t } = useLingui();
+  const format = useFormat();
   const search = routeApi.useSearch();
-  const list = useListSearch();
   const thisYear = useThisYear();
   const year = search.year ?? thisYear;
   const query = useDashboardOverview(year);
   const data = query.data;
-  const busy = query.isPlaceholderData;
-  const projectsArea = useRoleHasArea("/projects");
+  const guide = (
+    <ReadingGuide topics={["division-score", "risk", "project-risk", "division-order"]} />
+  );
 
   if (query.error && !data)
     return (
-      <DashboardError
-        error={query.error}
-        onRetry={() => void query.refetch()}
-        title={t`Performance couldn’t be loaded`}
-        header={
-          <>
-            <PageHeader title={title} />
-            <div className="mb-6 sm:w-32">
-              <YearSelect year={year} onChange={(y) => list.setFilters({ year: y })} />
-            </div>
-          </>
-        }
-      />
+      <OverviewFrame year={year} title={t`Performance`} guide={guide}>
+        <DashboardError
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title={t`Performance couldn’t be loaded`}
+        />
+      </OverviewFrame>
     );
 
-  const rows = asListQuery(
-    query,
-    (d) => d.divisions.toSorted((a, b) => riskTier(b) - riskTier(a)),
-    { cursor: search.cursor, limit: search.limit },
-  );
-
-  const onlyDivision =
-    data && data.divisions.length === 1 && !data.truncated
-      ? data.divisions[0]?.division.id
-      : undefined;
+  const rows = asListQuery(query, (d) => d.divisions.toSorted(byScoreThenName), {
+    cursor: search.cursor,
+    limit: search.limit,
+  });
+  const outdated = data && data.as_of !== todayInZone(format.timeZone);
 
   return (
-    <>
-      <PageHeader title={title} />
-      <div className="grid gap-6">
-        <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-end">
-          <YearSelect year={year} onChange={(y) => list.setFilters({ year: y })} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <AsOfLine data={data} />
-            <ReadingGuide
-              topics={[
-                "division-achievement",
-                "risk",
-                "project-risk",
-                "time-elapsed",
-                "division-order",
-              ]}
-              year={year}
-              elapsedPercent={data?.year_elapsed_percent}
-            />
-          </div>
-        </div>
-        <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-3">
-          <RiskTile
-            label={<YearLabel label={t`Objectives`} year={year} />}
-            counts={data?.totals.objectives}
-            busy={busy}
-            countLink={
-              onlyDivision
-                ? (risk) => ({
-                    to: "/division",
-                    search: { from: "overview", year: search.year, risk },
-                  })
-                : undefined
-            }
-            notMeasuredLink={
-              onlyDivision
-                ? {
-                    to: "/division",
-                    search: {
-                      from: "overview",
-                      year: search.year,
-                      risk: "not_measured",
-                    },
-                  }
-                : undefined
-            }
-          />
-          <RiskTile
-            label={<YearLabel label={t`KPIs`} year={year} />}
-            counts={data?.totals.kpis}
-            busy={busy}
-            monitoring
-            countLink={
-              onlyDivision
-                ? (risk) => ({
-                    to: "/division/kpis",
-                    search: { from: "overview", year: search.year, risk },
-                  })
-                : undefined
-            }
-            notMeasuredLink={
-              onlyDivision
-                ? {
-                    to: "/division/kpis",
-                    search: {
-                      from: "overview",
-                      year: search.year,
-                      risk: "not_measured",
-                    },
-                  }
-                : undefined
-            }
-          />
-          <RiskTile
-            label={t`Active projects`}
-            counts={data?.totals.projects}
-            busy={busy}
-            countLink={
-              projectsArea
-                ? (risk) => ({
-                    to: "/projects",
-                    search: { from: "overview", status: "active", risk },
-                  })
-                : undefined
-            }
-          />
-        </div>
-        <section aria-labelledby="divisions-heading" className="grid gap-3">
-          <h2 id="divisions-heading" className="sr-only">
-            {t`Divisions ${year}`}
-          </h2>
-          {data?.truncated ? (
-            <p role="note" className="text-sm text-muted-foreground">
-              {t`Showing first 500 divisions · Totals include all`}
-            </p>
-          ) : null}
-          <DataTable<DashboardDivisionSummary>
-            caption={t`Divisions ${year}`}
-            errorTitle={t`Divisions couldn’t be loaded`}
-            query={rows}
-            getRowKey={(d) => d.division.id}
-            skeletonRows={5}
-            paginationLabel={t`Divisions pages`}
-            rowClassName="h-16"
-            cardSkeletonClassName="h-[13.5rem]"
-            columns={[
-              {
-                id: "division",
-                header: (
-                  <span className="inline-flex items-center gap-1">
-                    {t`Division`}
-                    <ArrowDownWideNarrowIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-muted-foreground"
-                    />
-                  </span>
-                ),
-                rowHeader: true,
-                className: "max-w-56",
-                cell: (d) => <DivisionLink row={d} year={search.year} />,
-              },
-              {
-                id: "objective_achievement",
-                header: t`Objective achievement`,
-                className: "w-44",
-                cell: (d) => (
-                  <ProgressBar value={d.objective_achievement} label={t`Objective achievement`} />
-                ),
-              },
-              {
-                id: "kpi_achievement",
-                header: t`KPI achievement`,
-                className: "w-44",
-                cell: (d) => <ProgressBar value={d.kpi_achievement} label={t`KPI achievement`} />,
-              },
-              {
-                id: "objectives",
-                header: t`Objectives`,
-                cell: (d) => (
-                  <RiskCountsInline
-                    counts={d.objectives}
-                    link={objectiveRiskLink(d.division.id, search.year)}
-                  />
-                ),
-              },
-              {
-                id: "kpis",
-                header: t`KPIs`,
-                cell: (d) => (
-                  <span className="grid gap-1">
-                    <RiskCountsInline
-                      counts={d.kpis}
-                      link={kpiRiskLink(d.division.id, search.year)}
-                    />
-                    <NeedsCheckinLink row={d} year={search.year} />
-                  </span>
-                ),
-              },
-              {
-                id: "projects",
-                header: t`Projects`,
-                cell: (d) => <RiskCountsInline counts={d.projects} />,
-              },
-            ]}
-            renderCard={(d) => <DivisionCard row={d} year={search.year} />}
-            empty={<EmptyState title={t`No divisions to show`} />}
-          />
-        </section>
-      </div>
-    </>
+    <OverviewFrame year={year} title={t`Performance`} guide={guide}>
+      {outdated ? <AsOfLine data={data} /> : null}
+      {data?.truncated ? (
+        <p role="note" className="text-sm text-muted-foreground">
+          {t`Showing first 500 divisions`}
+        </p>
+      ) : null}
+      <DataTable<DashboardDivisionSummary>
+        caption={t`Divisions ${year}`}
+        errorTitle={t`Divisions couldn’t be loaded`}
+        query={rows}
+        getRowKey={(d) => d.division.id}
+        skeletonRows={5}
+        paginationLabel={t`Divisions pages`}
+        rowClassName="h-16"
+        cardSkeletonClassName="h-44"
+        cardsBelow="container"
+        columns={[
+          {
+            id: "division",
+            header: t`Division`,
+            rowHeader: true,
+            minWidth: "9rem",
+            className: "max-w-64",
+            cell: (d) => <DivisionLink row={d} year={search.year} />,
+          },
+          {
+            id: "score",
+            header: t`Final score`,
+            className: "w-24 whitespace-nowrap",
+            cell: (d) => <Score value={d.score} />,
+          },
+          {
+            id: "bar",
+            header: t`Parts of the final score`,
+            headerHidden: true,
+            className: "w-1/6 min-w-28",
+            cell: (d) => <ScoreBar row={d} />,
+          },
+          {
+            id: "kpi_achievement",
+            header: t`KPI achievement`,
+            className: "w-28",
+            cell: (d) => <Achievement value={d.objective_achievement} />,
+          },
+          {
+            id: "projects",
+            header: t`Projects`,
+            cell: (d) => <ProjectPoints row={d} />,
+          },
+          {
+            id: "attention",
+            header: t`Needs attention`,
+            cell: (d) => <Attention row={d} year={year} />,
+          },
+        ]}
+        renderCard={(d) => <DivisionCard row={d} year={year} />}
+        empty={<EmptyState title={t`No divisions to show`} />}
+      />
+      {data && data.divisions.some((d) => d.score !== null) ? <ScoreLegend /> : null}
+    </OverviewFrame>
   );
 }
 
-function YearLabel({ label, year }: { label: string; year: number }) {
+function Score({ value }: { value: number | null }) {
+  const format = useFormat();
   return (
-    <>
-      {label} <span className="sr-only">{year}</span>
-    </>
+    <span className="font-numeric text-2xl leading-8 font-semibold tabular-nums">
+      {value === null ? <NotMeasured /> : format.percent(value)}
+    </span>
   );
 }
 
-function objectiveRiskLink(division: string, year: number | undefined) {
-  return (risk: RiskStatus): LinkOptions => ({
-    to: "/division",
-    search: { from: "overview", division, year, risk },
-  });
+function Achievement({ value }: { value: number | null }) {
+  const format = useFormat();
+  return (
+    <span className="font-numeric tabular-nums">
+      {value === null ? <NotMeasured /> : format.percent(value)}
+    </span>
+  );
 }
 
-function kpiRiskLink(division: string, year: number | undefined) {
-  return (risk: RiskStatus): LinkOptions => ({
-    to: "/division/kpis",
-    search: { from: "overview", division, year, risk },
-  });
-}
-
-function NeedsCheckinLink({
-  row,
-  year,
-}: {
-  row: DashboardDivisionSummary;
-  year: number | undefined;
-}) {
+function ProjectPoints({ row }: { row: DashboardDivisionSummary }) {
   const { t } = useLingui();
   const format = useFormat();
-  if (row.kpis_needing_checkin <= 0) return null;
-  const count = format.number(row.kpis_needing_checkin);
+  const pointsText = usePointsText();
+  if (row.projects_counted === 0)
+    return (
+      <>
+        <span aria-hidden="true">–</span>
+        <span className="sr-only">{t`No projects counted`}</span>
+      </>
+    );
+  const onTime = format.number(row.projects_on_time);
+  const counted = format.number(row.projects_counted);
   return (
-    <ActiveDivisionLink
-      divisionId={row.division.id}
-      to="/division/kpis"
-      search={{ from: "overview", year, needs_checkin: true }}
-      className="relative z-10 w-fit text-xs underline underline-offset-4"
-    >
-      {t`${count} need actuals`}
-    </ActiveDivisionLink>
+    <span className="font-numeric whitespace-nowrap tabular-nums">
+      {row.score === null ? null : `${pointsText(row.project_points)} · `}
+      <span className="text-muted-foreground">{t`${onTime} of ${counted} on time`}</span>
+    </span>
+  );
+}
+
+function hasAttention(row: DashboardDivisionSummary, currentYear: boolean): boolean {
+  return row.kpis.late > 0 || row.kpis.at_risk > 0 || (currentYear && row.projects.late > 0);
+}
+
+function Attention({ row, year }: { row: DashboardDivisionSummary; year: number }) {
+  const currentYear = year === useThisYear();
+  const { kpis, projects, division } = row;
+  if (!hasAttention(row, currentYear)) return null;
+  const kpiLink = (risk: "late" | "at_risk") => ({
+    to: "/division/kpis" as const,
+    search: {
+      from: "overview" as const,
+      year: currentYear ? undefined : year,
+      risk,
+    },
+  });
+  return (
+    <span className="font-numeric flex flex-wrap gap-x-4 text-sm whitespace-nowrap tabular-nums">
+      {kpis.late > 0 ? (
+        <RiskLine status="late" divisionId={division.id} link={kpiLink("late")}>
+          {plural(kpis.late, { one: "# KPI late", other: "# KPIs late" })}
+        </RiskLine>
+      ) : null}
+      {kpis.at_risk > 0 ? (
+        <RiskLine status="at_risk" divisionId={division.id} link={kpiLink("at_risk")}>
+          {plural(kpis.at_risk, { one: "# KPI at risk", other: "# KPIs at risk" })}
+        </RiskLine>
+      ) : null}
+      {currentYear && projects.late > 0 ? (
+        <RiskLine
+          status="late"
+          divisionId={division.id}
+          link={{
+            to: "/projects",
+            search: { from: "overview", status: "active", risk: "late" },
+          }}
+        >
+          {plural(projects.late, { one: "# project late", other: "# projects late" })}
+        </RiskLine>
+      ) : null}
+    </span>
   );
 }
 
@@ -321,8 +230,9 @@ function DivisionLink({
       search={{ division: row.division.id, year }}
       onMouseEnter={prefetch}
       onFocus={prefetch}
+      title={row.division.name}
       className={cn(
-        "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",
+        "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",
         stretched && "outline-none after:absolute after:inset-0 after:rounded-xl",
       )}
     >
@@ -331,43 +241,34 @@ function DivisionLink({
   );
 }
 
-function DivisionCard({ row, year }: { row: DashboardDivisionSummary; year: number | undefined }) {
+function DivisionCard({ row, year }: { row: DashboardDivisionSummary; year: number }) {
   const { t } = useLingui();
-  const id = row.division.id;
-  const lines = [
-    {
-      key: "objectives",
-      label: t`Objectives`,
-      counts: row.objectives,
-      link: objectiveRiskLink(id, year),
-    },
-    { key: "kpis", label: t`KPIs`, counts: row.kpis, link: kpiRiskLink(id, year) },
-    { key: "projects", label: t`Projects`, counts: row.projects, link: undefined },
-  ];
+  const currentYear = year === useThisYear();
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 [overflow-wrap:anywhere] has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-      <DivisionLink row={row} year={year} stretched />
-      <div className="grid gap-1 text-sm">
-        <span className="text-muted-foreground">{t`Objective achievement`}</span>
-        <ProgressBar
-          emptyAtStart
-          value={row.objective_achievement}
-          label={t`Objective achievement`}
-        />
-        <span className="text-muted-foreground">{t`KPI achievement`}</span>
-        <ProgressBar emptyAtStart value={row.kpi_achievement} label={t`KPI achievement`} />
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 text-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+      <DivisionLink row={row} year={currentYear ? undefined : year} stretched />
+      <div className="flex items-center gap-3">
+        <span className="sr-only">{t`Final score`}</span>
+        <span className="min-w-17">
+          <Score value={row.score} />
+        </span>
+        <ScoreBar row={row} className="min-w-0 flex-1" />
       </div>
-      <dl className="grid gap-1 text-sm">
-        {lines.map((l) => (
-          <div key={l.key} className="flex flex-wrap items-center justify-between gap-2">
-            <dt className="text-muted-foreground">{l.label}</dt>
-            <dd className="grid justify-items-end gap-1">
-              <RiskCountsInline counts={l.counts} link={l.link} />
-              {l.key === "kpis" ? <NeedsCheckinLink row={row} year={year} /> : null}
-            </dd>
-          </div>
-        ))}
+      <dl className="grid gap-1">
+        <div className="flex flex-wrap justify-between gap-x-3">
+          <dt className="text-muted-foreground">{t`KPI achievement`}</dt>
+          <dd>
+            <Achievement value={row.objective_achievement} />
+          </dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3">
+          <dt className="text-muted-foreground">{t`Projects`}</dt>
+          <dd>
+            <ProjectPoints row={row} />
+          </dd>
+        </div>
       </dl>
+      {hasAttention(row, currentYear) ? <Attention row={row} year={year} /> : null}
     </div>
   );
 }

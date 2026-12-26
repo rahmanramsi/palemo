@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { OpenCommentsBadge } from "@/features/knowledge/components/comment-list";
+import { OpenCommentsBadge } from "@/features/knowledge/components/open-comments-badge";
 import { UpdatedAt } from "@/features/knowledge/components/knowledge-cells";
 import { knowledgeKindDescriptions, knowledgeKindLabels } from "@/features/knowledge/labels";
 import { useFormat } from "@/shared/lib/format";

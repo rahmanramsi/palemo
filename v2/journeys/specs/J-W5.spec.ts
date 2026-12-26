@@ -22,7 +22,7 @@ test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
   const text = "JRN isi SOP untuk dibaca luring";
   const main = page.getByRole("main");
 
-  await j.step(1, "Siapkan SOP JRN berisi dokumen (New document › SOP di Wordcraft, Share › Publish, tutup editor)", async () => {
+  await j.step(1, "Siapkan SOP JRN berisi dokumen (New document › SOP, isi, Share › Publish, tutup editor)", async () => {
     await j.nav("Knowledge");
     await newDocument(j, page, "SOP");
     await renameDocument(page, keyword);

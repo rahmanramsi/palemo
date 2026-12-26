@@ -4,13 +4,14 @@ import {
   closeSheet,
   documentMode,
   documentText,
-  editorText,
   expectDocumentOpen,
   expectSaved,
   moreAction,
   newDocument,
+  openedForEditing,
   openVersionHistory,
   renameDocument,
+  storedText,
   titleBox,
   typeInDocument,
 } from "../lib/knowledge";
@@ -40,17 +41,14 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
 
   await j.step(2, `Buka draf: langsung Editing; ganti isi menjadi "${secondText}", tutup, buka lagi`, async () => {
     await knowledgeList.getByRole("link", { name: title, exact: true }).click();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
-    await expect(documentMode(page)).toHaveAttribute("data-mode", "editing");
-    await expectDocumentOpen(page);
-    expect(await editorText(j)).toContain(firstText);
+    await openedForEditing(page, title);
+    expect(await storedText(page)).toContain(firstText);
     await typeInDocument(j, page, secondText, { replace: true });
     await expectSaved(page);
     await closeEditor(j, page);
     await knowledgeList.getByRole("link", { name: title, exact: true }).click();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
-    await expectDocumentOpen(page);
-    const text = await editorText(j);
+    await openedForEditing(page, title);
+    const text = await storedText(page);
     expect(text).toContain(secondText);
     expect(text).not.toContain(firstText);
   });
@@ -72,7 +70,7 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
     await expectDocumentOpen(page);
     await expect(documentText(page)).toContainText(firstText);
     await expect(documentText(page)).not.toContainText(secondText);
-    const text = await editorText(j);
+    const text = await storedText(page);
     expect(text).toContain(firstText);
     expect(text).not.toContain(secondText);
     await expect(banner.getByRole("link", { name: "Back to current version" })).toBeVisible();
@@ -89,10 +87,9 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
 
   await j.step(6, "Muat ulang: isi versi 1; riwayat berisi 3 versi", async () => {
     await j.reload();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    await openedForEditing(page, title);
     await expect(banner).toHaveCount(0);
-    await expectDocumentOpen(page);
-    const text = await editorText(j);
+    const text = await storedText(page);
     expect(text).toContain(firstText);
     expect(text).not.toContain(secondText);
     const sheet = await openVersionHistory(page);

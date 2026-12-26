@@ -88,8 +88,10 @@ func TestLabels(t *testing.T) {
 			t.Errorf("source %q", in)
 		}
 	}
-	if _, ok := parseSource("Realisasi bulanan"); ok {
-		t.Error("unknown source accepted")
+	for _, in := range []string{"Realisasi bulanan", "Manual"} {
+		if _, ok := parseSource(in); ok {
+			t.Errorf("source %q accepted", in)
+		}
 	}
 	for i, m := range monthLabels {
 		if monthIndex(m) != i+1 {
@@ -186,7 +188,7 @@ func TestTemplateParses(t *testing.T) {
 	}
 	if g := guideText.String(); strings.Contains(strings.ToLower(g), "check-in") ||
 		!strings.Contains(g, "KPI Utama: nilai realisasi per bulan") || !strings.Contains(g, "Realisasi: KPI + periode") ||
-		!strings.Contains(g, "Sumber aktual Manual = isi kolom Aktual. Realisasi = realisasi per periode: isi nilai per bulan di KPI Utama.") {
+		!strings.Contains(g, "Sumber aktual Realisasi (bawaan) = realisasi per periode: isi nilai per bulan di KPI Utama.") {
 		t.Errorf("guide: %s", g)
 	}
 	dvs, err := x.GetDataValidations(SheetKPIDetail)

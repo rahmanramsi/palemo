@@ -21,6 +21,7 @@ type commentPage struct {
 		CreatedAt  *string `json:"created_at"`
 		Text       string  `json:"text"`
 		Resolved   bool    `json:"resolved"`
+		Detached   bool    `json:"detached"`
 		AnchorText *string `json:"anchor_text"`
 	} `json:"items"`
 	NextCursor *string `json:"next_cursor"`
@@ -47,7 +48,7 @@ func docWithComments() []byte {
 			`<w15:commentEx w15:paraId="A1" w15:done="0"/><w15:commentEx w15:paraId="B1" w15:done="1"/><w15:commentEx w15:paraId="C1" w15:paraIdParent="A1" w15:done="0"/></w15:commentsEx>`)})
 }
 
-func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
+func TestImportedKnowledgeCommentsVisibleAndFiltered(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
@@ -66,51 +67,55 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 	created := decodeAs[draftDetail](t, w, http.StatusCreated)
 	item := w.Header().Get("Location")
 	comments := item + "/comments"
+	list := func(cookie, query string) commentPage {
+		t.Helper()
+		return decodeOK[commentPage](t, do(h, req(http.MethodGet, comments+query, cookie, "")))
+	}
+	filtered := func(cookie, query string) bool {
+		t.Helper()
+		return slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true"+query, cookie, ""))), created.ID)
+	}
 
-	empty := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, ac, "")))
-	if len(empty.Items) != 0 || empty.NextCursor != nil {
+	if empty := list(ac, ""); len(empty.Items) != 0 || empty.NextCursor != nil {
 		t.Fatalf("no document: %+v", empty)
 	}
 
-	w = do(h, putDoc(item+"/document?autosave=true", ac, "1", docx.MediaDocx, docWithComments()))
+	w = do(h, putDoc(item+"/document", ac, "1", docx.MediaDocx, docWithComments()))
 	if c := decodeAs[commentCount](t, w, http.StatusOK); c.OpenCommentCount != 1 {
-		t.Fatalf("autosave open_comment_count = %d: %s", c.OpenCommentCount, w.Body)
+		t.Fatalf("import open_comment_count = %d: %s", c.OpenCommentCount, w.Body)
 	}
 	if c := decodeOK[commentCount](t, do(h, req(http.MethodGet, item, ac, ""))); c.OpenCommentCount != 1 {
 		t.Fatalf("detail open_comment_count = %d", c.OpenCommentCount)
 	}
 
-	all := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, ac, "")))
+	all := list(ac, "")
 	if len(all.Items) != 3 {
 		t.Fatalf("comments = %+v", all)
 	}
 	first, resolved, reply := all.Items[0], all.Items[1], all.Items[2]
-	if first.ID != "0" || first.Author != "Rina Penulis" || first.Text != "Mohon dicek" || first.Resolved || first.ParentID != nil ||
+	if first.Author != "Rina Penulis" || first.Text != "Mohon dicek" || first.Resolved || first.ParentID != nil ||
 		first.AnchorText == nil || *first.AnchorText != "Target kinerja" || first.CreatedAt == nil {
 		t.Fatalf("first = %+v", first)
 	}
-	if !resolved.Resolved || reply.ParentID == nil || *reply.ParentID != "0" || reply.Resolved || reply.AnchorText != nil {
+	if !resolved.Resolved || resolved.Text != "Sudah" || reply.ParentID == nil || *reply.ParentID != first.ID || reply.Resolved || reply.AnchorText != nil {
 		t.Fatalf("resolved/reply = %+v %+v", resolved, reply)
 	}
-	open := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments+"?resolved=false", ac, "")))
-	if len(open.Items) != 2 || open.Items[0].ID != "0" || open.Items[1].ID != "2" {
+	if open := list(ac, "?resolved=false"); len(open.Items) != 2 || open.Items[0].ID != first.ID || open.Items[1].ID != reply.ID {
 		t.Fatalf("open = %+v", open)
 	}
-	done := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments+"?resolved=true", ac, "")))
-	if len(done.Items) != 1 || done.Items[0].ID != "1" {
+	if done := list(ac, "?resolved=true"); len(done.Items) != 1 || done.Items[0].ID != resolved.ID {
 		t.Fatalf("resolved = %+v", done)
 	}
 
-	p1 := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments+"?limit=2", ac, "")))
+	p1 := list(ac, "?limit=2")
 	if len(p1.Items) != 2 || p1.NextCursor == nil || p1.PrevCursor != nil {
 		t.Fatalf("page 1 = %+v", p1)
 	}
-	p2 := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments+"?limit=2&cursor="+url.QueryEscape(*p1.NextCursor), ac, "")))
-	if len(p2.Items) != 1 || p2.Items[0].ID != "2" || p2.NextCursor != nil || p2.PrevCursor == nil {
+	p2 := list(ac, "?limit=2&cursor="+url.QueryEscape(*p1.NextCursor))
+	if len(p2.Items) != 1 || p2.Items[0].ID != reply.ID || p2.NextCursor != nil || p2.PrevCursor == nil {
 		t.Fatalf("page 2 = %+v", p2)
 	}
-	back := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments+"?limit=2&cursor="+url.QueryEscape(*p2.PrevCursor), ac, "")))
-	if len(back.Items) != 2 || back.Items[0].ID != "0" {
+	if back := list(ac, "?limit=2&cursor="+url.QueryEscape(*p2.PrevCursor)); len(back.Items) != 2 || back.Items[0].ID != first.ID {
 		t.Fatalf("back = %+v", back)
 	}
 	problemOf(t, do(h, req(http.MethodGet, comments+"?resolved=false&limit=2&cursor="+url.QueryEscape(*p1.NextCursor), ac, "")),
@@ -122,15 +127,12 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 			problemOf(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, "")), http.StatusNotFound, httpx.CodeNotFound)
 			continue
 		}
-		if slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, ""))), created.ID) {
+		if filtered(c, "") {
 			t.Errorf("%s: filter lists another user's draft", name)
 		}
 	}
-	if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", ac, ""))), created.ID) {
+	if !filtered(ac, "") || !filtered(ac, "&status=draft") {
 		t.Fatal("author: has_open_comments misses the draft")
-	}
-	if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&status=draft&has_open_comments=true", ac, ""))), created.ID) {
-		t.Fatal("author: status=draft&has_open_comments misses the draft")
 	}
 
 	w = do(h, ifMatchReq(http.MethodPatch, item, ac, "2", "", `{"status":"published"}`))
@@ -139,50 +141,41 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 		t.Fatalf("publish: %s", w.Body)
 	}
 	for _, c := range []string{pc, mc} {
-		if p := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, c, ""))); len(p.Items) != 3 {
+		if p := list(c, ""); len(p.Items) != 3 {
 			t.Fatalf("published comments = %+v", p)
 		}
-		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, ""))), created.ID) {
+		if !filtered(c, "") {
 			t.Error("filter misses the published item")
-		}
-		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+divA.String()+"&has_open_comments=true", c, ""))), created.ID) {
-			t.Error("scoped filter misses the published item")
 		}
 	}
 	problemOf(t, do(h, req(http.MethodGet, comments, fc, "")), http.StatusNotFound, httpx.CodeNotFound)
 
-	w = do(h, ifMatchReq(http.MethodPost, item+"/document/versions", ac, itoa(published.Version), "c-version", `{"name":"Review"}`))
-	kept := decodeAs[commentCount](t, w, http.StatusOK)
-	if kept.OpenCommentCount != 1 {
-		t.Fatalf("named version: %s", w.Body)
+	w = do(h, autosaveContent(item, ac, itoa(published.Version), canvasText("no comments")))
+	session := decodeAs[commentCount](t, w, http.StatusOK)
+	if p := list(ac, ""); session.OpenCommentCount != 1 || len(p.Items) != 3 || !p.Items[0].Detached {
+		t.Fatalf("comments belong to the item, also when their passage is gone: %d %+v", session.OpenCommentCount, p)
 	}
-	if p := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, ac, ""))); len(p.Items) != 3 {
-		t.Fatalf("comments after promotion = %+v", p)
+	w = do(h, ifMatchReq(http.MethodPost, item+"/document/versions", ac, itoa(session.Version), "c-version", `{"name":"Review"}`))
+	kept := decodeAs[commentCount](t, w, http.StatusOK)
+	if p := list(ac, ""); kept.OpenCommentCount != 1 || len(p.Items) != 3 || !p.Items[0].Detached {
+		t.Fatalf("comments after promotion: %d %+v", kept.OpenCommentCount, p)
+	}
+	versions := decodeOK[versionPage](t, do(h, req(http.MethodGet, item+"/document/versions", ac, "")))
+	if len(versions.Items) != 2 {
+		t.Fatalf("versions: %+v", versions)
+	}
+	w = do(h, ifMatchReq(http.MethodPost, item+"/document/versions/"+versions.Items[1].ID+"/restore", ac, itoa(kept.Version), "c-restore", ""))
+	if r, p := decodeAs[commentCount](t, w, http.StatusOK), list(ac, ""); r.OpenCommentCount != 1 || len(p.Items) != 3 || p.Items[0].Detached {
+		t.Fatalf("comments after restore: %d %+v", r.OpenCommentCount, p)
 	}
 
-	w = do(h, putDoc(item+"/document?autosave=true", ac, itoa(kept.Version), docx.MediaDocx, dt.Minimal("no comments")))
-	clean := decodeAs[commentCount](t, w, http.StatusOK)
-	if clean.OpenCommentCount != 0 {
-		t.Fatalf("clean autosave: %s", w.Body)
-	}
-	if p := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, ac, ""))); len(p.Items) != 0 {
-		t.Fatalf("working copy without comments still lists = %+v", p)
-	}
+	mustStatus(t, do(h, dsIdem(http.MethodPost, comments+"/"+first.ID+"/resolve", ac, "")), http.StatusOK)
 	for _, c := range []string{ac, pc} {
-		if slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, ""))), created.ID) {
+		if filtered(c, "") {
 			t.Error("filter lists an item without open comments")
 		}
 	}
-
-	versions := decodeOK[versionPage](t, do(h, req(http.MethodGet, item+"/document/versions", ac, "")))
-	if len(versions.Items) == 0 {
-		t.Fatal("no versions")
-	}
-	w = do(h, ifMatchReq(http.MethodPost, item+"/document/versions/"+versions.Items[0].ID+"/restore", ac, itoa(clean.Version), "c-restore", ""))
-	if r := decodeAs[commentCount](t, w, http.StatusOK); r.OpenCommentCount != 1 {
-		t.Fatalf("restore: %s", w.Body)
-	}
-	if p := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, ac, ""))); len(p.Items) != 3 {
-		t.Fatalf("comments after restore = %+v", p)
+	if p := list(ac, "?resolved=false"); len(p.Items) != 0 {
+		t.Fatalf("open comments after resolve = %+v", p)
 	}
 }

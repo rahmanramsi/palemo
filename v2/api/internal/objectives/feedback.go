@@ -69,7 +69,7 @@ func normalizeFeedback(in FeedbackInput) (FeedbackInput, error) {
 }
 
 func (s *Service) feedbackRes(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID, checkinID uuid.UUID) (q.GetKpiRow, authz.Resource, error) {
-	g, err := s.readCheckin(ctx, qq, p, kpiID, checkinID)
+	g, _, err := s.readCheckin(ctx, qq, p, kpiID, checkinID)
 	if err != nil {
 		return q.GetKpiRow{}, authz.Resource{}, err
 	}

@@ -117,14 +117,14 @@ describe("GoalMap", () => {
   test("hides every add action without permission", () => {
     const html = render(false);
     expect(html).not.toContain('aria-label="Add mission"');
-    expect(html).not.toContain('aria-label="Create objective"');
+    expect(html).not.toContain('aria-label="Add objective"');
     expect(html).not.toContain('aria-label="Add KPI"');
   });
 
   test("shows add actions only where allowed and never on archived missions", () => {
     const html = render(true);
     expect(count(html, 'aria-label="Add mission"')).toBe(1);
-    expect(count(html, 'aria-label="Create objective"')).toBe(1);
+    expect(count(html, 'aria-label="Add objective"')).toBe(1);
     expect(count(html, 'aria-label="Add KPI"')).toBe(1);
   });
 

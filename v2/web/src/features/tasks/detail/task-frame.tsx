@@ -1,19 +1,18 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon, PanelRightIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { usePropertiesPanelOpen } from "@/features/tasks/detail/properties-panel-state";
+import { buttonVariants } from "@/components/ui/button";
 import type { TaskBack } from "@/features/tasks/opened-from";
 import { PageHeaderLead } from "@/shared/components/page-header-lead";
+import { SidePanel, SidePanelToggle, sidePanelColumnsClass } from "@/shared/detail/side-panel";
+import { useSidePanel } from "@/shared/detail/side-panel-state";
 import { TaskNumber } from "@/shared/display/task-number";
 import { cn } from "@/shared/lib/utils";
 
 const PANEL_ID = "task-properties-panel";
-const panelFitsFromPx = 800;
+const PANEL_STORAGE_KEY = "palemo-task-properties";
 
 export function TaskFrame({
   number,
@@ -31,26 +30,14 @@ export function TaskFrame({
   children: (panelFits: boolean) => ReactNode;
 }) {
   const { t } = useLingui();
-  const ref = useRef<HTMLDivElement>(null);
-  const [panelFits, setPanelFits] = useState(false);
-  const [panelOpen, setPanelOpen] = usePropertiesPanelOpen();
-  useLayoutEffect(() => {
-    const frame = ref.current;
-    if (!frame) return;
-    const measure = () => setPanelFits(frame.getBoundingClientRect().width >= panelFitsFromPx);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
-  const showsPanel = panelFits && panelOpen;
+  const [frameRef, sidePanel] = useSidePanel(PANEL_STORAGE_KEY);
   return (
     <div
-      ref={ref}
+      ref={frameRef}
       data-slot="task-frame"
       className={cn(
         "-mx-4 -mt-6 -mb-[calc(var(--shell-bottom-h)+1.5rem)] grid min-w-0 grid-cols-1 md:-mx-[clamp(28px,5vw,72px)] md:-mt-9 md:-mb-16",
-        showsPanel && "grid-cols-[minmax(0,1fr)_16.25rem]",
+        sidePanel.shown && sidePanelColumnsClass,
       )}
     >
       <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top,0px))] min-w-0 flex-col">
@@ -91,45 +78,20 @@ export function TaskFrame({
           </p>
           <div className="flex shrink-0 items-center gap-1 max-sm:min-w-min max-sm:shrink-[9999] max-sm:gap-0">
             {actions}
-            {panelFits ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t`Properties`}
-                      aria-expanded={panelOpen}
-                      aria-controls={PANEL_ID}
-                      onClick={() => setPanelOpen(!panelOpen)}
-                    />
-                  }
-                >
-                  <PanelRightIcon aria-hidden="true" className="rtl:-scale-x-100" />
-                </TooltipTrigger>
-                <TooltipContent>{t`Properties`}</TooltipContent>
-              </Tooltip>
-            ) : null}
+            <SidePanelToggle state={sidePanel} panelId={PANEL_ID} label={t`Properties`} />
           </div>
         </div>
         <div
           data-task-column=""
           className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-6 sm:px-[clamp(1.5rem,11%,4.625rem)] sm:pt-10"
         >
-          {children(panelFits)}
+          {children(sidePanel.fits)}
         </div>
       </div>
-      {showsPanel ? (
-        <aside
-          id={PANEL_ID}
-          aria-label={t`Properties`}
-          className="sticky top-0 flex h-dvh min-w-0 flex-col border-s"
-        >
-          <ScrollArea className="flex-1" viewportProps={{ className: "ps-4 pe-2 pt-3 pb-6" }}>
-            {panel}
-          </ScrollArea>
-        </aside>
+      {sidePanel.shown ? (
+        <SidePanel id={PANEL_ID} label={t`Properties`}>
+          {panel}
+        </SidePanel>
       ) : null}
     </div>
   );

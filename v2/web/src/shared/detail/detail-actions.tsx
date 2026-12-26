@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { MoreHorizontalIcon, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -32,9 +32,11 @@ export type DetailAction = DetailActionBase &
 export function DetailOverflowMenu({
   actions,
   variant = "outline",
+  triggerRef,
 }: {
   actions: readonly DetailAction[];
   variant?: "outline" | "ghost";
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useLingui();
   if (actions.length === 0) return null;
@@ -43,6 +45,7 @@ export function DetailOverflowMenu({
       <DropdownMenuTrigger
         render={
           <Button
+            {...(triggerRef ? { ref: triggerRef } : {})}
             variant={variant}
             size="icon"
             aria-label={t`More`}

@@ -2,18 +2,9 @@ import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
 import { openDetailInfo } from "../lib/detail";
 import { cellUnder } from "../lib/facts";
+import { divisionsRegion, expectHighestScoreFirst, readDivisionRows, type DivisionRow } from "../lib/overview";
 import { navDrawer, shellRoot } from "../lib/shell";
 import { startInDivision } from "../lib/division";
-
-type DivisionRow = {
-  name: string;
-  objectiveAchievement: string;
-  kpiAchievement: string;
-  objectivesAtRisk: number;
-  kpisAtRisk: number;
-  late: number;
-  tier: number;
-};
 
 type Trend = {
   verdict: "Better" | "Worse" | "Change" | "Unchanged";
@@ -47,10 +38,6 @@ function parseTrend(label: string): Trend {
   };
 }
 
-function countOf(text: string, label: "at risk" | "late"): number {
-  return Number(text.match(new RegExp(`(\\d+) ${label}`))?.[1] ?? 0);
-}
-
 test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("manager");
   await startInDivision(j, "Operations");
@@ -60,89 +47,24 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
   let allAtRisk = 0;
   let kpi = "";
 
-  async function readDivisionRows(): Promise<DivisionRow[]> {
-    const region = main.getByRole("region", { name: `Divisions ${year}` });
-    const items = j.isMobile
-      ? region.getByRole("list", { name: `Divisions ${year}` }).getByRole("listitem")
-      : region.getByRole("table", { name: `Divisions ${year}` }).getByRole("rowgroup").nth(1).getByRole("row");
-    await expect(items.first()).toBeVisible();
-    const out: DivisionRow[] = [];
-    for (let i = 0, n = await items.count(); i < n; i++) {
-      const item = items.nth(i);
-      const name = ((await item.getByRole("link").first().textContent()) ?? "").trim();
-      const objectives = await riskCell(item, "Objectives", 2);
-      const kpis = await riskCell(item, "KPIs", 3);
-      const projects = await riskCell(item, "Projects", 4);
-      const late = countOf(objectives, "late") + countOf(kpis, "late") + countOf(projects, "late");
-      const atRisk = countOf(objectives, "at risk") + countOf(kpis, "at risk") + countOf(projects, "at risk");
-      out.push({
-        name,
-        objectiveAchievement: (await item.getByRole("progressbar", { name: "Objective achievement" }).getAttribute("aria-valuetext")) ?? "–",
-        kpiAchievement: (await item.getByRole("progressbar", { name: "KPI achievement" }).getAttribute("aria-valuetext")) ?? "–",
-        objectivesAtRisk: countOf(objectives, "at risk"),
-        kpisAtRisk: countOf(kpis, "at risk"),
-        late,
-        tier: late > 0 ? 2 : atRisk > 0 ? 1 : 0,
-      });
-    }
-    return out;
-  }
-
-  async function riskCell(item: Locator, label: string, cellIndex: number): Promise<string> {
-    if (j.isMobile) {
-      const term = item.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) });
-      return ((await term.locator("xpath=following-sibling::*[1]").textContent()) ?? "").trim();
-    }
-    return ((await item.getByRole("cell").nth(cellIndex).textContent()) ?? "").trim();
-  }
-
-  async function readAllDivisionPages(): Promise<DivisionRow[]> {
-    const rows: DivisionRow[] = [];
-    const next = main.getByRole("navigation", { name: "Divisions pages" }).getByRole("button", { name: "Next" });
-    for (let pageNo = 0; pageNo < 20; pageNo++) {
-      rows.push(...(await readDivisionRows()));
-      if (!(await next.isVisible()) || !(await next.isEnabled())) break;
-      await next.click();
-      await j.settle(300);
-    }
-    return rows;
-  }
-
-  await j.step(1, "Performance: bandingkan capaian dan risiko setiap divisi di tabel Divisions", async () => {
+  await j.step(1, "Performance: bandingkan nilai akhir setiap divisi di tabel Divisions", async () => {
     await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
     await main.getByRole("button", { name: "How to read" }).click();
-    await expect(page.getByRole("dialog", { name: "How to read" }).getByText("Late first, then at risk, then by name")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "How to read" }).getByText("Highest final score first")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(async () => {
-      const rows = await readAllDivisionPages();
-      expect(rows.length).toBeGreaterThan(1);
-      for (const r of rows) {
-        expect(r.objectiveAchievement, `${r.name}: capaian objective`).toMatch(/^(\d+(\.\d+)?%|–)$/);
-        expect(r.kpiAchievement, `${r.name}: capaian KPI`).toMatch(/^(\d+(\.\d+)?%|–)$/);
-      }
-      for (let i = 1; i < rows.length; i++) {
-        const [a, b] = [rows[i - 1]!, rows[i]!];
-        expect(a.tier, `urutan: ${a.name} sebelum ${b.name}`).toBeGreaterThanOrEqual(b.tier);
-        if (a.tier === b.tier) {
-          expect(a.name.localeCompare(b.name, "en", { sensitivity: "base" }), `nama: ${a.name} sebelum ${b.name}`).toBeLessThanOrEqual(0);
-        }
-      }
-      const topTier = rows[0]!.tier;
-      expect(topTier, "ada divisi berisiko").toBeGreaterThan(0);
-      worst = rows
-        .filter((r) => r.tier === topTier)
-        .reduce((best, r) => (r.objectivesAtRisk + r.kpisAtRisk > best.objectivesAtRisk + best.kpisAtRisk ? r : best));
-      expect(worst.kpisAtRisk).toBeGreaterThan(0);
+      const rows = await readDivisionRows(j, page, year);
+      expectHighestScoreFirst(rows);
+      worst = rows.reduce((most, r) => (r.kpisAtRisk > most.kpisAtRisk ? r : most));
+      expect(worst.kpisAtRisk, "ada divisi dengan KPI berisiko").toBeGreaterThan(0);
     }).toPass({ timeout: 30_000 });
   });
 
-  await j.step(2, "Buka divisi dengan risiko terbanyak: angka Ringkasan sama dengan baris tabel", async () => {
+  await j.step(2, "Buka divisi dengan KPI berisiko terbanyak: angka Ringkasan sama dengan baris tabel", async () => {
     const w = worst!;
-    await main.getByRole("region", { name: `Divisions ${year}` }).getByRole("link", { name: w.name, exact: true }).click();
+    await divisionsRegion(page, year).getByRole("link", { name: w.name, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: `${w.name} performance` })).toBeVisible();
-    await expect(statTile("Objective achievement")).toContainText(w.objectiveAchievement);
-    await expect(statTile("KPI achievement")).toContainText(w.kpiAchievement);
-    await expectTileAtRisk("Objective achievement", w.objectivesAtRisk);
+    await expect(statTile("KPI achievement")).toContainText(w.achievement);
     await expectTileAtRisk("KPI achievement", w.kpisAtRisk);
     const link = main.getByRole("region", { name: "KPIs needing attention" }).getByRole("link", { name: /^All at risk \(\d+\)$/ });
     allAtRisk = Number(((await link.textContent()) ?? "").match(/\((\d+)\)/)?.[1]);

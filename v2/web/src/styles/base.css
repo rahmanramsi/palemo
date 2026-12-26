@@ -56,6 +56,9 @@
     scrollbar-gutter: stable;
     scroll-padding-block-end: calc(var(--shell-bottom-h, 0px) + var(--sticky-footer-h, 0px));
   }
+  html:has([data-slot="knowledge-editor"], [data-slot="knowledge-editor-frame"]) {
+    scrollbar-gutter: auto;
+  }
   body {
     @apply min-h-dvh bg-background text-sm/normal text-foreground;
     overscroll-behavior-y: none;

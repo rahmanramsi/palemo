@@ -42,7 +42,7 @@ func strAny(s *string) any {
 func kpiFields(v kpiVals) audit.Fields {
 	f := audit.Fields{
 		"name": v.Name, "unit": strAny(v.Unit), "baseline": numAny(v.Baseline), "target": numAny(v.Target),
-		"actual_source": v.Source, "actual": numAny(v.Actual), "direction": v.Direction, "pic_id": idStr(v.PicID),
+		"actual_source": v.Source, "direction": v.Direction, "pic_id": idStr(v.PicID),
 		"frequency": string(v.Frequency), "aggregation": string(v.Aggregation), "tracking_only": v.TrackingOnly,
 	}
 	audit.PutText(f, "definition", v.Definition)
@@ -91,7 +91,7 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 			id, err := qq.ImportCreateKpi(ctx, q.ImportCreateKpiParams{
 				TenantID: t, DivisionID: d, ObjectiveID: *op.ent.id, Name: args.Name, Unit: pgText(args.Unit),
 				Baseline: pgFloat(args.Baseline), Target: pgFloat(args.Target), ActualSource: args.Source,
-				Actual: pgFloat(args.Actual), Direction: args.Direction, Weight: args.Weight, PicID: args.PicID,
+				Direction: args.Direction, Weight: args.Weight, PicID: args.PicID,
 				CreatedBy: actor, Position: kp.position, Frequency: string(args.Frequency),
 				Aggregation: string(args.Aggregation), Definition: pgText(args.Definition), TrackingOnly: args.TrackingOnly,
 			})
@@ -115,7 +115,7 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 		}
 		n, err := qq.ImportUpdateKpi(ctx, q.ImportUpdateKpiParams{
 			Name: args.Name, Unit: pgText(args.Unit), Baseline: pgFloat(args.Baseline), Target: pgFloat(args.Target),
-			ActualSource: args.Source, Actual: pgFloat(args.Actual), Direction: args.Direction, PicID: args.PicID,
+			ActualSource: args.Source, Direction: args.Direction, PicID: args.PicID,
 			Frequency: string(args.Frequency), Aggregation: string(args.Aggregation), Definition: pgText(args.Definition),
 			TrackingOnly: args.TrackingOnly, TenantID: t, DivisionID: d, ID: kp.existing.id,
 		})

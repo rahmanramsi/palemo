@@ -81,7 +81,7 @@ func projDetailOut(ctx context.Context, p projects.Project) gen.ProjectDetail {
 		UpdatedAt: b.UpdatedAt, People: people, Pics: b.Pics,
 		CreatedByUser: b.CreatedByUser, StatusChangedAt: b.StatusChangedAt, StatusChangedBy: b.StatusChangedBy,
 		StatusReason: b.StatusReason,
-		HasTasks:     p.HasTasks,
+		HasTasks:     p.HasTasks, FinishDatePassed: p.FinishDatePassed,
 	}
 	if pr, ok := caller(ctx); ok {
 		d.Permissions = projPerms(pr, p)

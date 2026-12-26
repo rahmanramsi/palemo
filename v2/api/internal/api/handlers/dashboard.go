@@ -11,6 +11,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/dashboard"
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
+	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
 type DashboardHandlers struct{ *Deps }
@@ -32,9 +33,7 @@ func (h *DashboardHandlers) GetDashboardOverview(ctx context.Context, req gen.Ge
 		return nil, dashErr(err)
 	}
 	body := gen.DashboardOverview{Year: i32(o.Year), AsOf: dateOut(o.AsOf), YearElapsedPercent: round1(o.YearElapsed),
-		Divisions: mapItems(o.Divisions, divisionSummaryOut), Truncated: o.Truncated,
-		Totals: gen.DashboardTotals{Objectives: riskCountsOut(o.Totals.Objectives), Kpis: riskCountsOut(o.Totals.KPIs),
-			Projects: riskCountsOut(o.Totals.Projects)}}
+		Divisions: mapItems(o.Divisions, divisionSummaryOut), Truncated: o.Truncated}
 	return gen.GetDashboardOverview200JSONResponse{Body: body,
 		Headers: gen.GetDashboardOverview200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
@@ -46,7 +45,7 @@ func (h *DashboardHandlers) GetDashboardDivision(ctx context.Context, req gen.Ge
 	}
 	s := divisionSummaryOut(d.Summary)
 	body := gen.DashboardDivision{Division: s.Division, Year: i32(d.Year), AsOf: dateOut(d.AsOf),
-		YearElapsedPercent: round1(d.YearElapsed), ObjectiveAchievement: s.ObjectiveAchievement, KpiAchievement: s.KpiAchievement,
+		YearElapsedPercent: round1(d.YearElapsed), ObjectiveAchievement: s.ObjectiveAchievement,
 		Objectives: s.Objectives, Kpis: s.Kpis, Projects: s.Projects, OverdueTaskCount: i32(d.OverdueTaskCount),
 		KpisNeedingCheckin: s.KpisNeedingCheckin, MeasuredKpiCount: s.MeasuredKpiCount, ScoredKpiCount: s.ScoredKpiCount,
 		KpisCheckinOverdue: i32(d.KPIsCheckinOverdue),
@@ -117,9 +116,15 @@ func dashPersonOut(p *dashboard.Person) nullable.Nullable[gen.UserSummary] {
 
 func divisionSummaryOut(s dashboard.Summary) gen.DashboardDivisionSummary {
 	return gen.DashboardDivisionSummary{Division: gen.DivisionRef{Id: s.Division.ID, Name: s.Division.Name},
-		ObjectiveAchievement: dashPctOut(s.ObjectiveAchievement), KpiAchievement: dashPctOut(s.KPIAchievement),
-		Objectives: riskCountsOut(s.Objectives), Kpis: riskCountsOut(s.KPIs), Projects: riskCountsOut(s.Projects),
-		KpisNeedingCheckin: i32(s.KPIsNeedingCheckin), MeasuredKpiCount: i32(s.MeasuredKPIs), ScoredKpiCount: i32(s.ScoredKPIs)}
+		ObjectiveAchievement: dashPctOut(s.ObjectiveAchievement),
+		Objectives:           riskCountsOut(s.Objectives), Kpis: riskCountsOut(s.KPIs), Projects: riskCountsOut(s.Projects),
+		KpisNeedingCheckin: i32(s.KPIsNeedingCheckin), MeasuredKpiCount: i32(s.MeasuredKPIs), ScoredKpiCount: i32(s.ScoredKPIs),
+		Score: divisionScoreOut(s), ProjectPoints: round1(progress.ProjectPoints(s.ProjectsOnTime, s.ProjectsCounted)),
+		ProjectsOnTime: i32(s.ProjectsOnTime), ProjectsCounted: i32(s.ProjectsCounted)}
+}
+
+func divisionScoreOut(s dashboard.Summary) nullable.Nullable[gen.AchievementPercent] {
+	return dashPctOut(progress.DivisionScore(s.ObjectiveAchievement, s.ProjectsOnTime, s.ProjectsCounted))
 }
 
 func i32(n int) int32 {

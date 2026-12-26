@@ -1,3 +1,4 @@
+import { missionSection, openMyDivision } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 
@@ -15,10 +16,8 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
   let newValue = "";
 
   await j.step(1, "Objectives › objective misi 3 › buka KPI Skor kepuasan pelanggan", async () => {
-    await page
-      .getByRole("region", { name: /^Mission 3 · Layanan andal/ })
-      .getByRole("link", { name: objectiveName })
-      .click();
+    await openMyDivision(j);
+    await missionSection(page, "Layanan andal").getByRole("link", { name: objectiveName }).click();
     await expect(page.getByRole("heading", { level: 1, name: objectiveName })).toBeVisible();
     await expect(objectiveBar).toHaveAttribute("aria-valuetext", /%/);
     objectiveBefore = (await objectiveBar.getAttribute("aria-valuetext")) ?? "";

@@ -13,7 +13,7 @@ Satu biner Go (`api/`) menyajikan tiga hal dari satu origin:
 
 - API JSON di `/api/v1`, sesuai kontrak `api/openapi.yaml`;
 - aplikasi web React (`web/`) hasil build;
-- editor dokumen Wordcraft di `/editor/`.
+- file editor dokumen (canvas-editor) di `/canvas-editor/`, hanya untuk user yang sudah masuk.
 
 Data disimpan di PostgreSQL 18 dengan Row-Level Security. Byte dokumen Knowledge disimpan di object
 storage yang kompatibel dengan S3 (SeaweedFS di lingkungan lokal).
@@ -23,7 +23,7 @@ hasilnya.
 
 ## API (`api/`)
 
-API Go menyajikan kontrak `api/openapi.yaml`, aplikasi web, dan editor Wordcraft dari satu biner dan satu
+API Go menyajikan kontrak `api/openapi.yaml`, aplikasi web, dan file editor dokumen dari satu biner dan satu
 origin. Folder di bawah ini relatif terhadap `api/`.
 
 ```
@@ -48,11 +48,11 @@ internal/platform/
   middleware/               RequestID, AccessLog, Recover, APISecurityHeaders, BodyLimit, CrossOrigin, …
   reqctx/                   nilai konteks per request
   cookies/                  nama dan atribut cookie (termasuk mode cookie lokal)
-internal/web/               penyaji SPA (web.go) dan editor Wordcraft (editor.go)
+internal/web/               penyaji SPA (web.go) dan file editor dokumen (documenteditor.go)
 api-contract/               ruleset vacuum dan baseline oasdiff (openapi.baseline.yaml)
 db/                         migrasi dan query sqlc (api/db/README.md)
 deploy/                     postgres/ (setelan role) dan idp/ (Keycloak dev)
-scripts/                    fetch-wordcraft.sh, install-golangci-lint.sh
+scripts/                    install-golangci-lint.sh
 ```
 
 Batas lapisan: handler di `internal/api/handlers` memanggil service, service memakai `internal/platform/db`

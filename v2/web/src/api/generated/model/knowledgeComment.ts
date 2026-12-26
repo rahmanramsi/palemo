@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -26,22 +26,51 @@
  */
 
 /**
- * A comment or reply from the document (Word/Wordcraft comments).
+ * A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).
  */
 export interface KnowledgeComment {
   /**
-     * Comment id inside the document (`w:id`); unique within one saved content only.
-     * @maxLength 32
+     * Palemo user who wrote the comment; null for comments taken over from a Word file.
+     * @maxLength 36
+     * @nullable
+     */
+  author_id: string | null;
+  /**
+     * Group in the content (`groupIds`) that marks the passage; null for replies.
+     * @maxLength 64
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,64}$
+     */
+  group_id: string | null;
+  /** True when the thread's group is not in the content shown. */
+  detached: boolean;
+  /**
+     * Concurrency version of the comment (its `ETag`).
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  version: number;
+  /**
+     * Last edit of the text; null when never edited.
+     * @maxLength 35
+     * @nullable
+     */
+  edited_at: string | null;
+  /** Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`. */
+  can_edit: boolean;
+  /**
+     * Comment id (UUID), stable.
+     * @maxLength 36
      */
   id: string;
   /**
      * `id` of the thread's first comment for a reply; null for a thread.
-     * @maxLength 32
+     * @maxLength 36
      * @nullable
      */
   parent_id: string | null;
   /**
-     * Author name stored in the document (the name the editor was opened with).
+     * The author's current display name; for comments taken over from a Word file the author name stored in that file.
      * @maxLength 100
      */
   author: string;
@@ -54,7 +83,7 @@ export interface KnowledgeComment {
   text: string;
   resolved: boolean;
   /**
-     * Document text the comment is attached to; null when the comment has no range (replies).
+     * Document text the comment is attached to; null for replies. It is the text when the comment was added and does not follow later edits.
      * @maxLength 160
      * @nullable
      */

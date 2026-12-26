@@ -1,6 +1,7 @@
 import { expect, test } from "../lib/journey";
 import { addUser, memberRow, newUserIdentity, openMembers, openUsers, searchUser, signOut } from "../lib/admin-users";
-import { openDivision } from "../lib/division";
+import { openDivision, openMyDivision } from "../lib/division";
+import { expectTasksPage } from "../lib/tasks";
 import { navDrawer, shellRoot } from "../lib/shell";
 
 test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berubah", { tag: "@mobile" }, async ({ j, page }) => {
@@ -40,7 +41,9 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
 
   await j.login("staff", { as: "Supervisor JRN", email: user.email });
 
-  await j.step(5, `User masuk: beranda My division ${division}, menu Supervisor, role Supervisor di menu akun`, async () => {
+  await j.step(5, `User masuk: beranda Tasks, My division ${division}, menu Supervisor, role Supervisor di menu akun`, async () => {
+    await expectTasksPage(page);
+    await openMyDivision(j);
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();

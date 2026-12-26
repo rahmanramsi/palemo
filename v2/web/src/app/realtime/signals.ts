@@ -20,6 +20,7 @@ export type StreamEvent = (typeof streamEvents)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const API = "/api/v1";
+const ME = `${API}/me`;
 const NOTIFICATIONS = `${API}/me/notifications`;
 const SNOOZES = `${API}/me/snoozes`;
 const LIVE_PREFIXES = [`${API}/tasks`, NOTIFICATIONS, SNOOZES, `${API}/me/reviews`];
@@ -127,6 +128,7 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
   const prefixes: string[] = [];
   if (batch.live) prefixes.push(...LIVE_PREFIXES);
   if (batch.inbox) prefixes.push(NOTIFICATIONS, SNOOZES);
+  if (batch.live || batch.inbox || batch.tasks.size > 0) exact.add(ME);
   if (batch.tasks.size > 0) for (const path of TASK_LISTS) exact.add(path);
   for (const id of batch.tasks) {
     exact.add(`${API}/tasks/${id}`);

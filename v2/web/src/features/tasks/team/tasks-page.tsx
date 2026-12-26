@@ -9,7 +9,6 @@ import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
-import { useKpisToUpdate } from "@/features/objectives/kpi-list-queries";
 import type { BoardBarDialog } from "@/features/tasks/board/board-model";
 import { TaskBoardView } from "@/features/tasks/board/board-view";
 import { useDivisionLabels } from "@/features/tasks/labels/queries";
@@ -27,7 +26,12 @@ import {
   TaskFilterButton,
   taskDueLabels,
 } from "@/features/tasks/filters/task-filter-bar";
-import { KpiButton, TaskBoardMenu, TaskViewPicker } from "@/features/tasks/team/tasks-bar";
+import {
+  PhoneViewAndSearch,
+  TASK_SEARCH_MAX_LENGTH,
+  TaskBoardMenu,
+  TaskViewPicker,
+} from "@/features/tasks/team/tasks-bar";
 import { lockedFilterKeys, workViewFilters, workViewOf } from "@/features/tasks/work-views/model";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
 import { PageHeaderLead } from "@/shared/components/page-header-lead";
@@ -35,6 +39,7 @@ import { FilterChips, type FilterChip } from "@/shared/data-table/filter-chips";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
+import { useIsMobile } from "@/shared/overlays/use-media-query";
 import {
   skipNextDiscardGuard,
   useMountAfterFirstOpen,
@@ -123,7 +128,7 @@ function TasksContent({ viewerId }: { viewerId: string }) {
       ? [{ key: "project", name: t`Project`, value: projectName ?? t`Unknown` }]
       : []),
   ];
-  const kpisQuery = useKpisToUpdate();
+  const phone = useIsMobile();
   const labels = useDivisionLabels(divisionId || undefined);
   const [boardDialog, setBoardDialog] = useState<BoardBarDialog | null>(null);
   const [recurringOpen, setRecurringOpen] = useState(false);
@@ -155,19 +160,31 @@ function TasksContent({ viewerId }: { viewerId: string }) {
       onPointerDown={preloadCreateTask}
       onFocus={preloadCreateTask}
       aria-busy={createPending || undefined}
-      className="pointer-coarse:h-11"
+      aria-label={phone ? t`Create task` : undefined}
+      size={phone ? "icon" : "default"}
     >
       {createPending ? (
         <Loader2Icon
           aria-hidden="true"
-          data-icon="inline-start"
+          data-icon={phone ? undefined : "inline-start"}
           className="animate-spin motion-reduce:animate-none"
         />
       ) : (
-        <PlusIcon aria-hidden="true" data-icon="inline-start" />
+        <PlusIcon aria-hidden="true" data-icon={phone ? undefined : "inline-start"} />
       )}
-      {t`Create task`}
+      {phone ? null : t`Create task`}
     </Button>
+  );
+
+  const filterPanel = (
+    <>
+      <DueFilterField value={search.due} />
+      {picLocked ? null : <PicFilterField value={search.pic} people={peopleList} />}
+      {labelDivisionIds.length > 0 ? (
+        <LabelFilterField divisionIds={labelDivisionIds} value={search.label} />
+      ) : null}
+      <ProjectFilterField value={search.project} divisionId={divisionId} />
+    </>
   );
 
   return (
@@ -176,37 +193,33 @@ function TasksContent({ viewerId }: { viewerId: string }) {
         {t`Tasks`}
       </h1>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div role="search" aria-label={t`Filter tasks`} className="grid gap-2" data-task-filters="">
-          <div className="flex flex-wrap items-end gap-2" data-board-toolbar="">
+        <div
+          role="search"
+          aria-label={t`Filter tasks`}
+          className="grid grid-cols-1 gap-2"
+          data-task-filters=""
+        >
+          <div className="flex items-end gap-1 md:flex-wrap md:gap-2" data-board-toolbar="">
             <PageHeaderLead />
-            <TaskViewPicker view={view} />
-            <TaskFilterButton
-              count={chips.length}
-              panel={
-                <>
-                  <DueFilterField value={search.due} />
-                  {picLocked ? null : <PicFilterField value={search.pic} people={peopleList} />}
-                  {labelDivisionIds.length > 0 ? (
-                    <LabelFilterField divisionIds={labelDivisionIds} value={search.label} />
-                  ) : null}
-                  <ProjectFilterField value={search.project} divisionId={divisionId} />
-                </>
-              }
-            />
-            <ListSearchBox
-              q={search.q}
-              maxLength={200}
-              placeholder={t`Title or number`}
-              className="grid min-w-0 flex-1 basis-48 gap-1.5 sm:max-w-xs"
-            />
-            <div className="ms-auto flex shrink-0 items-center gap-2">
-              <KpiButton
-                count={kpisQuery.data?.items.length ?? 0}
-                more={Boolean(kpisQuery.data?.next_cursor)}
-              />
+            {phone ? (
+              <PhoneViewAndSearch view={view} q={search.q} />
+            ) : (
+              <>
+                <TaskViewPicker view={view} />
+                <TaskFilterButton count={chips.length} panel={filterPanel} />
+                <ListSearchBox
+                  q={search.q}
+                  maxLength={TASK_SEARCH_MAX_LENGTH}
+                  placeholder={t`Title or number`}
+                  className="grid min-w-0 flex-1 basis-48 gap-1.5 sm:max-w-xs"
+                />
+              </>
+            )}
+            <div className="flex shrink-0 items-center gap-1 md:ms-auto md:gap-2">
               <TaskBoardMenu
                 showRejected={search.rejected === "show"}
                 canManageLabels={labels.data?.can_manage === true}
+                filter={phone ? { count: chips.length, panel: filterPanel } : undefined}
                 onDialog={setBoardDialog}
                 onRecurring={() => {
                   setRecurringMounted(true);

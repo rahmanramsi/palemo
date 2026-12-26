@@ -10,16 +10,18 @@ import {
   optionalEnum,
   optionalText,
   uuid,
+  yearParam,
 } from "@/shared/lib/search";
 
 const title = msg`Division`;
 
 const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
+  year: yearParam,
   q: optionalText(100),
   new: optionalEnum(["team"]),
   team: uuid,
-  about: optionalEnum(["mission", "vision"]),
+  about: optionalEnum(["mission", "vision", "division"]),
   editMission: uuid,
   from: originSearchParam,
 });

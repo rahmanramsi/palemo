@@ -193,10 +193,10 @@ func TestSharedKnowledgeOnlyForTargetMembers(t *testing.T) {
 		return dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", authorC, body)), "create knowledge")
 	}
 	A := divA.String()
-	toDivision := create(`{"division_id":"` + A + `","kind":"guide","title":"For Beta","status":"published","body_markdown":"x","shares":[{"type":"division","id":"` + divB.String() + `"}]}`)
-	toTeam := create(`{"division_id":"` + A + `","kind":"guide","title":"For Inner","status":"published","body_markdown":"x","shares":[{"type":"team","id":"` + team.String() + `"}]}`)
-	draft := create(`{"division_id":"` + A + `","kind":"guide","title":"Draft","status":"draft","body_markdown":"x","shares":[{"type":"division","id":"` + divB.String() + `"}]}`)
-	private := create(`{"division_id":"` + A + `","kind":"guide","title":"Own","status":"published","body_markdown":"x"}`)
+	toDivision := create(`{"division_id":"` + A + `","kind":"guide","title":"For Beta","status":"published","shares":[{"type":"division","id":"` + divB.String() + `"}]}`)
+	toTeam := create(`{"division_id":"` + A + `","kind":"guide","title":"For Inner","status":"published","shares":[{"type":"team","id":"` + team.String() + `"}]}`)
+	draft := create(`{"division_id":"` + A + `","kind":"guide","title":"Draft","status":"draft","shares":[{"type":"division","id":"` + divB.String() + `"}]}`)
+	private := create(`{"division_id":"` + A + `","kind":"guide","title":"Own","status":"published"}`)
 	supBC, staffBC, teamBC, staffCC := f.login(t, supB), f.login(t, staffB), f.login(t, teamB), f.login(t, staffC)
 
 	readable := map[string]map[uuid.UUID]bool{

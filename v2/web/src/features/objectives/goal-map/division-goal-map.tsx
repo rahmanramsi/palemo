@@ -8,7 +8,7 @@ import GoalMap from "@/features/objectives/goal-map/goal-map";
 import { addedKpiFrom } from "@/features/objectives/goal-map/kpi-return";
 import { GoalMapFallback } from "@/features/objectives/goal-map/lazy";
 import { useMissionSummary } from "@/features/objectives/missions";
-import { canAddKpiFromMap } from "@/features/objectives/goal-map/permissions";
+import { canAddKpi } from "@/features/objectives/can-add-kpi";
 import { ErrorState } from "@/shared/async/error-state";
 
 export type DivisionGoalMapProps = {
@@ -72,7 +72,7 @@ export default function DivisionGoalMap({
       addingMission={addingMission}
       canAddMission={canAddMission}
       canAddObjective={canAddObjective}
-      canAddKpi={canAddKpiFromMap}
+      canAddKpi={canAddKpi}
       onAddMission={() => onAddMission()}
       onAddObjective={onAddObjective}
       onAddKpi={(objectiveId) =>

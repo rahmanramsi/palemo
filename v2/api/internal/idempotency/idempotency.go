@@ -59,6 +59,18 @@ func TxFrom(ctx context.Context) (pgx.Tx, bool) {
 	return tx, ok
 }
 
+type commitHooksKey struct{}
+
+type commitHooks struct{ run []func() }
+
+func AfterCommit(ctx context.Context, fn func()) {
+	if hooks, ok := ctx.Value(commitHooksKey{}).(*commitHooks); ok {
+		hooks.run = append(hooks.run, fn)
+		return
+	}
+	fn()
+}
+
 func (s *Service) Middleware() func(f HandlerFunc, operation string) HandlerFunc {
 	return func(f HandlerFunc, operation string) HandlerFunc {
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
@@ -116,7 +128,8 @@ func (s *Service) do(ctx context.Context, w http.ResponseWriter, r *http.Request
 	return nil, err
 }
 
-var StreamedBodyOperations = map[string]bool{"CreateTaskAttachment": true, "CreateKpiCheckinEvidenceFile": true, "CreateKpiEvidenceUpload": true}
+var StreamedBodyOperations = map[string]bool{"CreateTaskAttachment": true, "CreateKpiCheckinEvidenceFile": true, "CreateKpiEvidenceUpload": true,
+	"AddKnowledgeDocumentMedia": true, "ImportKnowledge": true}
 
 type deferredKey struct{}
 
@@ -158,6 +171,7 @@ func (s *Service) run(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	}
 	route := r.Pattern
 	var out *recorder
+	hooks := &commitHooks{}
 
 	err = db.InTenantTx(ctx, s.Pool, p.TenantID, func(tx pgx.Tx) error {
 		qq := q.New(tx)
@@ -202,7 +216,7 @@ func (s *Service) run(ctx context.Context, w http.ResponseWriter, r *http.Reques
 			return nil
 		}
 
-		resp, err := f(context.WithValue(ctx, txKey{}, tx))
+		resp, err := f(context.WithValue(context.WithValue(ctx, txKey{}, tx), commitHooksKey{}, hooks))
 		if err != nil {
 			return err
 		}
@@ -234,10 +248,13 @@ func (s *Service) run(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		return nil
 	})
 	if st, ok := errors.AsType[rolledBackNonSuccessResponse](err); ok {
-		out, err = st.rec, nil
+		out, err, hooks.run = st.rec, nil, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	for _, fn := range hooks.run {
+		fn()
 	}
 	out.writeTo(w)
 	return replayed, nil

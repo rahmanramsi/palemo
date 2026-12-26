@@ -22,7 +22,7 @@ info:
     - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
     - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
     - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
-    - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+    - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
     - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
     - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
     - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -55,7 +55,7 @@ tags:
   - name: TimeTracking
     description: Task timers (one running timer per user, server clock only).
   - name: Knowledge
-    description: Division knowledge (raw Markdown, shared per division/team).
+    description: Division knowledge (documents, shared per division/team).
   - name: Audit
     description: Audit trail (admin).
   - name: Telemetry
@@ -1009,7 +1009,7 @@ paths:
       tags:
         - Objectives
       summary: Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
-      description: "The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in \"KPI Utama\" for KPIs whose `actual_source_v2` is `checkins` (\"Sumber aktual\" \"Realisasi\"); plus a \"Petunjuk\" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class)."
+      description: "The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in \"KPI Utama\" for KPIs whose `actual_source` is `checkins` (\"Sumber aktual\" \"Realisasi\"); plus a \"Petunjuk\" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class)."
       parameters:
         - name: year
           in: query
@@ -2068,7 +2068,7 @@ paths:
       tags:
         - Objectives
       summary: Activity of an objective
-      description: "Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update incl. `actual`, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`."
+      description: "Events of the objective itself (incl. people and KPI weights) and of its KPIs, also deleted KPIs (create, update, delete; `entity.type` `kpi`). Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`."
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/ActivityLimit"
@@ -2335,7 +2335,7 @@ paths:
             pattern: ^(me|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$
         - name: needs_checkin
           in: query
-          description: "`true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 \"Perlu check-in\"): KPIs whose `actual_source_v2` is `checkins` (monitoring KPIs included); `manual` and task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in."
+          description: "`true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 \"Perlu check-in\"): KPIs whose `actual_source` is `checkins` (monitoring KPIs included); task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in."
           required: false
           schema:
             type: boolean
@@ -2410,8 +2410,8 @@ paths:
       operationId: updateKpi
       tags:
         - KPIs
-      summary: Update a KPI or its manual actual value
-      description: "Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived."
+      summary: Update a KPI
+      description: "Supervisor of the division, manager, admin (403 otherwise, also for the KPI's PIC). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2496,7 +2496,7 @@ paths:
       tags:
         - KPIs
       summary: Activity of a KPI
-      description: "Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`."
+      description: "Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update, its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`."
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/ActivityLimit"
@@ -2560,7 +2560,7 @@ paths:
       tags:
         - KPIs
       summary: Record the value of a period (create or replace)
-      description: "One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored."
+      description: "One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; 403 `objective_year_closed` for a closed period, 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored. With `create_only`, a period that already has a check-in is rejected with 409 `checkin_exists`."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2872,7 +2872,7 @@ paths:
       tags:
         - KPIs
       summary: Add a link as evidence of a check-in
-      description: "Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL)."
+      description: "Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; 403 `objective_year_closed` for a closed period, 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4446,7 +4446,7 @@ paths:
       tags:
         - Me
       summary: Number of unread subjects in the active division
-      description: "Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division."
+      description: "Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - $ref: "#/components/parameters/IfNoneMatch"
@@ -4469,6 +4469,39 @@ paths:
               $ref: "#/components/headers/X-Request-Id"
             ETag:
               $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/kpis/actuals-to-fill-count:
+    get:
+      operationId: getMyActualsToFillCount
+      tags:
+        - Me
+      summary: Number of KPI periods the caller has to fill in the active division
+      description: "Counts the entries of `Kpi.periods_to_fill` over every KPI of `listKpis?division_id=&pic_id=me&needs_checkin=true` with `permissions.can_checkin`, in all years. In January the last period of the previous year is included until 6 January; later only for an admin."
+      parameters:
+        - $ref: "#/components/parameters/ScopeDivisionId"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActualsToFillCount"
         "400":
           $ref: "#/components/responses/InvalidCursor"
         "401":
@@ -5639,7 +5672,7 @@ paths:
       tags:
         - Knowledge
       summary: Knowledge items I may read
-      description: "Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class."
+      description: "Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - name: status
@@ -5700,7 +5733,7 @@ paths:
       tags:
         - Knowledge
       summary: Create a knowledge item
-      description: "Any member of the owning division (any division role), managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived."
+      description: "Any member of the owning division (any division role), managers and admins (403 otherwise; 404 when the division is not readable). The item starts without a document; the first save (`putKnowledgeDocumentContent`) or import (`putKnowledgeDocument`) adds one; `importKnowledge` creates an item from a Word file. Request body limit 64 KiB (413). Audited (title, kind, shares). 409 `division_archived` when the owning `division_id` is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -5746,6 +5779,78 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /knowledge/import:
+    post:
+      operationId: importKnowledge
+      tags:
+        - Knowledge
+      summary: Create a knowledge item from a Word file
+      description: |-
+        Creates a draft of kind `note` whose document is the uploaded Word file, in one step: when any part fails, or the request is cancelled before it is answered, no item is created. Same permission as `createKnowledge` (checked before the body is read; unknown division → 422 `not_found` on `division_id`).
+        The body, the accepted `Content-Type` values, the limits, the conversion and the errors about the file are those of `putKnowledgeDocument`; `document.conversion` of the answer lists what was changed or left out. The title comes from `file_name`: the last path segment without `.docx`/`.docm`, control and text direction characters removed, spaces collapsed, cut to 200 characters; when nothing is left it is the default title of `createKnowledge`.
+        Requires `Idempotency-Key` (its fingerprint includes the file bytes). Audited as `knowledge_item.create` and `knowledge_item.import_document`. The request may take up to 2 minutes. Rate limited (upload class). 409 `division_archived` when the division is archived.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: division_id
+          in: query
+          required: true
+          description: The owning division.
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: file_name
+          in: query
+          required: true
+          description: "Name of the uploaded file, used for the title."
+          schema:
+            type: string
+            maxLength: 1000
+      requestBody:
+        description: "The .docx/.docm file bytes."
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+              maxLength: 52428800
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /knowledge/{knowledge_id}:
     parameters:
       - $ref: "#/components/parameters/KnowledgeId"
@@ -5753,8 +5858,8 @@ paths:
       operationId: getKnowledge
       tags:
         - Knowledge
-      summary: Get a knowledge item with its raw Markdown body
-      description: Not readable (see `listKnowledge`) → 404. The body is raw Markdown text, never HTML; the web renders it with a safe Markdown renderer (no raw HTML).
+      summary: Get a knowledge item
+      description: Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
       responses:
         "200":
           description: OK.
@@ -5786,7 +5891,7 @@ paths:
       tags:
         - Knowledge
       summary: Update a knowledge item
-      description: "Author, supervisors of the owning division, managers and admins (403 otherwise; 404 when not readable). `shares`, when present, replaces the whole share list. The owning division cannot change. Request body limit 192 KiB (413). Audited without the body. 409 `division_archived` when the division of the target is archived."
+      description: "Author, supervisors of the owning division, managers and admins (403 otherwise; 404 when not readable). `shares`, when present, replaces the whole share list. The owning division cannot change. Request body limit 64 KiB (413). Audited. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -5872,11 +5977,11 @@ paths:
       operationId: getKnowledgeDocument
       tags:
         - Knowledge
-      summary: Download the knowledge item's .docx document
-      description: "Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`. The download serves the version that was current when the request started (`KnowledgeDocument.version_id`); a new upload or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`."
+      summary: Download the knowledge item as a Word file
+      description: "Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` and `working_copy` are null). A .docx generated on each request from the content shown (the working copy when there is one, else the current version) with its pictures and comments; its size and hash are not those of `KnowledgeDocument`. A generated file above 52428800 bytes (50 MiB) → 409 `document_export_too_large`. The Word file an imported version was made from is at `getKnowledgeDocumentVersionOriginal`. Headers: `Content-Disposition: attachment` (file name from the title, `.docx`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `getKnowledge`). The body is streamed with `Content-Length`. A save, import or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`."
       responses:
         "200":
-          description: The stored document.
+          description: The generated Word file.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/X-Request-Id"
@@ -5892,11 +5997,103 @@ paths:
                 type: string
                 format: binary
                 maxLength: 52428800
-            application/vnd.ms-word.document.macroEnabled.12:
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    put:
+      operationId: putKnowledgeDocument
+      tags:
+        - Knowledge
+      summary: Import a Word file into the knowledge item
+      description: |-
+        Converts an uploaded Word file to the document of the item and adds it as a new version, which becomes current. Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable; checked before the body is read). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` once and returns the new `ETag`. The first save or import on an item still at version 1 without a document also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: `If-Match` rejects a duplicate retry with 412 (reload, compare `document.conversion.original.sha256`).
+        Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm; macros are never run) and `application/octet-stream`. Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
+        Limits: at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`; a valid file that cannot be converted within the limits of `putKnowledgeDocumentContent`, or whose XML is too large to convert → 422 `document_not_convertible`. Nothing is stored when any step fails.
+        The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
+        409 `division_archived` when the division of the target is archived.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        description: "The .docx/.docm file bytes."
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+            schema:
+              type: string
+              format: binary
+              maxLength: 52428800
+      responses:
+        "200":
+          description: Imported; the updated item.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
               schema:
-                type: string
-                format: binary
-                maxLength: 52428800
+                $ref: "#/components/schemas/KnowledgeDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/document/content:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+    get:
+      operationId: getKnowledgeDocumentContent
+      tags:
+        - Knowledge
+      summary: Content of the document for the editor
+      description: "Same visibility as `getKnowledge` (not readable → 404). Returns the content shown: the working copy when there is one, else the current version, with the item's `ETag` (same version as `getKnowledge`; use it for `putKnowledgeDocumentContent`). An item without any content yet → 404 `not_found` (`KnowledgeDetail.document` and `working_copy` are null; the editor starts empty). When the stored content of a working copy is missing, the last version is returned instead (an empty document when there is none) and the server logs it; the next save replaces the working copy. Pictures are names only; their bytes are at `getKnowledgeDocumentMedia`. At most 33554432 bytes (32 MiB) of content. Not audited (read). Rate limited (default class)."
+      responses:
+        "200":
+          description: The content.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocumentContent"
         "400":
           $ref: "#/components/responses/InvalidCursor"
         "401":
@@ -5912,34 +6109,31 @@ paths:
         "503":
           $ref: "#/components/responses/Timeout"
     put:
-      operationId: putKnowledgeDocument
+      operationId: putKnowledgeDocumentContent
       tags:
         - Knowledge
-      summary: Upload or replace the knowledge item's .docx document
+      summary: Save the content of the document
       description: |-
-        Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` (one version for metadata and document) and returns the new `ETag`. Every successful upload adds a new immutable document version (`KnowledgeDocument.version_id`/`version_number`, history at `listKnowledgeDocumentVersions`); earlier versions are kept and can be restored with `restoreKnowledgeDocumentVersion`. The first upload on an item still at version 1 without a document (create, then upload) also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: PUT is idempotent and `If-Match` rejects a duplicate retry with 412 (reload, compare `document.sha256`).
-        Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm, stored as is; macros are never run) and `application/octet-stream`. The stored media type follows the package's main part (`[Content_Types].xml`) when it declares one, so a macro-enabled package is stored and served as `.docm` whatever the declared type; otherwise the declared type is kept (`application/octet-stream` → `.docx`). Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
-        Limits (lenient validation, owner directive 2026-12-13): at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`. Large images, many entries, macros and unknown parts are accepted.
-        After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type, extraction status and the new document version id/number only, never the content. Rate limited (429).
-        409 `division_archived` when the division of the target is archived.
+        Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`); the item `version` increments and the response has the new `ETag`. Every save without `autosave` adds an immutable version (`listKnowledgeDocumentVersions`). No `Idempotency-Key`: a duplicate retry is rejected with 412 (reload, compare `document.sha256` or `working_copy.sha256`).
+        Body: the document itself (`KnowledgeCanvasContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. Only listed element types and properties are accepted: at most 200000 elements, 5000000 characters, 8 nesting levels, 5000 rows and 63 columns per table, 2000 notes, 1000 different pictures and 2000 different comment groups; a table row covers at most 63 columns, counting spans and cells merged from above, and a document has at most 200000 cells covered from above; no `null` in a list; no control characters in text except tab, line feed, vertical tab, form feed and carriage return; names such as `__proto__` and `constructor` are not allowed as note ids; link addresses follow the rule of the reading view. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
+        The bytes received are stored; the server extracts search text and `reading` from them. The groups in the text decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256, extraction status and version id/number only, never the content. The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
+        409 `division_archived` when the owning division is archived.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
         - name: autosave
           in: query
           required: false
-          description: "`true` stores the file as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: the working copy is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. A file identical to the working copy (same SHA-256) changes nothing. When the working copy is older than 30 minutes it first becomes a version (a new editing session). Audited as `knowledge_item.autosave_document`. A save without `autosave` first keeps any working copy as a version, then adds the uploaded file as a version."
+          description: "`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version."
           schema:
             type: boolean
             default: false
       requestBody:
-        description: "The .docx/.docm file bytes."
+        description: "The document."
         required: true
         content:
-          application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+          application/json:
             schema:
-              type: string
-              format: binary
-              maxLength: 52428800
+              $ref: "#/components/schemas/KnowledgeCanvasContent"
       responses:
         "200":
           description: Stored; the updated item.
@@ -5978,34 +6172,76 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/document/media:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+    post:
+      operationId: addKnowledgeDocumentMedia
+      tags:
+        - Knowledge
+      summary: Add a picture to the document
+      description: "Same permission as `putKnowledgeDocumentContent`. Requires `Idempotency-Key` (its fingerprint includes the file bytes); no `If-Match`: the item `version` does not change, the picture is part of the document once saved content names it. Body: the raw picture bytes (not multipart), any `Content-Type`. The type is taken from the bytes: PNG, JPEG, GIF or WebP, anything else (also an empty body) → 415 `file_type_not_allowed`. At most 20971520 bytes (20 MiB) → 413. The name is the first 32 hex characters of the SHA-256 plus the extension, so the same picture added again returns the same name and stores nothing. At most 2000 pictures and 1073741824 bytes (1 GiB) per item → 409 `document_media_limit_reached`. Also before the first save. 409 `division_archived` when the owning division is archived. Pictures are kept as long as the item, because earlier versions may show them. Audited as `knowledge_item.add_document_media` with name, size, media type and SHA-256. The request may take up to 2 minutes. Rate limited (upload class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The picture bytes."
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 20971520
+      responses:
+        "201":
+          description: Stored, or already stored for this item.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocumentMedia"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /knowledge/{knowledge_id}/document/media/{name}:
     parameters:
       - $ref: "#/components/parameters/KnowledgeId"
       - name: name
         in: path
         required: true
-        description: "`KnowledgeReadingImage.name`: a file of `word/media/` that the document body references as a picture. Strictly validated (letters, digits, `.`, `_`, `-`; no path separators or traversal); anything else, an unreferenced entry or an entry that is not PNG/JPEG/GIF/WebP → 404."
+        description: "`KnowledgeReadingImage.name`, or the picture name used in the content: 32 lowercase hex characters plus `.png`, `.jpg`, `.gif` or `.webp`. Anything else → 404."
         schema:
           type: string
-          minLength: 1
-          maxLength: 128
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$
+          minLength: 36
+          maxLength: 37
+          pattern: ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
     get:
       operationId: getKnowledgeDocumentMedia
       tags:
         - Knowledge
       summary: Picture of the knowledge item's document (reading view)
-      description: "Returns one picture of the stored document for `KnowledgeReadingImage.src`. A missing or malformed `v` → 400 `invalid_parameter`. Otherwise same visibility as `getKnowledge`: not readable, deleted, another tenant's item, no document, a well-formed `v` not matching the current document, or `name` not a referenced PNG/JPEG/GIF/WebP picture → 404 `not_found` (one indistinguishable answer). `Content-Type` is taken from the bytes (signature sniffing), never from the file extension; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the URL carries the document fingerprint `v`; a new document gives new URLs). At most 20 MiB of the entry is read (larger → 404). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class)."
-      parameters:
-        - name: v
-          in: query
-          required: true
-          description: "Document fingerprint from `src`: the first 16 lowercase hex characters of `KnowledgeDocument.sha256`. Missing or not matching the pattern → 400 `invalid_parameter` (field `v`); well-formed but not the current document → 404."
-          schema:
-            type: string
-            minLength: 16
-            maxLength: 16
-            pattern: ^[0-9a-f]{16}$
+      description: "Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class)."
       responses:
         "200":
           description: The picture bytes.
@@ -6065,7 +6301,7 @@ paths:
       tags:
         - Knowledge
       summary: Comments in the knowledge item's document
-      description: "Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments come from the content shown (the working copy when there is one, else the current document version), extracted from `word/comments.xml` and `word/commentsExtended.xml` when the document is saved: at most 500 per document, `text` cut to 500 characters, `author` to 100, `anchor_text` to 160. Document order of `comments.xml`; replies are separate items with `parent_id`. A reply counts as resolved when its thread is. An item without a document, or a document without comments, returns an empty list. Cursor pagination in both directions; a cursor issued for another item, another `resolved` value, or content that has since been saved again → 400 `invalid_cursor`. Not audited (read). Rate limited (default class)."
+      description: "Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments are records of the item, added with `createKnowledgeComment` and `createKnowledgeCommentReply` or taken over from an imported Word file; oldest first (`created_at`, then `id`), at most 500 per item, replies included (separate items with `parent_id`). A reply counts as resolved when its thread is. They belong to the item, not to a version: a comment whose `group_id` is not in the content shown (after a restore, an import or when its text was removed) stays in the list with `detached: true`. An item without comments returns an empty list. Cursor pagination in both directions; a cursor issued for another item or another `resolved` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class)."
       parameters:
         - name: resolved
           in: query
@@ -6099,6 +6335,278 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createKnowledgeComment
+      tags:
+        - Knowledge
+      summary: Comment on a passage of the document
+      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Starts a thread on the passage marked with `group_id` in the content. The author is the session user. The group does not have to be in saved content yet: until a save contains it the comment is `detached`. A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The comment."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeCommentCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+      - $ref: "#/components/parameters/CommentId"
+    patch:
+      operationId: updateKnowledgeComment
+      tags:
+        - Knowledge
+      summary: Edit the text of my comment
+      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class)."
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        description: "The new text."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeCommentText"
+      responses:
+        "200":
+          description: The updated comment.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    delete:
+      operationId: deleteKnowledgeComment
+      tags:
+        - Knowledge
+      summary: Delete a comment or a thread
+      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Anyone who may edit the document may delete any comment. Deleting the first comment of a thread deletes its replies. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class)."
+      parameters:
+        - $ref: "#/components/parameters/IfMatchOptional"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/comments/{comment_id}/replies:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+      - $ref: "#/components/parameters/CommentId"
+    post:
+      operationId: createKnowledgeCommentReply
+      tags:
+        - Knowledge
+      summary: Reply to a comment
+      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The reply."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeCommentText"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/comments/{comment_id}/resolve:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+      - $ref: "#/components/parameters/CommentId"
+    post:
+      operationId: resolveKnowledgeComment
+      tags:
+        - Knowledge
+      summary: Mark a thread as resolved
+      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The thread's first comment.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/comments/{comment_id}/reopen:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+      - $ref: "#/components/parameters/CommentId"
+    post:
+      operationId: reopenKnowledgeComment
+      tags:
+        - Knowledge
+      summary: Reopen a resolved thread
+      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The thread's first comment.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /knowledge/{knowledge_id}/document/versions:
     parameters:
       - $ref: "#/components/parameters/KnowledgeId"
@@ -6107,7 +6615,7 @@ paths:
       tags:
         - Knowledge
       summary: Version history of the knowledge item's document
-      description: "Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version; versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class)."
+      description: "Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class)."
       parameters:
         - name: named
           in: query
@@ -6148,7 +6656,7 @@ paths:
         - Knowledge
       summary: Keep the working copy as a version, optionally named
       description: |-
-        Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key` and `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`).
+        Same permission as `putKnowledgeDocumentContent`. Requires `Idempotency-Key` and `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`).
         Moves the working copy (`KnowledgeDetail.working_copy`) into a new version with the optional `name`; the working copy is removed. Without a working copy, a `name` adds a named copy of the current version; without both → 409 `nothing_to_version`. Increments the item `version`. Audited (`knowledge_item.create_document_version`, no content).
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -6207,7 +6715,7 @@ paths:
       tags:
         - Knowledge
       summary: One document version with its reading view
-      description: "Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`, null when its extraction failed); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. The bytes are at `getKnowledgeDocumentVersionFile`. Not audited (read). Rate limited (default class)."
+      description: "Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class)."
       responses:
         "200":
           description: OK.
@@ -6240,11 +6748,53 @@ paths:
       operationId: getKnowledgeDocumentVersionFile
       tags:
         - Knowledge
-      summary: Download one version of the knowledge item's document
-      description: "Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The bytes of that version exactly as stored, with its media type (`KnowledgeDocumentVersion.media_type`), `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`; a version never changes, so a new upload during the download does not affect it. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`."
+      summary: Download one document version as a Word file
+      description: "Same visibility and 404 rules as `getKnowledgeDocumentVersion`. A .docx generated on each request from that version with its pictures and the comments whose group it contains; above 52428800 bytes → 409 `document_export_too_large`. The Word file an imported version was made from is at `getKnowledgeDocumentVersionOriginal`. Headers: `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`."
       responses:
         "200":
-          description: The stored bytes of this version.
+          description: The Word file of this version.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDispositionAttachment"
+            X-Content-Type-Options:
+              $ref: "#/components/headers/XContentTypeOptions"
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+                maxLength: 52428800
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/document/versions/{version_id}/original:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+      - $ref: "#/components/parameters/KnowledgeDocumentVersionId"
+    get:
+      operationId: getKnowledgeDocumentVersionOriginal
+      tags:
+        - Knowledge
+      summary: Download the Word file a version was imported from
+      description: "The uploaded file byte for byte, as described by `KnowledgeDocumentVersion.conversion.original`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`; a version without `conversion` → 404 `not_found`. The file is only an attachment of the version: it cannot be opened, restored or converted again (import it with `putKnowledgeDocument` for that). Headers: `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`. Not audited (read). Rate limited like `getKnowledgeDocument`."
+      responses:
+        "200":
+          description: The original Word file.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/X-Request-Id"
@@ -6277,6 +6827,40 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /knowledge/{knowledge_id}/document/versions/{version_id}/content:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeId"
+      - $ref: "#/components/parameters/KnowledgeDocumentVersionId"
+    get:
+      operationId: getKnowledgeDocumentVersionContent
+      tags:
+        - Knowledge
+      summary: Content of one document version for the editor
+      description: "Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The content of that version as stored. Pictures are at `getKnowledgeDocumentVersionMedia`. Comments belong to the item (`listKnowledgeComments`); a group in this content without a comment there is only a mark and can be ignored. No `ETag` (versions are immutable). Not audited (read). Rate limited (default class)."
+      responses:
+        "200":
+          description: The content of this version.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocumentContent"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}:
     parameters:
       - $ref: "#/components/parameters/KnowledgeId"
@@ -6284,18 +6868,18 @@ paths:
       - name: name
         in: path
         required: true
-        description: "`KnowledgeReadingImage.name` from the reading view of this version. Same validation as in `getKnowledgeDocumentMedia`; anything else, an unreferenced entry or an entry that is not PNG/JPEG/GIF/WebP → 404."
+        description: "`KnowledgeReadingImage.name` from the reading view of this version, or a picture name from `getKnowledgeDocumentVersionContent`. Same rule as in `getKnowledgeDocumentMedia`."
         schema:
           type: string
-          minLength: 1
-          maxLength: 128
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$
+          minLength: 36
+          maxLength: 37
+          pattern: ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
     get:
       operationId: getKnowledgeDocumentVersionMedia
       tags:
         - Knowledge
       summary: Picture of one document version (reading view of that version)
-      description: "Returns one picture of that version for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not referenced as a PNG/JPEG/GIF/WebP picture by that version's reading view → 404 `not_found` (one indistinguishable answer). No `v` parameter: a version never changes. Otherwise identical to `getKnowledgeDocumentMedia`: `Content-Type` from signature sniffing, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, max-age=86400`, at most 20 MiB of the entry (larger → 404), the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class)."
+      description: "Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class)."
       responses:
         "200":
           description: The picture bytes.
@@ -6357,8 +6941,8 @@ paths:
         - Knowledge
       summary: Restore an earlier document version as the new current version
       description: |-
-        Same permission as `putKnowledgeDocument` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
-        Adds a new version whose bytes, media type, SHA-256, extraction status, reading view and search text are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. Earlier versions are kept unchanged. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like an upload and returns the updated item with its new `ETag`.
+        Same permission as `putKnowledgeDocumentContent` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
+        Adds a new version whose bytes, SHA-256, extraction status, reading view, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose group is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
         Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -6406,8 +6990,8 @@ paths:
         - Knowledge
       summary: End an editing session
       description: |-
-        Called when the editor closes. Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key`; no `If-Match` and no body.
-        A draft of the caller without any content (no document, no working copy, no Markdown body) that is not KPI evidence is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
+        Called when the editor closes. Same permission as `putKnowledgeDocumentContent`. Requires `Idempotency-Key`; no `If-Match` and no body.
+        A draft of the caller without any content (no document, no working copy) that is not KPI evidence is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -6446,7 +7030,7 @@ paths:
       tags:
         - Knowledge
       summary: Activity of a knowledge item
-      description: "Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`."
+      description: "Events of the knowledge item (create, edits, publish, versions, imports, restores, comments). Autosaves and added pictures are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`."
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/ActivityLimit"
@@ -7075,7 +7659,7 @@ paths:
         Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
         Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
         Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
-        Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
+        Archived divisions are left out of the rows, risk counts and top lists; `getDashboardDivision` still reports an archived division.
       parameters:
         - $ref: "#/components/parameters/DashboardYear"
       responses:
@@ -7821,7 +8405,7 @@ components:
       name: If-Match
       in: header
       required: false
-      description: Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.
+      description: Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
       schema:
         type: string
         maxLength: 64
@@ -8291,7 +8875,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Conflict:
-      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task that is not a sub-task is not done or rejected), `pin_limit_reached` (the caller already has 100 pins in the division), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), `task_prefix_taken` (another division of the organization already uses that task prefix), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
+      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `document_export_too_large` (the generated Word file would exceed 50 MiB), `document_media_limit_reached` (the document already has 2000 pictures or 1 GiB of pictures), `comment_limit_reached` (the document already has 500 comments), `comment_group_taken` (the passage already has a comment thread), `nothing_to_version` (no saved content to keep as a version), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task that is not a sub-task is not done or rejected), `pin_limit_reached` (the caller already has 100 pins in the division), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), `task_prefix_taken` (another division of the organization already uses that task prefix), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -8335,7 +8919,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     PayloadTooLarge:
-      description: "Request body exceeds the route limit (JSON routes: their documented limit; `PUT /knowledge/{knowledge_id}/document`: 50 MiB; Excel import: 10 MiB; file uploads: `PALEMO_UPLOAD_MAX_BYTES`, default 25 MiB). Code `payload_too_large`."
+      description: "Request body exceeds the route limit (JSON routes: their documented limit; `PUT /knowledge/{knowledge_id}/document` and `POST /knowledge/import`: 50 MiB; `PUT /knowledge/{knowledge_id}/document/content`: 32 MiB; `POST /knowledge/{knowledge_id}/document/media`: 20 MiB; Excel import: 10 MiB; file uploads: `PALEMO_UPLOAD_MAX_BYTES`, default 25 MiB). Code `payload_too_large`."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -8344,7 +8928,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     UnsupportedMediaType:
-      description: "Content-Type must be `application/json` (for `PUT /knowledge/{knowledge_id}/document`: a .docx/.docm media type or `application/octet-stream`; for the Excel import: the .xlsx media type or `application/octet-stream`). Code `unsupported_media_type`. File uploads (`createTaskAttachment`, `createKpiCheckinEvidenceFile`) accept any `Content-Type` and answer 415 `file_type_not_allowed` when the content or extension is not an accepted type."
+      description: "Content-Type must be `application/json` (for `PUT /knowledge/{knowledge_id}/document`: a .docx/.docm media type or `application/octet-stream`; for the Excel import: the .xlsx media type or `application/octet-stream`). Code `unsupported_media_type`. File uploads (`createTaskAttachment`, `createKpiCheckinEvidenceFile`, `addKnowledgeDocumentMedia`) accept any `Content-Type` and answer 415 `file_type_not_allowed` when the content or extension is not an accepted type."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -8353,7 +8937,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     UnprocessableEntity:
-      description: "Validation failed (`errors[]` lists fields) or business rule violated. Codes e.g. `validation_failed`, `idempotency_key_reused`, `kpi_weights_not_100`, `task_parent_conflict`, `review_notes_required`, `no_eligible_reviewer` (nobody may review the task; designate a reviewer or assign a division supervisor), `subtask_depth_exceeded` (sub-tasks are one level deep: the parent is a sub-task, or the task has sub-tasks), `subtask_cycle` (a task cannot be its own parent), `subtask_context_locked` (a sub-task always has the KPI and project of its parent), `subtask_parent_archived` (an archived task cannot become a parent), `pin_subtask_not_allowed` (sub-tasks cannot be pinned), `unfollow_pic_not_allowed` (a PIC of the task cannot use unfollow-archive), `undo_expired` (the undo token is older than 60 seconds), `board_neighbor_invalid` (a neighbouring card of a move is unknown or out of order), `label_filter_too_broad` (the label is on more than 1000 tasks; filter the board or add a search), `cannot_modify_self`, `last_admin` (the change would leave the organization without an active admin), `document_invalid` (uploaded document is not a readable ZIP package), `document_unsafe` (uploaded document declares a DTD/entities, its uncompressed size exceeds 500 MiB or it has more than 100000 entries)."
+      description: "Validation failed (`errors[]` lists fields) or business rule violated. Codes e.g. `validation_failed`, `idempotency_key_reused`, `kpi_weights_not_100`, `task_parent_conflict`, `review_notes_required`, `no_eligible_reviewer` (nobody may review the task; designate a reviewer or assign a division supervisor), `subtask_depth_exceeded` (sub-tasks are one level deep: the parent is a sub-task, or the task has sub-tasks), `subtask_cycle` (a task cannot be its own parent), `subtask_context_locked` (a sub-task always has the KPI and project of its parent), `subtask_parent_archived` (an archived task cannot become a parent), `pin_subtask_not_allowed` (sub-tasks cannot be pinned), `unfollow_pic_not_allowed` (a PIC of the task cannot use unfollow-archive), `undo_expired` (the undo token is older than 60 seconds), `board_neighbor_invalid` (a neighbouring card of a move is unknown or out of order), `label_filter_too_broad` (the label is on more than 1000 tasks; filter the board or add a search), `cannot_modify_self`, `last_admin` (the change would leave the organization without an active admin), `document_invalid` (uploaded document is not a readable ZIP package), `document_unsafe` (uploaded document declares a DTD/entities, its uncompressed size exceeds 500 MiB or it has more than 100000 entries), `document_not_convertible` (the uploaded Word file cannot be converted), `document_content_rejected` (saved content has an element, property or size that is not allowed; the content is never repeated), `document_media_unknown` (saved content names a picture that is not stored for the document)."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -8547,7 +9131,7 @@ components:
         - at_risk
         - late
         - not_measured
-      description: "Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as \"Dipantau\" (monitored) from the flag, not from this value. KPIs with `actual_source_v2` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged."
+      description: "Risk of an objective or KPI (period = its year; organization time zone): past December 31 and achievement < 100 (a null achievement counts as 0) → `late`; otherwise a null achievement (objective without KPIs or without any KPI that has an actual; KPI without an actual) → `not_measured`; otherwise achievement % < year-elapsed % − 10 points → `at_risk`; otherwise `on_track`. Unmeasured items are never `at_risk`. Projects have no `not_measured` (they use `Risk`). Clients should treat unknown future values as neutral. Monitoring KPIs (`Kpi.monitoring` = true: no target or `tracking_only`) are always `not_measured` and never `late`; show them as \"Dipantau\" (monitored) from the flag, not from this value. KPIs with `actual_source` = `checkins` compare their achievement with the expected percent of their aggregation (`sum`: completed periods ÷ periods × 100, stepped; `average`/`latest`: 100) instead of the year-elapsed percent; the tolerance and the late rule are unchanged."
     TimeZone:
       type: string
       minLength: 1
@@ -8574,33 +9158,17 @@ components:
     KpiActualSource:
       type: string
       enum:
-        - manual
-        - tasks_done
-        - tasks_done_percent
-      description: "`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`."
-    KpiActualSourceInput:
-      type: string
-      enum:
-        - manual
-        - tasks_done
-        - tasks_done_percent
         - checkins
-      description: "Request values of `actual_source` (`KpiActualSource` plus `checkins`). `checkins`: the actual is derived from the KPI's periodic check-ins (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins); `actual` is then read-only (422 `kpi_actual_read_only`)."
-    KpiActualSourceV2:
-      type: string
-      enum:
-        - manual
         - tasks_done
         - tasks_done_percent
-        - checkins
-      description: "Full actual source of a KPI (response): as `KpiActualSource` plus `checkins` (actual derived from check-ins, see `KpiActualSourceInput`)."
+      description: "Where a KPI's `actual` comes from; always computed on read and never written directly. `checkins`: the KPI's period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective's year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`."
     KpiFrequency:
       type: string
       enum:
         - monthly
         - quarterly
         - yearly
-      description: "Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display."
+      description: "Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display."
     KpiAggregation:
       type: string
       enum:
@@ -8914,24 +9482,20 @@ components:
         - can_give_feedback
         - can_create_tasks
         - can_edit
-        - can_update_actual
         - can_delete
       properties:
         can_edit:
           type: boolean
-          description: "`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only)."
-        can_update_actual:
-          type: boolean
-          description: "`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI's PIC; always false unless `actual_source` is `manual`."
+          description: "`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only)."
         can_delete:
           type: boolean
           description: "`DELETE /kpis/{id}`."
         can_checkin:
           type: boolean
-          description: "`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI's PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`."
+          description: "`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI's PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`."
         can_give_feedback:
           type: boolean
-          description: "`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`."
+          description: "`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`."
         can_create_tasks:
           type: boolean
           description: "`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI's division, manager, admin (past year: admin only). It does not include changing the target or the actual."
@@ -9303,6 +9867,7 @@ components:
     MissionSummaryItem:
       type: object
       required:
+        - kpi_count
         - measured_kpi_count
         - scored_kpi_count
         - mission
@@ -9328,6 +9893,12 @@ components:
           description: "Average achievement (percent, 1 decimal) of those objectives that have one; null when none does. Uses the capped objective achievement (each KPI contributes at most 120, see `Objective.achievement`)."
         objective_risk:
           $ref: "#/components/schemas/RiskCounts"
+        kpi_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "All non-deleted KPIs of the objectives counted in `objective_count`, monitoring KPIs included. Summed over the items it equals the number of KPIs `GET /kpis?division_id=&year=` lists without other filters."
         measured_kpi_count:
           type: integer
           format: int32
@@ -9710,7 +10281,6 @@ components:
       required:
         - trend
         - last_checkin_period
-        - actual_source_v2
         - frequency
         - aggregation
         - tracking_only
@@ -9793,7 +10363,7 @@ components:
           items:
             $ref: "#/components/schemas/TaskAssignee"
           maxItems: 10
-          description: All PICs of the KPI, primary first. Every PIC may update the actual value and check in.
+          description: All PICs of the KPI, primary first. Every PIC may check in.
         pic_id:
           type:
             - string
@@ -9807,9 +10377,6 @@ components:
             - $ref: "#/components/schemas/UserSummary"
             - type: "null"
           description: Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.
-        actual_source_v2:
-          $ref: "#/components/schemas/KpiActualSourceV2"
-          description: "Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`."
         frequency:
           $ref: "#/components/schemas/KpiFrequency"
         aggregation:
@@ -9845,23 +10412,23 @@ components:
           description: "When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For \"KPIs updated this month\"."
         checkin_due:
           type: boolean
-          description: "Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due."
+          description: "Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due."
         checkin_overdue:
           type: boolean
-          description: "Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered)."
+          description: "Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered)."
         needs_checkin:
           type: boolean
-          description: "`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in)."
+          description: "`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in)."
         last_checkin_period:
           oneOf:
             - $ref: "#/components/schemas/KpiPeriod"
             - type: "null"
-          description: "Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`."
+          description: "Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`."
         trend:
           oneOf:
             - $ref: "#/components/schemas/KpiTrend"
             - type: "null"
-          description: "Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request)."
+          description: "Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request)."
     Objective:
       type: object
       required:
@@ -10222,7 +10789,6 @@ components:
       required:
         - trend
         - last_checkin_period
-        - actual_source_v2
         - frequency
         - aggregation
         - tracking_only
@@ -10238,6 +10804,7 @@ components:
         - current_period
         - missing_checkin_count
         - checkin_tracked_from
+        - periods_to_fill
         - due_period_start
         - risk_status
         - id
@@ -10303,13 +10870,13 @@ components:
           items:
             $ref: "#/components/schemas/TaskAssignee"
           maxItems: 10
-          description: All PICs of the KPI, primary first. Every PIC may update the actual value and check in.
+          description: All PICs of the KPI, primary first. Every PIC may check in.
         pic_id:
           type:
             - string
             - "null"
           format: uuid
-          description: Person in charge; may update `actual` when `actual_source` is `manual`.
+          description: Person in charge (the first of `pics`).
         pic:
           oneOf:
             - $ref: "#/components/schemas/UserSummary"
@@ -10323,7 +10890,7 @@ components:
           format: double
           minimum: -1000000000000
           maximum: 1000000000000
-          description: "Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective's year, null without check-ins)."
+          description: "Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks."
         achievement:
           type:
             - number
@@ -10373,9 +10940,6 @@ components:
         permissions:
           $ref: "#/components/schemas/KpiPermissions"
           description: Display hints for the caller.
-        actual_source_v2:
-          $ref: "#/components/schemas/KpiActualSourceV2"
-          description: "Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`."
         frequency:
           $ref: "#/components/schemas/KpiFrequency"
         aggregation:
@@ -10385,7 +10949,7 @@ components:
           description: "Set by the user: the KPI is only monitored (no achievement scoring, no weight)."
         evidence_required:
           type: boolean
-          description: "Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`."
+          description: "Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`."
         monitoring:
           type: boolean
           description: "True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: \"Dipantau\"."
@@ -10414,13 +10978,13 @@ components:
           description: "When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For \"KPIs updated this month\"."
         checkin_due:
           type: boolean
-          description: "Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due."
+          description: "Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due."
         checkin_overdue:
           type: boolean
-          description: "Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered)."
+          description: "Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered)."
         needs_checkin:
           type: boolean
-          description: "`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in)."
+          description: "`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in)."
         definition:
           type:
             - string
@@ -10452,6 +11016,12 @@ components:
           format: date
           maxLength: 10
           description: "The period to fill now (`period_start` for `POST /kpis/{kpi_id}/checkins`): the earliest overdue period without a check-in when `checkin_overdue`, else the period in its check-in window when `checkin_due` (the current period, or the previous one during the 6 days after it ended), else null."
+        periods_to_fill:
+          type: array
+          items:
+            $ref: "#/components/schemas/KpiPeriodToFill"
+          maxItems: 12
+          description: "Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`."
         periods:
           type: array
           items:
@@ -10462,12 +11032,12 @@ components:
           oneOf:
             - $ref: "#/components/schemas/KpiPeriod"
             - type: "null"
-          description: "Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`."
+          description: "Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`."
         trend:
           oneOf:
             - $ref: "#/components/schemas/KpiTrend"
             - type: "null"
-          description: "Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request)."
+          description: "Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request)."
     KpiCreate:
       type: object
       additionalProperties: false
@@ -10520,15 +11090,7 @@ components:
           maxLength: 36
           description: Must be an active member of the objective's division (422 `pic_not_in_division`).
         actual_source:
-          $ref: "#/components/schemas/KpiActualSourceInput"
-        actual:
-          type:
-            - number
-            - "null"
-          format: double
-          minimum: -1000000000000
-          maximum: 1000000000000
-          description: Only allowed when `actual_source` is `manual` (422 `kpi_actual_read_only`).
+          $ref: "#/components/schemas/KpiActualSource"
         definition:
           type:
             - string
@@ -10592,15 +11154,7 @@ components:
           format: uuid
           maxLength: 36
         actual_source:
-          $ref: "#/components/schemas/KpiActualSourceInput"
-        actual:
-          type:
-            - number
-            - "null"
-          format: double
-          minimum: -1000000000000
-          maximum: 1000000000000
-          description: Writable only when the (resulting) `actual_source` is `manual` (422 `kpi_actual_read_only`). The KPI PIC may change only this field.
+          $ref: "#/components/schemas/KpiActualSource"
         definition:
           type:
             - string
@@ -10617,6 +11171,18 @@ components:
         evidence_required:
           type: boolean
           description: "Every period actual needs at least one evidence item. Existing actuals without evidence are kept; changing them needs evidence first. Omitted = unchanged."
+    KpiPeriodToFill:
+      type: object
+      description: "One period of a check-in KPI that has no value yet and is due or overdue."
+      required:
+        - period
+        - overdue
+      properties:
+        period:
+          $ref: "#/components/schemas/KpiPeriod"
+        overdue:
+          type: boolean
+          description: "The period ended at least 7 days ago (same rule as `Kpi.checkin_overdue`)."
     KpiPeriod:
       type: object
       description: "One check-in period of a KPI's objective year."
@@ -10655,12 +11221,16 @@ components:
         - checkin
         - expected
         - actual_to_date
+        - can_checkin
       properties:
         period:
           $ref: "#/components/schemas/KpiPeriod"
         completed:
           type: boolean
           description: "The period has ended (end < today, organization time zone)."
+        can_checkin:
+          type: boolean
+          description: "The caller may fill, change or delete this period's check-in and its evidence: `KpiPermissions.can_checkin` for this period, including the year closing. Does not consider whether the period has started."
         checkin:
           oneOf:
             - $ref: "#/components/schemas/KpiCheckin"
@@ -10826,6 +11396,10 @@ components:
             - "null"
           maxLength: 1000
           description: "Optional; trimmed, empty → null. Replaces the stored note when the period already has a check-in."
+        create_only:
+          type: boolean
+          default: false
+          description: "`true`: never replace. When the period already has a check-in the request is rejected with 409 `checkin_exists` and nothing is stored."
         evidence:
           type: array
           maxItems: 10
@@ -10900,7 +11474,7 @@ components:
         code:
           type: string
           maxLength: 64
-          description: "e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a \"KPI Utama\" row matches a \"KPI Detail\" row that has an error), `kpi_matched_by_words` (warning: a \"KPI Utama\" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`."
+          description: "e.g. `required`, `invalid_number`, `invalid_value` (Arah/Frekuensi/Agregasi), `too_long`, `duplicate_key`, `unknown_objective`, `unknown_mission`, `unknown_kpi`, `target_equals_baseline`, `direction_mismatch`, `kpi_limit_reached`, `out_of_range`, `sheet_missing`, `header_missing`, `too_many_rows`, `pic_not_found` (warning), `percent_scaled` (warning), `year_mismatch` (warning), `actual_not_imported` (warning: a monthly or quarterly KPI has a number in \"Aktual\" but no period values in \"KPI Utama\"; the number is not stored. For a yearly KPI the number is imported as the actual of the year), `actual_differs_from_months` (warning: a yearly KPI has a number in \"Aktual\" that differs from its value in \"KPI Utama\"; the value in \"KPI Utama\" is used), `kpi_frequency_locked` (KPI has check-ins in another frequency), `weights_not_100` (the Bobot of an objective's scored KPIs do not total 100), `unknown_kpi` (a \"KPI Utama\" row matches a \"KPI Detail\" row that has an error), `kpi_matched_by_words` (warning: a \"KPI Utama\" row was matched to a KPI by the words of its name), `weights_ignored` (warning: Bobot given for only some scored KPIs of the objective), `sheet_missing` (warning when only some of the three sheets exist; error when none), `division_mismatch` (warning, file-level in `ObjectiveImport.issues`: the division named in the file (`ObjectiveImport.file_division`) differs from the target division; names compared after trimming, collapsing spaces and ignoring case; never blocks the commit), plus the KPI rule codes of `createKpi` (e.g. `kpi_target_equals_baseline`, `kpi_sum_baseline_not_zero`, `not_allowed`). Clients should show unknown codes with `message` and `severity`."
         sheet:
           type:
             - string
@@ -10931,7 +11505,7 @@ components:
             - string
             - "null"
           maxLength: 200
-          description: "The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code."
+          description: "The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file, `actual_not_imported` and `actual_differs_from_months` the number in \"Aktual\" as a plain decimal. Null for every other code."
         message:
           type: string
           maxLength: 500
@@ -11249,6 +11823,7 @@ components:
       type: object
       required:
         - has_tasks
+        - finish_date_passed
         - pics
         - id
         - division_id
@@ -11311,6 +11886,9 @@ components:
         has_tasks:
           type: boolean
           description: "True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`."
+        finish_date_passed:
+          type: boolean
+          description: "True when `finish_date`, or an earlier finish date it replaced, has passed (organization time zone). Moving `finish_date` then no longer changes how the project counts in the division score: an unfinished project stays late, in the year of the date that passed. A date that was already past when it was chosen can still be corrected on the same day."
         tasks_done:
           type: integer
           format: int32
@@ -12668,30 +13246,166 @@ components:
             - "null"
           maxLength: 512
           description: Opaque cursor for the previous page; null on the first page.
-    KnowledgeFormat:
-      type: string
-      enum:
-        - markdown
-        - docx
-      description: "How the item's content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion)."
-    KnowledgeDocumentMediaType:
-      type: string
-      enum:
-        - application/vnd.openxmlformats-officedocument.wordprocessingml.document
-        - application/vnd.ms-word.document.macroEnabled.12
-      description: Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.
+    KnowledgeConversionLoss:
+      type: object
+      description: One kind of change made by a conversion.
+      required:
+        - code
+        - effect
+        - count
+      properties:
+        effect:
+          type: string
+          enum:
+            - changed
+            - lost
+          description: "`changed`: kept in another form; `lost`: left out."
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^[a-z][a-z0-9_]*$
+          description: "What was changed or left out, for example text_box, equation_layout, remote_image, image_format, nested_table, tracked_changes_accepted or field_frozen. `unknown_markup`: text inside markup the converter does not know, kept as plain text. `hidden_text`: text the original did not show, left out. `unread_part`: a part of the original that could not be read. `missing_text`: the text check found characters in the original that are not in the result and that no other code explains. Clients should show a general text for a value they do not know."
+        count:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: "How often it occurred. For `missing_text`: the number of missing characters, without white space."
+    KnowledgeConversion:
+      type: object
+      description: "The Word file an imported version was made from, and what the import changed."
+      required:
+        - original
+        - losses
+      properties:
+        original:
+          $ref: "#/components/schemas/KnowledgeOriginalFile"
+        losses:
+          type: array
+          description: "Empty when nothing was lost."
+          items:
+            $ref: "#/components/schemas/KnowledgeConversionLoss"
+          maxItems: 64
+    KnowledgeOriginalFile:
+      type: object
+      description: "The uploaded Word file, unchanged. Download: `getKnowledgeDocumentVersionOriginal` of the version that has this `conversion`."
+      required:
+        - media_type
+        - size_bytes
+        - sha256
+      properties:
+        media_type:
+          type: string
+          enum:
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+            - application/vnd.ms-word.document.macroEnabled.12
+          description: "Follows the main part of the package when it declares a type, otherwise the declared type of the upload."
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 52428800
+        sha256:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: ^[0-9a-f]{64}$
+          description: Lowercase hex SHA-256 of the file.
+    KnowledgeCanvasContent:
+      type: object
+      additionalProperties: false
+      description: "A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects."
+      x-go-type: jsontext.Value
+      x-go-type-import:
+        path: encoding/json/jsontext
+      required:
+        - version
+        - data
+        - options
+      properties:
+        version:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: ^[0-9A-Za-z.+-]{1,32}$
+          description: Editor version that wrote the content.
+        data:
+          type: object
+          additionalProperties: true
+          description: "Element lists `main`, `header`, `footer` (with first-page and even-page variants), `footnotes` and `endnotes`. A picture element has the stored picture name as `value`; `groupIds` mark commented passages."
+        options:
+          type: object
+          additionalProperties: true
+          description: Page size, margins, default font and header and footer positions.
+    KnowledgeDocumentContent:
+      type: object
+      description: Content for the editor.
+      required:
+        - content
+        - version_id
+        - version_number
+        - conversion
+      properties:
+        content:
+          $ref: "#/components/schemas/KnowledgeCanvasContent"
+        version_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: Version the content is from; null for the working copy.
+        version_number:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: "`number` of that version; null for the working copy."
+        conversion:
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeConversion"
+            - type: "null"
+          description: "Set when this content is the direct result of a Word import, also when it is a restored or named copy of such a version; null for the working copy and for content saved in the editor."
+    KnowledgeDocumentMedia:
+      type: object
+      description: A picture stored for the document.
+      required:
+        - name
+        - media_type
+        - size_bytes
+      properties:
+        name:
+          type: string
+          minLength: 36
+          maxLength: 37
+          pattern: ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
+          description: "Name to use as `value` of the picture element and in `getKnowledgeDocumentMedia`."
+        media_type:
+          type: string
+          enum:
+            - image/png
+            - image/jpeg
+            - image/gif
+            - image/webp
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 20971520
     KnowledgeExtractionStatus:
       type: string
       enum:
         - ok
         - partial
-        - failed
-      description: "Server-side text extraction of the stored document. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits); `failed`: the document is stored but could not be read (search by title only, `reading` null). Clients should treat unknown future values like `failed`."
+      description: "Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits)."
     KnowledgeDocument:
       type: object
-      description: Metadata of the current document version (the bytes are at `GET /knowledge/{id}/document`; earlier versions at `listKnowledgeDocumentVersions`).
+      description: "Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`)."
       required:
-        - media_type
+        - conversion
         - size_bytes
         - sha256
         - updated_at
@@ -12700,13 +13414,16 @@ components:
         - version_id
         - version_number
       properties:
-        media_type:
-          $ref: "#/components/schemas/KnowledgeDocumentMediaType"
+        conversion:
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeConversion"
+            - type: "null"
+          description: "Set when the current version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise."
         size_bytes:
           type: integer
           format: int64
-          minimum: 0
-          maximum: 52428800
+          minimum: 1
+          maximum: 33554432
         sha256:
           type: string
           minLength: 64
@@ -12717,11 +13434,11 @@ components:
           type: string
           format: date-time
           maxLength: 35
-          description: When the current document version was saved (upload or restore).
+          description: When the current document version was saved (save, import or restore).
         updated_by:
           type: string
           format: uuid
-          description: User who saved (uploaded or restored) the current document version.
+          description: User who saved (or imported or restored) the current document version.
         extraction_status:
           $ref: "#/components/schemas/KnowledgeExtractionStatus"
         version_id:
@@ -12736,20 +13453,25 @@ components:
           description: "`KnowledgeDocumentVersion.number` of the current document version."
     KnowledgeDocumentVersion:
       type: object
-      description: "One immutable saved version of a knowledge item's document (one per upload or restore)."
+      description: "One immutable saved version of a knowledge item's document (one per save, import or restore)."
       required:
+        - conversion
         - id
         - number
         - created_at
         - created_by
         - size_bytes
-        - media_type
         - sha256
         - extraction_status
         - restored_from_number
         - is_current
         - name
       properties:
+        conversion:
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeConversion"
+            - type: "null"
+          description: "Set when this version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise."
         name:
           type:
             - string
@@ -12764,7 +13486,7 @@ components:
           format: int32
           minimum: 1
           maximum: 2147483647
-          description: "Document version number to show (\"Versi n\"): 1 for the first saved document of the item, then +1 per upload or restore. Independent of the item `version`/`display_version`, which also change on metadata edits."
+          description: "Document version number to show (\"Versi n\"): 1 for the first saved document of the item, then +1 per save, import or restore. Independent of the item `version`/`display_version`, which also change on metadata edits."
         created_at:
           type: string
           format: date-time
@@ -12772,14 +13494,12 @@ components:
           description: When this version was saved.
         created_by:
           $ref: "#/components/schemas/UserSummary"
-          description: Who saved (uploaded or restored) this version.
+          description: Who saved (or imported or restored) this version.
         size_bytes:
           type: integer
           format: int64
           minimum: 1
-          maximum: 52428800
-        media_type:
-          $ref: "#/components/schemas/KnowledgeDocumentMediaType"
+          maximum: 33554432
         sha256:
           type: string
           minLength: 64
@@ -12795,7 +13515,7 @@ components:
           format: int32
           minimum: 1
           maximum: 2147483647
-          description: "`number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for an upload."
+          description: "`number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for a save or an import."
         is_current:
           type: boolean
           description: "True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`)."
@@ -12803,12 +13523,12 @@ components:
       type: object
       description: "One document version with the reading view extracted from it."
       required:
+        - conversion
         - id
         - number
         - created_at
         - created_by
         - size_bytes
-        - media_type
         - sha256
         - extraction_status
         - restored_from_number
@@ -12816,6 +13536,11 @@ components:
         - name
         - reading
       properties:
+        conversion:
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeConversion"
+            - type: "null"
+          description: "Same as `KnowledgeDocumentVersion.conversion`."
         name:
           type:
             - string
@@ -12841,9 +13566,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          maximum: 52428800
-        media_type:
-          $ref: "#/components/schemas/KnowledgeDocumentMediaType"
+          maximum: 33554432
         sha256:
           type: string
           minLength: 64
@@ -12861,14 +13584,18 @@ components:
         is_current:
           type: boolean
         reading:
-          oneOf:
-            - $ref: "#/components/schemas/KnowledgeReading"
-            - type: "null"
-          description: "Reading view of this version; null when its extraction failed. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version."
+          $ref: "#/components/schemas/KnowledgeReading"
+          description: "Reading view of this version. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version."
     KnowledgeComment:
       type: object
-      description: "A comment or reply from the document (Word/Wordcraft comments)."
+      description: "A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file)."
       required:
+        - author_id
+        - group_id
+        - detached
+        - version
+        - edited_at
+        - can_edit
         - id
         - parent_id
         - author
@@ -12877,20 +13604,53 @@ components:
         - resolved
         - anchor_text
       properties:
+        author_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: "Palemo user who wrote the comment; null for comments taken over from a Word file."
+        group_id:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+          description: "Group in the content (`groupIds`) that marks the passage; null for replies."
+        detached:
+          type: boolean
+          description: "True when the thread's group is not in the content shown."
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: "Concurrency version of the comment (its `ETag`)."
+        edited_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+          description: Last edit of the text; null when never edited.
+        can_edit:
+          type: boolean
+          description: "Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`."
         id:
           type: string
-          maxLength: 32
-          description: "Comment id inside the document (`w:id`); unique within one saved content only."
+          maxLength: 36
+          description: "Comment id (UUID), stable."
         parent_id:
           type:
             - string
             - "null"
-          maxLength: 32
+          maxLength: 36
           description: "`id` of the thread's first comment for a reply; null for a thread."
         author:
           type: string
           maxLength: 100
-          description: "Author name stored in the document (the name the editor was opened with)."
+          description: "The author's current display name; for comments taken over from a Word file the author name stored in that file."
         created_at:
           type:
             - string
@@ -12907,7 +13667,42 @@ components:
             - string
             - "null"
           maxLength: 160
-          description: "Document text the comment is attached to; null when the comment has no range (replies)."
+          description: "Document text the comment is attached to; null for replies. It is the text when the comment was added and does not follow later edits."
+    KnowledgeCommentCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - group_id
+        - anchor_text
+        - text
+      properties:
+        group_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+          description: Group that marks the passage in the content; choose a random value.
+        anchor_text:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: "The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422."
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: "Plain text, trimmed; blank → 422 `required`."
+    KnowledgeCommentText:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: "Plain text, trimmed; blank → 422 `required`."
     KnowledgeCommentList:
       type: object
       required:
@@ -12966,7 +13761,7 @@ components:
       description: "Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`)."
     KnowledgeReadingInline:
       type: object
-      description: A run of plain text, optionally a link. Never HTML; render as text.
+      description: "A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other."
       required:
         - text
         - href
@@ -12981,9 +13776,24 @@ components:
           format: uri
           maxLength: 2048
           description: Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).
+        bold:
+          type: boolean
+          description: "True for bold text; absent otherwise. A heading that is bold throughout is sent without it."
+        italic:
+          type: boolean
+          description: True for italic text; absent otherwise.
+    KnowledgeReadingNumberStyle:
+      type: string
+      enum:
+        - decimal
+        - lower_alpha
+        - upper_alpha
+        - lower_roman
+        - upper_roman
+      description: "How the number of an ordered list item is written: 1, a, A, i, I."
     KnowledgeReadingBlock:
       type: object
-      description: "One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture."
+      description: "One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture."
       required:
         - type
         - level
@@ -13006,6 +13816,22 @@ components:
           maximum: 9
         ordered:
           type: boolean
+        number:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: "Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content."
+        number_style:
+          $ref: "#/components/schemas/KnowledgeReadingNumberStyle"
+        marker:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: "Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text."
+        continuation:
+          type: boolean
+          description: "True for a further paragraph of the `list_item` before it, which has no number or bullet of its own."
         inlines:
           type: array
           items:
@@ -13013,17 +13839,19 @@ components:
           maxItems: 500
         rows:
           type: array
-          description: Simple table as rows of plain-text cells (merged/nested cells flattened to text).
+          description: "Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers."
           items:
             type: array
             items:
-              type: string
-              maxLength: 4000
+              type: array
+              items:
+                $ref: "#/components/schemas/KnowledgeReadingInline"
+              maxItems: 500
             maxItems: 50
           maxItems: 500
     KnowledgeReadingImage:
       type: object
-      description: "A picture embedded in the document (PNG, JPEG, GIF or WebP only; SVG, EMF, WMF and other formats, linked/external pictures and pictures whose bytes are missing are skipped, no block is emitted). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text."
+      description: "A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text."
       required:
         - name
         - src
@@ -13033,14 +13861,14 @@ components:
       properties:
         name:
           type: string
-          minLength: 1
-          maxLength: 128
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$
-          description: "File name of the picture inside the package (`word/media/<name>`), e.g. `image1.png`."
+          minLength: 36
+          maxLength: 37
+          pattern: ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
+          description: "Name of the stored picture (`KnowledgeDocumentMedia.name`)."
         src:
           type: string
           maxLength: 512
-          description: "Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}?v=<first 16 hex of document.sha256>` (`getKnowledgeDocumentMedia`). Built on every read, so it always matches the current document; use it as given. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`, no `v`)."
+          description: "Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`)."
         alt:
           type:
             - string
@@ -13054,7 +13882,7 @@ components:
           format: int32
           minimum: 1
           maximum: 20000
-          description: "Displayed width in CSS pixels from the document layout (EMU ÷ 9525, rounded); null when unknown."
+          description: "Displayed width in CSS pixels from the document layout; null when unknown."
         height:
           type:
             - integer
@@ -13065,7 +13893,7 @@ components:
           description: "Displayed height in CSS pixels; null when unknown."
     KnowledgeReading:
       type: object
-      description: "Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut."
+      description: "Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is."
       required:
         - blocks
         - truncated
@@ -13129,7 +13957,6 @@ components:
       type: object
       description: Autosaved content of the open editing session.
       required:
-        - media_type
         - size_bytes
         - sha256
         - extraction_status
@@ -13137,13 +13964,11 @@ components:
         - updated_at
         - updated_by
       properties:
-        media_type:
-          $ref: "#/components/schemas/KnowledgeDocumentMediaType"
         size_bytes:
           type: integer
           format: int64
           minimum: 1
-          maximum: 52428800
+          maximum: 33554432
         sha256:
           type: string
           minLength: 64
@@ -13200,7 +14025,6 @@ components:
       type: object
       description: List item (no body).
       required:
-        - format
         - id
         - division_id
         - division_name
@@ -13220,7 +14044,7 @@ components:
           format: int32
           minimum: 0
           maximum: 500
-          description: "Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed."
+          description: "Comment threads of the item that are not resolved, detached ones included."
         status:
           $ref: "#/components/schemas/KnowledgeStatus"
         id:
@@ -13266,12 +14090,9 @@ components:
           minimum: 0
           maximum: 50
           description: Number of divisions and teams the item is shared with, counting only targets that are not deleted (the same targets `GET /knowledge/{id}` lists in `shares`). The share list itself is detail-only.
-        format:
-          $ref: "#/components/schemas/KnowledgeFormat"
     KnowledgeDetail:
       type: object
       required:
-        - format
         - document
         - reading
         - id
@@ -13284,7 +14105,6 @@ components:
         - display_version
         - created_at
         - updated_at
-        - body_markdown
         - shares
         - can_edit
         - status
@@ -13298,7 +14118,7 @@ components:
           format: int32
           minimum: 0
           maximum: 500
-          description: "Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed."
+          description: "Comment threads of the item that are not resolved, detached ones included."
         updated_by:
           $ref: "#/components/schemas/UserSummary"
           description: "Who last saved the content: the working copy's editor, else the current document version's creator, else the author."
@@ -13315,7 +14135,7 @@ components:
           oneOf:
             - $ref: "#/components/schemas/KnowledgeWorkingCopy"
             - type: "null"
-          description: "Autosaved content not yet kept as a version (`putKnowledgeDocument?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version."
+          description: "Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version."
         id:
           type: string
           format: uuid
@@ -13344,7 +14164,7 @@ components:
           format: int32
           minimum: 1
           maximum: 2147483647
-          description: "Version number to show to people (\"Versi n\"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`."
+          description: "Version number to show to people (\"Versi n\"). Equals `version`, except for items whose first document was saved or imported while the item was still at version 1 without a document (create, then the first save): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first save). Items that already had a document before this field existed keep `display_version` = `version`."
         created_at:
           type: string
           format: date-time
@@ -13353,11 +14173,6 @@ components:
           type: string
           format: date-time
           maxLength: 35
-        body_markdown:
-          type: string
-          maxLength: 65536
-          deprecated: true
-          description: "Legacy content: raw Markdown text exactly as stored (at most 65536 bytes UTF-8). Never HTML. Kept for items created before documents (`format: markdown`); the web imports it into the editor. Unchanged when a document is uploaded."
         shares:
           type: array
           items:
@@ -13370,18 +14185,16 @@ components:
         permissions:
           $ref: "#/components/schemas/KnowledgePermissions"
           description: Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).
-        format:
-          $ref: "#/components/schemas/KnowledgeFormat"
         document:
           oneOf:
             - $ref: "#/components/schemas/KnowledgeDocument"
             - type: "null"
-          description: Metadata of the stored .docx; null when no document has been uploaded (`format` is `markdown`).
+          description: "Metadata of the current document version; null when no version has been saved yet."
         reading:
           oneOf:
             - $ref: "#/components/schemas/KnowledgeReading"
             - type: "null"
-          description: Reading view extracted from the document; null without a document or when extraction failed.
+          description: Reading view extracted from the document; null without a document.
     KnowledgeCreate:
       type: object
       additionalProperties: false
@@ -13403,11 +14216,6 @@ components:
           description: "Trimmed; blank → 422 `required`. Default: \"Untitled document\" (`en`) or \"Dokumen tanpa judul\" (`id`), from the caller's language."
         status:
           $ref: "#/components/schemas/KnowledgeStatus"
-        body_markdown:
-          type: string
-          maxLength: 65536
-          deprecated: true
-          description: "Legacy raw Markdown. Optional (default empty): new items get their content through `PUT /knowledge/{id}/document`. At most 65536 bytes of valid UTF-8 without NUL characters (422 field `body_markdown`, codes `too_long` / `invalid_format`)."
         shares:
           type: array
           items:
@@ -13431,11 +14239,6 @@ components:
           type: string
           minLength: 1
           maxLength: 200
-        body_markdown:
-          type: string
-          maxLength: 65536
-          deprecated: true
-          description: Same rules as in `KnowledgeCreate` (legacy).
         shares:
           type: array
           items:
@@ -14513,6 +15316,7 @@ components:
       required:
         - count
         - capped
+        - other_division_ids
       properties:
         count:
           type: integer
@@ -14523,6 +15327,25 @@ components:
         capped:
           type: boolean
           description: True when there are at least 100 such subjects.
+        other_division_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+          description: "Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100."
+    ActualsToFillCount:
+      type: object
+      required:
+        - count
+      properties:
+        count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Periods to fill, one per KPI and period."
     NotificationSubjectsInput:
       type: object
       additionalProperties: false
@@ -16056,8 +16879,11 @@ components:
         - measured_kpi_count
         - scored_kpi_count
         - division
+        - score
+        - project_points
+        - projects_on_time
+        - projects_counted
         - objective_achievement
-        - kpi_achievement
         - objectives
         - kpis
         - projects
@@ -16065,9 +16891,6 @@ components:
         division:
           $ref: "#/components/schemas/DivisionRef"
         objective_achievement:
-          $ref: "#/components/schemas/AchievementPercent"
-          description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-        kpi_achievement:
           $ref: "#/components/schemas/AchievementPercent"
           description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
         objectives:
@@ -16094,31 +16917,38 @@ components:
           minimum: 0
           maximum: 2147483647
           description: "Non-monitoring KPIs of `year`."
-    DashboardTotals:
-      type: object
-      required:
-        - objectives
-        - kpis
-        - projects
-      properties:
-        objectives:
-          $ref: "#/components/schemas/RiskCounts"
-        kpis:
-          $ref: "#/components/schemas/RiskCounts"
-        projects:
-          $ref: "#/components/schemas/RiskCounts"
+        score:
+          $ref: "#/components/schemas/AchievementPercent"
+          description: "Final score of the division (ADR 0067): `objective_achievement` + `project_points`, at most 140. Null when no objective is measured. Rounded to 1 decimal after adding the unrounded parts."
+        project_points:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 20
+          description: "20 × `projects_on_time` ÷ `projects_counted`; 0 when no project counts. Rounded to 1 decimal."
+        projects_on_time:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Counted projects completed on or before their due date (organization time zone)."
+        projects_counted:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Projects due in `year` that are completed or past due; cancelled projects are left out. A project whose `finish_date` was moved after it had passed keeps counting against the date that passed."
     DashboardOverview:
       type: object
       description: |-
         `objective_achievement` = mean of the division's objective achievements (each the KPI-weighted average, Q8, with every KPI capped at 120), objectives without any measured KPI excluded.
-        `kpi_achievement` = mean of min(achievement, 120) of the division's KPIs that have an actual value (cap per KPI: 120). Objectives and KPIs of `year`; projects = active projects (any year).
+        Objectives and KPIs of `year`; projects = active projects (any year).
       required:
         - year
         - as_of
         - year_elapsed_percent
         - divisions
         - truncated
-        - totals
       properties:
         year:
           type: integer
@@ -16144,9 +16974,7 @@ components:
           description: Visible divisions ordered by name (at most 500).
         truncated:
           type: boolean
-          description: True when more than 500 divisions are visible (only the first 500 by name are listed; totals still cover all).
-        totals:
-          $ref: "#/components/schemas/DashboardTotals"
+          description: True when more than 500 divisions are visible (only the first 500 by name are listed).
     DashboardKpiItem:
       type: object
       required:
@@ -16277,7 +17105,6 @@ components:
         - as_of
         - year_elapsed_percent
         - objective_achievement
-        - kpi_achievement
         - objectives
         - kpis
         - projects
@@ -16305,9 +17132,6 @@ components:
           maximum: 100
           description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
         objective_achievement:
-          $ref: "#/components/schemas/AchievementPercent"
-          description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
-        kpi_achievement:
           $ref: "#/components/schemas/AchievementPercent"
           description: Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).
         objectives:

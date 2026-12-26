@@ -3,18 +3,18 @@
 ## J-M1 — Membandingkan divisi dan menelusuri risiko sampai KPI penyebab
 
 - **Role:** Manager (`manager@palemo.test`)
-- **Tujuan:** Sebagai manager saya ingin membandingkan capaian dan risiko semua divisi lalu menelusuri divisi
-  dengan risiko terbanyak sampai KPI penyebabnya supaya tahu di mana harus turun tangan.
+- **Tujuan:** Sebagai manager saya ingin membandingkan nilai akhir semua divisi lalu menelusuri divisi
+  dengan KPI berisiko terbanyak sampai KPI penyebabnya supaya tahu di mana harus turun tangan.
 - **Titik awal:** Beranda (ruang Organization › Performance).
 - **Langkah:**
   1. Baca tabel Divisions tahun berjalan (semua halaman) dan urutannya di bantuan "How to read".
-  2. Buka divisi dengan risiko terbanyak (Ringkasan divisi).
+  2. Buka divisi dengan KPI berisiko terbanyak (Ringkasan divisi).
   3. Di "KPIs needing attention" buka "All at risk", tampilkan 50 baris per halaman, telusuri semua halaman.
   4. Buka KPI pertama di daftar At risk yang menampilkan tren pada kolom Last actual.
   5. Muat ulang.
-- **Kriteria berhasil:** setiap divisi aktif menampilkan capaian objective, capaian KPI, dan jumlah berisiko;
-  urutan tabel sesuai angka (terlambat dulu, lalu berisiko, lalu nama); capaian dan jumlah berisiko di
-  Ringkasan divisi sama dengan baris tabel; "All at risk (N)" sama dengan jumlah KPI berisiko di tabel dan
+- **Kriteria berhasil:** setiap divisi terukur menampilkan nilai akhir dan kedua bagiannya; divisi berurutan
+  dari nilai akhir tertinggi, dan divisi tanpa nilai di bawah menurut nama; capaian KPI dan jumlah KPI
+  berisiko di Ringkasan divisi sama dengan baris tabel; "All at risk (N)" sama dengan jumlah KPI berisiko di tabel dan
   daftar berisi tepat N baris berstatus At risk; Detail KPI menampilkan "At risk"; periode "Last actual" sama
   dengan periode terisi terakhir di tabel Periods; tren menyebut dua realisasi terakhir di tabel (periode dan
   nilai), selisihnya sama dengan nilai terakhir dikurangi nilai sebelumnya, dan label Better/Worse/Unchanged
@@ -29,7 +29,7 @@
 ## J-M6 — Membandingkan peringkat divisi antartahun
 
 - **Role:** Manager (`manager@palemo.test`)
-- **Tujuan:** Sebagai manager saya ingin membandingkan peringkat capaian dan risiko divisi tahun ini dan
+- **Tujuan:** Sebagai manager saya ingin membandingkan peringkat nilai akhir divisi tahun ini dan
   tahun depan supaya bisa memilih divisi yang perlu perhatian.
 - **Titik awal:** Beranda (ruang Organization › Performance).
 - **Langkah:**
@@ -38,10 +38,9 @@
   3. Muat ulang.
   4. Buka divisi peringkat teratas tahun itu.
   5. Kembali ke Performance lewat breadcrumb.
-- **Kriteria berhasil:** di kedua tahun urutan tabel sesuai angka (terlambat dulu, lalu berisiko, lalu nama)
-  dan divisi teratas tahun berjalan punya item terlambat atau berisiko; kartu dan tabel mengikuti tahun
-  terpilih; tahun dan urutan tetap setelah muat ulang; Ringkasan divisi terbuka di tahun yang sama dengan
-  capaian dan jumlah berisiko sama dengan baris tabel; kembali ke Performance, tahun terpilih tetap.
+- **Kriteria berhasil:** di kedua tahun divisi berurutan dari nilai akhir tertinggi, dan divisi tanpa nilai di
+  bawah menurut nama; tahun berjalan punya divisi bernilai; tabel mengikuti tahun terpilih; tahun dan urutan tetap setelah muat ulang; Ringkasan divisi terbuka di tahun yang sama dengan
+  capaian KPI dan jumlah KPI berisiko sama dengan baris tabel; kembali ke Performance, tahun terpilih tetap.
 - **Data:** divisi aktif tahun berjalan dan tahun depan (baca saja).
 - **Ponsel (360×780):** tidak
 
@@ -103,7 +102,7 @@
   1. Admin membuat divisi "JRN impor ‹waktu›", lalu Anggota › "Tambah anggota": Dev Supervisor dengan
      Peran Supervisor; keluar (manager tidak punya akses membuat divisi).
   2. Manager mencatat jumlah objective Business Development tahun depan.
-  3. Buka divisi JRN › More di bagian Objectives › "Import from Excel", Year = tahun depan.
+  3. Buka divisi JRN › More di bar atas › "Import from Excel", Year = tahun depan.
   4. "Download template", isi 1 misi, 2 objective, dan 3 KPI (target, arah, PIC
      `supervisor@palemo.test`, frekuensi Bulanan/Kuartal/Tahunan, satuan).
   5. Unggah file dan baca pratinjau.
@@ -112,7 +111,7 @@
   8. Buka lagi "Import from Excel" dan unggah file yang sama.
   9. "Export Excel ‹tahun›".
   10. Buka Business Development tahun depan.
-- **Kriteria berhasil:** Tentang divisi menampilkan Dev Supervisor sebagai supervisor; nama template menyebut divisi; pratinjau mendeteksi divisi itu dengan Mission 1 New,
+- **Kriteria berhasil:** panel "Tentang divisi" menampilkan Dev Supervisor sebagai supervisor; nama template menyebut divisi; pratinjau mendeteksi divisi itu dengan Mission 1 New,
   Objective 2 New, KPI 3 New, dan 0 Error di semua baris; setelah konfirmasi tampil ringkasan "Import
   complete" "New 6 · Updated 0"; setelah muat ulang misi, kedua objective, dan ketiga KPI tampil dengan
   target, frekuensi, dan PIC Dev Supervisor dari file; unggah ulang memberi semua baris Unchanged dan tombol
@@ -130,7 +129,7 @@
 - **Langkah:**
   1. Admin membuat divisi "JRN revisi target ‹waktu›", lalu Anggota › "Tambah anggota": Dev Supervisor
      dengan Peran Supervisor; keluar.
-  2. Manager mengisi KPI tahun depan divisi itu lewat More di bagian Objectives › "Import from Excel"
+  2. Manager mengisi KPI tahun depan divisi itu lewat More di bar atas › "Import from Excel"
      (template berisi 3 KPI).
   3. More › "Export Excel", ubah Target Numerik "JRN KPI skor layanan" dari 4,5 menjadi 4,8 di sheet KPI
      Detail.

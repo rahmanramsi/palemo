@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -27,9 +27,10 @@
 import type { KnowledgeReadingBlockType } from './knowledgeReadingBlockType.ts';
 import type { KnowledgeReadingImage } from './knowledgeReadingImage.ts';
 import type { KnowledgeReadingInline } from './knowledgeReadingInline.ts';
+import type { KnowledgeReadingNumberStyle } from './knowledgeReadingNumberStyle.ts';
 
 /**
- * One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.
+ * One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.
  */
 export interface KnowledgeReadingBlock {
   /** The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block. */
@@ -41,13 +42,28 @@ export interface KnowledgeReadingBlock {
      */
   level: number;
   ordered: boolean;
+  /**
+     * Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  number?: number;
+  number_style?: KnowledgeReadingNumberStyle;
+  /**
+     * Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.
+     * @minLength 1
+     * @maxLength 64
+     */
+  marker?: string;
+  /** True for a further paragraph of the `list_item` before it, which has no number or bullet of its own. */
+  continuation?: boolean;
   /** @maxItems 500 */
   inlines: KnowledgeReadingInline[];
   /**
-     * Simple table as rows of plain-text cells (merged/nested cells flattened to text).
+     * Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.
      * @maxItems 500
      * @items.maxItems 50
-     * @items.items.maxLength 4000
+     * @items.items.maxItems 500
      */
-  rows: string[][];
+  rows: KnowledgeReadingInline[][][];
 }

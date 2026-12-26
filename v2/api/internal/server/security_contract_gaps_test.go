@@ -213,8 +213,8 @@ func TestObjectiveActivityVersionFollowsKpis(t *testing.T) {
 	if before.ActivityVersion < int64(before.Version)+1 {
 		t.Fatalf("activity_version = %+v", before)
 	}
-	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpi.String(), f.cookie, `{"actual":42}`, "1")); w.Code != http.StatusOK {
-		t.Fatalf("kpi actual = %d %s", w.Code, w.Body)
+	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpi.String(), f.cookie, `{"target":42}`, "1")); w.Code != http.StatusOK {
+		t.Fatalf("kpi target = %d %s", w.Code, w.Body)
 	}
 	after := decodeJSON[detail](t, do(h, req(http.MethodGet, o, f.cookie, "")), http.StatusOK)
 	if after.Version != before.Version || after.ActivityVersion <= before.ActivityVersion {

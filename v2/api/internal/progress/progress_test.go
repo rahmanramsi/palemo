@@ -110,8 +110,8 @@ func TestKPIRiskOfCheckinsFollowsSteppedExpectedLineAndMonitoringIsNeverLate(t *
 	if r := KPIRiskOf(f(41), 2027, today, false, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != OnTrack {
 		t.Errorf("sum 41 vs 50 = %s, want on_track", r)
 	}
-	if r := KPIRiskOf(f(41), 2027, today, false, SourceManual, kpiperiod.Sum, kpiperiod.Monthly); r != AtRisk {
-		t.Errorf("manual 41 vs elapsed ~53.7 = %s, want at_risk (old rule)", r)
+	if r := KPIRiskOf(f(41), 2027, today, false, SourceTasksDonePercent, kpiperiod.Sum, kpiperiod.Monthly); r != AtRisk {
+		t.Errorf("tasks 41 vs elapsed ~53.7 = %s, want at_risk", r)
 	}
 	if r := KPIRiskOf(nil, 2026, today, true, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != NotMeasured {
 		t.Errorf("monitoring past year = %s, want not_measured", r)

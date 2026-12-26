@@ -2,7 +2,6 @@ package docx_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"testing"
 
@@ -10,60 +9,27 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/docx/docxtest"
 )
 
-func TestReadingImages(t *testing.T) {
-	res, err := docx.Inspect(context.Background(), docxtest.WithPictures())
-	if err != nil || res.Reading == nil {
-		t.Fatalf("inspect: %v %+v", err, res)
+func TestPicture(t *testing.T) {
+	t.Parallel()
+	pkg, err := docx.OpenPackage(t.Context(), docxtest.WithPictures())
+	if err != nil {
+		t.Fatal(err)
 	}
-	var imgs []docx.Image
-	var types []string
-	for _, b := range res.Reading.Blocks {
-		types = append(types, b.Type)
-		if b.Type == docx.BlockImage {
-			if b.Image == nil || len(b.Inlines) != 0 || b.Rows == nil {
-				t.Fatalf("image block shape: %+v", b)
-			}
-			imgs = append(imgs, *b.Image)
-		} else if b.Image != nil {
-			t.Fatalf("non-image block with image: %+v", b)
-		}
-	}
-	want := []string{docx.BlockParagraph, docx.BlockImage, docx.BlockTable, docx.BlockParagraph}
-	if len(types) != len(want) {
-		t.Fatalf("blocks %v, want %v", types, want)
-	}
-	for i := range want {
-		if types[i] != want[i] {
-			t.Fatalf("blocks %v, want %v", types, want)
-		}
-	}
-	im := imgs[0]
-	if im.Name != "image1.png" || im.Alt == nil || *im.Alt != "Chart" || im.Width == nil || *im.Width != 1 || im.Height == nil || *im.Height != 2 {
-		t.Fatalf("image: %+v", im)
-	}
-}
-
-func TestReadMedia(t *testing.T) {
-	pkg := docxtest.WithPictures()
-	rd := bytes.NewReader(pkg)
-	ctx := context.Background()
-	b, ct, err := docx.ReadMedia(ctx, rd, int64(len(pkg)), "image1.png")
+	b, ct, err := pkg.Picture(t.Context(), "word/media/image1.png")
 	if err != nil || ct != "image/png" || !bytes.Equal(b, docxtest.PNG) {
 		t.Fatalf("png: %v %q", err, ct)
 	}
-	for _, name := range []string{
-		"image2.svg", "image3.png", "image5.png",
-		"../document.xml", "..png", ".hidden", "a/b.png", `a\b.png`, "image1.png/", "", "document.xml%00",
-	} {
-		if _, _, err := docx.ReadMedia(ctx, rd, int64(len(pkg)), name); !errors.Is(err, docx.ErrMediaNotFound) {
+	for _, name := range []string{"word/media/image2.svg", "word/media/image3.png", "word/media/image5.png", "word/document.xml",
+		"word/media/../document.xml", "../image1.png", "image1.png", "word/media/image1.png/", ""} {
+		if _, _, err := pkg.Picture(t.Context(), name); !errors.Is(err, docx.ErrMediaNotFound) {
 			t.Errorf("%q: err = %v, want ErrMediaNotFound", name, err)
 		}
 	}
-	if docx.ValidMediaName("../x.png") || docx.ValidMediaName("a..b") || !docx.ValidMediaName("image1.jpeg") {
-		t.Fatal("ValidMediaName")
+	big, err := docx.OpenPackage(t.Context(), docxtest.WithImage("x", docx.MaxMediaBytes+1))
+	if err != nil {
+		t.Fatal(err)
 	}
-	big := docxtest.WithImage("x", docx.MaxMediaBytes+1)
-	if _, _, err := docx.ReadMedia(ctx, bytes.NewReader(big), int64(len(big)), "image1.png"); !errors.Is(err, docx.ErrMediaNotFound) {
+	if _, _, err := big.Picture(t.Context(), "word/media/image1.png"); !errors.Is(err, docx.ErrMediaNotFound) {
 		t.Fatalf("oversized: %v", err)
 	}
 }

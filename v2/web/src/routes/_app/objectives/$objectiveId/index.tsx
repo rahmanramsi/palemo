@@ -12,7 +12,6 @@ const searchSchema = searchObject({
   from: originSearchParam,
   edit: optionalEnum(["objective"]),
   people: optionalEnum(["edit"]),
-  actual: uuid,
   kpis: optionalEnum(["all"]),
   kpi: uuid,
   checkin: optionalEnum(["new"]),

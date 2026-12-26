@@ -199,6 +199,7 @@ type MissionSummaryItem struct {
 	AtRisk                   int32
 	Late                     int32
 	NotMeasured              int32
+	KPIs                     int32
 	ScoredKPIs, MeasuredKPIs int32
 }
 
@@ -228,7 +229,7 @@ func (s *Service) MissionSummary(ctx context.Context, divisionID uuid.UUID, year
 			it := MissionSummaryItem{
 				Mission:        MissionFrom(r.ID, divisionID, r.Position, r.Text, r.ArchivedAt),
 				ObjectiveCount: r.ObjectiveCount, OnTrack: r.OnTrack, AtRisk: r.AtRisk, Late: r.Late,
-				NotMeasured: r.NotMeasured, ScoredKPIs: r.ScoredKpiCount, MeasuredKPIs: r.MeasuredKpiCount,
+				NotMeasured: r.NotMeasured, KPIs: r.KpiCount, ScoredKPIs: r.ScoredKpiCount, MeasuredKPIs: r.MeasuredKpiCount,
 			}
 			if r.Achievement.Valid {
 				a := r.Achievement.Float64

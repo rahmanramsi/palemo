@@ -254,7 +254,7 @@ func (f *fixture) dsInvolve(t *testing.T, h http.Handler, division, x, peer, sta
 			obj = objective2
 		}
 		dsID(t, do(h, dsIdem(http.MethodPost, "/api/v1/objectives/"+obj.String()+"/kpis", a,
-			`{"name":"K","unit":"x","direction":"higher_is_better","actual_source":"manual","pic_ids":`+pics+`}`)), http.StatusCreated, "kpi")
+			`{"name":"K","unit":"x","direction":"higher_is_better","actual_source":"checkins","pic_ids":`+pics+`}`)), http.StatusCreated, "kpi")
 	}
 	people := `{"people":[{"user_id":"` + x.String() + `","role":"member"}]}`
 	if w := do(h, dsMatch(http.MethodPut, "/api/v1/objectives/"+objective.String()+"/people", a, people, f.dsVer(t, "objectives", objective))); w.Code != http.StatusOK {

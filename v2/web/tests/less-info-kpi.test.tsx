@@ -15,9 +15,7 @@ import { getListTasksQueryKey } from "../src/api/generated/endpoints/tasks/tasks
 import type { Kpi } from "../src/api/generated/model/kpi";
 import type { KpiCheckin } from "../src/api/generated/model/kpiCheckin";
 import type { KpiPeriodValue } from "../src/api/generated/model/kpiPeriodValue";
-import type { KpiWithObjective } from "../src/api/generated/model/kpiWithObjective";
 import { SessionProvider } from "../src/app/session";
-import { MyKpiList } from "../src/features/my-kpis/components/my-kpi-list";
 import { KpiCard, KpiScore } from "../src/features/objectives/components/kpi-cells";
 import {
   KpiDetailPage,
@@ -62,6 +60,7 @@ const periodsOf = (
     return {
       period: { label, start: `${label}-01`, end: `${label}-28` },
       completed: false,
+      can_checkin: true,
       checkin: i === 0 ? checkin : null,
       expected: expected(i + 1),
       actual_to_date: null,
@@ -78,7 +77,7 @@ const kpiOf = (patch: Partial<Kpi> = {}): Kpi =>
     direction: "higher_better",
     aggregation: "average",
     frequency: "monthly",
-    actual_source_v2: "checkins",
+    actual_source: "checkins",
     weight: 50,
     pics: [pic],
     actual: null,
@@ -190,10 +189,10 @@ describe("KPI detail", () => {
   });
 
   test("K-07: a missing actual stays when nothing else on the page says so", () => {
-    const manual = { actual_source_v2: "manual" } as const;
-    expect(kpiActualFacts(kpiOf(manual)).actual).toBe(false);
-    expect(kpiActualFacts(kpiOf({ ...manual, monitoring: true })).actual).toBe(true);
-    expect(kpiActualFacts(kpiOf({ ...manual, risk_status: "late" })).actual).toBe(true);
+    const fromTasks = { actual_source: "tasks_done" } as const;
+    expect(kpiActualFacts(kpiOf(fromTasks)).actual).toBe(false);
+    expect(kpiActualFacts(kpiOf({ ...fromTasks, monitoring: true })).actual).toBe(true);
+    expect(kpiActualFacts(kpiOf({ ...fromTasks, risk_status: "late" })).actual).toBe(true);
     expect(kpiActualFacts(kpiOf({ risk_status: "late" })).actual).toBe(false);
   });
 
@@ -267,6 +266,20 @@ describe("KPI periods", () => {
     expect(shown).toContain(">Expected</dt>");
   });
 
+  test("only periods that are open for this user can be recorded or corrected", async () => {
+    const year = currentYear() - 1;
+    const periods = periodsOf(year, checkinBy(pic, pic.id)).map((p, i) => ({
+      ...p,
+      can_checkin: i === 11,
+    }));
+    const html = await renderPage(() => (
+      <KpiPeriodsTable kpi={kpiOf({ periods })} canCheckin onCheckin={() => undefined} />
+    ));
+    expect(html).toContain(`Record actual for Dec ${year}`);
+    expect(html).not.toContain(`Record actual for Nov ${year}`);
+    expect(html).not.toContain(`Edit actual for Jan ${year}`);
+  });
+
   test("K-05: periods that have not started are left out", () => {
     const periods = periodsOf(2026);
     expect(startedPeriods(periods, "2026-05-10")).toHaveLength(5);
@@ -310,52 +323,5 @@ describe("K-09: Not scored", () => {
     const alone = await renderPage(() => <KpiCard kpi={monitoring} showRisk={false} />);
     expect(alone).not.toContain("Monitoring");
     expect(alone).toContain('<span class="text-sm text-muted-foreground">Not scored</span>');
-  });
-});
-
-describe("My KPIs", () => {
-  const due = kpiOf({ needs_checkin: true, checkin_overdue: true, due_period_start: "2026-01-01" });
-  const list = (kpi: Kpi, listedAboveIds: ReadonlySet<string>) =>
-    renderPage(() => (
-      <MyKpiList
-        year={2026}
-        yearControl={<button type="button">2026</button>}
-        items={[
-          { kpi, objective: { id: OBJECTIVE_ID, name: "Reliable service" } } as KpiWithObjective,
-        ]}
-        listedAboveIds={listedAboveIds}
-        error={null}
-        hasNextPage={false}
-        isFetchingNextPage={false}
-        fetchNextPage={() => undefined}
-        onRetry={() => undefined}
-        onCheckin={() => undefined}
-      />
-    ));
-
-  test("M-01: overdue and period are not repeated for a KPI listed above", async () => {
-    const html = await list(due, new Set([KPI_ID]));
-    expect(html).not.toContain("Actual overdue");
-    expect(html).not.toContain("Period to fill");
-    expect(html).toContain("Not measured");
-  });
-
-  test("M-01: overdue and period stay for a KPI that is not listed above", async () => {
-    const html = await list(due, new Set());
-    expect(html).toContain("Actual overdue");
-    expect(html).toContain("Period to fill");
-  });
-
-  test("D-03: the heading is for screen readers and still names the section", async () => {
-    const html = await list(kpiOf(), new Set());
-    expect(html).toContain('aria-labelledby="my-kpis-heading"');
-    expect(html).toContain('<h2 id="my-kpis-heading" class="sr-only">KPIs 2026</h2>');
-  });
-
-  test("K-09: the empty achievement line is left out on the phone", async () => {
-    const html = await list(kpiOf({ monitoring: true }), new Set());
-    expect(html).toContain("max-md:hidden");
-    expect(html).toContain('<span class="sr-only">Not scored</span>');
-    expect(await list(kpiOf(), new Set())).not.toContain("max-md:hidden");
   });
 });

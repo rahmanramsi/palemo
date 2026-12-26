@@ -113,6 +113,7 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
   });
   const dirty = useUnsavedChanges(form, errors);
   const startDate = useStore(form.store, (s) => s.values.start_date);
+  const finishDateMoved = useStore(form.store, (s) => s.values.finish_date !== project.finish_date);
 
   return (
     <ApiForm form={form} formRef={errors.formRef} className={formColumnClass}>
@@ -142,6 +143,13 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
               field={field}
               label={t`End date`}
               min={startDate}
+              description={
+                project.finish_date_passed ? (
+                  <span role="status">
+                    {finishDateMoved ? t`The project still counts as late` : null}
+                  </span>
+                ) : undefined
+              }
               enterKeyHint="done"
             />
           )}

@@ -33,7 +33,7 @@ var dsPNG = append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([
 type dsSet struct {
 	objective, objective2, kpi, checkinKPI, checkin, evidence, evidenceFile uuid.UUID
 	project, task, reviewTask, comment, attachment, label, review           uuid.UUID
-	series, knowledge, document, version                                    uuid.UUID
+	series, knowledge, document, version, canvas                            uuid.UUID
 }
 
 type dsWorld struct {
@@ -83,6 +83,16 @@ func (w *dsWorld) ver(table string, id uuid.UUID) string {
 		return tx.QueryRow(context.Background(), `SELECT version FROM `+table+` WHERE id = $1`, id).Scan(&v)
 	})
 	return strconv.Itoa(int(v))
+}
+
+func (w *dsWorld) canvasThread(s dsSet) string {
+	id := uuid.NewV7()
+	w.f.db.Seed(w.t, w.f.tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_document_comments (id, tenant_id, item_id, group_id, author_id, body)
+			VALUES ($1, $2, $3, $4, $5, 'seeded')`, id, w.f.tenant, s.canvas, id.String(), w.staffA)
+		return err
+	})
+	return id.String()
 }
 
 func (w *dsWorld) taskKey(id uuid.UUID) string {
@@ -218,7 +228,7 @@ func (w *dsWorld) seedSet(t *testing.T) dsSet {
 	ev := ck + "/" + s.checkin.String() + "/evidence"
 	s.evidence = dsID(t, do(h, dsIdem(http.MethodPost, ev, w.staffAC, `{"kind":"url","url":"https://example.com/proof"}`)), http.StatusCreated, "create evidence link")
 	s.evidenceFile = dsID(t, do(h, dsRaw(http.MethodPost, ev+"/files?name=e.png", w.staffAC, "application/octet-stream", dsPNG)), http.StatusCreated, "create evidence file")
-	s.knowledge = dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", a, `{"division_id":"`+A+`","kind":"guide","title":"K","status":"published","body_markdown":"x"}`)), "create knowledge")
+	s.knowledge = dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", a, `{"division_id":"`+A+`","kind":"guide","title":"K","status":"published"}`)), "create knowledge")
 	s.document = dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", a, `{"division_id":"`+A+`","kind":"sop","title":"D"}`)), "create document item")
 	doc := "/api/v1/knowledge/" + s.document.String() + "/document"
 	for i, body := range [][]byte{dt.Minimal("first"), dt.Minimal("second")} {
@@ -244,6 +254,10 @@ func (w *dsWorld) seedSet(t *testing.T) dsSet {
 		if !v.IsCurrent {
 			s.version = uuid.MustParse(v.ID)
 		}
+	}
+	s.canvas = dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", a, `{"division_id":"`+A+`","kind":"sop","title":"C"}`)), "create canvas item")
+	if rw := do(h, putContent("/api/v1/knowledge/"+s.canvas.String(), a, "1", canvasText("first"))); rw.Code != http.StatusOK {
+		t.Fatalf("save canvas content = %d %s", rw.Code, rw.Body)
 	}
 	s.series = dsID(t, do(h, dsIdem(http.MethodPost, "/api/v1/recurring-series", a, `{"division_id":"`+A+`","title":"Daily","frequency":"daily","start_date":"`+w.today+`"}`)), http.StatusCreated, "create series")
 	if rw := do(h, req(http.MethodPut, "/api/v1/tasks/"+s.task.String()+"/followers/"+w.staffA.String(), a, "")); rw.Code/100 != 2 {
@@ -271,6 +285,7 @@ func dsCases() map[string]dsCase {
 	obj := func(s dsSet) string { return "/api/v1/objectives/" + id(s.objective) }
 	proj := func(s dsSet) string { return "/api/v1/projects/" + id(s.project) }
 	know := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.knowledge) }
+	canvas := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.canvas) }
 	doc := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.document) }
 	divA := func(w *dsWorld) string { return "/api/v1/divisions/" + id(w.divA) }
 	get := func(p func(w *dsWorld, s dsSet) string) dsCase {
@@ -303,6 +318,7 @@ func dsCases() map[string]dsCase {
 	return map[string]dsCase{
 		"listMyReviews":                get(func(w *dsWorld, _ dsSet) string { return "/api/v1/me/reviews" + q(w) }),
 		"listMyNotifications":          get(func(w *dsWorld, _ dsSet) string { return "/api/v1/me/notifications" + q(w) }),
+		"getMyActualsToFillCount":      get(func(w *dsWorld, _ dsSet) string { return "/api/v1/me/kpis/actuals-to-fill-count" + q(w) }),
 		"getMyUnreadNotificationCount": get(func(w *dsWorld, _ dsSet) string { return "/api/v1/me/notifications/unread-count" + q(w) }),
 		"markMyNotificationsUnread": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
 			return req(http.MethodPost, "/api/v1/me/notifications/unread"+q(w), c, `{"subject_ids":["`+id(s.task)+`"]}`)
@@ -347,6 +363,9 @@ func dsCases() map[string]dsCase {
 		"createKnowledge": idem(0, http.MethodPost, func(*dsWorld, dsSet) string { return "/api/v1/knowledge" }, func(w *dsWorld, _ dsSet) string {
 			return `{"division_id":"` + id(w.divA) + `","kind":"note","title":"New"}`
 		}),
+		"importKnowledge": {build: func(w *dsWorld, _ dsSet, c string) *http.Request {
+			return dsRaw(http.MethodPost, "/api/v1/knowledge/import"+q(w)+"&file_name=New.docx", c, docx.MediaDocx, dt.Minimal("new"))
+		}},
 		"updateKnowledge": match(0, http.MethodPatch, func(_ *dsWorld, s dsSet) string { return know(s) }, "knowledge_items", func(s dsSet) uuid.UUID { return s.knowledge }, `{"title":"Renamed"}`),
 		"deleteKnowledge": match(3, http.MethodDelete, func(_ *dsWorld, s dsSet) string { return know(s) }, "knowledge_items", func(s dsSet) uuid.UUID { return s.knowledge }, ""),
 		"putKnowledgeDocument": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
@@ -366,7 +385,27 @@ func dsCases() map[string]dsCase {
 			return r
 		}},
 		"closeKnowledgeEditor": idem(1, http.MethodPost, func(_ *dsWorld, s dsSet) string { return doc(s) + "/close" }, nil),
-		"listRecurringSeries":  get(func(w *dsWorld, _ dsSet) string { return "/api/v1/recurring-series" + q(w) }),
+		"putKnowledgeDocumentContent": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
+			return putContent(canvas(s), c, w.ver("knowledge_items", s.canvas), canvasText("second"))
+		}},
+		"addKnowledgeDocumentMedia": {build: func(_ *dsWorld, s dsSet, c string) *http.Request {
+			return dsRaw(http.MethodPost, canvas(s)+"/document/media", c, "application/octet-stream", dt.PNG)
+		}},
+		"createKnowledgeComment": idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return canvas(s) + "/comments" },
+			func(*dsWorld, dsSet) string {
+				return `{"group_id":"` + dsKey() + `","anchor_text":"first","text":"hello"}`
+			}),
+		"createKnowledgeCommentReply": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return canvas(s) + "/comments/" + w.canvasThread(s) + "/replies" },
+			func(*dsWorld, dsSet) string { return `{"text":"hello"}` }),
+		"updateKnowledgeComment": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
+			return dsMatch(http.MethodPatch, canvas(s)+"/comments/"+w.canvasThread(s), c, `{"text":"changed"}`, "1")
+		}},
+		"deleteKnowledgeComment": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
+			return req(http.MethodDelete, canvas(s)+"/comments/"+w.canvasThread(s), c, "")
+		}},
+		"resolveKnowledgeComment": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return canvas(s) + "/comments/" + w.canvasThread(s) + "/resolve" }, nil),
+		"reopenKnowledgeComment":  idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return canvas(s) + "/comments/" + w.canvasThread(s) + "/reopen" }, nil),
+		"listRecurringSeries":     get(func(w *dsWorld, _ dsSet) string { return "/api/v1/recurring-series" + q(w) }),
 		"createRecurringSeries": idem(0, http.MethodPost, func(*dsWorld, dsSet) string { return "/api/v1/recurring-series" }, func(w *dsWorld, _ dsSet) string {
 			return `{"division_id":"` + id(w.divA) + `","title":"Weekly","frequency":"daily","start_date":"` + w.today + `"}`
 		}),
@@ -414,7 +453,7 @@ func dsCases() map[string]dsCase {
 		}},
 		"listObjectiveKpis": get(func(_ *dsWorld, s dsSet) string { return obj(s) + "/kpis" }),
 		"createKpi": idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return obj(s) + "/kpis" }, func(*dsWorld, dsSet) string {
-			return `{"name":"New","unit":"x","direction":"higher_is_better","actual_source":"manual"}`
+			return `{"name":"New","unit":"x","direction":"higher_is_better","actual_source":"checkins"}`
 		}),
 		"getKpi":                       get(func(_ *dsWorld, s dsSet) string { return kpi(s) }),
 		"listKpis":                     get(func(w *dsWorld, _ dsSet) string { return "/api/v1/kpis" + q(w) }),
@@ -589,7 +628,7 @@ func TestDivisionScopeCrossTenantIs404(t *testing.T) {
 }
 
 var dsBodyDivision = map[string]bool{"createKnowledge": true, "createObjective": true, "createProject": true,
-	"createRecurringSeries": true, "createTask": true}
+	"createRecurringSeries": true, "createTask": true, "importKnowledge": true}
 
 func dsSameAsUnknownDivision(t *testing.T, w *dsWorld, op, actor string, real, control *http.Request) {
 	t.Helper()
@@ -597,7 +636,9 @@ func dsSameAsUnknownDivision(t *testing.T, w *dsWorld, op, actor string, real, c
 	if err != nil {
 		t.Fatal(err)
 	}
-	swapped := bytes.ReplaceAll(body, []byte(w.divA.String()), []byte(uuid.NewV7().String()))
+	unknown := uuid.NewV7().String()
+	swapped := bytes.ReplaceAll(body, []byte(w.divA.String()), []byte(unknown))
+	control.URL.RawQuery = strings.ReplaceAll(control.URL.RawQuery, w.divA.String(), unknown)
 	control.Body = io.NopCloser(bytes.NewReader(swapped))
 	control.ContentLength = int64(len(swapped))
 	got, want := do(w.h, real), do(w.h, control)

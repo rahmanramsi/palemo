@@ -30,11 +30,12 @@ func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testin
 
 	actuals := []struct {
 		src         progress.Source
-		stored      *float64
+		checkin     *float64
 		done, total int
 	}{
-		{progress.SourceManual, f(42.5), 3, 4},
-		{progress.SourceManual, nil, 3, 4},
+		{progress.SourceCheckins, f(42.5), 3, 4},
+		{progress.SourceCheckins, nil, 3, 4},
+		{progress.Source("manual"), f(42.5), 3, 4},
 		{progress.SourceTasksDone, nil, 0, 0},
 		{progress.SourceTasksDone, nil, 7, 9},
 		{progress.SourceTasksDonePercent, nil, 0, 0},
@@ -44,12 +45,12 @@ func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testin
 	}
 	for _, c := range actuals {
 		var got *float64
-		if err := d.App.QueryRow(ctx, `SELECT progress_kpi_actual($1, $2, $3, $4)`,
-			string(c.src), c.stored, int64(c.done), int64(c.total)).Scan(&got); err != nil {
+		if err := d.App.QueryRow(ctx, `SELECT progress_kpi_value($1, $2, $3, $4)`,
+			string(c.src), int64(c.done), int64(c.total), c.checkin).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
-		if want := progress.Actual(c.src, c.stored, c.done, c.total); !same(got, want) {
-			t.Errorf("actual(%s, %v, %d, %d): sql %v, go %v", c.src, str(c.stored), c.done, c.total, str(got), str(want))
+		if want := progress.ActualOf(c.src, c.done, c.total, c.checkin); !same(got, want) {
+			t.Errorf("actual(%s, %v, %d, %d): sql %v, go %v", c.src, str(c.checkin), c.done, c.total, str(got), str(want))
 		}
 	}
 
@@ -123,14 +124,14 @@ func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testin
 		for _, vs := range [][]kpiperiod.Value{nil, vals[:1], vals} {
 			var got *float64
 			if err := d.App.QueryRow(ctx, `
-				SELECT progress_kpi_value('checkins', NULL, 0, 0,
+				SELECT progress_kpi_value('checkins', 0, 0,
 				           progress_kpi_checkin_actual($1, sum(v)::float8, avg(v)::float8,
 				                                       (array_agg(v ORDER BY s DESC))[1]::float8))
 				FROM unnest($2::date[], $3::float8[]) AS x(s, v)`,
 				string(agg), starts(vs), values(vs)).Scan(&got); err != nil {
 				t.Fatal(err)
 			}
-			want := progress.ActualOf(progress.SourceCheckins, nil, 0, 0, kpiperiod.Aggregate(agg, vs))
+			want := progress.ActualOf(progress.SourceCheckins, 0, 0, kpiperiod.Aggregate(agg, vs))
 			if !same(got, want) {
 				t.Errorf("checkin actual(%s, %d values): sql %v, go %v", agg, len(vs), str(got), str(want))
 			}
@@ -149,7 +150,7 @@ func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testin
 	for _, today := range []time.Time{progress.Date(2027, time.January, 10), progress.Date(2027, time.April, 2),
 		progress.Date(2027, time.July, 15), progress.Date(2027, time.December, 31), progress.Date(2028, time.January, 1)} {
 		for _, ach := range []*float64{nil, f(0), f(20), f(41), f(70), f(95), f(100), f(130)} {
-			for _, src := range []progress.Source{progress.SourceManual, progress.SourceCheckins} {
+			for _, src := range []progress.Source{progress.SourceCheckins, progress.SourceTasksDone, progress.SourceTasksDonePercent} {
 				for _, agg := range []kpiperiod.Aggregation{kpiperiod.Sum, kpiperiod.Average, kpiperiod.Latest} {
 					for _, fr := range []kpiperiod.Frequency{kpiperiod.Monthly, kpiperiod.Quarterly, kpiperiod.Yearly} {
 						kpiRisks = append(kpiRisks, kr{ach, 2027, today, false, src, agg, fr})
@@ -234,7 +235,7 @@ func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testin
 	var got *float64
 	if err := d.App.QueryRow(ctx, `
 		SELECT sum(m.weight * CASE WHEN m.ach > $1 THEN $1 ELSE m.ach END) / sum(m.weight) FILTER (WHERE m.ach IS NOT NULL)
-		FROM (SELECT 50::float8 AS weight, progress_kpi_achievement(b, tg, progress_kpi_actual('manual', a, 0, 0)) AS ach
+		FROM (SELECT 50::float8 AS weight, progress_kpi_achievement(b, tg, progress_kpi_value('checkins', 0, 0, a)) AS ach
 		      FROM (VALUES (0::float8, 0.0001::float8, 1e12::float8), (1, 0.9999, 2e6)) v(b, tg, a)) m`,
 		progress.AchievementCapPercent).Scan(&got); err != nil {
 		t.Fatal(err)

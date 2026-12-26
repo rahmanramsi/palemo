@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { aboutDivision } from "./division";
 import { expect, type Journey } from "./journey";
 
 export async function createDivisionWithSupervisor(j: Journey, division: string, supervisor: string): Promise<void> {
@@ -15,7 +16,7 @@ export async function createDivisionWithSupervisor(j: Journey, division: string,
     await main.getByRole("table", { name: "Divisi" }).getByRole("link", { name: division, exact: true }).click();
   }
   await expect(heading).toBeVisible();
-  await main.getByRole("navigation", { name: "Divisi" }).getByRole("link", { name: "Anggota", exact: true }).click();
+  await main.getByRole("navigation", { name: "Divisi" }).getByRole("link", { name: /^Anggota/ }).click();
   await main.getByRole("button", { name: "Tambah anggota" }).first().click();
   const add = page.getByRole("dialog", { name: "Tambah anggota", exact: true });
   await add.getByRole("combobox", { name: /^Orang/ }).fill(supervisor);
@@ -25,8 +26,7 @@ export async function createDivisionWithSupervisor(j: Journey, division: string,
   await add.getByRole("button", { name: "Tambah anggota" }).click();
   await expect(add).toBeHidden();
   await expect(main.getByRole("listitem").or(main.getByRole("row")).filter({ hasText: supervisor }).filter({ hasText: "Supervisor" }).first()).toBeVisible();
-  await main.getByRole("button", { name: "Tentang divisi" }).click();
-  await expect(main.getByRole("region", { name: "Tentang divisi" }).getByRole("definition").filter({ hasText: supervisor })).toBeVisible();
+  await expect((await aboutDivision(page)).getByRole("definition").filter({ hasText: supervisor })).toBeVisible();
 }
 
 export function divisionNav(page: Page) {

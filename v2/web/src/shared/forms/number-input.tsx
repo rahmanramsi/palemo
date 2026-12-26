@@ -38,7 +38,7 @@ export function parseDecimal(locale: string, text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-function toggleSign(text: string): string {
+export function toggleSign(text: string): string {
   const trimmed = text.trimStart();
   return /^[-−]/u.test(trimmed) ? trimmed.slice(1) : `-${trimmed}`;
 }

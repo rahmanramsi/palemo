@@ -12,6 +12,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/docx"
+	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/kpiimport"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
@@ -21,10 +22,13 @@ import (
 
 var operationBodyLimits = map[string]int64{
 	"reportClientError":      16 << 10,
-	"createKnowledge":        192 << 10,
-	"updateKnowledge":        192 << 10,
+	"createKnowledge":        64 << 10,
+	"updateKnowledge":        64 << 10,
 	"createTask":             512 << 10,
 	DocumentUploadOperation:  docx.MaxDocumentBytes,
+	knowledgeImportOperation: docx.MaxDocumentBytes,
+	contentSaveOperation:     knowledge.MaxCanvasBytes,
+	pictureAddOperation:      knowledge.MaxPictureBytes,
 	"previewObjectiveImport": kpiimport.MaxFileBytes,
 	"commitObjectiveImport":  kpiimport.MaxFileBytes,
 }

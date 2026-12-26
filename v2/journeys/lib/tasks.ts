@@ -78,7 +78,22 @@ export async function expectBoardLoaded(page: Page): Promise<void> {
   for (const heading of await headings.all()) await expect(heading).toHaveText(/\d+\+?$/);
 }
 
+async function openTaskSearch(page: Page): Promise<void> {
+  const open = taskFilters(page).getByRole("button", { name: "Search", exact: true });
+  await expect(taskSearch(page).or(open).first()).toBeVisible();
+  if (await open.isVisible()) await open.click();
+}
+
+async function closeTaskSearch(page: Page): Promise<void> {
+  const close = taskFilters(page).getByRole("button", { name: "Close search" });
+  await expect(viewPicker(page).or(close).first()).toBeVisible();
+  if (!(await close.isVisible())) return;
+  await close.click();
+  await expect(viewPicker(page)).toBeVisible();
+}
+
 export async function searchTasks(page: Page, text: string): Promise<void> {
+  await openTaskSearch(page);
   await taskSearch(page).fill(text);
   await expect.poll(() => [text, JSON.stringify(text)].includes(new URL(page.url()).searchParams.get("q") ?? "")).toBe(true);
   await expectBoardLoaded(page);
@@ -86,7 +101,10 @@ export async function searchTasks(page: Page, text: string): Promise<void> {
 
 export async function openFilterPanel(page: Page): Promise<Locator> {
   const panel = filterPanel(page);
-  if (!(await panel.isVisible().catch(() => false))) await filterButton(page).click();
+  if (!(await panel.isVisible().catch(() => false))) {
+    if (await filterButton(page).isVisible()) await filterButton(page).click();
+    else await (await openBoardMenu(page)).getByRole("menuitem", { name: /^Filter( \d+)?$/ }).click();
+  }
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -118,6 +136,7 @@ export async function expectDue(page: Page, option: string): Promise<void> {
 }
 
 export async function chooseView(page: Page, view: TaskView): Promise<void> {
+  await closeTaskSearch(page);
   await viewPicker(page).click();
   await page.getByRole("menu", { name: /^View: / }).getByRole("menuitemradio", { name: view, exact: true }).click();
   await expectView(page, view);
@@ -137,6 +156,7 @@ export async function openWorkView(j: Journey, view: TaskView): Promise<void> {
 }
 
 export async function showAssignedToMe(page: Page): Promise<void> {
+  await closeTaskSearch(page);
   if ((await viewPicker(page).getAttribute("aria-label")) === "View: Assigned to me") return expectView(page, "Assigned to me");
   await chooseView(page, "Assigned to me");
 }

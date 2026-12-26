@@ -15,7 +15,7 @@ tampilan nilai, Markdown, izin, dan zona waktu. Pola daftar, form, overlay, dan 
 | `lib/permissions.ts` | Hanya untuk tampilan: `usePermissions`, `canEdit(resource)` (tanpa helper Role; pakai flag kontrak) |
 | `lib/org-date.ts` | Kalender Organisasi: `useOrgTimeZone` (`/me.tenant.timezone`), `todayInZone`, `daysBetween`, `dayStartInZone`, `addDays` |
 | `lib/format.ts` | `useFormat()` → `number`, `percent`, `date`, `dateTime`, `time`, `timestampDate`, `timestampDay`, `weekday`, `dayLabel`, `relative` |
-| `data-table/` | `DataTable`, `ListSearchBox` (`hint` untuk sintaks query), `CursorPagination`, `SortableHeader`, `useListSearch`, `useInvalidCursorReset`, `LoadMoreButton` + `nextCursorParam`/`flattenPages` |
+| `data-table/` | `DataTable`, `ListSearchBox` (`hint` untuk sintaks query), `CursorPagination`, `SortableHeader`, `useListSearch`, `useInvalidCursorReset`, `LoadMoreButton` + `nextCursorParam`/`flattenPages`, `FilterButton` (popover filter dengan jumlah aktif) |
 | `forms/` | `FormField`, `FieldErrorMessage`, `namedFieldErrorText`, `Textarea size="sm"\|"md"`, `RequiredMark`, `RequiredNote`, `ApiForm`, `SubmitButton`, `FormActions` + `CancelLink`, `FormErrorAlert`, `useApiFormErrors`, `apiFormOptions`, `useIdempotentAction`, `useIdempotencyKey`, `useReportControlError`, `NumberInput` + `parseDecimal`/`decimalToText`, `SelectField`, `SelectControl` / `SearchableSelectControl` |
 | `pickers/` | `DateField`, `PeoplePicker`, `LazyPeoplePicker`, `DivisionSelectControl`/`DivisionSelectField` (pencarian server, flag `permission` opsional), `RemoteSelectControl` + `useRemoteSearch`, `ComboboxDrawer`, `OptionLabel`, `ChipsDrawer`, `OptionMultiPicker`, `sameIds`. Daftar pilihan langsung tersimpan: `ListPopup`/`ListPopupStatus` (`list-popup`), `PeopleListPopup` (`people-list-popup`), `DateFieldPopup` (`date-field-popup`) |
 | `lookups/` | `useDivisionLookup` (+ `divisionNames`, `divisionsWhere`), `DivisionLookupError`, `useTeamLookup`: masing-masing satu request di cache untuk LABEL. `useDivisionSearch`/`useTeamSearch`: pencarian picker (`q` + `limit`) |
@@ -23,7 +23,7 @@ tampilan nilai, Markdown, izin, dan zona waktu. Pola daftar, form, overlay, dan 
 | `overlays/` | Ringan: `useOverlayParam`, `useMountAfterFirstOpen`, `useOpening`, `useMediaQuery`/`MD_QUERY`, `useIsMobile`. Dimuat lazy: `ResponsiveDialog`, `SideSheet`, `ConfirmDialog`, `DiscardChangesGuard`, `UnsavedTextGuard` (satu konfirmasi untuk semua teks yang belum disimpan di satu halaman), `OverlayBody`/`OverlayFooter` |
 | `tasks/` | Satu dialog "New task" (`create-task-dialog`, dimuat lazy) untuk induk mandiri, Project, dan KPI (tipe `TaskParent` ringan), skemanya, dan `useCreateTask`; `task-parent-popup` memilih **Bagian dari** (tanpa induk, project, atau KPI) |
 | `async/` | `EmptyState`, `ErrorState`, `RequestIdCopy`, `SkeletonText`/`SkeletonBlock`/`SkeletonCards`, `LoadingStatus`, `useActionErrorToast` (`action-error-toast`) |
-| `detail/` | `DetailPage` (+ `DetailBody`), `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailRecordId` (+ `shortRecordId`), `DetailOwner`, `DetailFallback`/`DetailSkeleton`/`DetailHeaderSkeleton`/`DetailUnavailable`, `DetailSummary`, `DetailOverflowMenu`, `isRecordId`, `isUnavailableError` |
+| `detail/` | `DetailPage` (+ `DetailBody`), `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailRecordId` (+ `shortRecordId`), `DetailOwner`, `DetailFallback`/`DetailSkeleton`/`DetailHeaderSkeleton`/`DetailUnavailable`, `DetailSummary`, `DetailOverflowMenu`, `SidePanel`/`SidePanelToggle` + `useSidePanel`, `isRecordId`, `isUnavailableError` |
 
 Rincian komponen picker:
 
@@ -241,7 +241,7 @@ format.date(task.due_date);            // "Dec 11, 2026" — deadlines are alway
 
 ```tsx
 import { LazySafeMarkdown, preloadSafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
-<LazySafeMarkdown fallbackLines={8}>{article.body_markdown}</LazySafeMarkdown>
+<LazySafeMarkdown fallbackLines={8}>{task.description}</LazySafeMarkdown>
 // Editor preview tab: onPointerEnter/onFocus={preloadSafeMarkdown}
 ```
 

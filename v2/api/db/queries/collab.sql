@@ -466,6 +466,24 @@ GROUP BY x.subject_id, x.task_id, x.kpi_id, x.division_id, x.digest_scope
 ORDER BY latest_at DESC, x.subject_id DESC
 LIMIT @row_limit;
 
+-- name: ListOtherDivisionsWithUnread :many
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = @tenant_id AND d.deleted_at IS NULL AND d.archived_at IS NULL AND d.id <> @active_division_id::uuid
+  AND NOT (NOT @sees_all_divisions::boolean AND d.id <> ALL(@member_division_ids::uuid[]))
+  AND EXISTS (
+      SELECT 1
+      FROM notifications n
+      LEFT JOIN tasks t ON t.tenant_id = n.tenant_id AND t.id = n.task_id AND t.deleted_at IS NULL
+      LEFT JOIN kpis k ON k.tenant_id = n.tenant_id AND k.id = n.kpi_id AND k.deleted_at IS NULL
+      LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
+      WHERE n.tenant_id = @tenant_id AND n.recipient_id = @recipient_id AND n.division_id = d.id
+        AND n.read_at IS NULL AND n.archived_at IS NULL AND n.snoozed_until IS NULL
+        AND NOT (coalesce(n.task_id, n.kpi_id) IS NOT NULL AND t.id IS NULL AND o.id IS NULL)
+  )
+ORDER BY d.id
+LIMIT @row_limit;
+
 -- name: MarkNotificationsReadForSubjects :exec
 UPDATE notifications
 SET read_at = coalesce(read_at, now()), snooze_returned_at = NULL, snoozed_updates = NULL

@@ -1,6 +1,7 @@
 package kpiperiod_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -175,5 +176,67 @@ func TestValues(t *testing.T) {
 	}
 	if got := kpiperiod.ExpectedPercent(kpiperiod.Latest, kpiperiod.Quarterly, 2027, d(2027, 1, 1)); got != 100 {
 		t.Errorf("expected percent latest = %v", got)
+	}
+}
+
+func TestOnlyTheLastPeriodStaysOpenUntilSixJanuary(t *testing.T) {
+	for _, f := range []kpiperiod.Frequency{kpiperiod.Monthly, kpiperiod.Quarterly, kpiperiod.Yearly} {
+		for _, c := range []struct {
+			today       time.Time
+			last, other bool
+		}{
+			{d(2026, 12, 31), true, true},
+			{d(2027, 1, 1), true, false},
+			{d(2027, 1, 6), true, false},
+			{d(2027, 1, 7), false, false},
+		} {
+			for _, p := range kpiperiod.Periods(f, 2026) {
+				want := c.other
+				if p.Index == f.Count() {
+					want = c.last
+				}
+				if got := kpiperiod.OpenForActuals(f, 2026, p, c.today); got != want {
+					t.Errorf("%s %s on %s: open = %v, want %v", f, p.Label, c.today.Format(time.DateOnly), got, want)
+				}
+			}
+			if got := kpiperiod.AnyOpenForActuals(f, 2026, c.today); got != c.last {
+				t.Errorf("%s any open on %s = %v, want %v", f, c.today.Format(time.DateOnly), got, c.last)
+			}
+		}
+	}
+}
+
+func TestPeriodsToFill(t *testing.T) {
+	from := d(2026, 1, 1)
+	filledThrough := func(last int) []time.Time {
+		var have []time.Time
+		for m := 1; m <= last; m++ {
+			have = append(have, d(2026, time.Month(m), 1))
+		}
+		return have
+	}
+	for _, c := range []struct {
+		name  string
+		today time.Time
+		have  []time.Time
+		want  []string
+	}{
+		{"nothing before the window", d(2026, 12, 10), filledThrough(11), nil},
+		{"the current period in its window", d(2026, 12, 27), filledThrough(11), []string{"2026-12"}},
+		{"a missed period before the current one", d(2026, 12, 27), filledThrough(10), []string{"2026-11 overdue", "2026-12"}},
+		{"nothing once filled", d(2026, 12, 27), filledThrough(12), nil},
+	} {
+		s := kpiperiod.CheckinStatus(kpiperiod.Monthly, 2026, c.today, from, c.have)
+		var got []string
+		for _, p := range s.ToFill {
+			label := p.Period.Label
+			if p.Overdue {
+				label += " overdue"
+			}
+			got = append(got, label)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }

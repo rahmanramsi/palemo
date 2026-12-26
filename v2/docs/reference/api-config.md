@@ -25,23 +25,24 @@ Nilai dev ada di `v2/api/.env.example`. Bila `.env` tidak ada, target `make` mem
 | `DB_IDLE_IN_TX_TIMEOUT` | `30s` | |
 | `DB_CONNECT_TIMEOUT` | `5s` | |
 | `HTTP_HANDLER_TIMEOUT` | `10s` | Deadline konteks per request, harus lebih kecil dari `HTTP_WRITE_TIMEOUT`. Route mahal mendapat 20 detik lewat `server.Options.RouteTimeouts` di `cmd/api/main.go`: `GET /dashboard/overview`, `GET /dashboard/divisions/{division_id}`, dan `GET /dashboard/workload`. |
-| `HTTP_MAX_BODY_BYTES` | `1048576` | Batas global (webhook Ecopa memakai sampai 1 MiB). Setiap operasi `/api/v1` dibatasi 64 KiB (`413 payload_too_large`), kecuali `createTask` 512 KiB, `createKnowledge`/`updateKnowledge` 192 KiB, dan `reportClientError` 16 KiB (`internal/api/handlers/telemetry.go`). |
+| `HTTP_MAX_BODY_BYTES` | `1048576` | Batas global (webhook Ecopa memakai sampai 1 MiB). Setiap operasi `/api/v1` dibatasi 64 KiB (`413 payload_too_large`), kecuali `createTask` 512 KiB, `reportClientError` 16 KiB, `putKnowledgeDocumentContent` 32 MiB, dan `addKnowledgeDocumentMedia` 20 MiB (`internal/api/handlers/telemetry.go`). |
 | `HTTP_READ_HEADER_TIMEOUT` | `5s` | Nilai nol berarti tanpa batas, jadi semua timeout HTTP ditulis eksplisit. |
 | `HTTP_READ_TIMEOUT` | `15s` | |
 | `HTTP_WRITE_TIMEOUT` | `30s` | |
 | `HTTP_IDLE_TIMEOUT` | `60s` | |
 | `SHUTDOWN_DRAIN_DELAY` | `5s` | Saat SIGINT atau SIGTERM, `/readyz` membalas `503` selama durasi ini sebelum `Server.Shutdown` (0–1 menit; 0 menonaktifkan). |
 | `HTTP_SHUTDOWN_TIMEOUT` | `20s` | Deadline `Server.Shutdown` untuk request yang sedang berjalan. |
+| `GOMEMLIMIT` | tanpa batas | Batas memori lunak runtime Go. Isi di deployment, di bawah batas memori proses (minimal 1,5 GB). Lihat [Memori server](../how-to/document-editor.md#memori-server). |
 | `PALEMO_JOBS` | `on` | `on` menjalankan worker River dan job berkala (pembersihan, penghapusan audit sesuai retensi, rekonsiliasi Ecopa) di proses ini; `off` hanya menyisipkan job. |
 | `WEB_DIST_DIR` | `../web/dist` | Direktori build SPA, relatif terhadap direktori kerja `v2/api`. Bila tidak ada, API mencatat peringatan dan path non-API membalas `404`. |
-| `WORDCRAFT_DIR` | `.wordcraft/0.21.0` | Rilis editor Wordcraft yang disajikan di `/editor/`. Bila tidak ada, API mencatat peringatan dan `/editor/` membalas `404`. |
+| `PALEMO_CANVAS_EDITOR_DIR` | `.canvas-editor` | File canvas-editor yang disajikan di `/canvas-editor/`, dipasang dengan `v2/web/scripts/canvas-editor/install.sh`. Bila `manifest.json` atau file yang disebutnya tidak ada, API tidak mau start di luar `development`; di `development` API mencatat peringatan dan `/canvas-editor/` membalas `404`. Lihat [Siapkan editor dokumen](../how-to/document-editor.md). |
 | `SESSION_IDLE_TIMEOUT` | `60m` | Batas idle sesi (1 menit–24 jam). |
 | `SESSION_ABSOLUTE_TIMEOUT` | `12h` | Batas absolut sesi (1 menit–30 hari), tidak boleh lebih kecil dari batas idle. |
 | `PALEMO_PUBLIC_ORIGIN` | lihat `.env.example` | Origin publik aplikasi, dipakai integrasi Ecopa. |
 | `PALEMO_SECRET_KEYS` | lihat `.env.example` | Kunci enkripsi rahasia integrasi. Ini rahasia: jangan pernah di-commit atau dicatat di log. |
 | `PALEMO_OIDC_PKCE` | `auto` | `auto` mengirim PKCE bila discovery IdP mengiklankannya; `off` tanpa PKCE. |
 | `PALEMO_ECOPA_ALLOW_INSECURE_HTTP` | `false` | Mengizinkan origin dan URL Ecopa `http`. Ditolak di luar development. |
-| `PALEMO_DB_OWNER_URL` | `MIGRATE_DATABASE_URL` | Koneksi owner untuk subperintah CLI `ecopa` dan `knowledge`. |
+| `PALEMO_DB_OWNER_URL` | `MIGRATE_DATABASE_URL` | Koneksi owner untuk subperintah CLI `ecopa`. |
 | `PALEMO_OBJECT_STORE_ENDPOINT` | wajib | Endpoint API S3 `scheme://host[:port]` tanpa path, kredensial, atau query. Di luar `development` dan `test` wajib `https`. Dev: `http://127.0.0.1:58333`. |
 | `PALEMO_OBJECT_STORE_REGION` | `us-east-1` | Region tanda tangan SigV4. |
 | `PALEMO_OBJECT_STORE_BUCKET` | wajib | Bucket dokumen knowledge (nama bucket S3 yang sah). Dev: `palemo-knowledge`. |

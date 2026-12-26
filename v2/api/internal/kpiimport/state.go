@@ -47,7 +47,6 @@ type kpiVals struct {
 	Unit         *string
 	Baseline     *float64
 	Target       *float64
-	Actual       *float64
 	Direction    string
 	Source       string
 	Weight       int32
@@ -194,7 +193,7 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 		k := &kpiState{id: r.ID, obj: o, position: r.Position, checkins: map[time.Time]checkinState{},
 			vals: kpiVals{
 				Name: r.Name, Unit: textPtr(r.Unit), Baseline: numPtr(r.Baseline), Target: numPtr(r.Target),
-				Actual: numPtr(r.Actual), Direction: r.Direction, Source: r.ActualSource, Weight: r.Weight,
+				Direction: r.Direction, Source: r.ActualSource, Weight: r.Weight,
 				PicID: r.PicID, Frequency: kpiperiod.Frequency(r.Frequency), Aggregation: kpiperiod.Aggregation(r.Aggregation),
 				Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly,
 			}}

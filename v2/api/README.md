@@ -111,7 +111,7 @@ Isi pemeriksaan, tes keamanan inti, target tes lain (`test-devlogin`, `fuzz`, `f
 - [Kode yang dihasilkan dan toolchain](../docs/reference/api-codegen-and-toolchain.md) dan
   [Perbarui baseline OpenAPI](../docs/how-to/update-openapi-baseline.md).
 - [Deploy biner tunggal](../docs/how-to/deploy-single-binary.md): biner produksi dan aplikasi web dari origin yang sama.
-- Setup opsional: [Siapkan editor Wordcraft](../docs/how-to/wordcraft-editor.md), [Siapkan object storage dokumen Knowledge](../docs/how-to/object-storage.md),
+- Setup opsional: [Siapkan editor dokumen](../docs/how-to/document-editor.md), [Siapkan object storage dokumen Knowledge](../docs/how-to/object-storage.md),
   dan [Uji SSO Ecopa lokal dengan Keycloak](../docs/how-to/local-sso-keycloak.md).
 - [Database](db/README.md), [Pemecahan masalah](../docs/how-to/troubleshooting.md), dan
   [Keputusan arsitektur](../docs/decisions/README.md).

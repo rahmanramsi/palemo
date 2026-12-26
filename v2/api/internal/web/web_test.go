@@ -54,7 +54,7 @@ func TestSPANeverServesOutsideDistDotfilesListingsOrAPIPathsAsIndex(t *testing.T
 	}
 	csp := w.Header().Get("Content-Security-Policy")
 	for _, want := range []string{"script-src 'self' 'sha256-", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'none'",
-		"img-src 'self';", "worker-src 'none'"} {
+		"img-src 'self';", "worker-src 'self'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP %q lacks %q", csp, want)
 		}

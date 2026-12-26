@@ -18,7 +18,7 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
@@ -337,6 +337,7 @@ export const CreateProjectResponse = zod.object({
   "finish_date": zod.iso.date().max(createProjectResponseFinishDateMax),
   "tasks_total": zod.int().min(createProjectResponseTasksTotalMin).max(createProjectResponseTasksTotalMax).describe('Tasks of the project counted for progress: every live task except `rejected` and except sub-tasks.'),
   "has_tasks": zod.boolean().describe('True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`.'),
+  "finish_date_passed": zod.boolean().describe('True when `finish_date`, or an earlier finish date it replaced, has passed (organization time zone). Moving `finish_date` then no longer changes how the project counts in the division score: an unfinished project stays late, in the year of the date that passed. A date that was already past when it was chosen can still be corrected on the same day.'),
   "tasks_done": zod.int().min(createProjectResponseTasksDoneMin).max(createProjectResponseTasksDoneMax),
   "progress": zod.number().min(createProjectResponseProgressMin).max(createProjectResponseProgressMax).describe('tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
@@ -491,6 +492,7 @@ export const GetProjectResponse = zod.object({
   "finish_date": zod.iso.date().max(getProjectResponseFinishDateMax),
   "tasks_total": zod.int().min(getProjectResponseTasksTotalMin).max(getProjectResponseTasksTotalMax).describe('Tasks of the project counted for progress: every live task except `rejected` and except sub-tasks.'),
   "has_tasks": zod.boolean().describe('True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`.'),
+  "finish_date_passed": zod.boolean().describe('True when `finish_date`, or an earlier finish date it replaced, has passed (organization time zone). Moving `finish_date` then no longer changes how the project counts in the division score: an unfinished project stays late, in the year of the date that passed. A date that was already past when it was chosen can still be corrected on the same day.'),
   "tasks_done": zod.int().min(getProjectResponseTasksDoneMin).max(getProjectResponseTasksDoneMax),
   "progress": zod.number().min(getProjectResponseProgressMin).max(getProjectResponseProgressMax).describe('tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
@@ -676,6 +678,7 @@ export const UpdateProjectResponse = zod.object({
   "finish_date": zod.iso.date().max(updateProjectResponseFinishDateMax),
   "tasks_total": zod.int().min(updateProjectResponseTasksTotalMin).max(updateProjectResponseTasksTotalMax).describe('Tasks of the project counted for progress: every live task except `rejected` and except sub-tasks.'),
   "has_tasks": zod.boolean().describe('True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`.'),
+  "finish_date_passed": zod.boolean().describe('True when `finish_date`, or an earlier finish date it replaced, has passed (organization time zone). Moving `finish_date` then no longer changes how the project counts in the division score: an unfinished project stays late, in the year of the date that passed. A date that was already past when it was chosen can still be corrected on the same day.'),
   "tasks_done": zod.int().min(updateProjectResponseTasksDoneMin).max(updateProjectResponseTasksDoneMax),
   "progress": zod.number().min(updateProjectResponseProgressMin).max(updateProjectResponseProgressMax).describe('tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
@@ -747,7 +750,7 @@ export const deleteProjectHeaderIfMatchMax = 64;
 
 
 export const DeleteProjectHeader = zod.object({
-  "If-Match": zod.string().max(deleteProjectHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
+  "If-Match": zod.string().max(deleteProjectHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.')
 })
 
 export const DeleteProjectResponse = zod.void()
@@ -1108,6 +1111,7 @@ export const SetProjectPeopleResponse = zod.object({
   "finish_date": zod.iso.date().max(setProjectPeopleResponseFinishDateMax),
   "tasks_total": zod.int().min(setProjectPeopleResponseTasksTotalMin).max(setProjectPeopleResponseTasksTotalMax).describe('Tasks of the project counted for progress: every live task except `rejected` and except sub-tasks.'),
   "has_tasks": zod.boolean().describe('True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`.'),
+  "finish_date_passed": zod.boolean().describe('True when `finish_date`, or an earlier finish date it replaced, has passed (organization time zone). Moving `finish_date` then no longer changes how the project counts in the division score: an unfinished project stays late, in the year of the date that passed. A date that was already past when it was chosen can still be corrected on the same day.'),
   "tasks_done": zod.int().min(setProjectPeopleResponseTasksDoneMin).max(setProjectPeopleResponseTasksDoneMax),
   "progress": zod.number().min(setProjectPeopleResponseProgressMin).max(setProjectPeopleResponseProgressMax).describe('tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),

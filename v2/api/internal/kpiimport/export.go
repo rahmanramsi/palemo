@@ -17,7 +17,7 @@ const (
 )
 
 var detailColumns = []string{"No", "Objective", "KPI", "Key Activities", "Target (teks)", "Target Numerik", "Arah",
-	"Baseline", "Aktual", "PIC", "Frekuensi", "Satuan", "Agregasi", "Hanya dipantau", "Sumber aktual", "Bobot"}
+	"Baseline", "PIC", "Frekuensi", "Satuan", "Agregasi", "Hanya dipantau", "Sumber aktual", "Bobot"}
 
 func mainColumns() []string {
 	out := []string{"KPI Utama", "Satuan", "Agregasi", "Target Numerik", "Arah"}
@@ -33,7 +33,7 @@ var guide = [][2]string{
 	{"Persen", "Untuk satuan %, tulis 0,8 atau 80% untuk 80%."},
 	{"Frekuensi", "Bulanan, Kuartal atau Tahunan. Kuartal: isi nilai di bulan pertama kuartal (Jan, Apr, Jul, Okt). Tahunan: isi di Jan."},
 	{"Agregasi", "Total, Rata-rata atau Terakhir. Kosong: satuan % = Rata-rata, lainnya = Total."},
-	{"Sumber aktual", "Manual = isi kolom Aktual. Realisasi = realisasi per periode: isi nilai per bulan di KPI Utama. Task selesai / Task selesai (%) = dihitung dari key activity yang selesai."},
+	{"Sumber aktual", "Realisasi (bawaan) = realisasi per periode: isi nilai per bulan di KPI Utama. KPI dengan satu angka setahun: Frekuensi Tahunan. Task selesai / Task selesai (%) = dihitung dari key activity yang selesai."},
 	{"PIC", "Email atau nama anggota divisi. Tidak cocok: PIC tidak diubah."},
 	{"Key Activities", "Satu task per baris di dalam sel."},
 	{"Bobot", "Opsional. Isi untuk semua KPI yang dinilai dalam satu objective (total 100). Tanpa bobot lengkap, bobot dibagi rata saat ada KPI baru."},
@@ -230,16 +230,16 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 		list []string
 	}{
 		{6, []string{labelMin, labelMax}},
-		{10, []string{labelMonthly, labelQuarterly, labelYearly}},
-		{12, []string{labelSum, labelAverage, labelLatest}},
-		{13, []string{labelYes, labelNo}},
-		{14, []string{labelManual, labelCheckins, labelTasks, labelTasksPct}},
+		{9, []string{labelMonthly, labelQuarterly, labelYearly}},
+		{11, []string{labelSum, labelAverage, labelLatest}},
+		{12, []string{labelYes, labelNo}},
+		{13, []string{labelCheckins, labelTasks, labelTasksPct}},
 	} {
 		if err := w.dropList(sh, colRange(v.col, detailHeaderRow+1, last), v.list); err != nil {
 			return nil, err
 		}
 	}
-	for i, wd := range []float64{6, 40, 45, 50, 40, 14, 8, 12, 12, 24, 12, 10, 12, 14, 16, 8} {
+	for i, wd := range []float64{6, 40, 45, 50, 40, 14, 8, 12, 24, 12, 10, 12, 14, 16, 8} {
 		_ = f.SetColWidth(sh, colName(i), colName(i), wd)
 	}
 
@@ -321,8 +321,8 @@ func (w *xlsxWriter) detailRow(sh string, row, no int, objName string, k *kpiSta
 		titles = append(titles, t.title)
 	}
 	cells := map[int]any{
-		0: no, 1: objName, 2: v.Name, 6: directionLabel(v.Direction), 10: frequencyLabel(v.Frequency),
-		12: aggregationLabel(v.Aggregation), 13: yesNoLabel(v.TrackingOnly), 14: sourceLabel(v.Source),
+		0: no, 1: objName, 2: v.Name, 6: directionLabel(v.Direction), 9: frequencyLabel(v.Frequency),
+		11: aggregationLabel(v.Aggregation), 12: yesNoLabel(v.TrackingOnly), 13: sourceLabel(v.Source),
 	}
 	if len(titles) > 0 {
 		cells[3] = strings.Join(titles, "\n")
@@ -331,13 +331,13 @@ func (w *xlsxWriter) detailRow(sh string, row, no int, objName string, k *kpiSta
 		cells[4] = *v.Definition
 	}
 	if k.picName != "" {
-		cells[9] = k.picName
+		cells[8] = k.picName
 	}
 	if v.Unit != nil {
-		cells[11] = *v.Unit
+		cells[10] = *v.Unit
 	}
 	if !v.monitoring() {
-		cells[15] = v.Weight
+		cells[14] = v.Weight
 	}
 	for c, val := range cells {
 		if err := w.set(sh, c, row, val); err != nil {
@@ -350,11 +350,5 @@ func (w *xlsxWriter) detailRow(sh string, row, no int, objName string, k *kpiSta
 	if err := w.number(sh, 5, row, v.Target, pct); err != nil {
 		return err
 	}
-	if err := w.number(sh, 7, row, v.Baseline, pct); err != nil {
-		return err
-	}
-	if v.Source == sourceManual {
-		return w.number(sh, 8, row, v.Actual, pct)
-	}
-	return nil
+	return w.number(sh, 7, row, v.Baseline, pct)
 }

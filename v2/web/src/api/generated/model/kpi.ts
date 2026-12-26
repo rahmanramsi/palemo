@@ -18,18 +18,18 @@
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
  * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
- * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
+ * - The API never returns HTML. User-written text (task descriptions) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
 import type { KpiActualSource } from './kpiActualSource.ts';
-import type { KpiActualSourceV2 } from './kpiActualSourceV2.ts';
 import type { KpiAggregation } from './kpiAggregation.ts';
 import type { KpiDirection } from './kpiDirection.ts';
 import type { KpiFrequency } from './kpiFrequency.ts';
 import type { KpiPeriod } from './kpiPeriod.ts';
+import type { KpiPeriodToFill } from './kpiPeriodToFill.ts';
 import type { KpiPeriodValue } from './kpiPeriodValue.ts';
 import type { KpiPermissions } from './kpiPermissions.ts';
 import type { KpiTrend } from './kpiTrend.ts';
@@ -66,19 +66,19 @@ export interface Kpi {
      */
   weight: number;
   /**
-     * All PICs of the KPI, primary first. Every PIC may update the actual value and check in.
+     * All PICs of the KPI, primary first. Every PIC may check in.
      * @maxItems 10
      */
   pics: TaskAssignee[];
   /**
-     * Person in charge; may update `actual` when `actual_source` is `manual`.
+     * Person in charge (the first of `pics`).
      * @nullable
      */
   pic_id: string | null;
   pic: UserSummary | null;
   actual_source: KpiActualSource;
   /**
-     * Stored value for `manual`; computed on read otherwise (`checkins`: `aggregation` over the check-ins of the objective's year, null without check-ins).
+     * Computed on read from `actual_source` (`KpiActualSource`); null without check-ins or countable tasks.
      * @minimum -1000000000000
      * @maximum 1000000000000
      * @nullable
@@ -124,13 +124,11 @@ export interface Kpi {
   updated_at: string;
   /** Display hints for the caller. */
   permissions?: KpiPermissions;
-  /** Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`. */
-  actual_source_v2: KpiActualSourceV2;
   frequency: KpiFrequency;
   aggregation: KpiAggregation;
   /** Set by the user: the KPI is only monitored (no achievement scoring, no weight). */
   tracking_only: boolean;
-  /** Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`. */
+  /** Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source` is `checkins`. */
   evidence_required: boolean;
   /** True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau". */
   monitoring: boolean;
@@ -154,11 +152,11 @@ export interface Kpi {
      * @nullable
      */
   last_checkin_at: string | null;
-  /** Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due. */
+  /** Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due. */
   checkin_due: boolean;
-  /** Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered). */
+  /** Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered). */
   checkin_overdue: boolean;
-  /** `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in). */
+  /** `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in). */
   needs_checkin: boolean;
   /**
      * How the KPI is computed (plain text, "Target (teks)" in the Excel template).
@@ -187,12 +185,17 @@ export interface Kpi {
      */
   due_period_start: string | null;
   /**
+     * Check-in KPIs only (empty otherwise): the periods to fill now, oldest first: every ended period counted in `missing_checkin_count`, plus the current period once it is in its check-in window. Empty while `needs_checkin` is false. After the year closes, periods that are closed to the caller are left out (see `KpiPermissions.can_checkin`). Whether the caller may fill the rest is `permissions.can_checkin`.
+     * @maxItems 12
+     */
+  periods_to_fill: KpiPeriodToFill[];
+  /**
      * Every period of the objective's year in order, with its check-in (if any), the expected value and the actual to date (chart and period table). Sent on single-KPI responses (`GET`/`PATCH /kpis/{kpi_id}`, `POST /objectives/{objective_id}/kpis`); omitted elsewhere. Present for every KPI (for non check-in KPIs `checkin` is always null).
      * @maxItems 12
      */
   periods?: KpiPeriodValue[];
-  /** Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`. */
+  /** Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`. */
   last_checkin_period: KpiPeriod | null;
-  /** Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`manual`, `tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request). */
+  /** Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request). */
   trend: KpiTrend | null;
 }

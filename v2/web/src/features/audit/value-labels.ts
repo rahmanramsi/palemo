@@ -1,10 +1,11 @@
 import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 
 import { localeNames } from "@/app/i18n";
 import { themeLabels } from "@/app/shell/preference-labels";
 import { entityTypeLabels } from "@/features/audit/labels";
 import {
-  actualSourceV2Labels,
+  actualSourceLabels,
   aggregationLabels,
   directionLabels,
   frequencyLabels,
@@ -20,6 +21,11 @@ const localeLabels: Record<string, MessageDescriptor> = Object.fromEntries(
   Object.entries(localeNames).map(([code, name]) => [code, { id: name, message: name }]),
 );
 
+const actualSourceLabelsWithRemoved: Record<string, MessageDescriptor> = {
+  ...actualSourceLabels,
+  manual: msg`Manual`,
+};
+
 export function enumLabels(
   entityType: string,
   key: string,
@@ -34,7 +40,7 @@ export function enumLabels(
   if (key === "frequency") return frequencyLabels;
   if (key === "aggregation") return aggregationLabels;
   if (key === "target_type") return entityTypeLabels;
-  if (key === "actual_source" && entityType === "kpi") return actualSourceV2Labels;
+  if (key === "actual_source" && entityType === "kpi") return actualSourceLabelsWithRemoved;
   if (key !== "status") return undefined;
   switch (entityType) {
     case "task":

@@ -2004,6 +2004,61 @@ func (q *Queries) ListNotificationGroupsBefore(ctx context.Context, arg ListNoti
 	return items, nil
 }
 
+const listOtherDivisionsWithUnread = `-- name: ListOtherDivisionsWithUnread :many
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = $1 AND d.deleted_at IS NULL AND d.archived_at IS NULL AND d.id <> $2::uuid
+  AND NOT (NOT $3::boolean AND d.id <> ALL($4::uuid[]))
+  AND EXISTS (
+      SELECT 1
+      FROM notifications n
+      LEFT JOIN tasks t ON t.tenant_id = n.tenant_id AND t.id = n.task_id AND t.deleted_at IS NULL
+      LEFT JOIN kpis k ON k.tenant_id = n.tenant_id AND k.id = n.kpi_id AND k.deleted_at IS NULL
+      LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
+      WHERE n.tenant_id = $1 AND n.recipient_id = $5 AND n.division_id = d.id
+        AND n.read_at IS NULL AND n.archived_at IS NULL AND n.snoozed_until IS NULL
+        AND NOT (coalesce(n.task_id, n.kpi_id) IS NOT NULL AND t.id IS NULL AND o.id IS NULL)
+  )
+ORDER BY d.id
+LIMIT $6
+`
+
+type ListOtherDivisionsWithUnreadParams struct {
+	TenantID          uuid.UUID
+	ActiveDivisionID  uuid.UUID
+	SeesAllDivisions  bool
+	MemberDivisionIds []uuid.UUID
+	RecipientID       uuid.UUID
+	RowLimit          int32
+}
+
+func (q *Queries) ListOtherDivisionsWithUnread(ctx context.Context, arg ListOtherDivisionsWithUnreadParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOtherDivisionsWithUnread,
+		arg.TenantID,
+		arg.ActiveDivisionID,
+		arg.SeesAllDivisions,
+		arg.MemberDivisionIds,
+		arg.RecipientID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOverfullInboxes = `-- name: ListOverfullInboxes :many
 SELECT n.recipient_id, n.division_id::uuid AS division_id
 FROM notifications n

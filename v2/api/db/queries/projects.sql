@@ -924,7 +924,7 @@ WHERE p.tenant_id = @tenant_id
 
 -- name: LockProject :one
 SELECT id, division_id, name, description, status, start_date, finish_date, created_by, version, completed_at,
-       status_reason, status_changed_by
+       status_reason, status_changed_by, passed_finish_date
 FROM projects
 WHERE tenant_id = @tenant_id
   AND id = @id
@@ -1035,7 +1035,7 @@ GROUP BY t.project_id;
 
 -- name: ProjectsStatusMeta :many
 SELECT p.id, p.status_changed_at, p.status_changed_by, sb.display_name AS status_changed_by_name,
-       p.status_reason, cb.display_name AS created_by_name
+       p.finish_date, p.finish_date_set_on, p.passed_finish_date, p.status_reason, cb.display_name AS created_by_name
 FROM projects p
 LEFT JOIN users sb ON sb.tenant_id = p.tenant_id AND sb.id = p.status_changed_by
 LEFT JOIN users cb ON cb.tenant_id = p.tenant_id AND cb.id = p.created_by

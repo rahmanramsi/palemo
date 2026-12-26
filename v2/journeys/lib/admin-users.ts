@@ -111,13 +111,6 @@ export async function openTeam(page: Page, team: string): Promise<Locator> {
   return dlg;
 }
 
-export async function aboutDivision(page: Page): Promise<Locator> {
-  const region = page.getByRole("main").getByRole("region", { name: "Tentang divisi" });
-  const toggle = region.getByRole("button", { name: "Tentang divisi" });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  return region;
-}
-
 export async function signOut(j: Journey): Promise<void> {
   await j.account(/^(Keluar|Sign out)$/);
   await expect(j.page.getByRole("heading", { level: 1, name: /^(Sign in|Masuk)$/ })).toBeVisible();

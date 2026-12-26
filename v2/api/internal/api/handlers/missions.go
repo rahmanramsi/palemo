@@ -108,7 +108,7 @@ func (h *OrgHandlers) GetDivisionMissionSummary(ctx context.Context, req gen.Get
 	}
 	body := gen.MissionSummary{Year: year, Items: mapItems(items, func(it org.MissionSummaryItem) gen.MissionSummaryItem {
 		out := gen.MissionSummaryItem{Mission: missionOut(it.Mission), ObjectiveCount: it.ObjectiveCount,
-			ScoredKpiCount: it.ScoredKPIs, MeasuredKpiCount: it.MeasuredKPIs,
+			KpiCount: it.KPIs, ScoredKpiCount: it.ScoredKPIs, MeasuredKpiCount: it.MeasuredKPIs,
 			Achievement: nullable.NewNullNullable[float64](),
 			ObjectiveRisk: gen.RiskCounts{OnTrack: it.OnTrack, AtRisk: it.AtRisk, Late: it.Late,
 				NotMeasured: it.NotMeasured, Total: it.OnTrack + it.AtRisk + it.Late + it.NotMeasured}}

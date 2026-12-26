@@ -2,20 +2,19 @@ import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 
 import type { KpiActualSource } from "@/api/generated/model/kpiActualSource";
-import type { KpiActualSourceV2 } from "@/api/generated/model/kpiActualSourceV2";
 import type { KpiAggregation } from "@/api/generated/model/kpiAggregation";
 import type { KpiDirection } from "@/api/generated/model/kpiDirection";
 import type { KpiFrequency } from "@/api/generated/model/kpiFrequency";
 import type { PeopleRole } from "@/api/generated/model/peopleRole";
 
 export const actualSourceLabels: Record<KpiActualSource, MessageDescriptor> = {
-  manual: msg`Manual`,
+  checkins: msg`Period actuals`,
   tasks_done: msg`Automatic: tasks done`,
   tasks_done_percent: msg`Automatic: % of tasks done`,
 };
 
 export const actualSourceDescriptions: Record<KpiActualSource, MessageDescriptor> = {
-  manual: msg`From outside Palemo`,
+  checkins: msg`One value per period from the person in charge`,
   tasks_done: msg`Calculated from tasks · View only`,
   tasks_done_percent: msg`Calculated from tasks · View only`,
 };
@@ -33,16 +32,6 @@ export const directionDescriptions: Record<KpiDirection, MessageDescriptor> = {
 export const peopleRoleLabels: Record<PeopleRole, MessageDescriptor> = {
   member: msg`Member`,
   reviewer: msg`Reviewer`,
-};
-
-export const actualSourceV2Labels: Record<KpiActualSourceV2, MessageDescriptor> = {
-  ...actualSourceLabels,
-  checkins: msg`Period actuals`,
-};
-
-export const actualSourceV2Descriptions: Record<KpiActualSourceV2, MessageDescriptor> = {
-  ...actualSourceDescriptions,
-  checkins: msg`One value per period from the person in charge`,
 };
 
 export const frequencyLabels: Record<KpiFrequency, MessageDescriptor> = {

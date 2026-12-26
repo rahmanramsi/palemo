@@ -31,7 +31,7 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000018_dashboard_indexes` | Indeks dashboard. |
 | `000019_ecopa_instance_refs` | Mengganti nama kolom `tenant_id` di tabel Ecopa tingkat instance, karena aturan katalog RLS menganggap setiap tabel dengan `tenant_id` sebagai data tenant. |
 | `000020_project_types_index` | Indeks jenis Project per tenant (dihapus di `000080`). |
-| `000021_kpi_actual_function` | `progress_kpi_actual(source, stored, done, total)`, satu-satunya definisi SQL nilai aktual KPI (cermin Go `progress.Actual`, diuji paritasnya), dan batas `progress_kpi_achievement` ±1e12. |
+| `000021_kpi_actual_function` | `progress_kpi_actual(source, stored, done, total)`, satu-satunya definisi SQL nilai aktual KPI (cermin Go `progress.Actual`, diuji paritasnya; dihapus `000088`), dan batas `progress_kpi_achievement` ±1e12. |
 | `000022_pending_onboarding_sub_index` | Indeks parsial untuk membatalkan onboarding Ecopa yang terbuka berdasarkan subject. |
 | `000023_user_workspace_tabs` | Halaman terbuka per user (`GET`/`PUT /me/workspace-tabs`); dihapus di `000078`. |
 | `000024_division_missions` | Misi divisi menjadi daftar bernomor `division_missions`; `objectives.mission_id` wajib. |
@@ -60,6 +60,9 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000083_drop_notification_undo_snoozes` | Menghapus `notification_undo_snoozes`. |
 | `000084_drop_project_templates` | Menghapus `project_templates` dan `projects.template_id`. Nilai `projects.source` tidak diubah. Rollback mengembalikan struktur, bukan isi; organisasi yang punya project dari template mendapat satu baris template pengganti yang sudah terhapus ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#konsekuensi)). |
 | `000085_drop_knowledge_links` | Menghapus `knowledge_links`. Rollback mengembalikan struktur, bukan isi. |
+| `000087_knowledge_canvas_documents_delete_word_documents` | Dokumen Knowledge hanya berformat canvas. **Menghapus isi semua dokumen lama** (Word dan Markdown): versi, working copy, dan komentar di dalamnya. Item Knowledge tetap ada sebagai dokumen kosong ([rincian](../how-to/object-storage.md#dokumen-lama-dihapus-oleh-000087)). Menghapus `knowledge_items.body_markdown` dan `content_format`; menambah asal file Word di versi (`original_*`, `conversion_losses`) dan grup komentar (`comment_group_ids`). Tabel baru `knowledge_document_media` (gambar per item) dan `knowledge_document_comments` (komentar per item), keduanya RLS. Rollback menolak selama masih ada isi canvas, dan tidak mengembalikan dokumen yang dihapus. |
+| `000088_drop_manual_kpi_source` | KPI bersumber `manual` menjadi `checkins` dan `kpis.actual` dihapus. **Angka manual yang tersimpan hilang**; KPI-nya belum terukur sampai realisasi periodenya diisi. KPI dinilai yang agregasinya `sum` dengan nilai awal bukan 0 menjadi `latest`. `progress_kpi_value` kehilangan argumen nilai tersimpan, dan `progress_kpi_actual` dihapus. Rollback mengembalikan struktur dan fungsi, bukan angka, dan KPI-nya tetap `checkins` ([0068](../decisions/0068-tanpa-sumber-manual-pada-kpi.md)). |
+| `000089_project_passed_finish_date` | Kolom `projects.finish_date_set_on` (tanggal tenggat dipilih, di zona waktu organisasi; proyek lama diisi dari `created_at`) dan `projects.passed_finish_date` (tenggat pertama yang diganti setelah lewat). Trigger `projects_track_finish_date` mengisi keduanya di setiap jalur tulis dan mengabaikan nilai dari pemanggil. Fungsi `progress_project_finish_passed` dan `progress_project_outcome`, dan indeks `projects_deadline_idx`. Tenggat yang diundur sebelum migrasi ini tidak diketahui ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
 
 Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai `000077` belum dicatat di tabel ini; isinya ada di file migrasinya.
 
@@ -136,6 +139,10 @@ Beberapa tabel sengaja diberi grant yang sempit, dan kode mengikuti bentuk grant
   berarti duplikat, dan pemanggil me-rollback transaksinya.
 - `ecopa_config_integration`: tanpa `DELETE`. Rahasia dihapus dengan menulis `NULL`
   (`Store.SetSecret(…, nil)`), termasuk saat token API dihapus.
+- `knowledge_document_media`: hanya `SELECT` dan `INSERT`. Gambar yang tersimpan tidak pernah diubah,
+  dan barisnya hilang hanya lewat cascade saat item dihapus permanen.
+- `knowledge_document_comments`: `SELECT`, `INSERT`, `DELETE`, dan `UPDATE` hanya untuk `body`,
+  `edited_at`, `resolved_at`, `resolved_by`, dan `version`. Penulis, grup, dan induk tidak bisa diubah.
 - `knowledge_document_versions`: `palemo_app` hanya punya `SELECT` dan `INSERT`. Versi tidak
   pernah diubah atau dihapus oleh API; baris hilang hanya lewat cascade saat item dihapus permanen.
 
@@ -216,9 +223,11 @@ bersamaan.
 | Aturan Go | Fungsi SQL | Migrasi |
 |---|---|---|
 | Progres dan risiko | `progress_kpi_achievement`, `progress_year_elapsed`, `progress_span_elapsed`, `progress_risk` | `000008` |
-| Nilai aktual KPI | `progress_kpi_actual` (dan definisi ulang `progress_kpi_achievement`) | `000021` |
+| Capaian KPI (definisi ulang) | `progress_kpi_achievement` | `000021` |
+| Nilai aktual KPI | `progress_kpi_value(source, done, total, checkin_actual)` | `000088` |
 | Risiko tahunan | `progress_year_risk` | `000026` |
-| Periode dan check-in KPI | `kpi_period_months`, `kpi_period_start`, `kpi_period_end`, `kpi_periods_completed`, `kpi_checkin_due_period`, `kpi_periods_overdue`, `kpi_checkin_due`, `kpi_checkin_overdue`, `kpi_checkin_needs`, `progress_kpi_expected_percent`, `progress_kpi_monitoring`, `progress_kpi_checkin_actual`, `progress_kpi_value`, `progress_kpi_risk` | `000031` |
+| Proyek tepat waktu atau terlambat, dan tenggat yang sudah lewat | `progress_project_outcome`, `progress_project_finish_passed` | `000089` |
+| Periode dan check-in KPI | `kpi_period_months`, `kpi_period_start`, `kpi_period_end`, `kpi_periods_completed`, `kpi_checkin_due_period`, `kpi_periods_overdue`, `kpi_checkin_due`, `kpi_checkin_overdue`, `kpi_checkin_needs`, `progress_kpi_expected_percent`, `progress_kpi_monitoring`, `progress_kpi_checkin_actual`, `progress_kpi_risk` | `000031` |
 | Periode sejak KPI dibuat | `kpi_checkin_tracked_from`, `kpi_periods_before_tracked_from`, dan varian `*_from` | `000035` |
 
 Aturan yang perlu dijaga:

@@ -214,9 +214,8 @@ function orgSpaceItem(home: ShellItem["to"]): ShellItem {
 export function homeFor(role: Role | null) {
   switch (role) {
     case "staff":
-      return { to: "/tasks" } as const;
     case "supervisor":
-      return { to: "/division" } as const;
+      return { to: "/tasks" } as const;
     case "manager":
       return { to: "/overview" } as const;
     case "admin":
@@ -242,10 +241,10 @@ const allDivisionsArea: Area = { to: "/division", label: msg`Divisions` };
 const areasByRole: Record<Role, readonly Area[]> = {
   staff: [item.tasks, item.myKpis, projectsArea, item.knowledge, item.division, item.reviews],
   supervisor: [
-    item.division,
-    item.reviews,
     item.tasks,
+    item.reviews,
     item.myKpis,
+    item.division,
     projectsArea,
     item.overview,
     item.divisionWorkload,
@@ -299,7 +298,7 @@ function railGroupsByPersona(persona: ShellPersona): Omit<RailGroups, "installat
       };
     case "supervisor":
       return {
-        main: [item.division, item.reviews, item.tasks, item.myKpis],
+        main: [item.tasks, item.reviews, item.myKpis, item.division],
         more: [item.overview, item.divisionWorkload, item.knowledge],
       };
     case "manager":
@@ -539,12 +538,23 @@ export function railTopOf(viewer: ShellViewer, space: ShellSpace): RailTop {
 export interface BadgeCounts {
   pendingReviews: number;
   inboxUnread: number;
+  actualsToFill: number;
 }
 
 export function badgeCountOf(id: ShellItemId, counts: BadgeCounts): number {
   if (id === "reviews") return counts.pendingReviews;
   if (id === "inbox") return counts.inboxUnread;
+  if (id === "my-kpis") return counts.actualsToFill;
   return 0;
+}
+
+export function anythingWaiting(counts: BadgeCounts): boolean {
+  return counts.pendingReviews > 0 || counts.inboxUnread > 0 || counts.actualsToFill > 0;
+}
+
+export function hasRailItem(viewer: ShellViewer, id: ShellItemId): boolean {
+  const { main, more, installation } = railGroupsOf(viewer);
+  return [...main, ...more, ...installation].some((entry) => entry.id === id);
 }
 
 const MAX_EXACT_BADGE = 99;

@@ -27,9 +27,8 @@ export function removeUserQueries(
 function clearTenantDocumentsFromEditorStorage() {
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("wordcraft/")) localStorage.removeItem(key);
+      if (key.startsWith("ce-")) localStorage.removeItem(key);
     }
-    indexedDB.deleteDatabase("wordcraft");
   } catch {}
 }
 

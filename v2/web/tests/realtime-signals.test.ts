@@ -56,6 +56,7 @@ describe("batchMatcher", () => {
     expect(match([`/api/v1/tasks/${other}/feed`])).toBe(false);
     expect(match(["/api/v1/me/reviews"])).toBe(true);
     expect(match(["/api/v1/me/pins", { division_id: task }])).toBe(true);
+    expect(match(["/api/v1/me"])).toBe(true);
     expect(match([`/api/v1/tasks/${other}`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/comments`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/attachments`])).toBe(false);
@@ -109,5 +110,17 @@ describe("batchMatcher", () => {
     expect(match(["/api/v1/me/notifications/unread-count"])).toBe(true);
     expect(match(["/api/v1/me/snoozes", {}])).toBe(true);
     expect(match(["/api/v1/kpis"])).toBe(false);
+  });
+
+  test("inbox signals and polling refresh the review number in /me, comments do not", () => {
+    for (const kind of ["inbox", "poll"] as const) {
+      const batch = emptyBatch();
+      addSignal(batch, { kind });
+      expect(batchMatcher(batch)(["/api/v1/me"])).toBe(true);
+      expect(batchMatcher(batch)(["/api/v1/me/notifications/unread-count", {}])).toBe(true);
+    }
+    const comments = emptyBatch();
+    addSignal(comments, { kind: "comments", id: task });
+    expect(batchMatcher(comments)(["/api/v1/me"])).toBe(false);
   });
 });

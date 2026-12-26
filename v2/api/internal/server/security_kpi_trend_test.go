@@ -46,8 +46,8 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		actual_source, frequency, aggregation, weight, created_by)
 		VALUES ($1, $2, $3, $4, 'Response hours', 10, 2, 'lower_is_better', 'checkins', 'monthly', 'average', 50, $5)`,
 		kpi, f.tenant, div, obj, f.admin)
-	manual := f.seedKPI(t, f.tenant, div, obj, f.admin, nil)
-	f.exec(t, f.tenant, `UPDATE kpis SET weight = 50 WHERE tenant_id = $1 AND id = $2`, f.tenant, manual)
+	fromTasks := f.seedKPI(t, f.tenant, div, obj, f.admin, nil)
+	f.exec(t, f.tenant, `UPDATE kpis SET weight = 50, actual_source = 'tasks_done' WHERE tenant_id = $1 AND id = $2`, f.tenant, fromTasks)
 	base := "/api/v1/kpis/" + kpi.String()
 
 	post := func(period string, value int) kpiCheckinJSON {
@@ -134,9 +134,9 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 					boolOf(x.Trend.Improving) != true || x.LastCheckinPeriod == nil || x.LastCheckinPeriod.Label != "2027-03" {
 					t.Errorf("surface %d: check-in KPI trend = %+v, last period %+v", i, x.Trend, x.LastCheckinPeriod)
 				}
-			case manual.String():
+			case fromTasks.String():
 				if x.Trend != nil || x.LastCheckinPeriod != nil {
-					t.Errorf("surface %d: manual KPI trend = %+v, last period %+v, want null", i, x.Trend, x.LastCheckinPeriod)
+					t.Errorf("surface %d: task KPI trend = %+v, last period %+v, want null", i, x.Trend, x.LastCheckinPeriod)
 				}
 			}
 		}
@@ -229,13 +229,14 @@ func TestMissionSummaryMatchesObjectiveAchievement(t *testing.T) {
 	div := f.seedDivision(t, f.tenant, "Ops")
 	year := progress.DateOf(time.Now(), progress.Location).Year()
 	obj := f.seedObjective(t, f.tenant, div, f.admin, year, "Reliable")
-	f.exec(t, f.tenant, `INSERT INTO kpis (tenant_id, division_id, objective_id, name, baseline, target, actual, actual_source,
+	f.exec(t, f.tenant, `INSERT INTO kpis (tenant_id, division_id, objective_id, name, baseline, target, aggregation, actual_source,
 		weight, position, created_by, tracking_only) VALUES
-		($1, $2, $3, 'A', 70, 95, 81.0909, 'manual', 40, 0, $4, false),
-		($1, $2, $3, 'B', 3, 4.5, 3.9667, 'manual', 30, 1, $4, false),
-		($1, $2, $3, 'C', 0, 120, 110, 'manual', 15, 2, $4, false),
-		($1, $2, $3, 'D', 0, 24, 17, 'manual', 15, 3, $4, false),
-		($1, $2, $3, 'M', NULL, NULL, 300, 'manual', 100, 4, $4, true)`, f.tenant, div, obj, f.admin)
+		($1, $2, $3, 'A', 70, 95, 'latest', 'checkins', 40, 0, $4, false),
+		($1, $2, $3, 'B', 3, 4.5, 'latest', 'checkins', 30, 1, $4, false),
+		($1, $2, $3, 'C', 0, 120, 'latest', 'checkins', 15, 2, $4, false),
+		($1, $2, $3, 'D', 0, 24, 'latest', 'checkins', 15, 3, $4, false),
+		($1, $2, $3, 'M', NULL, NULL, 'latest', 'checkins', 100, 4, $4, true)`, f.tenant, div, obj, f.admin)
+	f.seedFirstPeriodActuals(t, f.tenant, obj, map[string]float64{"A": 81.0909, "B": 3.9667, "C": 110, "D": 17, "M": 300})
 
 	get := func(path string) []byte {
 		t.Helper()

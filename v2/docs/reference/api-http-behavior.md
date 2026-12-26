@@ -14,8 +14,9 @@ rate limit, paginasi, dan perilaku kontrak khusus. Variabel yang disebut di sini
 2. `RecordRoute`, lalu `AccessLog`.
 3. `Recover`, `APISecurityHeaders`, dan `NoStore`.
 4. `BodyLimitRoutes`: batas global `HTTP_MAX_BODY_BYTES`, dengan batas yang sama besarnya dengan
-   batas per operasi untuk unggahan dokumen (50 MiB) dan impor KPI (10 MiB).
-5. `RequireJSONExcept` (`415`), kecuali unggahan dokumen dan impor.
+   batas per operasi untuk unggahan dokumen (50 MiB), isi dokumen (32 MiB), gambar dokumen
+   (20 MiB), dan impor KPI (10 MiB).
+5. `RequireJSONExcept` (`415`), kecuali unggahan dokumen, unggahan gambar dokumen, dan impor.
 6. `CrossOrigin` (`http.CrossOriginProtection`, `403 cross_origin_blocked`). Tidak ada middleware
    CORS, karena aplikasi web berada di origin yang sama.
 7. `Deadline`: default `HTTP_HANDLER_TIMEOUT`, dengan tabel per route untuk dokumen, impor, dan
@@ -48,9 +49,12 @@ Alasan urutan di bagian dalam rantai:
   `.xlsx` dibaca dan di-parse sebelum koneksi pool atau transaksi dipegang. Request yang toh akan
   ditolak handler (body kosong, `Idempotency-Key` tidak sah, media type salah, tanpa izin tulis
   objective di divisi itu, atau file kosong atau di atas 10 MiB) diteruskan tanpa di-parse.
-- **`DocumentDeadlines`** hanya berlaku untuk `PUT` dan `GET /knowledge/{knowledge_id}/document`
-  serta `GET /knowledge/{knowledge_id}/document/versions/{version_id}/file`, dan berjalan setelah sesi di-resolve, sehingga hanya request terautentikasi yang mendapat
-  deadline koneksi lebih panjang. Unduhan yang gagal setelah header terkirim memutus koneksi
+- **`DocumentDeadlines`** memakai tabel `handlers.KnowledgeDocumentRoutes` dan berjalan setelah sesi
+  di-resolve, sehingga hanya request terautentikasi yang mendapat deadline koneksi lebih panjang.
+  Di bawah `/knowledge/{knowledge_id}/document`: 2 menit untuk `PUT` dokumen, `PUT …/content`,
+  `POST …/media`, dan `POST …/versions/{version_id}/restore`; 1 menit untuk `GET` dokumen,
+  `GET …/versions/{version_id}/file`, dan `GET …/versions/{version_id}/content`, karena route ini bisa
+  menjalankan konversi. Unduhan yang gagal setelah header terkirim memutus koneksi
   (`http.ErrAbortHandler`), bukan menambahkan dokumen problem ke body yang sudah setengah jalan.
 
 ## Probe
@@ -142,11 +146,10 @@ Status HTTP untuk error domain hanya ditentukan di `httpx.ProblemFor`:
   sehingga respons error pun membawanya).
 - Tidak ada middleware CORS. Aplikasi web berada di origin yang sama, dan header
   `Access-Control-*` tidak pernah dikirim.
-- Gambar dokumen knowledge (`getKnowledgeDocumentMedia`) adalah pengecualian dan dikirim
-  `Cache-Control: private, max-age=86400`. URL-nya membawa versi dokumen (`v`, 16 karakter hex
-  pertama SHA-256 dokumen, `knowledge.MediaVersion`), jadi isinya tidak pernah basi, dan gambarnya
-  tetap dibatasi hak akses. Gambar versi tertentu (`getKnowledgeDocumentVersionMedia`) memakai
-  header yang sama tanpa `v`, karena versi dokumen tidak pernah berubah.
+- Gambar dokumen knowledge (`getKnowledgeDocumentMedia` dan `getKnowledgeDocumentVersionMedia`) adalah
+  pengecualian dan dikirim `Cache-Control: private, max-age=86400`. Nama gambar berasal dari SHA-256
+  isinya, jadi URL-nya tidak pernah basi, dan gambarnya tetap dibatasi hak akses.
+- File editor dokumen (`/canvas-editor/`) dikirim `private, no-cache` dengan `ETag`.
 - `logout` dan `logoutAll` mengirim `Clear-Site-Data: "cache"`, agar gambar yang di-cache privat itu
   tidak bisa dibuka lagi dari cache browser di perangkat bersama setelah keluar.
 
@@ -185,9 +188,14 @@ karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 ## Perilaku kontrak khusus
 
 - **Field respons lama**: `risk` pada objective dan KPI melaporkan `not_measured` sebagai
-  `on_track`, dan `actual_source` melaporkan KPI berbasis check-in sebagai `manual`, karena enum
-  respons tidak bisa ditambah tanpa breaking change. Nilai lengkapnya ada di `risk_status` dan
-  `actual_source_v2`.
+  `on_track`, karena enum respons tidak bisa ditambah tanpa breaking change. Nilai lengkapnya ada di
+  `risk_status`.
+- **Jumlah isian KPI**: `GET /me/kpis/actuals-to-fill-count` menghitung semua `periods_to_fill` milik
+  pemanggil yang boleh diisinya di divisi itu, semua tahun, tanpa batas halaman. Angkanya sama dengan jumlah
+  baris **Perlu diisi** pada tahun berjalan.
+- **Sumber realisasi KPI**: `actual_source` bernilai `checkins`, `tasks_done`, atau
+  `tasks_done_percent`. `manual` ditolak dengan `422` (`not_allowed` pada `actual_source`), dan `actual`
+  tidak bisa ditulis.
 - **PATCH KPI tanpa perubahan**: `UpdateKpi` membandingkan patch dengan nilai saat ini setelah
   memeriksa versi. Bila tidak ada yang berubah, respons `200` membawa versi dan ETag yang sama,
   tanpa penulisan dan tanpa audit. Hanya `412` yang berarti konflik.
@@ -210,10 +218,9 @@ karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 - **`q` di `GET /kpis`** (1–100 karakter) mencocokkan sebagian nama KPI atau objective, tanpa membedakan
   huruf besar-kecil. Cursor hanya berlaku untuk `q` yang sama.
 - **Label dan arsip task** di project yang selesai atau dibatalkan mendapat `409 project_closed`.
-- **Body Markdown knowledge** (`knowBody`) disimpan persis seperti yang dikirim: paling besar
-  `knowledge.MaxBodyBytes` (64 KiB), UTF-8 valid, dan tanpa NUL. Server tidak men-trim, tidak
-  menyanitasi, dan tidak pernah merender body itu atau mengembalikan HTML. Perenderan yang aman
-  dilakukan aplikasi web.
+- **File Word asli** (`getKnowledgeDocumentVersionOriginal`) hanya ada pada versi yang membawa `conversion`:
+  versi hasil impor, serta versi yang dipulihkan atau diberi nama dari versi itu. Versi lain mendapat
+  `404`. Unduhan dokumen dan versi (`…/document`, `…/file`) selalu `.docx` yang dibuat dari isi dokumen.
 - **Nama referensi** (`refnames.Resolve`) hanya mengembalikan nama tampilan untuk record hidup yang
   boleh dibaca pemanggil menurut aturan `GET` record itu sendiri. Selain itu id-nya tidak muncul,
   sehingga nama tidak pernah mengungkap keberadaan record yang tidak terbaca. Nama tampilan user

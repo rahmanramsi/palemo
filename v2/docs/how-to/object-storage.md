@@ -1,10 +1,10 @@
 # Siapkan object storage dokumen Knowledge
 
-Byte dokumen Knowledge (`.docx`/`.docm`) disimpan di object storage lewat API S3, bukan di
-PostgreSQL. Database menyimpan metadata dan daftar versinya. Di development dipakai SeaweedFS dari
+Isi dokumen Knowledge (JSON), gambarnya, dan file Word yang diimpor disimpan di object storage lewat API
+S3, bukan di PostgreSQL. Database menyimpan metadata dan daftar versinya. Di development dipakai SeaweedFS dari
 `compose.yaml`; di produksi endpoint S3 apa pun yang mendukung path-style addressing.
 
-Batas unggah dan unduh dokumen ada di [Siapkan editor Wordcraft](wordcraft-editor.md). Variabel
+Batas unggah dan unduh dokumen ada di [Siapkan editor dokumen](document-editor.md). Variabel
 `PALEMO_OBJECT_STORE_*` ada di [Konfigurasi API](../reference/api-config.md).
 
 ## Jalankan SeaweedFS
@@ -34,20 +34,29 @@ docker compose ps seaweedfs
 
 ## Kunci objek dan versi
 
-- Setiap penyimpanan dokumen (`putKnowledgeDocument`) dan setiap pemulihan
+Semua kunci diawali `tenants/{tenant_id}/knowledge/{item_id}/`:
+
+| Kunci | Isi |
+|---|---|
+| `versions/{version_id}` | Isi satu versi dokumen (JSON). |
+| `originals/{version_id}` | File Word asli dari satu impor, byte demi byte. |
+| `working/{id}` | Isi sesi penyuntingan yang belum menjadi versi. |
+| `media/{id}` | Satu gambar. |
+
+- Setiap penyimpanan versi, impor (`putKnowledgeDocument`), dan pemulihan
   (`restoreKnowledgeDocumentVersion`) membuat satu baris `knowledge_document_versions` dan satu
-  objek baru dengan kunci `tenants/{tenant_id}/knowledge/{item_id}/versions/{version_id}`.
-  `version_id` adalah UUIDv7 yang dibuat API sebelum unggah. Kunci tidak memuat data pengguna, dan
+  objek `versions/` baru. `version_id` adalah UUIDv7 yang dibuat API sebelum unggah. Kunci tidak memuat data pengguna, dan
   objek tidak pernah ditimpa.
 - File hanya bisa dibaca lewat API, dengan otorisasi dan RLS yang sama dengan detail Knowledge.
   API tidak memberi presigned URL ke browser.
-- Urutan simpan: validasi dan ekstraksi → unggah objek → transaksi (kunci item, `If-Match`, sisipkan
+- Urutan simpan: pemeriksaan (dan konversi untuk impor) → unggah objek → transaksi (kunci item, `If-Match`, sisipkan
   versi, ganti pointer `knowledge_documents.current_version_id`, teks pencarian, audit).
 - Bila transaksi gagal sebelum `COMMIT`, API menghapus objek yang baru diunggah (best effort). Bila
   galat terjadi saat `COMMIT` (hasilnya tidak pasti), objek dibiarkan. Pembersih objek yatim
   menghapusnya nanti hanya bila baris versinya memang tidak ada.
-- Pemulihan menyalin objek di sisi server (`CopyObject`) di dalam transaksi idempotensi.
-- Setiap objek yang ditulis API atau CLI pemindahan diberi metadata `x-amz-meta-palemo-owner` berisi
+- Pemulihan menyalin objek di sisi server (`CopyObject`) di dalam transaksi idempotensi. Tidak ada
+  konversi saat memulihkan.
+- Setiap objek yang ditulis API diberi metadata `x-amz-meta-palemo-owner` berisi
   identitas database (`system_identifier` cluster dan OID database). Salinan database (mis.
   `CREATE DATABASE … TEMPLATE`, atau restore ke cluster lain) mendapat identitas berbeda.
 - Unduhan dibuka dalam batas deadline handler (paling lama 10 detik untuk `HEAD`/`GET` awal; galat
@@ -59,10 +68,11 @@ docker compose ps seaweedfs
 
 ### Tabel `knowledge_document_versions`
 
-- Satu baris per penyimpanan atau pemulihan, dengan kolom `id` (UUIDv7, dibuat API sebelum
-  unggah), `tenant_id`, `item_id`, `number` (1, 2, 3, … per item), `object_key`, `media_type`,
+- Satu baris per versi, dengan kolom `id` (UUIDv7, dibuat API sebelum
+  unggah), `tenant_id`, `item_id`, `number` (1, 2, 3, … per item), `object_key`,
   `size_bytes`, `sha256`, `extraction_status`, `reading`, `document_text`,
-  `restored_from_version_id`, `created_by`, dan `created_at`.
+  `comment_group_ids`, `restored_from_version_id`, `created_by`, dan `created_at`. Kolom `original_*` dan
+  `conversion_losses` hanya terisi pada versi yang berasal dari impor.
 - `object_key` di-CHECK sama dengan `tenants/{tenant_id}/knowledge/{item_id}/versions/{id}`.
 - `UNIQUE (tenant_id, item_id, number)` juga menjadi indeks daftar versi (scan mundur untuk urutan
   terbaru dulu). `number` berikutnya dihitung `max + 1` saat item dikunci `FOR UPDATE`.
@@ -73,6 +83,23 @@ docker compose ps seaweedfs
 - Grant `palemo_app` pada tabel ini ada di
   [Konvensi database](../reference/db-conventions.md#grant-terbatas).
 
+### File Word asli
+
+- Satu impor membuat satu versi (hasil konversi) dan satu objek `originals/{version_id}` berisi file yang
+  diunggah. Impor tidak menjamin tata letak yang sama, jadi file aslinya tetap bisa diunduh lewat
+  `GET …/document/versions/{version_id}/original`.
+- File asli adalah lampiran versi itu. File asli tidak bisa dibuka, dipulihkan, atau dikonversi ulang.
+- Versi mencatat `original_version_id`, `original_media_type`, `original_size_bytes`, dan `original_sha256`.
+  Versi yang dipulihkan atau diberi nama dari versi impor menunjuk objek yang sama, tanpa salinan baru.
+- Versi tidak pernah dihapus satu per satu. File asli hilang bersama itemnya saat item dihapus permanen.
+
+### Gambar
+
+- Gambar disimpan sekali per item, dengan satu baris `knowledge_document_media`. Semua versi item memakai
+  gambar yang sama. Gambar yang tidak lagi dipakai di dokumen tetap disimpan, karena versi lama bisa
+  membutuhkannya.
+- Bila transaksi gagal, API menghapus objek versi, file asli, dan gambar yang baru diunggah (best effort).
+
 ## Pembersih objek yatim
 
 Job River `knowledge_document_orphan_cleanup` berjalan setiap jam (dan saat start) bila
@@ -81,8 +108,8 @@ Job River `knowledge_document_orphan_cleanup` berjalan setiap jam (dan saat star
 - Job membaca daftar objek di prefix `tenants/` secara bertahap (paling banyak 10 halaman × 1000
   kunci dan 1000 penghapusan per run; posisi daftar diingat di proses).
 - Job menghapus objek yang lebih tua dari 2 jam (`knowledge.OrphanMinAge`, termasuk margin selisih
-  jam server S3) yang tidak punya baris versi di database ini. Ini termasuk objek item yang dihapus
-  permanen (baris versinya ikut terhapus lewat cascade). Soft delete Knowledge tidak menghapus
+  jam server S3) yang tidak punya baris versi, file asli, working copy, atau gambar di database ini. Ini termasuk objek
+  item yang dihapus permanen (baris versinya ikut terhapus lewat cascade). Soft delete Knowledge tidak menghapus
   objek.
 - Kunci dengan format lain dan objek milik tenant yang tidak ada di database ini tidak disentuh.
 - Sebelum menghapus, job membaca metadata owner objek (`HEAD`). Objek tanpa tanda owner atau
@@ -93,75 +120,38 @@ Job River `knowledge_document_orphan_cleanup` berjalan setiap jam (dan saat star
 - Bila database dipindahkan dengan dump/restore, identitasnya berubah dan objek lama tidak lagi
   dibersihkan oleh job (aman, tetapi bisa menyisakan objek yatim).
 
-## Pindahkan dokumen lama dari PostgreSQL
+## Dokumen lama dihapus oleh `000087`
 
-Dokumen yang tersimpan sebelum migrasi `000036` masih berada di kolom `knowledge_documents.content`.
-CLI pemindahan memakai koneksi owner `PALEMO_DB_OWNER_URL` atau `MIGRATE_DATABASE_URL`, dan konteks
-tenant diatur per tenant.
+Migrasi `000087_knowledge_canvas_documents_delete_word_documents` menghapus isi semua dokumen Knowledge yang
+dibuat sebelum canvas-editor. Dokumen lama tidak dikonversi
+([0064](../decisions/0064-canvas-editor-menggantikan-wordcraft.md)).
 
-Ikuti urutan berikut dari `v2/api`:
+**Cadangkan database dan bucket sebelum menerapkannya** bila Anda masih membutuhkan dokumen itu. Tidak ada
+cara lain untuk mengembalikannya.
 
-1. Terapkan hanya `000036`. Migrasi ini membuat tabel versi dan pointer, dan menjadikan `content`
-   beserta kolom metadata lama nullable. `make migrate-up` juga menerapkan `000037`, jadi pakai
-   versi target eksplisit:
+| Dihapus | Tetap ada |
+|---|---|
+| Semua versi dokumen Word, termasuk versi bernama | Item Knowledge: judul, jenis, status, divisi, pembuat, dan tanggal |
+| Semua working copy (sesi penyuntingan) | Pengguna dan divisi yang mendapat akses |
+| Semua teks Markdown (`body_markdown`) | Tautan bukti check-in KPI ke item itu |
+| Komentar di dalam dokumen Word | Riwayat audit dan daftar terakhir dibuka |
+| Teks lama di pencarian | Judul di pencarian |
 
-   ```sh
-   set -a; . ./.env; set +a
-   .bin/migrate -path db/migrations -database "$MIGRATE_DATABASE_URL" goto 36
-   ```
+- Item yang isinya dihapus menjadi dokumen kosong, dan versi barisnya naik satu. Draf yang menjadi kosong
+  mengikuti aturan draf kosong biasa: draf itu dihapus saat pembuatnya menutupnya tanpa menulis apa pun.
+- Jumlah yang dihapus ditulis sebagai `WARNING` di log PostgreSQL. Migrasi tidak menulis baris audit.
+- Objek di bucket tidak langsung dihapus. Job
+  [pembersih objek yatim](#pembersih-objek-yatim) menghapusnya saat API start dan setiap jam, bila berumur
+  lebih dari 2 jam, paling banyak 1000 objek per run. Objek tanpa tanda owner database ini tidak dihapus.
+  Matikan `PALEMO_OBJECT_STORE_ORPHAN_CLEANUP` sebelum menerapkan migrasi bila Anda ingin menahan objek lama.
+- Migrasi mengunci tabel Knowledge. Hentikan API atau jalankan saat sepi. Bila kunci tidak didapat dalam 5
+  detik, migrasi gagal tanpa mengubah apa pun, tetapi versi 87 tercatat dirty. Jalankan
+  `make migrate-force V=86`, lalu `make migrate-up`.
+- Rollback mengembalikan struktur lama tanpa isi. Rollback menolak (`check_violation`) selama masih ada
+  versi, working copy, komentar, atau gambar canvas.
 
-2. Pindahkan dokumen dan verifikasi:
+### Database yang tertahan sebelum `000037`
 
-   ```sh
-   go build -o bin/palemo-api ./cmd/api
-   set -a; . ./.env; set +a
-   bin/palemo-api knowledge migrate-documents --dry-run
-   bin/palemo-api knowledge migrate-documents
-   bin/palemo-api knowledge verify-documents
-   ```
-
-   Ulangi `migrate-documents` sampai `unmigrated_after=0`. CLI harus selesai sebelum API baru
-   melayani pengguna, karena baris lama tanpa pointer terbaca sebagai "tanpa dokumen" oleh API
-   baru.
-
-3. Ganti biner API.
-4. Ulangi `migrate-documents`. Hasilnya harus `moved=0`.
-5. Terapkan `000037`.
-
-Biner API baru berjalan benar di skema `000036` maupun `000037`. API baru tidak menulis `content`.
-Di skema `000036`, trigger `knowledge_documents_legacy_write` mengosongkan pointer bila biner lama
-menulis dokumen baru (SHA-256 berubah tanpa pointer berubah), sehingga baris itu kembali perlu
-dipindah.
-
-### Perilaku CLI pemindahan
-
-- `migrate-documents` mengunggah setiap dokumen yang belum punya versi dengan SHA-256 yang sama,
-  membaca objeknya kembali dan membandingkan SHA-256, lalu menyisipkan versi (nomor berikutnya,
-  penulis dan waktu dari baris lama) dan mengisi pointer. Perintah ini idempoten: run berikutnya
-  memindahkan `0`.
-- Keluarannya berisi `documents_before`/`documents_after`, `versions_before`/`versions_after`,
-  `candidates`, `moved`, `superseded`, `skipped`, `failed`, dan `unmigrated_after`. Exit code `1`
-  bila ada yang gagal atau `unmigrated_after` lebih dari `0`.
-- `verify-documents` membaca setiap objek versi dan membandingkan SHA-256 dengan baris versinya
-  (`mismatched` dan `missing` harus `0`).
-- Pada skema `000037` (kolom `content` sudah dihapus), `migrate-documents` melaporkan `0` tanpa
-  error.
-
-## Terapkan dan rollback `000037`
-
-- Up menghapus trigger dan kolom `content`, `media_type`, `size_bytes`, `sha256`,
-  `extraction_status`, `reading`, dan menjadikan `current_version_id` `NOT NULL`.
-- Up gagal dengan `SQLSTATE 23514` dan pesan `N knowledge document(s) are not yet in object storage
-  with a verified version; run "palemo-api knowledge migrate-documents" first` bila masih ada baris
-  tanpa pointer, atau baris dengan `content` yang SHA-256-nya tidak punya versi pada item itu.
-  Database lalu berstatus dirty di versi 37. Untuk memulihkan, jalankan CLI
-  `migrate-documents`, lalu `make migrate-force V=36`, lalu ulangi migrasi.
-- Down mengembalikan kolom itu sebagai nullable (CHECK dan trigger yang sama dengan `000036`) tanpa
-  isi. Byte dokumen tetap di object storage dan tetap dilayani lewat pointer; tidak ada data yang
-  dikembalikan ke PostgreSQL.
-- Down `000036` menolak (`check_violation`) bila ada dokumen yang hanya ada di object storage
-  (`content IS NULL`), karena rollback itu akan kehilangan dokumen. Setelah penolakan, versi 35
-  berstatus dirty. Pulihkan dengan `make migrate-force V=36`.
-
-Alasan rollback tidak mengembalikan byte ke PostgreSQL ada di
-[ADR 0003](../decisions/0003-rollback-migrasi-000037.md).
+`000037` menolak database yang masih menyimpan byte dokumen di PostgreSQL. Perintah
+`palemo-api knowledge migrate-documents` yang disebut di pesan errornya sudah dihapus. Buat ulang database
+development itu.

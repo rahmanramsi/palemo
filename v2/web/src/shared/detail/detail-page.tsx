@@ -140,8 +140,6 @@ export interface DetailPageProps {
   overflowActions?: readonly DetailAction[];
   banner?: ReactNode;
   facts?: readonly DetailFactEntry[];
-  context?: ReactNode;
-  intro?: ReactNode;
   sectionNav?: ReactNode;
   main: ReactNode;
   childList?: ReactNode;
@@ -164,8 +162,6 @@ export function DetailPage({
   overflowActions = [],
   banner,
   facts = [],
-  context,
-  intro,
   sectionNav,
   main,
   childList,
@@ -206,7 +202,6 @@ export function DetailPage({
                 {meta}
               </div>
             ) : null}
-            {context ? <div className="pt-1">{context}</div> : null}
           </div>
           {hasActions ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -222,7 +217,6 @@ export function DetailPage({
         </div>
         {banner}
         <DetailFacts facts={facts} className="border-y py-4" />
-        {intro}
       </header>
       {sectionNav}
       <DetailBody

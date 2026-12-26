@@ -20,6 +20,16 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
 
+var auditActionOfEvent = map[string]string{
+	EventAccessGranted:  "user.ecopa_access_granted",
+	EventAccessRestored: "user.ecopa_access_restored",
+	EventAccessRevoked:  "user.ecopa_access_revoked",
+	EventUserUpdated:    "user.ecopa_updated",
+	EventUserEnabled:    "user.ecopa_enabled",
+	EventUserDisabled:   "user.ecopa_disabled",
+	EventUserDeleted:    "user.ecopa_deleted",
+}
+
 type outcome struct {
 	status string
 	code   string
@@ -444,7 +454,7 @@ func (r *run) grant(ctx context.Context, tenant uuid.UUID, u userRow, email, nam
 	if u.AppAccessStatus == "active" {
 		return nil
 	}
-	return r.record(ctx, "user.ecopa_access_"+strings.TrimPrefix(r.ev.name, "app.access."), u.ID,
+	return r.record(ctx, auditActionOfEvent[r.ev.name], u.ID,
 		audit.Fields{"app_access_status": u.AppAccessStatus}, audit.Fields{"app_access_status": "active"})
 }
 
@@ -517,8 +527,7 @@ func (r *run) revoke(ctx context.Context, tenant uuid.UUID, u userRow, stale boo
 	if stale {
 		after["stale"] = true
 	}
-	return r.record(ctx, "user.ecopa_"+strings.ReplaceAll(strings.TrimPrefix(strings.TrimPrefix(r.ev.name, "app."), "user."), ".", "_"),
-		u.ID, before, after)
+	return r.record(ctx, auditActionOfEvent[r.ev.name], u.ID, before, after)
 }
 
 func (r *run) userLifecycle() (*Response, error) {
@@ -627,7 +636,7 @@ func (r *run) userLifecycle() (*Response, error) {
 			}
 			r.applied++
 			if u.IdentityStatus != "active" {
-				if err := r.record(ctx, "user.ecopa_enabled", u.ID,
+				if err := r.record(ctx, auditActionOfEvent[EventUserEnabled], u.ID,
 					audit.Fields{"identity_status": u.IdentityStatus}, audit.Fields{"identity_status": "active"}); err != nil {
 					return nil, err
 				}

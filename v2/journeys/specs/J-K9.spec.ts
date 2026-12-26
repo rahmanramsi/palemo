@@ -91,7 +91,7 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
 
   await j.step(2, `Siapkan KPI ${YEAR} divisi itu lewat Import from Excel (3 KPI)`, async () => {
     await openDivision(j, division);
-    await objectiveActions(main).click();
+    await divisionActions(main).click();
     await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
     const download = page.waitForEvent("download", { timeout: 60_000 });
@@ -109,7 +109,7 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
   await j.step(3, `Export Excel ${YEAR}, ubah target "${revisedKpi.name}" menjadi ${newTarget}`, async () => {
     await chooseYear(main, page, YEAR);
     const download = page.waitForEvent("download", { timeout: 60_000 });
-    await objectiveActions(main).click();
+    await divisionActions(main).click();
     await page.getByRole("menuitem", { name: "Export Excel" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe(`KPI ${division} ${YEAR}.xlsx`);
@@ -117,7 +117,7 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
   });
 
   await j.step(4, "Import from Excel: unggah file revisi, pratinjau 1 Updated, sisanya Unchanged, 0 Error", async () => {
-    await objectiveActions(main).click();
+    await divisionActions(main).click();
     await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
     await upload(page, main, revised);
@@ -198,6 +198,6 @@ async function expectSummary(preview: Locator, expected: Record<string, [number,
   }
 }
 
-function objectiveActions(main: Locator): Locator {
-  return main.getByRole("region", { name: /^Objectives \d+$/ }).getByRole("button", { name: "More", exact: true });
+function divisionActions(main: Locator): Locator {
+  return main.getByRole("button", { name: "More", exact: true });
 }

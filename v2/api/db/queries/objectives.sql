@@ -32,7 +32,7 @@ FROM (
                 SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
                 FROM tasks t
                 WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
-                  AND k.actual_source <> 'manual'
+                  AND k.actual_source <> 'checkins'
             ) c
             LEFT JOIN LATERAL (
                 SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
@@ -42,7 +42,7 @@ FROM (
             ) ck ON true
             CROSS JOIN LATERAL (
                 SELECT progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                           progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                           progress_kpi_value(k.actual_source, c.done, c.total,
                                progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
             ) r
             WHERE k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
@@ -77,7 +77,7 @@ FROM (
                 SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
                 FROM tasks t
                 WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
-                  AND k.actual_source <> 'manual'
+                  AND k.actual_source <> 'checkins'
             ) c
             LEFT JOIN LATERAL (
                 SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
@@ -87,7 +87,7 @@ FROM (
             ) ck ON true
             CROSS JOIN LATERAL (
                 SELECT progress_kpi_achievement(k.baseline::float8, k.target::float8,
-                           progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
+                           progress_kpi_value(k.actual_source, c.done, c.total,
                                progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
             ) r
             WHERE k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL

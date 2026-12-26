@@ -16,7 +16,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/handlers"
 	"github.com/palemo/palemo/v2/api/internal/auth"
 	"github.com/palemo/palemo/v2/api/internal/authz"
-	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/kpiimport"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
@@ -72,11 +71,11 @@ type Options struct {
 	Limiter     *ratelimit.Limiter
 	EcopaRoot   EcopaRoutes
 	WebDistDir  string
-	EditorDir   string
-	Stream      http.Handler
-}
 
-const documentUploadPattern = "PUT " + APIBasePath + "/knowledge/{knowledge_id}/document"
+	CanvasEditorDir string
+
+	Stream http.Handler
+}
 
 const StreamPattern = "GET " + APIBasePath + "/stream"
 
@@ -127,8 +126,10 @@ func NewHandler(o Options) (http.Handler, error) {
 		if routeTimeouts == nil {
 			routeTimeouts = middleware.RouteTimeouts{}
 		}
-		if _, set := routeTimeouts[documentUploadPattern]; !set {
-			routeTimeouts[documentUploadPattern] = handlers.DocumentUploadTimeout
+		for pat, limit := range handlers.KnowledgeDocumentRoutes(APIBasePath).Timeouts {
+			if _, set := routeTimeouts[pat]; !set {
+				routeTimeouts[pat] = limit
+			}
 		}
 		for _, pat := range importPatterns {
 			if _, set := routeTimeouts[pat]; !set {
@@ -162,9 +163,9 @@ func NewHandler(o Options) (http.Handler, error) {
 		crossOrigin,
 		middleware.Deadline(timeout, override),
 	}
+	var failedSessionLimitPerIP auth.FailureLimit
 	if o.API != nil {
 		ix := authz.NewPolicyIndex(APIBasePath)
-		var failedSessionLimitPerIP auth.FailureLimit
 		if o.Limiter != nil {
 			byIP := ratelimit.ByIP(o.ClientIP)
 			failedSessionLimitPerIP.Blocked = func(w http.ResponseWriter, r *http.Request) bool {
@@ -182,8 +183,18 @@ func NewHandler(o Options) (http.Handler, error) {
 	rootRoutesAnsweredWithProblemNotIndexHTML := []string{"/auth", "/oidc", "/webhooks", LivezPath, ReadyzPath}
 	spa := web.Wrap(router, router.Pattern, web.Options{Dir: o.WebDistDir, Logger: logger, ClientIP: o.ClientIP, APIPrefix: "/api",
 		Reserved: rootRoutesAnsweredWithProblemNotIndexHTML})
-	editor := web.NewEditor(web.EditorOptions{Dir: o.EditorDir, Logger: logger, ClientIP: o.ClientIP})
-	return middleware.Chain(web.Mount(web.EditorPrefix, editor, spa), mws...), nil
+	canvasDir := o.CanvasEditorDir
+	if canvasDir == "" {
+		canvasDir = config.DefaultCanvasEditorDir
+	}
+	var documentEditor http.Handler = web.NewDocumentEditor(canvasDir)
+	if o.Sessions == nil {
+		documentEditor = http.NotFoundHandler()
+	} else {
+		documentEditor = o.Sessions.RequireSession(documentEditor, logger, failedSessionLimitPerIP)
+	}
+	files := web.Mount(web.DocumentEditorPrefix, documentEditor, spa)
+	return middleware.Chain(files, mws...), nil
 }
 
 func rawBodyLimits(uploadMax int64) map[string]int64 {
@@ -191,10 +202,10 @@ func rawBodyLimits(uploadMax int64) map[string]int64 {
 		uploadMax = config.DefaultUploadMaxBytes
 	}
 	m := map[string]int64{
-		documentUploadPattern: docx.MaxDocumentBytes,
-		importPreviewPattern:  kpiimport.MaxFileBytes,
-		importCommitPattern:   kpiimport.MaxFileBytes,
+		importPreviewPattern: kpiimport.MaxFileBytes,
+		importCommitPattern:  kpiimport.MaxFileBytes,
 	}
+	maps.Copy(m, handlers.KnowledgeDocumentRoutes(APIBasePath).BodyLimits)
 	uploads, _ := handlers.FileTransferPatterns(APIBasePath)
 	for _, pat := range uploads {
 		m[pat] = uploadMax
@@ -203,7 +214,10 @@ func rawBodyLimits(uploadMax int64) map[string]int64 {
 }
 
 func rawBodyRoutes() map[string]bool {
-	m := map[string]bool{documentUploadPattern: true, importPreviewPattern: true, importCommitPattern: true}
+	m := map[string]bool{importPreviewPattern: true, importCommitPattern: true}
+	for _, pat := range handlers.KnowledgeDocumentRoutes(APIBasePath).RawBody {
+		m[pat] = true
+	}
 	uploads, _ := handlers.FileTransferPatterns(APIBasePath)
 	for _, pat := range uploads {
 		m[pat] = true
@@ -228,9 +242,9 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 				p = ratelimit.Telemetry
 			case pol.OperationID == "openEventStream":
 				p = ratelimit.Stream
-			case pol.OperationID == "createTaskComment" || pol.OperationID == "updateTaskComment":
+			case commentOpsRateLimitedTogether[pol.OperationID]:
 				p = ratelimit.Comment
-			case pol.OperationID == "createTaskAttachment" || pol.OperationID == "createKpiCheckinEvidenceFile" || pol.OperationID == "createKpiEvidenceUpload":
+			case uploadOpsRateLimitedTogether[pol.OperationID]:
 				p = ratelimit.Upload
 			case pol.OperationID == "listMentionCandidates":
 				p = ratelimit.Search
@@ -248,6 +262,12 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 		})
 	}
 }
+
+var commentOpsRateLimitedTogether = map[string]bool{"createTaskComment": true, "updateTaskComment": true,
+	"createKnowledgeComment": true, "createKnowledgeCommentReply": true, "updateKnowledgeComment": true}
+
+var uploadOpsRateLimitedTogether = map[string]bool{"createTaskAttachment": true, "createKpiCheckinEvidenceFile": true,
+	"createKpiEvidenceUpload": true, "addKnowledgeDocumentMedia": true, "importKnowledge": true}
 
 var listOpsRateLimitedAsSearchWhenQueried = map[string]bool{"listPeople": true, "listUsers": true, "listKnowledge": true,
 	"listTasks": true, "listShareTargets": true}
@@ -408,9 +428,11 @@ func newRouter(o Options, logger *slog.Logger) *httpx.Router {
 			RequestErrorHandlerFunc:  apicodec.RequestBodyErrorHandler(logger),
 			ResponseErrorHandlerFunc: responseError(logger),
 		})
+		writer, _ := o.API.(handlers.ContentWriter)
 		routeMiddlewaresInnermostFirst := []gen.MiddlewareFunc{
 			handlers.RequiredMembers(APIBasePath, logger),
 			precheck(authz.NewPolicyIndex(APIBasePath), logger),
+			handlers.ContentSaveBudget(APIBasePath, writer, logger),
 			handlers.OperationBodyLimits(APIBasePath, o.UploadMaxBytes),
 			handlers.DocumentDeadlines(APIBasePath),
 			handlers.FileDeadlines(APIBasePath),

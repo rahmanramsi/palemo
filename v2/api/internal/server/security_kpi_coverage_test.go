@@ -24,13 +24,14 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 	div := f.seedDivision(t, f.tenant, "Sales")
 	obj := f.seedObjective(t, f.tenant, div, f.admin, 2027, "Grow")
 	a, b, c, d := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	f.exec(t, f.tenant, `INSERT INTO kpis (id, tenant_id, division_id, objective_id, name, baseline, target, actual, actual_source,
+	f.exec(t, f.tenant, `INSERT INTO kpis (id, tenant_id, division_id, objective_id, name, baseline, target, actual_source,
 			tracking_only, weight, position, created_by) VALUES
-		($1, $5, $6, $7, 'Measured', 0, 100, 80, 'manual', false, 50, 0, $8),
-		($2, $5, $6, $7, 'Unmeasured', 0, 100, NULL, 'manual', false, 50, 1, $8),
-		($3, $5, $6, $7, 'Tracked', 0, 100, 500, 'manual', true, 100, 2, $8),
-		($4, $5, $6, $7, 'No target', NULL, NULL, 7, 'manual', false, 100, 3, $8)`,
+		($1, $5, $6, $7, 'Measured', 0, 100, 'checkins', false, 50, 0, $8),
+		($2, $5, $6, $7, 'Unmeasured', 0, 100, 'checkins', false, 50, 1, $8),
+		($3, $5, $6, $7, 'Tracked', 0, 100, 'checkins', true, 100, 2, $8),
+		($4, $5, $6, $7, 'No target', NULL, NULL, 'checkins', false, 100, 3, $8)`,
 		a, b, c, d, f.tenant, div, obj, f.admin)
+	f.seedFirstPeriodActuals(t, f.tenant, obj, map[string]float64{"Measured": 80, "Tracked": 500, "No target": 7})
 
 	type objectiveJSON struct {
 		Achievement      *float64 `json:"achievement"`
@@ -88,22 +89,21 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 	}
 	dd := jsonOf[struct {
 		ObjectiveAchievement *float64 `json:"objective_achievement"`
-		KpiAchievement       *float64 `json:"kpi_achievement"`
 		Kpis                 counts   `json:"kpis"`
 		ScoredKpiCount       int      `json:"scored_kpi_count"`
 		MeasuredKpiCount     int      `json:"measured_kpi_count"`
 	}](t, get("/api/v1/dashboard/divisions/"+div.String()+"?year=2027"))
-	if dd.ObjectiveAchievement == nil || *dd.ObjectiveAchievement != 80 || dd.KpiAchievement == nil || *dd.KpiAchievement != 80 ||
+	if dd.ObjectiveAchievement == nil || *dd.ObjectiveAchievement != 80 ||
 		dd.Kpis.Monitoring != 2 || dd.Kpis.NotMeasured != 3 || dd.Kpis.Total != 4 || dd.ScoredKpiCount != 2 || dd.MeasuredKpiCount != 1 {
 		t.Errorf("dashboard division = %+v", dd)
 	}
 	ov := jsonOf[struct {
-		Totals struct {
+		Divisions []struct {
 			Kpis counts `json:"kpis"`
-		} `json:"totals"`
+		} `json:"divisions"`
 	}](t, get("/api/v1/dashboard/overview?year=2027"))
-	if ov.Totals.Kpis.Monitoring != 2 {
-		t.Errorf("overview totals = %+v", ov.Totals)
+	if len(ov.Divisions) != 1 || ov.Divisions[0].Kpis.Monitoring != 2 {
+		t.Errorf("overview divisions = %+v", ov.Divisions)
 	}
 
 	oe := etagOf(t, do(h, req(http.MethodGet, "/api/v1/objectives/"+obj.String(), f.cookie, "")))

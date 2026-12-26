@@ -244,7 +244,7 @@ func (h *CollabHandlers) GetMyUnreadNotificationCount(ctx context.Context, req g
 		return gen.GetMyUnreadNotificationCount304Response{Headers: gen.GetMyUnreadNotificationCount304ResponseHeaders{
 			ETag: c.ETag, XRequestId: reqctx.RequestID(ctx)}}, nil
 	}
-	return gen.GetMyUnreadNotificationCount200JSONResponse{Body: gen.NotificationUnreadCount{Count: c.Count, Capped: c.Capped},
+	return gen.GetMyUnreadNotificationCount200JSONResponse{Body: gen.NotificationUnreadCount{Count: c.Count, Capped: c.Capped, OtherDivisionIds: c.OtherDivisionIDs},
 		Headers: gen.GetMyUnreadNotificationCount200ResponseHeaders{ETag: c.ETag, XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 

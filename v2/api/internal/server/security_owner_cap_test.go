@@ -24,11 +24,12 @@ func TestAchievementCapInAggregates(t *testing.T) {
 	year := progress.DateOf(time.Now(), progress.Location).Year()
 	obj := f.seedObjective(t, f.tenant, div, f.admin, year, "Grow")
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO kpis (tenant_id, division_id, objective_id, name, baseline, target, actual, actual_source, weight, position, created_by)
-			VALUES ($1, $2, $3, 'Over', 0, 100, 300, 'manual', 50, 0, $4), ($1, $2, $3, 'Under', 0, 100, 60, 'manual', 50, 1, $4)`,
+		_, err := tx.Exec(context.Background(), `INSERT INTO kpis (tenant_id, division_id, objective_id, name, baseline, target, actual_source, weight, position, created_by)
+			VALUES ($1, $2, $3, 'Over', 0, 100, 'checkins', 50, 0, $4), ($1, $2, $3, 'Under', 0, 100, 'checkins', 50, 1, $4)`,
 			f.tenant, div, obj, f.admin)
 		return err
 	})
+	f.seedFirstPeriodActuals(t, f.tenant, obj, map[string]float64{"Over": 300, "Under": 60})
 
 	get := func(path string, out any) {
 		t.Helper()
@@ -48,7 +49,6 @@ func TestAchievementCapInAggregates(t *testing.T) {
 	}
 	type achievements struct {
 		ObjectiveAchievement *float64 `json:"objective_achievement"`
-		KpiAchievement       *float64 `json:"kpi_achievement"`
 	}
 
 	var d struct {
@@ -98,10 +98,8 @@ func TestAchievementCapInAggregates(t *testing.T) {
 		t.Fatalf("dashboard divisions = %v", ov.Divisions)
 	}
 	near("overview objective_achievement", ov.Divisions[0].ObjectiveAchievement, 90)
-	near("overview kpi_achievement", ov.Divisions[0].KpiAchievement, 90)
 
 	var dd achievements
 	get("/api/v1/dashboard/divisions/"+div.String()+"?year="+strconv.Itoa(year), &dd)
 	near("division objective_achievement", dd.ObjectiveAchievement, 90)
-	near("division kpi_achievement", dd.KpiAchievement, 90)
 }

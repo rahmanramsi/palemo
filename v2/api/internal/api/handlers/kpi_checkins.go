@@ -64,6 +64,7 @@ func (h *ObjectiveHandlers) UpsertKpiCheckin(ctx context.Context, req gen.Upsert
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
+	in.CreateOnly = b.CreateOnly != nil && *b.CreateOnly
 	if b.Evidence != nil {
 		in.Evidence = make([]objectives.EvidenceDraft, 0, len(*b.Evidence))
 		for _, d := range *b.Evidence {

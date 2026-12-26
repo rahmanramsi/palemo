@@ -8,7 +8,8 @@ Pedoman: [Halaman detail](../design/detail-pages.md#halaman-detail),
 [Satu header detail](../design/detail-pages.md#satu-header-detail) sampai
 [Semua detail memakai `DetailPage`](../design/detail-pages-data-and-navigation.md#semua-detail-memakai-detailpage).
 
-Setiap route detail merender `DetailPage` (`detail/detail-page.tsx`); sheet memakai `DetailSummary`.
+Setiap route detail merender `DetailPage` (`detail/detail-page.tsx`), kecuali Detail task dan halaman
+Divisi yang punya bingkai sendiri; sheet memakai `DetailSummary`.
 Tidak ada fitur yang membangun header, grid, skeleton, atau state tidak ditemukan sendiri.
 
 ```tsx
@@ -114,8 +115,9 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
   banyak 3 kali bila teks itu tidak diubah orang lain. Field terkunci memakai `LockedValue`.
   Tidak ada `?edit=`; tautan lama membuka task tanpa dialog.
 - **Edit record lain**: tidak ada form di dalam mode lihat. Field record diedit di `ResponsiveDialog`
-  yang dibuka dari "More" atau dari "Edit" sebuah bagian (visi divisi:
-  `?about=vision`). Urutan footer dialog: Cancel, lalu Save yang bernama.
+  yang dibuka dari "More" atau dari "Edit" sebuah bagian (visi dan misi
+  divisi: `?about=vision`). Urutan footer dialog: Cancel, lalu Save yang bernama; dialog visi dan misi
+  memakai "Save" saja.
 - **Error aksi satu klik**: `useActionErrorToast()` (`shared/async/action-error-toast`) →
   `(error, reload)`. `412` mendapat "This changed since you opened it." + "Reload" (tanpa
   menyalahkan, satu kalimat); error lain mendapat pesan problem-nya. Klik cepat pada satu baris
@@ -166,7 +168,7 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
 
 - **State**: `DetailSkeleton` punya slot dan ukuran yang sama (crumb, judul, baris status, fakta,
   main + aside). `DetailHeaderSkeleton crumb meta facts` adalah header-nya saja, untuk bingkai yang
-  merender body selama record dimuat (bingkai divisi).
+  merender body selama record dimuat.
 - **Tidak tersedia**: `DetailUnavailable` adalah satu halaman untuk 404/403/400/422/id rusak, tanpa
   status code, ID request, ikon merah, atau breadcrumb. Tautannya ke daftar yang diberikan hanya bila
   Role punya daftar itu di navigasinya; selain itu ke beranda Role (admin: Organization). Path tak
@@ -182,24 +184,37 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
 
 Pedoman: [Halaman saudara satu objek](../design/navigation-pages-and-settings.md#halaman-saudara-satu-objek).
 
-Objectives divisi (`/division`), Members (`/division/members`), dan Teams (`/org/divisions/$id`)
-merender `DivisionFrame` (`features/objectives/components/division-header.tsx`). Bingkai itu berisi:
+Objectives (`/division`), KPIs (`/division/kpis`), Members (`/division/members`), dan Teams
+(`/org/divisions/$id`) merender `DivisionFrame` (`features/objectives/components/division-header.tsx`),
+bukan `DetailPage`. Bingkai itu berisi:
 
-- `DetailPage` dengan crumb ke level di atasnya, fakta, dan ID yang bisa disalin.
-- "Restore" sebagai aksi utama divisi terarsip, dan "More" dengan "Change task number prefix" bila
-  boleh. Visi dan misi diubah dari "About division" (`?about=vision|mission`, `?editMission=`); dialognya
-  dimiliki bingkai, jadi simpan tetap di halaman. Nama divisi diubah dari daftar divisi di Organisasi.
+- Bar atas 48 px: tautan ke level di atasnya (bila ada), `<h1>` nama divisi, "Year" (`?year=`, berlaku di
+  semua tab), tombol panel, dan `DetailOverflowMenu` dengan "Activity", "Change task number prefix",
+  "Import from Excel", dan "Export Excel" sesuai izin.
+- `DivisionSectionNav`: tab dengan jumlah. Jumlah objective dan KPI adalah penjumlahan `objective_count`
+  dan `kpi_count` dari `GET /divisions/{id}/mission-summary?year=`; anggota dan tim dari
+  `Division.member_count` dan `Division.team_count`.
+- Panel "About division" (`DivisionAbout`: visi dan supervisor) lewat `useSidePanel` dan `SidePanel`
+  (`shared/detail`), yang juga dipakai Detail task. Panel muat mulai lebar bingkai 800 px, dan
+  terbuka/tertutupnya disimpan per browser. Bila tidak muat, "About division" ada di menu dan membuka
+  `PanelSheet` (`?about=division`).
+- `DivisionStatementDialog` untuk `?about=vision|mission` dan `?editMission=`. Dialog dimiliki bingkai,
+  jadi simpan tetap di halaman. Nama divisi diubah dari daftar divisi di Organisasi.
+- `ArchivedRow` di atas konten untuk divisi terarsip: status dan "Restore" bila boleh.
 - `?division=` yang tidak dikenal atau terlarang menampilkan `DetailUnavailable` "Division not
   available".
-- `sectionNav`, lalu visi dan misi (dua baris mulai md, tinggi tetap) di atas konten halaman.
 
-Selama divisi dimuat, bingkai merender `DetailHeaderSkeleton` + body yang sama, sehingga daftar
+Selama divisi dimuat, bingkai yang sama tampil dengan skeleton di tempat nama dan panel, sehingga daftar
 dimuat paralel dan tidak ada yang bergeser.
+
+Setelah objective atau KPI dibuat dari daftar, `divisionListAdded` di state riwayat
+(`features/objectives/list-return.ts`) membawa ID-nya ke `/division`. `useAddedRow` membuka objective itu,
+menggulir ke barisnya, memfokuskan tautannya, lalu menghapus state itu.
 
 ## Route yang memakai bingkai
 
-- `DetailPage`: `tasks/$taskId`, `projects/$projectId`, `objectives/$objectiveId`, `knowledge/$id`,
-  `org/divisions/$divisionId`, dan halaman saudara divisi lainnya.
+- `DetailPage`: `projects/$projectId`, `objectives/$objectiveId`, dan `knowledge/$id`.
+- `DivisionFrame`: `org/divisions/$divisionId` dan halaman saudara divisi lainnya.
 - `reviews/$reviewId` tidak punya halaman: `ReviewRedirect` memuat review lalu mengalihkan ke
   `tasks/$taskId` dengan `from` yang sama. `DetailFallback` tampil bila review tidak tersedia.
 - `DetailSummary`: sheet event audit dan sheet tim divisi (tampilan baca saja).

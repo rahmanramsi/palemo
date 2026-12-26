@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { DownloadIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
@@ -9,12 +10,14 @@ export default function DocumentConflictDialog({
   onOpenChange,
   onOverwrite,
   onDownload,
+  downloadLabel,
   pending,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOverwrite: () => void;
   onDownload: () => void;
+  downloadLabel: ReactNode;
   pending: boolean;
 }) {
   const { t } = useLingui();
@@ -30,7 +33,7 @@ export default function DocumentConflictDialog({
       secondaryAction={
         <Button type="button" variant="outline" onClick={onDownload}>
           <DownloadIcon aria-hidden="true" data-icon="inline-start" />
-          <Trans>Download your version</Trans>
+          {downloadLabel}
         </Button>
       }
     />

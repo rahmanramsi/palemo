@@ -23,7 +23,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
-| Objective | Objective | Objective | Bukan "Sasaran" atau "Goal" di `id`. |
+| Objective | Objective | Objective | Bukan "Sasaran" atau "Goal" di `id`. Aksi: `Add objective` / `Tambah objective` di daftar, judul dan tombol dialog, dan Peta ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)); bukan "Create"/"Buat". |
 | KPI | KPI | KPI | Istilah baku organisasi, tidak diterjemahkan. |
 | Task | Task | Tugas | Task tanpa project atau KPI: `Standalone task` / `Tugas lepas`, hanya di form buat task. Di tempat lain induk yang kosong tidak ditampilkan ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)). |
 | Project | Project | Proyek | — |
@@ -34,7 +34,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Prefix | belum ditetapkan | Prefix | Bagian huruf dan angka nomor tugas milik divisi: A–Z dan 0–9, 1–10 karakter, unik di organisasi ([0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)). |
 | Divisi | Division | Divisi | — |
 | Visi | Vision | Visi | Satu teks per divisi. |
-| Misi | Mission / Missions | Misi | Daftar bernomor per divisi. Label item `Mission 2` / `Misi 2`; opsi dan fakta `2 · TEKS_MISI`. Misi yang dilepas dari daftar = `Archived` / `Diarsipkan` (bukan "Dihapus"). Aksi: `Edit vision` / `Ubah visi`, `Add mission` / `Tambah misi`, dan judul dialog `Edit mission 2` / `Ubah misi 2`. |
+| Misi | Mission / Missions | Misi | Daftar bernomor per divisi. Label item `Mission 2` / `Misi 2`; opsi dan fakta `2 · TEKS_MISI`. Misi yang dilepas dari daftar = `Archived` / `Diarsipkan` (bukan "Dihapus"). Aksi: `Add mission` / `Tambah misi`, `Edit vision and missions` / `Ubah visi dan misi` (juga judul dialognya), dan nama tombol pensil per misi `Edit mission 2` / `Ubah misi 2`. |
 | Anggota | Member | Anggota | — |
 | Reviewer | Reviewer | Reviewer | Bukan "peninjau" di `id`. |
 | Reviewer bawaan | Division supervisors (default) | Supervisor divisi (bawaan) | Reviewer bila belum ada yang ditugaskan, tampil di riwayat review task. Kartu anggota di objective dan project hanya menampilkan reviewer yang ditugaskan ([0062](../decisions/0062-perlu-review-hanya-di-task.md)). Helper field: `Default: division supervisors` / `Bawaan: supervisor divisi`. Bukan "Belum ada reviewer". |
@@ -53,7 +53,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
-| Realisasi | Actual | Realisasi | Bukan "Aktual". KPI manual tanpa realisasi per periode memakai istilah ini. |
+| Realisasi | Actual | Realisasi | Bukan "Aktual". KPI yang dihitung dari tugas memakai istilah ini. |
 | Realisasi per periode | Actual; daftar: `Period actuals` | Realisasi | Nilai KPI yang diisi penanggung jawab setiap periode. Bukan "check-in". Aksi: `Record actual` / `Isi realisasi`, `Edit actual` / `Ubah realisasi`, `Delete actual` / `Hapus realisasi`, `Save actual` / `Simpan realisasi`. Toast: `Actual saved` / `Realisasi disimpan`. Fakta: `Last actual` / `Realisasi terakhir`. Status: `Actual due` / `Perlu diisi`, `Actual overdue` / `Realisasi terlambat` (bukan `Late`, yang merupakan kata risiko). Filter: `Needs actual` / `Perlu isi realisasi`. Sumber realisasi: `Period actuals` / `Realisasi per periode`. Identifier, route, search param, dan field API tetap `checkin*`. |
 | Realisasi sampai saat ini | Actual to date | Realisasi s.d. saat ini | Agregat tahunan dari realisasi per periode. Dipakai di tempat yang bisa tertukar dengan realisasi periode: kolom di samping nilai periode, fakta header KPI di samping `Last actual`, dan kolom tabel KPI yang memuat baris `Last actual`. |
 | Target | Target | Target | — |
@@ -73,7 +73,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Terhambat (status tugas) | belum ditetapkan | Terhambat | Pekerjaan sementara tidak bisa dilanjutkan; dipasang dan dilepas manual ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)). |
 | Ditolak (status tugas) | Rejected | Ditolak | Status akhir yang bukan keberhasilan, gabungan Ditolak dan Dibatalkan; kunci enum `rejected` ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)). |
 | Status review | Approved / Revision requested / Rejected | Disetujui / Revisi diminta / Ditolak | Judul pemberitahuan revisi di task: `Revision requested` dan `Reviewer NAMA`, bukan "NAMA requested a revision". Penanda kartu `Revision requested` menggantikan status Perlu revisi yang sudah dihapus ([0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md)). Review yang ditarik: `Withdrawn` / `Ditarik`. |
-| Hanya lihat | View only | Hanya lihat | Bukan "Read-only" / "Hanya baca". |
+| Hanya lihat | View only | Hanya lihat | Bukan "Read-only" / "Hanya baca". Di halaman Divisi untuk tahun lalu: `Closed year · View only` / `Tahun ditutup · Hanya lihat`. |
 | Tidak tersedia | Not available | Tidak tersedia | Bukan "Belum tersedia". |
 | Ditugaskan | Assigned | Ditugaskan | Bukan "ditunjuk". |
 | Semua tugas | All tasks | Semua tugas | View bawaan pertama di bagian **Tugas** panel Work, tanpa kondisi tetap ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
@@ -85,6 +85,10 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Bukti wajib | Evidence required | Bukti wajib | Setelan KPI; judul **Bukti hasil** bertanda `*`. |
 | Pengikut | Followers | Pengikut | Orang yang mengikuti task. Alasan `Added` / `Ditambahkan` untuk yang ditambahkan orang lain. |
 | Ringkasan tim | Team digest | Ringkasan tim | Notifikasi harian supervisor dan manager di Inbox. Bukan nama halaman Kinerja. |
+| Nilai akhir | Final score | Nilai akhir | Nilai divisi di Kinerja: capaian KPI + nilai tambah proyek, paling tinggi 140%. Hanya untuk divisi, tidak untuk orang ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
+| Capaian KPI | KPI achievement | Capaian KPI | Di Kinerja dan Kinerja divisi: rata-rata capaian objective yang terukur, satu angka yang sama. Rata-rata polos semua KPI tidak ditampilkan ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
+| Nilai tambah proyek | Project points | Nilai tambah proyek | 0 sampai 20 poin, ditulis `+15`. Bukan "bonus". |
+| Perlu perhatian | Needs attention | Perlu perhatian | Kolom Kinerja: KPI terlambat, KPI berisiko, dan proyek terlambat, masing-masing tautan ke daftarnya. |
 | Tersingkat dan terlama | Shortest / Longest | Tersingkat / Terlama | Untuk durasi. Bukan "Tercepat", "Terpendek", atau "Terpanjang". |
 
 **Area dan pengaturan**
@@ -94,6 +98,9 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Tugas | Tasks | Tugas | Area `/tasks`, papan task tim. Sama di navigasi dan `<h1>`. |
 | Kotak masuk | Inbox | Kotak masuk | Area `/inbox` dan bagian panel Work. Sama di rail, judul bagian panel, dan `<h1>` ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | KPI saya | My KPIs | KPI saya | Area `/my-kpis`. Sama di navigasi dan `<h1>`. "KPI" tidak diterjemahkan. |
+| Perlu diisi | To fill in | Perlu diisi | Bagian KPI saya berisi periode yang sudah waktunya diisi ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). Baris lewat waktu ditandai `Overdue` / `Terlambat`. |
+| KPI lainnya | Other KPIs | KPI lainnya | Bagian KPI saya untuk KPI yang tidak perlu diisi sekarang. |
+| Lampirkan bukti | Attach evidence | Lampirkan bukti | Pesan di bawah isian KPI saya bila angka sudah diketik dan bukti yang wajib belum ada. |
 | Antrean review | Review queue | Antrean review | Nama area berhuruf kapital di tautan (`Go to Review queue` / `Buka Antrean review`). Tanpa label pendek. |
 | Beban kerja | Workload | Beban kerja | — |
 | Kinerja | Performance | Kinerja | Beranda Manager di navigasi dan `<h1>`. Bukan "Overview" / "Ringkasan". |

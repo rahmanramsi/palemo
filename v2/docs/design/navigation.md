@@ -9,13 +9,13 @@ mengikuti [Form dan field](forms.md#form-dan-field), [Tabel data](data-tables.md
 | Role | Halaman awal | Alasan |
 |---|---|---|
 | staff | **Tugas** (`/tasks`) | Papan task tim; **Ditugaskan ke saya** menyaring task milik sendiri. |
-| supervisor | **Divisi saya** (`/division`) | Progres divisi. Jumlah review yang menunggu tampil sebagai badge **Antrean review** di navigasi. |
+| supervisor | **Tugas** (`/tasks`) | Pekerjaan hari ini. Review dan isian KPI yang menunggu tampil sebagai angka di navigasi ([0069](../decisions/0069-halaman-awal-tanpa-dashboard.md)). |
 | manager | **Kinerja** semua divisi | Capaian dan risiko lintas divisi. |
 | admin | **Organisasi** | Struktur organisasi dan user. |
 
 Supervisor dan manager juga bisa menjadi PIC task dan PIC KPI, jadi **Tugas** dan **KPI saya**
 (`/my-kpis`) ada di navigasi semua role, termasuk admin yang menjadi anggota divisi aktif. Di rail,
-**KPI saya** selalu tepat di bawah **Tugas**. Lihat [0040](../decisions/0040-halaman-tugas-papan-tim.md).
+**KPI saya** ada di bawah **Tugas**; bagi supervisor, **Antrean review** di antara keduanya. Lihat [0040](../decisions/0040-halaman-tugas-papan-tim.md).
 
 ## Shell dan navigasi utama
 
@@ -48,7 +48,7 @@ Work (**Tugas**, **Kotak masuk**, dan **Proyek**).
 | Role | Grup utama | **Lainnya** |
 |---|---|---|
 | Staff | **Tugas**, **KPI saya**, **Pengetahuan** | **Divisi saya** |
-| Supervisor | **Divisi saya**, **Antrean review**, **Tugas**, **KPI saya** | **Kinerja**, **Beban kerja**, **Pengetahuan** |
+| Supervisor | **Tugas**, **Antrean review**, **KPI saya**, **Divisi saya** | **Kinerja**, **Beban kerja**, **Pengetahuan** |
 | Manager | **Antrean review**, **Tugas**, **KPI saya**, Organisasi | **Pengetahuan** |
 | Admin anggota divisi aktif | **Tugas**, **KPI saya**, Organisasi, **Antrean review** | **Pengetahuan** |
 | Admin bukan anggota divisi aktif | Organisasi, **Kotak masuk**, **Antrean review** | **Pengetahuan** |
@@ -107,6 +107,17 @@ Aturan untuk semua lebar:
   Detail task selalu mengaktifkan **Tugas**, juga saat dibuka dari Antrean review.
 - Badge **Antrean review** berupa angka dari `/me.pending_reviews_count`. Nama aksesibel tautan
   menyebut angka sekali: "Antrean review, 3 menunggu".
+- Badge **KPI saya** adalah jumlah baris [**Perlu diisi**](screen-patterns.md#kpi-saya), dari
+  `GET /me/kpis/actuals-to-fill-count`. Badge tampil untuk semua orang yang punya item **KPI saya**
+  ([0069](../decisions/0069-halaman-awal-tanpa-dashboard.md)).
+- Tombol **Buka navigasi** di ponsel mendapat titik bila ada notifikasi divisi aktif yang belum dibaca,
+  review, atau isian KPI yang menunggu. Titik tanpa angka. Nama tombolnya menjadi "Buka navigasi, ada yang
+  menunggu".
+- Pemilih divisi mendapat titik bila divisi lain milik user punya notifikasi yang belum dibaca. Divisi itu
+  juga ditandai di daftarnya. Datanya `other_division_ids` di `GET /me/notifications/unread-count`, satu
+  request untuk semua divisi.
+- Angka dan titik diperbarui langsung lewat SSE dan hilang saat hal terakhir selesai. Titik tidak
+  menggeser elemen lain.
 - Laci ponsel punya focus trap dan ditutup dengan Esc ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
 
 Ukuran shell disimpan sebagai variabel CSS di `src/styles/base.css`, dan elemen lain memakai variabel

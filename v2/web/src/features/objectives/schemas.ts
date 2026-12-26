@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import type { Kpi } from "@/api/generated/model/kpi";
 import type { UserSummary } from "@/api/generated/model/userSummary";
-import { MISSION_TEXT_MAX } from "@/features/objectives/missions";
 import { parseDecimal } from "@/shared/forms/number-input";
 
 export const NAME_MAX = 200;
@@ -26,19 +25,6 @@ export const objectiveFormSchema = z.object({
 });
 
 export const objectiveFormSchemaNoMissions = objectiveFormSchema.extend({ mission_id: z.string() });
-
-const missionText = z
-  .string()
-  .trim()
-  .max(MISSION_TEXT_MAX)
-  .refine((v) => v.length > 0, { params: { message: msg`Enter the mission text` } })
-  .refine((v) => !/[\r\n]/u.test(v), {
-    params: { message: msg`Enter the mission on one line` },
-  });
-
-export const visionFormSchema = z.object({ vision: z.string().max(VISION_MAX) });
-
-export const missionFormSchema = z.object({ text: missionText });
 
 export function textOrNull(value: string): string | null {
   const trimmed = value.trim();
@@ -72,8 +58,7 @@ export type KpiFormValues = {
   direction: "higher_is_better" | "lower_is_better";
   frequency: "monthly" | "quarterly" | "yearly";
   aggregation: "sum" | "average" | "latest";
-  actual_source: "manual" | "tasks_done" | "tasks_done_percent" | "checkins";
-  actual: string;
+  actual_source: "checkins" | "tasks_done" | "tasks_done_percent";
   pic_ids: UserSummary[];
 };
 
@@ -94,8 +79,7 @@ export function kpiFormSchema(locale: string) {
       direction: z.enum(["higher_is_better", "lower_is_better"]),
       frequency: z.enum(["monthly", "quarterly", "yearly"]),
       aggregation: z.enum(["sum", "average", "latest"]),
-      actual_source: z.enum(["manual", "tasks_done", "tasks_done_percent", "checkins"]),
-      actual: decimalText(locale, { optional: true }),
+      actual_source: z.enum(["checkins", "tasks_done", "tasks_done_percent"]),
       pic_ids: z.custom<UserSummary[]>(),
     })
     .superRefine((v, ctx) => {

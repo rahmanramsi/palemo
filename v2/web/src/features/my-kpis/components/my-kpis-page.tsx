@@ -1,129 +1,32 @@
-import { msg } from "@lingui/core/macro";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
-import { Suspense, useEffect, useState } from "react";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 
 import { NotFound } from "@/app/access-pages";
+import { useActiveDivisionId } from "@/app/active-division";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
-import { useGetKpi } from "@/api/generated/endpoints/kpis/kpis";
-import type { KpiCheckin } from "@/api/generated/model/kpiCheckin";
-import type { KpiWithObjective } from "@/api/generated/model/kpiWithObjective";
+import { toast } from "@/components/ui/toast-manager";
 import { useThisYear, YearSelect } from "@/features/dashboard/components/dashboard-controls";
-import {
-  canCheckin,
-  KpisToUpdate,
-  orderKpisToUpdate,
-} from "@/features/my-kpis/components/kpis-to-update";
-import { MyKpiList } from "@/features/my-kpis/components/my-kpi-list";
-import {
-  handledKey,
-  nextPeriodOf,
-  periodsToFill,
-  periodsToFillCount,
-} from "@/features/my-kpis/fill-all";
-import { useMyKpis } from "@/features/my-kpis/queries";
-import { useKpisToUpdate } from "@/features/objectives/kpi-list-queries";
+import { EntrySaveBar } from "@/features/my-kpis/components/entry-save-bar";
+import { EntryTable } from "@/features/my-kpis/components/entry-table";
+import { OtherKpis } from "@/features/my-kpis/components/other-kpis";
+import { canFill, withoutDueRow } from "@/features/my-kpis/entry-state";
+import { useDueKpis, useOtherKpis } from "@/features/my-kpis/queries";
+import { useEntrySheet } from "@/features/my-kpis/use-entry-sheet";
+import { EmptyState } from "@/shared/async/empty-state";
+import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
-import { PageHeader } from "@/shared/components/page";
-import { flattenPages } from "@/shared/data-table/load-more";
+import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PageHeaderLead } from "@/shared/components/page-header-lead";
+import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
-import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 import { cn } from "@/shared/lib/utils";
-import { skipNextDiscardGuard, useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
+import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
 
-const CheckinDialog = lazyWithRetry(
-  () => import("@/features/objectives/components/checkin-dialog"),
-);
-
-const title = msg`My KPIs`;
 const routeApi = getRouteApi("/_app/my-kpis");
-
-function useCloseCheckin() {
-  const router = useRouter();
-  const navigate = useNavigate();
-  return (options?: { force?: boolean }) => {
-    if (options?.force) skipNextDiscardGuard();
-    if (router.state.location.state.palemoOverlay === "checkin" && window.history.length > 1) {
-      router.history.back();
-      return;
-    }
-    void navigate({
-      to: ".",
-      search: (prev) => ({ ...prev, kpi: undefined, checkin: undefined }),
-      replace: true,
-      resetScroll: false,
-    });
-  };
-}
-
-type FillRun = {
-  kpiIds: readonly string[];
-  total: number;
-  processed: number;
-  handled: ReadonlySet<string>;
-  finished: ReadonlySet<string>;
-};
-
-function startFillRun(rows: readonly KpiWithObjective[]): FillRun {
-  const fillable = rows.filter((r) => canCheckin(r.kpi));
-  return {
-    kpiIds: fillable.map((r) => r.kpi.id),
-    total: fillable.reduce((sum, r) => sum + periodsToFillCount(r.kpi), 0),
-    processed: 0,
-    handled: new Set(),
-    finished: new Set(),
-  };
-}
-
-function useFillRun(active: boolean, rows: readonly KpiWithObjective[], rowsReady: boolean) {
-  const today = todayInZone(useOrgTimeZone());
-  const [run, setRun] = useState<FillRun | null>(null);
-  if (!active && run !== null) setRun(null);
-  if (active && run === null && rowsReady) setRun(startFillRun(rows));
-  const currentKpiId = run?.kpiIds.find((id) => !run.finished.has(id));
-  const kpiQuery = useGetKpi(currentKpiId ?? "", { query: { enabled: Boolean(currentKpiId) } });
-  const kpi = kpiQuery.data?.id === currentKpiId ? kpiQuery.data : undefined;
-  const targetPeriod = kpi && run ? nextPeriodOf(kpi, today, run.handled) : undefined;
-  const kpiHasNothingLeft =
-    run !== null && kpi !== undefined && !kpiQuery.isFetching && targetPeriod === undefined;
-  if (kpiHasNothingLeft && currentKpiId) {
-    setRun({ ...run, finished: new Set([...run.finished, currentKpiId]) });
-  }
-  const markHandled = (kpiId: string, periodStart: string | undefined) => {
-    if (!run) return;
-    const handled = new Set(run.handled);
-    if (periodStart) handled.add(handledKey(kpiId, periodStart));
-    setRun({ ...run, processed: run.processed + 1, handled });
-  };
-  const skipKpi = (kpiId: string, remaining: number) => {
-    if (!run) return;
-    setRun({
-      ...run,
-      processed: run.processed + Math.max(remaining, 1),
-      finished: new Set([...run.finished, kpiId]),
-    });
-  };
-  return {
-    run,
-    done: run !== null && currentKpiId === undefined,
-    kpiId: currentKpiId,
-    targetPeriod,
-    onSaved: ({ kpiId, checkin }: { kpiId: string; checkin: KpiCheckin | null }) =>
-      markHandled(kpiId, checkin?.period.start ?? targetPeriod),
-    onSkip: () => {
-      if (!currentKpiId) return;
-      if (kpi && kpi.permissions?.can_checkin !== true) {
-        skipKpi(currentKpiId, periodsToFill(kpi, today).length);
-        return;
-      }
-      if (targetPeriod) markHandled(currentKpiId, targetPeriod);
-    },
-    position: (run?.processed ?? 0) + 1,
-    total: Math.max(run?.total ?? 0, (run?.processed ?? 0) + 1),
-  };
-}
+const rememberedParams = ["year"] as const;
 
 export function MyKpisPage() {
   const inNav = useRoleHasArea("/my-kpis");
@@ -132,103 +35,189 @@ export function MyKpisPage() {
 }
 
 function MyKpisContent() {
+  const { year } = routeApi.useSearch();
+  useRememberListSearch(rememberedParams);
   const { t } = useLingui();
-  const search = routeApi.useSearch();
-  useRememberListSearch();
   const list = useListSearch();
-  const navigate = useNavigate();
   const thisYear = useThisYear();
-  const year = search.year ?? thisYear;
-  const kpisQuery = useKpisToUpdate();
-  const kpiRows = orderKpisToUpdate(kpisQuery.data?.items ?? []);
-  const kpiRowIds = new Set(kpiRows.map((row) => row.kpi.id));
-  const myKpisQuery = useMyKpis(year);
-  const closeCheckin = useCloseCheckin();
-  const openCheckin = (value: "new" | "all", kpiId?: string) =>
+  const divisionId = useActiveDivisionId() ?? "";
+  const shownYear = year ?? thisYear;
+  return (
+    <div
+      data-slot="my-kpis-frame"
+      className="-mx-4 -mt-6 min-w-0 md:-mx-[clamp(28px,5vw,72px)] md:-mt-9"
+    >
+      <div
+        data-slot="my-kpis-top-bar"
+        className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4"
+      >
+        <PageHeaderLead />
+        <h1
+          id={PAGE_HEADING_ID}
+          tabIndex={-1}
+          className="line-clamp-1 min-w-0 flex-1 text-sm/5 font-semibold sm:text-base"
+        >
+          {t`My KPIs`}
+        </h1>
+        <YearSelect
+          year={shownYear}
+          onChange={(next) => list.setFilters({ year: next, kpi: undefined, checkin: undefined })}
+          className="w-24 shrink-0"
+        />
+      </div>
+      <div className="px-4 pt-4">
+        <MyKpisSheet
+          key={`${divisionId}|${shownYear}`}
+          year={shownYear}
+          current={shownYear === thisYear}
+        />
+      </div>
+    </div>
+  );
+}
+
+function useLandOnRow({
+  ready,
+  hasMore,
+  loadMore,
+  openEarly,
+}: {
+  ready: boolean;
+  hasMore: boolean;
+  loadMore: () => void;
+  openEarly: (kpiId: string) => boolean;
+}) {
+  const { kpi, checkin } = routeApi.useSearch();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!checkin || !ready) return;
+    const wanted = checkin === "new" ? kpi : undefined;
+    const row = wanted
+      ? document.querySelector<HTMLElement>(`[data-entry-kpi="${wanted}"]`)
+      : document.querySelector<HTMLElement>("[data-entry-section]");
+    if (wanted && !row && hasMore) {
+      loadMore();
+      return;
+    }
+    if (wanted && !row) {
+      void navigate({
+        to: "/kpis/$kpiId",
+        params: { kpiId: wanted },
+        search: { checkin: "new" },
+        replace: true,
+      });
+      return;
+    }
+    const input = row?.querySelector<HTMLElement>("[data-entry-input]");
+    if (!input && wanted && openEarly(wanted)) return;
+    row?.scrollIntoView({ block: "center" });
+    (input ?? row?.querySelector<HTMLElement>("a[href]"))?.focus({ preventScroll: true });
     void navigate({
       to: ".",
-      search: (prev) => ({ ...prev, kpi: kpiId, checkin: value }),
-      state: (prev) => ({ ...prev, palemoOverlay: "checkin" }),
+      search: (prev) => ({ ...prev, kpi: undefined, checkin: undefined }),
+      replace: true,
       resetScroll: false,
     });
-  const fillAll = search.checkin === "all";
-  const fill = useFillRun(fillAll, kpiRows, Boolean(kpisQuery.data));
-  useEffect(() => {
-    if (fillAll && fill.done) closeCheckin({ force: true });
-  }, [fillAll, fill.done, closeCheckin]);
-  const checkinOpen =
-    search.checkin === "new" ? Boolean(search.kpi) : fillAll && fill.run !== null && !fill.done;
-  const checkinKpiId = fillAll ? fill.kpiId : search.kpi;
-  const checkinMounted = useMountAfterFirstOpen(checkinOpen);
-  const loading = kpisQuery.isPending || myKpisQuery.isPending;
+  });
+}
 
+function MyKpisSheet({ year, current }: { year: number; current: boolean }) {
+  const { t } = useLingui();
+  const dueQuery = useDueKpis(current ? undefined : year);
+  const otherQuery = useOtherKpis(year);
+  const due = flattenPages(dueQuery.data);
+  const others = [...withoutDueRow(due, year), ...flattenPages(otherQuery.data)];
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const sheet = useEntrySheet({
+    due,
+    others,
+    onSaved: (count) =>
+      toast.add({
+        type: "success",
+        title: plural(count, { one: "# actual saved", other: "# actuals saved" }),
+      }),
+    onNothingLeft: () => headingRef.current?.focus(),
+  });
+  const loading = dueQuery.isPending || otherQuery.isPending;
+  const replacing = dueQuery.isPlaceholderData || otherQuery.isPlaceholderData;
+  const error = dueQuery.error ?? otherQuery.error;
+  const failed = Boolean(error) && (!dueQuery.data || !otherQuery.data);
+  useLandOnRow({
+    ready: !loading && !replacing && !failed,
+    hasMore: dueQuery.hasNextPage || otherQuery.hasNextPage,
+    loadMore: () => {
+      if (dueQuery.hasNextPage && !dueQuery.isFetching) void dueQuery.fetchNextPage();
+      if (otherQuery.hasNextPage && !otherQuery.isFetching) void otherQuery.fetchNextPage();
+    },
+    openEarly: (kpiId) => {
+      const target = sheet.earlyOf(kpiId);
+      if (target) sheet.openEarly(target.key);
+      return target !== undefined;
+    },
+  });
+
+  if (failed) {
+    return (
+      <ErrorState
+        error={error}
+        title={t`KPIs couldn’t be loaded`}
+        onRetry={() => {
+          void dueQuery.refetch();
+          void otherQuery.refetch();
+        }}
+      />
+    );
+  }
+  if (loading) {
+    return (
+      <>
+        <div className="grid max-w-[67.5rem] gap-4" aria-hidden="true">
+          <SkeletonBlock className="h-7 w-32 rounded-lg" />
+          <SkeletonBlock className="h-64 w-full rounded-lg" />
+        </div>
+        <LoadingStatus label={t`Loading KPIs…`} />
+      </>
+    );
+  }
+  if (sheet.rows.length === 0 && others.length === 0) {
+    return <EmptyState title={t`No KPIs in ${year}`} />;
+  }
+  const usesPeriodActuals = others.some(
+    ({ kpi }) => kpi.actual_source === "checkins" && canFill(kpi),
+  );
   return (
-    <>
-      <PageHeader title={title} />
-      {loading ? (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-hidden="true">
-          <SkeletonBlock className="h-[3.75rem] w-full rounded-lg sm:w-[30rem]" />
-          <SkeletonBlock className="h-72 w-full rounded-xl" />
-        </div>
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-          <KpisToUpdate
-            items={kpiRows}
-            error={kpisQuery.error}
-            onRetry={() => void kpisQuery.refetch()}
-            onCheckin={(kpiId) => openCheckin("new", kpiId)}
-            onFillAll={() => openCheckin("all")}
-          />
-          <div
-            aria-busy={myKpisQuery.isPlaceholderData || undefined}
-            className={cn(
-              "transition-opacity",
-              myKpisQuery.isPlaceholderData ? "opacity-60" : null,
-            )}
-          >
-            <MyKpiList
-              year={year}
-              yearControl={
-                <YearSelect
-                  year={year}
-                  onChange={(y) => list.setFilters({ year: y })}
-                  className="w-32"
-                />
-              }
-              items={flattenPages(myKpisQuery.data)}
-              listedAboveIds={kpiRowIds}
-              error={myKpisQuery.error}
-              hasNextPage={myKpisQuery.hasNextPage && !myKpisQuery.isPlaceholderData}
-              isFetchingNextPage={myKpisQuery.isFetchingNextPage}
-              fetchNextPage={() => myKpisQuery.fetchNextPage()}
-              onRetry={() => void myKpisQuery.refetch()}
-              onCheckin={(kpiId) => openCheckin("new", kpiId)}
-            />
-          </div>
-        </div>
+    <div
+      {...sheet.containerProps}
+      inert={replacing}
+      aria-busy={replacing || undefined}
+      className={cn(
+        "grid max-w-[67.5rem] grid-cols-1 gap-8 transition-opacity [overflow-anchor:none]",
+        replacing ? "opacity-60" : null,
       )}
-      {loading ? <LoadingStatus label={t`Loading KPIs…`} /> : null}
-      {checkinMounted ? (
-        <Suspense fallback={null}>
-          <CheckinDialog
-            open={checkinOpen}
-            onClose={closeCheckin}
-            kpiId={checkinKpiId}
-            mode="new"
-            {...(fillAll && fill.run
-              ? {
-                  periodStart: fill.targetPeriod,
-                  onSaved: fill.onSaved,
-                  sequence: {
-                    position: fill.position,
-                    total: fill.total,
-                    onSkip: fill.onSkip,
-                  },
-                }
-              : {})}
-          />
-        </Suspense>
-      ) : null}
-    </>
+    >
+      <EntryTable sheet={sheet} allFilled={current && usesPeriodActuals} headingRef={headingRef} />
+      <LoadMoreButton
+        hasNextPage={dueQuery.hasNextPage}
+        isFetchingNextPage={dueQuery.isFetchingNextPage}
+        fetchNextPage={() => dueQuery.fetchNextPage()}
+      >
+        {t`Load more KPIs`}
+      </LoadMoreButton>
+      <OtherKpis
+        items={others}
+        sheet={sheet}
+        more={
+          <LoadMoreButton
+            hasNextPage={otherQuery.hasNextPage}
+            isFetchingNextPage={otherQuery.isFetchingNextPage}
+            fetchNextPage={() => otherQuery.fetchNextPage()}
+          >
+            {t`Load more KPIs`}
+          </LoadMoreButton>
+        }
+      />
+      {sheet.hasInputs ? <EntrySaveBar sheet={sheet} /> : null}
+      <DiscardChangesGuard dirty={sheet.dirty} />
+    </div>
   );
 }

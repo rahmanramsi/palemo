@@ -18,4 +18,4 @@ diaudit.
 ## Konsekuensi
 
 - Hanya satu tempat yang perlu diaudit untuk render konten.
-- Editor dokumen knowledge adalah Wordcraft; lihat [Siapkan editor Wordcraft](../how-to/wordcraft-editor.md).
+- Editor dokumen knowledge adalah canvas-editor; lihat [Siapkan editor dokumen](../how-to/document-editor.md).

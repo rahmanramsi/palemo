@@ -6,10 +6,10 @@
   untuk semua role
 - **Tujuan:** Sebagai supervisor saya ingin kembali ke KPI yang sedang saya isi setelah sebentar
   memeriksa antrean review supaya pekerjaan yang setengah jalan tidak perlu dicari ulang.
-- **Titik awal:** Beranda (Divisi saya).
+- **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
-  1. Buat objective "JRN objective N1 ‹waktu›" di misi "Layanan andal" dengan satu KPI (baseline 0,
-     target 100), lalu buka Detail KPI dari daftar KPI objective.
+  1. "Add objective" "JRN objective N1 ‹waktu›" di misi "Layanan andal", buka objective itu, tambah satu KPI
+     (baseline 0, target 100), lalu buka Detail KPI dari daftar KPI objective.
   2. Buka Review queue dari navigasi utama, lalu buka task teratas untuk diperiksa.
   3. Kembali ke KPI lewat menu akun di rail (ponsel: di laci Navigation lewat "Open navigation") ›
      "Recently opened".
@@ -74,7 +74,7 @@
   Inbox hanya menampilkan pekerjaan divisi yang sedang saya kerjakan
   ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md#aplikasi-web),
   [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md#divisi-aktif)).
-- **Titik awal:** Beranda (Divisi saya › Operations).
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Buka "Switch division" di rail (di ponsel lewat "Open navigation"); buka Tasks ("All tasks"), My
      KPIs, dan Inbox.

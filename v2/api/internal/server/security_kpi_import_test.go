@@ -126,6 +126,7 @@ func ownerLikeWorkbook(t *testing.T, year int, kpiObjective string) []byte {
 	set(kd, "F5", 0.8)
 	must(f.SetCellStyle(kd, "F5", "F5", pct))
 	set(kd, "G5", "Min")
+	set(kd, "I5", 45)
 	set(kd, "K5", "Nobody Known")
 	set(kd, "L5", "Kuartal")
 	km := kpiimport.SheetKPIMain
@@ -232,6 +233,7 @@ func TestKpiImportExport(t *testing.T) {
 	}
 	for code, want := range map[string]string{
 		"pic_not_found":        "Nobody Known",
+		"actual_not_imported":  "45",
 		"kpi_matched_by_words": "12 evaluasi bulanan terlaksana dalam setahun",
 	} {
 		if valueOfCode[code] != want {
@@ -376,8 +378,13 @@ func TestKpiImportExport(t *testing.T) {
 			msgs = append(msgs, i.Message)
 		}
 	}
-	if !slices.Contains(msgs, `"Sumber aktual" must be "Manual", "Realisasi", "Task selesai" or "Task selesai (%)".`) {
+	if !slices.Contains(msgs, `"Sumber aktual" must be "Realisasi", "Task selesai" or "Task selesai (%)".`) {
 		t.Fatalf("invalid source messages: %v", msgs)
+	}
+
+	old := decodeImport(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct, withSource(t, exported, "Realisasi", "Manual"))))
+	if old.Summary.CanCommit || old.Summary.ErrorCount == 0 {
+		t.Fatalf("file with source Manual: %+v", old.Summary)
 	}
 
 	w = do(h, req(http.MethodGet, template, supC, ""))

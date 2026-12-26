@@ -53,11 +53,11 @@
   9. Tasks › "Create task" dengan judul JRN; muat ulang.
 - **Kriteria berhasil:**
   - Divisi baru tampil di daftar Divisi; setelah anggota ditambah, kolom Supervisor di daftar dan
-    "Tentang divisi" menampilkan supervisor baru.
+    panel "Tentang divisi" menampilkan supervisor baru.
   - Tim berisi 1 anggota; Anggota menampilkan kedua orang dengan perannya dan tim calon staff
     ([peta layar](../plans/web-screen-map.md): Divisi › Anggota); semuanya tetap setelah muat ulang.
   - Dialog prefix menampilkan prefix baru setelah muat ulang.
-  - Supervisor baru masuk ke My division divisi itu, dan task yang ia buat tampil di papan dengan nomor
+  - My division supervisor baru menampilkan divisi itu, dan task yang ia buat tampil di papan dengan nomor
     `‹prefix›-1`, juga setelah muat ulang ([ADR 0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)).
 - **Data:** user JRN baru per run (bukan Dev Staff atau Dev Supervisor: anggota tanpa divisi aktif
   tersimpan memakai divisi keanggotaan pertama menurut nama, sehingga divisi JRN akan menjadi divisi
@@ -83,7 +83,7 @@
      terbaru.
 - **Kriteria berhasil:**
   - Anggota Operations menampilkan user itu dengan peran Supervisor, juga setelah muat ulang.
-  - User baru masuk ke beranda Supervisor My division (Operations), juga setelah muat ulang; rail
+  - User baru masuk ke beranda Tasks; My division menampilkan Operations, juga setelah muat ulang; rail
     menampilkan menu Supervisor: Review queue, Performance, dan Workload
     ([ADR 0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)); menu akun
     menulis email dan peran "Supervisor".
@@ -183,8 +183,8 @@
     data tetap disimpan; bisa dipulihkan.
   - Setelah arsip divisi hilang dari filter Aktif dan tampil di Diarsipkan dengan aksi "Pulihkan",
     tanpa menu aksi ubah.
-  - Baris terarsip membuka halaman divisi itu dengan status "Diarsipkan", tanpa aksi ubah, dengan
-    "Pulihkan" ([peta layar](../plans/web-screen-map.md): Organisasi › Divisi).
+  - Baris terarsip membuka halaman divisi itu dengan status "Diarsipkan" dan "Pulihkan" di atas isi,
+    tanpa aksi ubah ([peta layar](../plans/web-screen-map.md): Organisasi › Divisi).
   - Setelah Pulihkan divisi kembali di Aktif dan hilang dari Diarsipkan; tetap setelah muat ulang.
 - **Data:** divisi JRN baru tanpa anggota (bukan Operations/BD).
 - **Ponsel (360×780):** tidak

@@ -46,10 +46,20 @@ func (f *fixture) seedKPI(t *testing.T, tenant, division, objective, by uuid.UUI
 	id := uuid.NewV7()
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO kpis (id, tenant_id, division_id, objective_id, name, baseline, target, actual_source, weight, pic_id, created_by)
-			VALUES ($1, $2, $3, $4, 'Revenue', 0, 100, 'manual', 100, $5, $6)`, id, tenant, division, objective, pic, by)
+			VALUES ($1, $2, $3, $4, 'Revenue', 0, 100, 'checkins', 100, $5, $6)`, id, tenant, division, objective, pic, by)
 		return err
 	})
 	return id
+}
+
+func (f *fixture) seedFirstPeriodActuals(t *testing.T, tenant, objective uuid.UUID, valueByKpiName map[string]float64) {
+	t.Helper()
+	for name, value := range valueByKpiName {
+		f.exec(t, tenant, `INSERT INTO kpi_checkins (tenant_id, kpi_id, period_start, value, created_by, updated_by)
+			SELECT k.tenant_id, k.id, make_date(o.year, 1, 1), $4::float8, k.created_by, k.created_by
+			FROM kpis k JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+			WHERE k.tenant_id = $1 AND k.objective_id = $2 AND k.name = $3`, tenant, objective, name, value)
+	}
 }
 
 func idemReq(method, path, cookie, body string) *http.Request {
@@ -91,9 +101,9 @@ func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 		withIfMatch(http.MethodPut, o+"/people", f.cookie, `{"people":[]}`, "1"),
 		withIfMatch(http.MethodPut, o+"/kpi-weights", f.cookie, `{"weights":[{"kpi_id":"`+kpi.String()+`","weight":100}]}`, "1"),
 		req(http.MethodGet, o+"/kpis", f.cookie, ""),
-		idemReq(http.MethodPost, o+"/kpis", f.cookie, `{"name":"K","unit":"","baseline":0,"target":1,"direction":"higher_is_better","actual_source":"manual"}`),
+		idemReq(http.MethodPost, o+"/kpis", f.cookie, `{"name":"K","unit":"","baseline":0,"target":1,"direction":"higher_is_better","actual_source":"checkins"}`),
 		req(http.MethodGet, k, f.cookie, ""),
-		withIfMatch(http.MethodPatch, k, f.cookie, `{"actual":5}`, "1"),
+		withIfMatch(http.MethodPatch, k, f.cookie, `{"target":5}`, "1"),
 		req(http.MethodDelete, k, f.cookie, ""),
 	} {
 		t.Run(r.Method+" "+r.URL.Path, func(t *testing.T) {
@@ -108,7 +118,7 @@ func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 		t.Errorf("own division list contains another tenant's objective")
 	}
 	if n := f.countRows(t, other, `SELECT count(*) FROM objectives o JOIN kpis k ON k.objective_id = o.id
-		WHERE o.version = 1 AND o.deleted_at IS NULL AND k.version = 1 AND k.deleted_at IS NULL AND k.actual IS NULL`); n != 1 {
+		WHERE o.version = 1 AND o.deleted_at IS NULL AND k.version = 1 AND k.deleted_at IS NULL AND k.target = 100`); n != 1 {
 		t.Errorf("other tenant's objective/KPI changed")
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM objectives WHERE division_id <> $1`, ownDiv); n != 0 {
@@ -155,13 +165,13 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	for _, path := range []string{"/api/v1/objectives/" + objB.String(), "/api/v1/objectives/" + objB.String() + "/kpis", "/api/v1/kpis/" + kpiB.String(), "/api/v1/kpis/" + kpiBStaffPIC.String()} {
 		problemOf(t, do(h, req(http.MethodGet, path, staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	}
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpiBStaffPIC.String(), staffC, `{"actual":1}`, "1")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpiBStaffPIC.String(), staffC, `{"target":1}`, "1")), http.StatusNotFound, httpx.CodeNotFound)
 	if w := do(h, req(http.MethodGet, "/api/v1/objectives/"+objA.String(), staffC, "")); w.Code != http.StatusOK {
 		t.Fatalf("staff reads own division objective = %d %s", w.Code, w.Body)
 	}
 
 	oA, kA := "/api/v1/objectives/"+objA.String(), "/api/v1/kpis/"+kpiA.String()
-	newKpi := `{"name":"K","unit":"%","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"manual"}`
+	newKpi := `{"name":"K","unit":"%","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"checkins"}`
 	createObjA := `{"division_id":"` + divA.String() + `","year":` + strconv.Itoa(year) + `,"name":"New"}`
 	cases := []struct {
 		name   string
@@ -175,14 +185,14 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 		{"staff setObjectivePeople", withIfMatch(http.MethodPut, oA+"/people", staffC, `{"people":[]}`, "1"), 403, authz.CodeForbidden},
 		{"staff createKpi", idemReq(http.MethodPost, oA+"/kpis", staffC, newKpi), 403, authz.CodeForbidden},
 		{"staff PIC updateKpi name", withIfMatch(http.MethodPatch, kA, staffC, `{"name":"X"}`, "1"), 403, authz.CodeForbidden},
-		{"staff PIC updateKpi name+actual", withIfMatch(http.MethodPatch, kA, staffC, `{"name":"X","actual":3}`, "1"), 403, authz.CodeForbidden},
+		{"staff PIC updateKpi target", withIfMatch(http.MethodPatch, kA, staffC, `{"target":3}`, "1"), 403, authz.CodeForbidden},
 		{"staff deleteKpi", req(http.MethodDelete, kA, staffC, ""), 403, authz.CodeForbidden},
 		{"other-division supervisor updateObjective", withIfMatch(http.MethodPatch, oA, supBC, `{"name":"X"}`, "1"), 404, httpx.CodeNotFound},
-		{"other-division supervisor updateKpi", withIfMatch(http.MethodPatch, kA, supBC, `{"actual":1}`, "1"), 404, httpx.CodeNotFound},
+		{"other-division supervisor updateKpi", withIfMatch(http.MethodPatch, kA, supBC, `{"target":1}`, "1"), 404, httpx.CodeNotFound},
 		{"other-division supervisor createKpi", idemReq(http.MethodPost, oA+"/kpis", supBC, newKpi), 404, httpx.CodeNotFound},
 		{"other-division supervisor createObjective", idemReq(http.MethodPost, "/api/v1/objectives", supBC, createObjA), 404, httpx.CodeNotFound},
 		{"other-division supervisor, member of A, updateObjective", withIfMatch(http.MethodPatch, oA, supBXC, `{"name":"X"}`, "1"), 403, authz.CodeForbidden},
-		{"other-division supervisor, member of A, updateKpi", withIfMatch(http.MethodPatch, kA, supBXC, `{"actual":1}`, "1"), 403, authz.CodeForbidden},
+		{"other-division supervisor, member of A, updateKpi", withIfMatch(http.MethodPatch, kA, supBXC, `{"target":1}`, "1"), 403, authz.CodeForbidden},
 		{"other-division supervisor, member of A, createObjective", idemReq(http.MethodPost, "/api/v1/objectives", supBXC, createObjA), 403, authz.CodeForbidden},
 	}
 	for _, tc := range cases {
@@ -194,10 +204,10 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 		t.Fatalf("%d audit rows after denied requests, want 0", n)
 	}
 
-	w := do(h, withIfMatch(http.MethodPatch, kA, staffC, `{"actual":40}`, "1"))
-	if w.Code != http.StatusOK {
+	if w := do(h, idemReq(http.MethodPost, kA+"/checkins", staffC, `{"period_start":"`+strconv.Itoa(year)+`-01-01","value":40}`)); w.Code != http.StatusCreated {
 		t.Fatalf("PIC actual = %d %s", w.Code, w.Body)
 	}
+	w := do(h, req(http.MethodGet, kA, staffC, ""))
 	var k struct {
 		Actual      float64 `json:"actual"`
 		Achievement float64 `json:"achievement"`
@@ -208,7 +218,7 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	if w := do(h, withIfMatch(http.MethodPatch, oA, supAC, `{"name":"Grow A more"}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("supervisor of A updateObjective = %d %s", w.Code, w.Body)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action IN ('kpi.update', 'objective.update') AND request_id IS NOT NULL`); n != 2 {
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action IN ('kpi.checkin_upsert', 'objective.update') AND request_id IS NOT NULL`); n != 2 {
 		t.Errorf("audit rows for allowed updates = %d, want 2", n)
 	}
 }
@@ -228,7 +238,7 @@ func TestPastYearObjectiveReadOnlyExceptAdmin(t *testing.T) {
 
 	for _, r := range []*http.Request{
 		withIfMatch(http.MethodPatch, o, mgrC, `{"name":"Rewrite history"}`, "1"),
-		withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpi.String(), mgrC, `{"actual":99}`, "1"),
+		withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpi.String(), mgrC, `{"target":99}`, "1"),
 		idemReq(http.MethodPost, "/api/v1/objectives", mgrC, `{"division_id":"`+div.String()+`","year":`+strconv.Itoa(past)+`,"name":"Backdated"}`),
 	} {
 		problemOf(t, do(h, r), http.StatusForbidden, authz.CodeObjectiveYearClosed)
@@ -251,7 +261,7 @@ func TestKpiWeightsMustTotal100(t *testing.T) {
 	o := "/api/v1/objectives/" + obj.String()
 	var ids []string
 	for range 3 {
-		w := do(h, idemReq(http.MethodPost, o+"/kpis", f.cookie, `{"name":"K","unit":"","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"manual"}`))
+		w := do(h, idemReq(http.MethodPost, o+"/kpis", f.cookie, `{"name":"K","unit":"","baseline":0,"target":10,"direction":"higher_is_better","actual_source":"checkins"}`))
 		if w.Code != http.StatusCreated {
 			t.Fatalf("createKpi = %d %s", w.Code, w.Body)
 		}

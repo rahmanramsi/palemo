@@ -1,6 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { ClockIcon } from "lucide-react";
 
 import { isNotFoundError } from "@/api/client";
@@ -17,7 +17,7 @@ import {
 import { DivisionPageProblem } from "@/features/objectives/components/division-page";
 import { useDivisionKpiList } from "@/features/objectives/kpi-list-queries";
 import { useDivisionDetail } from "@/features/objectives/queries";
-import { currentYear, yearOptions } from "@/features/objectives/year";
+import { currentYear } from "@/features/objectives/year";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
@@ -88,8 +88,7 @@ function KpiNameCell({ row }: { row: KpiWithObjective }) {
 
 function LastCheckinCell({ row }: { row: KpiWithObjective }) {
   const { t } = useLingui();
-  if (row.kpi.actual_source_v2 !== "checkins")
-    return <span className="text-muted-foreground">–</span>;
+  if (row.kpi.actual_source !== "checkins") return <span className="text-muted-foreground">–</span>;
   return <KpiLastCheckinTrend kpi={row.kpi} empty={t`No actual`} />;
 }
 
@@ -98,8 +97,6 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
   const { i18n } = useLinguiRuntime();
   const search = routeApi.useSearch();
   const list = useListSearch();
-  const navigate = useNavigate({ from: "/division/kpis" });
-  const thisYear = currentYear();
   const query = useDivisionKpis(divisionId, year);
   const filtered = Boolean(search.risk || search.needs_checkin);
   const emptyState = filtered ? (
@@ -114,23 +111,6 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <FilterLabels hidden>
         <div className="flex flex-wrap items-center gap-3">
-          <SelectField
-            label={t`Year`}
-            numeric
-            className="w-28"
-            value={String(year)}
-            options={yearOptions(year).map((y) => ({ value: String(y), label: String(y) }))}
-            onChange={(value) => {
-              const next = value ? Number(value) : thisYear;
-              void navigate({
-                search: (prev) => ({
-                  ...prev,
-                  year: next === thisYear ? undefined : next,
-                  cursor: undefined,
-                }),
-              });
-            }}
-          />
           <SelectField
             label={t`Risk`}
             className="w-48 max-w-full"
@@ -210,7 +190,7 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
               <ObjectiveOf row={row} />
             </span>
             <KpiScore kpi={row.kpi} />
-            {row.kpi.actual_source_v2 === "checkins" ? (
+            {row.kpi.actual_source === "checkins" ? (
               <span className="flex flex-wrap items-center gap-x-2 text-sm">
                 <span className="text-muted-foreground">{t`Last actual`}</span>
                 <LastCheckinCell row={row} />

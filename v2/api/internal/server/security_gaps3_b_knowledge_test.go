@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"net/http"
 	"strings"
@@ -13,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/v2/api/internal/api/handlers"
+	"github.com/palemo/palemo/v2/api/internal/canvasdoc"
 	"github.com/palemo/palemo/v2/api/internal/docx"
 	dt "github.com/palemo/palemo/v2/api/internal/docx/docxtest"
+	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
@@ -117,14 +120,15 @@ func TestGaps3KnowledgeMedia(t *testing.T) {
 				t.Fatalf("image blocks: %s", w.Body)
 			}
 			im := b.Image
-			sum := sha256.Sum256(pkg)
-			want := item + "/document/media/image1.png?v=" + strings.ToLower(hexs(sum[:])[:16])
-			if im.Name != "image1.png" || im.Src != want || im.Alt == nil || *im.Alt != "Chart" ||
+			sum := sha256.Sum256(dt.PNG)
+			name := hex.EncodeToString(sum[:16]) + ".png"
+			want := item + "/document/media/" + name
+			if im.Name != name || im.Src != want || im.Alt == nil || *im.Alt != "Chart" ||
 				im.Width == nil || *im.Width != 1 || im.Height == nil || *im.Height != 2 {
 				t.Fatalf("image: %+v (want src %s)", *im, want)
 			}
 			src = im.Src
-		} else if b.Type == docx.BlockImage {
+		} else if b.Type == canvasdoc.BlockImage {
 			t.Fatalf("internal image type leaked: %s", w.Body)
 		}
 	}
@@ -140,26 +144,20 @@ func TestGaps3KnowledgeMedia(t *testing.T) {
 		t.Fatalf("media: %d %v", w.Code, hd)
 	}
 
-	base, v, _ := strings.Cut(src, "?")
-	dir := base[:strings.LastIndex(base, "/")+1]
+	dir := src[:strings.LastIndex(src, "/")+1]
 	for _, p := range []string{
-		dir + "image2.svg?" + v, dir + "image3.png?" + v, dir + "image4.png?" + v, dir + "image5.png?" + v,
-		dir + "document.xml?" + v, dir + "..%2Fdocument.xml?" + v, dir + "%2E%2E?" + v, dir + ".hidden?" + v,
-		dir + "image1.png?v=0000000000000000",
+		dir + "image1.png", dir + "document.xml", dir + "..%2Fdocument.xml", dir + "%2E%2E", dir + ".hidden",
+		dir + strings.Repeat("0", 32) + ".png", strings.TrimSuffix(src, ".png") + ".jpg", strings.TrimSuffix(src, ".png"),
 	} {
 		problemOf(t, do(h, req(http.MethodGet, p, authorC, "")), http.StatusNotFound, httpx.CodeNotFound)
-	}
-	for _, p := range []string{base, base + "?v=ABC", base + "?v=0123456789abcdeg"} {
-		if w := do(h, req(http.MethodGet, p, authorC, "")); w.Code != http.StatusBadRequest {
-			t.Errorf("%s = %d, want 400", p, w.Code)
-		}
 	}
 	problemOf(t, do(h, req(http.MethodGet, src, bC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	if w := do(h, req(http.MethodGet, src, "", "")); w.Code != http.StatusUnauthorized {
 		t.Errorf("anonymous = %d", w.Code)
 	}
-	do(h, putDoc(item+"/document", authorC, "2", docx.MediaDocx, dt.Minimal("no pictures")))
-	problemOf(t, do(h, req(http.MethodGet, src, authorC, "")), http.StatusNotFound, httpx.CodeNotFound)
+	mustStatus(t, do(h, putDoc(item+"/document", authorC, "2", docx.MediaDocx, dt.Minimal("no pictures"))), http.StatusOK)
+	mustStatus(t, do(h, req(http.MethodGet, src, authorC, "")), http.StatusOK)
+	problemOf(t, do(h, req(http.MethodGet, src, bC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", authorC,
 		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Del"}`), "media-del"))
 	item2 := w.Header().Get("Location")
@@ -183,34 +181,23 @@ func TestGaps3KnowledgeMediaCrossTenant404(t *testing.T) {
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	otherDiv := f.seedDivision(t, other, "Secret")
-	id := uuid.NewV7()
-	pkg := dt.WithPictures()
-	res, err := docx.Inspect(context.Background(), pkg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reading, err := json.Marshal(res.Reading)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(pkg)
+	id, picture := uuid.NewV7(), uuid.NewV7()
+	sum := sha256.Sum256(dt.PNG)
+	name, key := hex.EncodeToString(sum[:16])+".png", knowledge.MediaKey(other, id, picture)
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, body_markdown, content_format, document_text)
-			VALUES ($1, $2, $3, $4, 'guide', 'Secret', '', 'docx', 'x')`, id, other, otherDiv, otherAdmin)
+		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, document_text)
+			VALUES ($1, $2, $3, $4, 'guide', 'Secret', 'x')`, id, other, otherDiv, otherAdmin)
 		return err
 	})
-	vid := f.seedDocumentVersion(t, other, id, otherAdmin, pkg, reading)
-	src := "/api/v1/knowledge/" + id.String() + "/document/media/image1.png?v=" + hexs(sum[:])[:16]
-	problemOf(t, do(h, req(http.MethodGet, src, f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-	vsrc := "/api/v1/knowledge/" + id.String() + "/document/versions/" + vid.String() + "/media/image1.png"
-	problemOf(t, do(h, req(http.MethodGet, vsrc, f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-}
-
-func hexs(b []byte) string {
-	const digits = "0123456789abcdef"
-	out := make([]byte, 0, len(b)*2)
-	for _, c := range b {
-		out = append(out, digits[c>>4], digits[c&0xf])
+	vid := f.seedDocumentVersion(t, other, id, otherAdmin, dt.WithPictures())
+	f.exec(t, other, `INSERT INTO knowledge_document_media (id, tenant_id, item_id, name, object_key, media_type, size_bytes, sha256, created_by)
+		VALUES ($1, $2, $3, $4, $5, 'image/png', $6, $7, $8)`, picture, other, id, name, key, len(dt.PNG), sum[:], otherAdmin)
+	if err := f.store.Put(context.Background(), key, bytes.NewReader(dt.PNG), int64(len(dt.PNG)), "image/png"); err != nil {
+		t.Fatal(err)
 	}
-	return string(out)
+	doc := "/api/v1/knowledge/" + id.String() + "/document"
+	for _, path := range []string{"/media/" + name, "/versions/" + vid.String() + "/media/" + name} {
+		problemOf(t, do(h, req(http.MethodGet, doc+path, f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
+		mustStatus(t, do(h, req(http.MethodGet, doc+path, f.loginIn(t, other, otherAdmin), "")), http.StatusOK)
+	}
 }

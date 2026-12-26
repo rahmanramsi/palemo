@@ -210,6 +210,20 @@ func OverdueCount(f Frequency, year int, today time.Time) int {
 	return n
 }
 
+const LastPeriodGraceDays = 6
+
+func OpenForActuals(f Frequency, year int, p Period, today time.Time) bool {
+	if year >= today.Year() {
+		return true
+	}
+	return p.Index == f.Count() && !today.After(p.End.AddDate(0, 0, LastPeriodGraceDays))
+}
+
+func AnyOpenForActuals(f Frequency, year int, today time.Time) bool {
+	last, ok := Nth(f, year, f.Count())
+	return ok && OpenForActuals(f, year, last, today)
+}
+
 type Status struct {
 	Current      *Period
 	Due          bool
@@ -217,9 +231,26 @@ type Status struct {
 	MissingCount int
 	DuePeriod    *Period
 	TrackedFrom  time.Time
+	ToFill       []PeriodToFill
+}
+
+type PeriodToFill struct {
+	Period  Period
+	Overdue bool
+	Closed  bool
 }
 
 func (s Status) Needs() bool { return s.Due || s.Overdue }
+
+func (s Status) FillableBy(admin bool) []PeriodToFill {
+	out := make([]PeriodToFill, 0, len(s.ToFill))
+	for _, p := range s.ToFill {
+		if admin || !p.Closed {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 
 func YearStart(year int) time.Time { return Date(year, time.January, 1) }
 
@@ -254,6 +285,7 @@ func CheckinStatus(f Frequency, year int, today, trackedFrom time.Time, have []t
 			continue
 		}
 		s.MissingCount++
+		s.ToFill = append(s.ToFill, PeriodToFill{Period: p, Overdue: p.Index <= overdue, Closed: !OpenForActuals(f, year, p, today)})
 		if p.Index <= overdue && !s.Overdue {
 			s.Overdue = true
 			dp := p
@@ -265,6 +297,12 @@ func CheckinStatus(f Frequency, year int, today, trackedFrom time.Time, have []t
 		if s.DuePeriod == nil {
 			s.DuePeriod = &dp
 		}
+		if dp.Index > completed {
+			s.ToFill = append(s.ToFill, PeriodToFill{Period: dp})
+		}
+	}
+	if !s.Needs() {
+		s.ToFill = nil
 	}
 	return s
 }

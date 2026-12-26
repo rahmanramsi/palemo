@@ -17,6 +17,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/files"
 	"github.com/palemo/palemo/v2/api/internal/knowledgeref"
+	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/progress"
@@ -126,8 +127,12 @@ func (s *Service) lockEvidenceTarget(ctx context.Context, qq *q.Queries, p authz
 	if err != nil {
 		return checkinKPI{}, err
 	}
-	if _, err := qq.LockKpiCheckinForEvidence(ctx, q.LockKpiCheckinForEvidenceParams{TenantID: p.TenantID, KpiID: kpiID, ID: checkinID}); err != nil {
+	c, err := qq.LockKpiCheckinForEvidence(ctx, q.LockKpiCheckinForEvidenceParams{TenantID: p.TenantID, KpiID: kpiID, ID: checkinID})
+	if err != nil {
 		return checkinKPI{}, notFoundIfNoRows(err)
+	}
+	if err := k.requireOpenPeriod(ctx, c.PeriodStart.Time, today); err != nil {
+		return checkinKPI{}, err
 	}
 	n, err := qq.CountKpiCheckinEvidence(ctx, q.CountKpiCheckinEvidenceParams{TenantID: p.TenantID, CheckinID: checkinID})
 	if err != nil {
@@ -271,18 +276,19 @@ func (s *Service) CommitEvidenceFile(ctx context.Context, kpiID, checkinID uuid.
 	return out, err
 }
 
-func (s *Service) readCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID, checkinID uuid.UUID) (q.GetKpiRow, error) {
+func (s *Service) readCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID, checkinID uuid.UUID) (q.GetKpiRow, time.Time, error) {
 	g, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: p.TenantID, ID: kpiID})
 	if err != nil {
-		return q.GetKpiRow{}, notFoundIfNoRows(err)
+		return q.GetKpiRow{}, time.Time{}, notFoundIfNoRows(err)
 	}
 	if err := authz.Require(ctx, authz.ActionKpiRead, s.kpiRes(p, g, s.today())); err != nil {
-		return q.GetKpiRow{}, err
+		return q.GetKpiRow{}, time.Time{}, err
 	}
-	if _, err := qq.GetKpiCheckinRef(ctx, q.GetKpiCheckinRefParams{TenantID: p.TenantID, KpiID: kpiID, ID: checkinID}); err != nil {
-		return q.GetKpiRow{}, notFoundIfNoRows(err)
+	c, err := qq.GetKpiCheckinRef(ctx, q.GetKpiCheckinRefParams{TenantID: p.TenantID, KpiID: kpiID, ID: checkinID})
+	if err != nil {
+		return q.GetKpiRow{}, time.Time{}, notFoundIfNoRows(err)
 	}
-	return g, nil
+	return g, c.PeriodStart.Time, nil
 }
 
 func (s *Service) ListEvidence(ctx context.Context, kpiID, checkinID uuid.UUID) (EvidenceList, error) {
@@ -293,12 +299,15 @@ func (s *Service) ListEvidence(ctx context.Context, kpiID, checkinID uuid.UUID) 
 	var out EvidenceList
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		g, err := s.readCheckin(ctx, qq, p, kpiID, checkinID)
+		g, periodStart, err := s.readCheckin(ctx, qq, p, kpiID, checkinID)
 		if err != nil {
 			return err
 		}
-		res := s.kpiRes(p, g, s.today())
-		out.CanEdit = progress.Source(g.ActualSource) == SourceCheckins && authz.Decide(p, authz.ActionKpiUpdateActual, res).Allowed()
+		freq := kpiperiod.Frequency(g.Frequency)
+		pd, ok := kpiperiod.PeriodOf(freq, periodStart)
+		today := s.today()
+		closed := !ok || !kpiperiod.OpenForActuals(freq, int(g.ObjectiveYear), pd, today)
+		out.CanEdit = progress.Source(g.ActualSource) == SourceCheckins && authz.CanFillActual(p, s.kpiRes(p, g, today), closed)
 		rows, err := qq.ListKpiCheckinEvidence(ctx, q.ListKpiCheckinEvidenceParams{TenantID: p.TenantID, CheckinID: checkinID,
 			RowLimit: MaxEvidencePerCheckin})
 		if err != nil {
@@ -372,7 +381,8 @@ func (s *Service) RemoveEvidence(ctx context.Context, kpiID, checkinID, id uuid.
 	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		auth, err := s.authorizeCheckin(ctx, qq, p, kpiID, s.today())
+		today := s.today()
+		auth, err := s.authorizeCheckin(ctx, qq, p, kpiID, today)
 		if err != nil {
 			return err
 		}
@@ -380,8 +390,12 @@ func (s *Service) RemoveEvidence(ctx context.Context, kpiID, checkinID, id uuid.
 		if err != nil {
 			return err
 		}
-		if _, err := qq.LockKpiCheckinForEvidence(ctx, q.LockKpiCheckinForEvidenceParams{TenantID: p.TenantID, KpiID: kpiID, ID: checkinID}); err != nil {
+		c, err := qq.LockKpiCheckinForEvidence(ctx, q.LockKpiCheckinForEvidenceParams{TenantID: p.TenantID, KpiID: kpiID, ID: checkinID})
+		if err != nil {
 			return notFoundIfNoRows(err)
+		}
+		if err := k.requireOpenPeriod(ctx, c.PeriodStart.Time, today); err != nil {
+			return err
 		}
 		e, err := qq.GetKpiEvidence(ctx, q.GetKpiEvidenceParams{TenantID: p.TenantID, CheckinID: checkinID, ID: id})
 		if err != nil {
@@ -411,7 +425,7 @@ func (s *Service) EvidenceFile(ctx context.Context, kpiID, checkinID, id uuid.UU
 	var h files.Head
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		if _, err := s.readCheckin(ctx, qq, p, kpiID, checkinID); err != nil {
+		if _, _, err := s.readCheckin(ctx, qq, p, kpiID, checkinID); err != nil {
 			return err
 		}
 		r, err := qq.GetKpiEvidenceFile(ctx, q.GetKpiEvidenceFileParams{TenantID: p.TenantID, CheckinID: checkinID, ID: id})

@@ -172,7 +172,7 @@ var spaPolicyAfterScript = []string{
 	"font-src 'self'",
 	"connect-src 'self'",
 	"manifest-src 'self'",
-	"worker-src 'none'",
+	"worker-src 'self'",
 	"object-src 'none'",
 	"base-uri 'none'",
 	"frame-ancestors 'none'",

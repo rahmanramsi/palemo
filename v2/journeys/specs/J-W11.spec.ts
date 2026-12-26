@@ -2,6 +2,7 @@ import { expect, test } from "../lib/journey";
 import {
   closeEditor,
   closeSheet,
+  documentCanvas,
   expectSaved,
   expectViewing,
   moreAction,
@@ -9,12 +10,11 @@ import {
   openInfo,
   renameDocument,
   shareDocument,
-  titleBox,
   startEditing,
   typeInDocument,
 } from "../lib/knowledge";
 
-test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", async ({ j, page }) => {
+test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async ({ j, page }) => {
   const title = `${j.uid("dok komentar")} ${j.project}`;
   const body = "JRN prosedur serah terima";
   const note = "JRN mohon tambahkan jam serah terima";
@@ -38,30 +38,31 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
 
   await j.login("supervisor", { as: "Reviewer (Supervisor)" });
 
-  await j.step(2, "Supervisor: Knowledge › cari dokumen › Viewing › Edit, pilih kalimat, New Comment", async () => {
+  await j.step(2, "Supervisor: Knowledge › cari dokumen › Viewing › Edit, pilih kalimat, tulis komentar", async () => {
     await j.nav("Knowledge");
     await main.getByRole("searchbox").first().fill(title);
     await main.getByRole("link", { name: title }).first().click();
     await expectViewing(page, title);
     await startEditing(page, title);
-    const canvas = j.editor().locator("canvas").first();
+    const canvas = documentCanvas(page);
     await j.settle(1500);
     await canvas.click();
     await page.keyboard.press("ControlOrMeta+Home");
     await page.keyboard.press("Shift+End");
     await page.keyboard.press("ControlOrMeta+Alt+KeyM");
-    await j.settle(700);
-    await page.keyboard.type(note, { delay: 30 });
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Comments" });
+    await sheet.getByRole("textbox", { name: "Comment", exact: true }).fill(note);
+    await sheet.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(page.getByText("Comment added", { exact: true })).toBeVisible();
+    await expect(sheet).toBeHidden();
     await expectSaved(page);
   });
 
-  await j.step(3, "Editor › More › Comments: komentar tampil, klik membawa ke teksnya", async () => {
+  await j.step(3, "Editor › More › Comments: komentar tampil, klik kutipannya membawa ke teks", async () => {
     await moreAction(page, "Comments");
     const sheet = page.getByRole("dialog", { name: "Comments" });
     await expect(sheet.getByText(note)).toBeVisible();
-    await sheet.getByRole("button", { name: new RegExp(note) }).click();
+    await sheet.getByRole("button", { name: `Go to text: ${body}` }).click();
     await expect(sheet).toBeHidden();
     await expectSaved(page);
     await closeEditor(j, page);

@@ -46,7 +46,7 @@ tebal di atas. Pertahankan format ini saat menambah journey.
 
 - **Titik awal selalu beranda setelah login.** Login memakai tombol dev **Sign in as…** di halaman
   masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff → Tasks (dengan panel
-  **Work**), Supervisor → My division (Operations), Manager → Performance di ruang **Organization**,
+  **Work**), Supervisor → Tasks, Manager → Performance di ruang **Organization**,
   Admin → Divisi di ruang **Organisasi**.
 - **Tanpa mengetik URL.** Navigasi hanya lewat rail (pemilih divisi **Switch division**, nav
   **Main**, menu akun), panel **Work** (Inbox, Tasks, Projects), nav ruang **Organization** atau
@@ -140,7 +140,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-K2](manager.md#j-k2--mengimpor-objective-dan-kpi-divisi-dari-excel) | Mengimpor objective dan KPI divisi dari Excel | Manager |
 | [J-K3](staff.md#j-k3--penanggung-jawab-mengisi-realisasi-kpi-dan-melihat-riwayatnya) | Penanggung jawab mengisi realisasi KPI dan melihat riwayatnya | Staff |
 | [J-K5](supervisor.md#j-k5--menandai-kpi-hanya-dipantau) | Menandai KPI "hanya dipantau" | Supervisor |
-| [J-K6](supervisor.md#j-k6--kpis-to-update-isi-realisasi-yang-jatuh-tempo) | "KPIs to update": isi realisasi yang jatuh tempo | Supervisor |
+| [J-K6](supervisor.md#j-k6--to-fill-in-isi-realisasi-yang-jatuh-tempo) | "To fill in": isi realisasi yang jatuh tempo | Supervisor |
 | [J-K8](staff.md#j-k8--pic-memperbaiki-realisasi-kpi-yang-salah-diisi) | PIC memperbaiki realisasi KPI yang salah diisi | Staff |
 | [J-K10](staff.md#j-k10--pic-melampirkan-bukti-hasil-saat-mengisi-realisasi-kpi) | PIC melampirkan bukti hasil saat mengisi realisasi KPI | Staff |
 | [J-K11](supervisor.md#j-k11--mewajibkan-bukti-hasil-kpi-lalu-memberi-umpan-balik-realisasi-ke-pic) | Mewajibkan bukti hasil KPI lalu memberi umpan balik realisasi ke PIC | Supervisor, Staff |
@@ -194,7 +194,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-W6](staff.md#j-w6--membuka-riwayat-versi-dokumen-membaca-versi-1-dan-memulihkannya) | Membuka riwayat versi dokumen, membaca versi 1, dan memulihkannya | Staff |
 | [J-W8](supervisor.md#j-w8--supervisor-menulis-knowledge-untuk-divisinya-divisi-lain-tidak-melihatnya) | Supervisor menulis knowledge untuk divisinya; divisi lain tidak melihatnya | Supervisor |
 | [J-W9](staff.md#j-w9--staff-membuat-dokumen-baru-menyimpannya-sebagai-draf-lalu-membagikannya-ke-divisi) | Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagikannya ke divisi | Staff |
-| [J-W11](staff.md#j-w11--reviewer-berkomentar-di-wordcraft-penulis-melihatnya-di-palemo) | Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo | Staff |
+| [J-W11](staff.md#j-w11--reviewer-mengomentari-dokumen-penulis-melihat-komentarnya) | Reviewer mengomentari dokumen, penulis melihat komentarnya | Staff |
 | [J-W12](staff.md#j-w12--draf-tampil-dengan-watermark-file-tersimpan-tanpa-watermark) | Draf tampil dengan watermark, file tersimpan tanpa watermark | Staff |
 | [J-W13](supervisor.md#j-w13--pembaca-membuka-dokumen-dari-beranda-dalam-viewing-dan-tidak-bisa-mengubahnya) | Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa mengubahnya | Supervisor |
 

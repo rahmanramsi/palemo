@@ -54,17 +54,7 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     await j.settle(1500);
   });
 
-  await j.step(2, "More › Export PDF: PDF draf diunduh", async () => {
-    const dl = page.waitForEvent("download", { timeout: 60_000 });
-    await moreAction(page, "Export PDF");
-    const download = await dl;
-    expect(download.suggestedFilename()).toMatch(/\.pdf$/);
-    const target = testInfo.outputPath("draft.pdf");
-    await download.saveAs(target);
-    expect(fs.statSync(target).size).toBeGreaterThan(0);
-  });
-
-  await j.step(3, "More › Download DOCX: file draf tersimpan tanpa watermark", async () => {
+  await j.step(2, "More › Download DOCX: file draf tersimpan tanpa watermark", async () => {
     const dl = page.waitForEvent("download", { timeout: 60_000 });
     await moreAction(page, "Download DOCX");
     const download = await dl;
@@ -74,7 +64,7 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     expect([...zipParts(target).values()].some((xml) => xml.includes("JRN isi draf"))).toBe(true);
   });
 
-  await j.step(4, "Share › Publish dari editor: watermark hilang", async () => {
+  await j.step(3, "Share › Publish dari editor: watermark hilang", async () => {
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
     await expect(page.getByRole("banner").getByText("Draft", { exact: true })).toBeHidden();
@@ -82,7 +72,7 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     await j.settle(1500);
   });
 
-  await j.step(5, "Tutup editor, muat ulang, Download DOCX versi terbit: tanpa watermark", async () => {
+  await j.step(4, "Tutup editor, muat ulang, Download DOCX versi terbit: tanpa watermark", async () => {
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
     await j.reload();

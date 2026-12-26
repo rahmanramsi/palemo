@@ -4,15 +4,15 @@ import (
 	"context"
 
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
-	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-func knowCommentOut(c docx.Comment) gen.KnowledgeComment {
+func knowCommentOut(c knowledge.Comment) gen.KnowledgeComment {
 	return gen.KnowledgeComment{
-		Id: c.ID, ParentId: nullStr(c.ParentID), Author: c.Author, CreatedAt: nullableTime(c.Date),
-		Text: c.Text, Resolved: c.Resolved, AnchorText: nullStr(c.Anchor),
+		Id: c.ID, ParentId: nullStr(c.ParentID), Author: c.Author, AuthorId: nullableOf(c.AuthorID), CreatedAt: nullableTime(c.CreatedAt),
+		Text: c.Text, Resolved: c.Resolved, AnchorText: nullStr(c.Anchor), GroupId: nullStr(c.GroupID), Detached: c.Detached,
+		Version: c.Version, EditedAt: nullableTime(c.EditedAt), CanEdit: c.CanEdit,
 	}
 }
 

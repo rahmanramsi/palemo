@@ -37,27 +37,31 @@ func ObjectiveFlags(p Principal, r Resource) ObjectivePermissions {
 }
 
 type KpiPermissions struct {
-	CanEdit, CanUpdateActual, CanDelete bool
-	CanCheckin                          bool
-	CanGiveFeedback                     bool
-	CanCreateTasks                      bool
+	CanEdit, CanDelete bool
+	CanCheckin         bool
+	CanGiveFeedback    bool
+	CanCreateTasks     bool
 }
 
-func KpiFlags(p Principal, r Resource, manualActual bool) KpiPermissions {
-	return KpiFlagsSource(p, r, manualActual, false)
+type KpiState struct {
+	Checkins      bool
+	ActualsClosed bool
 }
 
-func KpiFlagsSource(p Principal, r Resource, manualActual, checkins bool) KpiPermissions {
+func KpiFlags(p Principal, r Resource, st KpiState) KpiPermissions {
 	w := Can(p, ActionKpiWrite, r)
-	upd := (manualActual || checkins) && Can(p, ActionKpiUpdateActual, r)
 	return KpiPermissions{
 		CanEdit:         w,
-		CanUpdateActual: manualActual && upd,
 		CanDelete:       w,
-		CanCheckin:      checkins && upd,
-		CanGiveFeedback: checkins && Can(p, ActionKpiFeedback, r),
+		CanCheckin:      st.Checkins && CanFillActual(p, r, st.ActualsClosed),
+		CanGiveFeedback: st.Checkins && Can(p, ActionKpiFeedback, r),
 		CanCreateTasks:  Can(p, ActionTaskLinkKpi, r),
 	}
+}
+
+func CanFillActual(p Principal, r Resource, closed bool) bool {
+	r.PastYear = closed
+	return Can(p, ActionKpiUpdateActual, r)
 }
 
 type TaskPermissions struct {

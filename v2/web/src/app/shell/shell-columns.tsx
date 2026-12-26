@@ -1,6 +1,6 @@
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 
-import { useSession } from "@/app/session";
+import { useBadgeCounts } from "@/app/shell/badge-counts";
 import { OrgPanel } from "@/app/shell/org-panel";
 import { SHELL_PANEL_ID } from "@/app/shell/panel-button";
 import { useActivePinId } from "@/app/shell/pins-section/active-pin";
@@ -20,9 +20,9 @@ export function ShellColumns({
   inDrawer?: boolean;
 }) {
   const { t } = useLinguiMacro();
-  const { me } = useSession();
   const { viewer, space, active } = useShellState();
   const pinIsActive = useActivePinId() !== null;
+  const counts = useBadgeCounts(viewer);
   if (!viewer) return null;
   return (
     <>
@@ -31,7 +31,7 @@ export function ShellColumns({
         space={space}
         activeItem={active.rail}
         activeCurrent={railCurrentOf(active, panel, pinIsActive)}
-        pendingReviews={me?.pending_reviews_count ?? 0}
+        counts={counts}
         divisionPicker={slots.divisionPicker}
         divisionTile={slots.divisionTile}
         timer={slots.timer}

@@ -203,6 +203,24 @@ func (s *Service) Middleware(basePath string, ix *authz.PolicyIndex, pattern fun
 	}
 }
 
+func (s *Service) RequireSession(next http.Handler, logger *slog.Logger, fl FailureLimit) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, hasCookie := s.hashCookie(r); !hasCookie && fl.Blocked != nil && fl.Blocked(w, r) {
+			return
+		}
+		id, err := s.Resolve(r.Context(), r)
+		if err != nil {
+			if errors.Is(err, apperr.ErrUnauthenticated) && fl.Charge != nil && !fl.Charge(w, r) {
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			httpx.WriteError(w, r, logger, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(WithIdentity(r.Context(), id)))
+	})
+}
+
 func (s *Service) Cleanup(ctx context.Context, interval time.Duration) {
 	const batch = 1000
 	t := time.NewTicker(interval)

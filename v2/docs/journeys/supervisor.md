@@ -5,16 +5,17 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin memperbarui visi dan misi divisi lalu membuat objective tahun
   depan di misi baru supaya rencana tahunan divisi siap.
-- **Titik awal:** Beranda (Divisi saya › Operations).
+- **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
-  1. Buka "About division" di header: "Edit vision" (tambahkan " JRN", simpan), lalu "Add mission"
-     "JRN misi ‹waktu›".
-  2. Ganti filter Year ke 2027.
-  3. "Create objective" (satu tombol di toolbar; grup misi tidak punya tombol sendiri), pilih misi baru di
-     dialog: judul "JRN objective ‹waktu›".
-  4. Muat ulang.
-- **Kriteria berhasil:** misi baru tampil bernomor di "About division" dan terlihat utuh setelah digulir; objective tampil di grup misi baru pada tahun
-  2027; setelah muat ulang semuanya tetap.
+  1. "Edit vision and missions" di akhir daftar misi: tambahkan " JRN" ke visi, "Add mission"
+     "JRN misi ‹waktu›", lalu "Save" sekali.
+  2. Ganti Year di bar atas ke 2027.
+  3. "Add objective" di bawah misi baru: nama "JRN objective ‹waktu›", "Add objective"; buka objective
+     itu dari daftar.
+  4. Muat ulang, lalu kembali ke Operations lewat breadcrumb.
+- **Kriteria berhasil:** visi baru tampil di panel "About division"; misi baru tampil bernomor di daftar dan
+  terlihat utuh setelah digulir; dialog objective sudah berisi Year 2027 dan misi baru; setelah dibuat,
+  objective tampil dan terfokus di bawah misi itu pada tahun 2027; setelah muat ulang semuanya tetap.
 - **Data:** Operations (visi/misi diubah di DB salinan).
 - **Ponsel (360×780):** tidak
 
@@ -23,18 +24,19 @@
 - **Role:** Supervisor (`supervisor@palemo.test`) dan PIC KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin menambah KPI dengan target dan penanggung jawab ke objective
   supaya PIC tahu harus mengisi apa dan capaian objective bisa diukur.
-- **Titik awal:** Beranda (Divisi saya).
+- **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
-  1. "Create objective" "JRN objective V0 ‹waktu›" di misi "Layanan andal".
-  2. "Add KPI": nama, definisi, satuan %, baseline 0, target 100, frekuensi bulanan, PIC Dev Staff;
-     simpan.
-  3. Muat ulang objective, buka KPI baru, lalu kembali ke objective lewat breadcrumb.
-  4. Keluar; masuk sebagai staff. Buka My KPIs lewat navigasi; di "KPIs 2026" temukan KPI baru.
-  5. "Record actual" untuk periode berjalan dengan nilai 60, simpan, muat ulang.
-  6. Keluar; masuk sebagai supervisor dan buka objective dari beranda.
-- **Kriteria berhasil:** setelah muat ulang KPI tampil di objective dengan target 100, objective
-  menampilkan "Measured 0 of 1 KPI", dan Detail KPI menampilkan PIC Dev Staff; KPI tampil di My KPIs staff dengan "Not measured
-  yet" sebelum diisi dan tanpa label itu setelah diisi; objective kemudian menampilkan
+  1. "Add objective" "JRN objective V0 ‹waktu›" di misi "Layanan andal".
+  2. "Add KPI" di baris objective yang terbuka: nama, definisi, satuan %, baseline 0, target 100, frekuensi
+     bulanan, PIC Dev Staff; simpan.
+  3. Buka objective, muat ulang, buka KPI baru, lalu kembali ke objective lewat breadcrumb.
+  4. Keluar; masuk sebagai staff. Buka My KPIs lewat navigasi; temukan KPI baru.
+  5. Isi periode berjalan dengan nilai 60 di lembar itu, simpan, muat ulang.
+  6. Keluar; masuk sebagai supervisor dan buka objective dari My division.
+- **Kriteria berhasil:** setelah dibuat, objective lalu KPI tampil dan terfokus di daftar divisi dengan
+  objective-nya terbuka; setelah muat ulang KPI tampil di objective dengan target 100, objective
+  menampilkan "Measured 0 of 1 KPI", dan Detail KPI menampilkan PIC Dev Staff; KPI tampil di My KPIs staff dan
+  setelah diisi ada di "Other KPIs" dengan 60%; objective kemudian menampilkan
   capaian berupa persentase tanpa teks "Measured", karena semua KPI sudah terukur, dan nilai 60 di baris KPI.
 - **Data:** objective dan KPI JRN baru di Operations.
 - **Ponsel (360×780):** tidak
@@ -44,7 +46,7 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin memperbaiki nilai periode KPI dan melihat capaian objective
   ikut berubah supaya laporan divisi akurat.
-- **Titik awal:** Beranda (Divisi saya).
+- **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
   1. Buka KPI "Skor kepuasan pelanggan" lewat Objectives atau KPIs.
   2. Ubah nilai satu periode di tabel periode.
@@ -59,7 +61,7 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin menandai KPI sebagai hanya dipantau supaya KPI itu tidak ikut
   menghitung capaian objective.
-- **Titik awal:** Beranda (Divisi saya).
+- **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
   1. Buka objective JRN atau objective dengan ≥ 2 KPI bernilai; catat capaian. Cakupan "Measured n
      of m" hanya tampil selama ada KPI yang belum terukur.
@@ -70,24 +72,21 @@
 - **Data:** objective/KPI JRN (buat di journey bila perlu) supaya data seed tidak berubah.
 - **Ponsel (360×780):** tidak
 
-## J-K6 — "KPIs to update": isi realisasi yang jatuh tempo
+## J-K6 — "To fill in": isi realisasi yang jatuh tempo
 
 - **Role:** Penanggung jawab KPI — Supervisor (`supervisor@palemo.test`)
-- **Tujuan:** Sebagai penanggung jawab KPI saya ingin mengisi semua realisasi yang jatuh tempo dari satu tempat ("Fill all"
-  bila lebih dari satu) supaya tidak ada KPI yang terlambat.
-- **Titik awal:** Beranda › Tasks › tombol KPI berangka di bar papan ("‹n› KPIs to update").
+- **Tujuan:** Sebagai penanggung jawab KPI saya ingin mengisi semua realisasi yang jatuh tempo di satu
+  lembar supaya tidak ada KPI yang terlambat.
+- **Titik awal:** Beranda (Tasks) › My KPIs di rail (badge angka; di ponsel lewat "Open navigation").
 - **Langkah:**
   1. Siapkan data lewat navigasi › My KPIs: hapus realisasi Oct 2026 dan Nov 2026 KPI itu.
-  2. Buka Tasks. Bar papan menampilkan tombol KPI dengan angka. Klik tombol itu untuk membuka My KPIs ›
-     "KPIs to update".
-  3. Di "KPIs to update" pakai "Fill all (n)" (n ≥ 2) atau "Record actual" (n = 1); isi nilai, simpan.
+  2. Buka Tasks. My KPIs di navigasi menampilkan angka. Klik item itu untuk membuka "To fill in".
+  3. Isi setiap baris, pindah dengan Enter, lalu "Save ‹n› actuals" sekali.
   4. Muat ulang, lalu kembali ke Tasks.
-- **Kriteria berhasil:** Tasks tidak memuat daftar KPI (KPI hanya tampil sebagai asal di kartu task dan
-  sebagai tombol KPI); angka tombol KPI di Tasks sama dengan jumlah baris "KPIs to update" di My KPIs;
-  "Fill all (n)" menghitung periode, bukan KPI; periode diisi berurutan, tertua dulu; KPI yang diisi
-  hilang dari "KPIs to update" (jumlah berkurang); "Last actual" di "KPIs 2026" menunjukkan periode yang
-  diisi; tetap setelah muat ulang; angka tombol KPI di Tasks ikut berkurang, atau tombol hilang bila
-  tidak ada lagi KPI yang perlu diisi.
+- **Kriteria berhasil:** Tasks tidak memuat daftar KPI (KPI hanya tampil sebagai asal di kartu task) dan
+  bar papannya tidak punya tombol KPI; angka di My KPIs sama dengan jumlah baris "To fill in", dan
+  periode yang terlewat punya baris sendiri; setelah disimpan KPI pindah ke "Other KPIs" dan tidak ada
+  isian tersisa; tetap setelah muat ulang; angka di My KPIs hilang.
 - **Data:** "Laporan audit internal selesai" (terlambat, penanggung jawab supervisor).
 - **Ponsel (360×780):** ya
 
@@ -96,9 +95,9 @@
 - **Role:** Supervisor (`supervisor@palemo.test`) → Penanggung jawab KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin mewajibkan bukti hasil untuk KPI dan mencatat umpan balik
   "bukti kurang" tanpa menolak realisasi, supaya PIC tahu apa yang perlu dilengkapi.
-- **Titik awal:** Beranda supervisor (Divisi saya), lalu beranda staff (Tasks).
+- **Titik awal:** Beranda supervisor (Tasks) › My division, lalu beranda staff (Tasks).
 - **Langkah:**
-  1. "Create objective" JRN di misi "Layanan andal".
+  1. "Add objective" JRN di misi "Layanan andal", lalu buka objective itu.
   2. "Add KPI": target 100, Person in charge "Dev Staff", centang "Evidence required"; simpan.
   3. "Record actual" untuk KPI itu; isi nilai 40; "Save actual" tanpa bukti.
   4. Evidence › "Add link"; isi tautan; "Save actual".
@@ -167,7 +166,7 @@
 - **Role:** Supervisor (`supervisor@palemo.test`) dan PIC KPI
 - **Tujuan:** Sebagai supervisor saya ingin menemukan KPI berisiko yang realisasinya belum diisi lalu
   menugaskan tindak lanjut ke PIC-nya supaya risikonya ditangani sebelum periode ditutup.
-- **Titik awal:** Beranda (Divisi saya).
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Siapkan data: rail › My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
      Nov 2026 lewat "Edit" › "Delete actual" bila sudah terisi.
@@ -259,22 +258,22 @@
 - **Tujuan:** Sebagai supervisor saya ingin melihat Visi, Misi, Objective, dan KPI divisi dalam satu
   peta lalu menambah objective langsung di misi yang tepat supaya struktur kerja tahun ini mudah dibaca
   dan dilengkapi ([0057](../decisions/0057-peta-tujuan-divisi.md)).
-- **Titik awal:** Beranda (Divisi saya › Operations).
+- **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
   1. Bagian "Objectives ‹tahun›": pilih "Map".
   2. Pada simpul "Menjaga layanan operasional tepat waktu" tekan "Expand", "Collapse", lalu "Expand";
      pada simpul "Mission 3" tekan "Collapse", lalu "Expand".
-  3. Pada simpul "Mission 3" tekan "Create objective"; isi nama "JRN objective peta ‹waktu›", lalu
-     "Create objective".
+  3. Pada simpul "Mission 3" tekan "Add objective"; isi nama "JRN objective peta ‹waktu›", lalu
+     "Add objective".
   4. Breadcrumb "Operations", lalu pilih "List".
   5. Muat ulang, lalu pilih "Map".
 - **Kriteria berhasil:** Year menampilkan tahun berjalan dan URL memuat `view=map`; peta menampilkan
   simpul "Vision", "Mission 3 · Layanan andal…", objective "Menjaga layanan operasional tepat waktu"
   dengan capaian, serta atribusi React Flow, dan KPI masih terlipat; "Expand" pada objective
   menampilkan KPI "Tiket selesai tepat waktu" dan "Collapse" menyembunyikannya; "Collapse" pada misi
-  menyembunyikan objective-nya dan "Expand" menampilkannya lagi bersama KPI yang tadi dibuka; dialog "Create objective" dari simpul misi sudah berisi Mission "3 · Layanan
+  menyembunyikan objective-nya dan "Expand" menampilkannya lagi bersama KPI yang tadi dibuka; dialog "Add objective" dari simpul misi sudah berisi Mission "3 · Layanan
   andal…" dan Year tahun berjalan; Detail objective baru menampilkan misi itu; di "List" objective baru
-  ada di grup "Mission 3", juga setelah muat ulang, dan di "Map" tampil sebagai simpul.
+  ada di bawah misi 3, juga setelah muat ulang, dan di "Map" tampil sebagai simpul.
 - **Data:** misi 3 "Layanan andal" dan objective serta KPI seed Operations; objective JRN baru.
 - **Ponsel (360×780):** tidak
 
@@ -311,8 +310,8 @@
   membacanya, sementara divisi lain tidak melihatnya.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › Guide; judul "JRN panduan divisi ‹waktu›"; ketik "JRN panduan khusus Operations" di
-     kanvas Wordcraft; tutup editor; buka lagi dari "Recently opened"; "More" › "Info".
+  1. "New document" › Guide; judul "JRN panduan divisi ‹waktu›"; ketik "JRN panduan khusus Operations";
+     tutup editor; buka lagi dari "Recently opened"; "More" › "Info".
   2. "Share" › "Publish" ke divisi Operations; muat ulang dokumen; "More" › "Info"; tutup editor;
      keluar.
   3. Staff Operations: Knowledge › cari judulnya, buka; keluar.
@@ -336,18 +335,18 @@
   (`staff@palemo.test`)
 - **Tujuan:** Sebagai anggota divisi saya ingin membaca panduan yang diterbitkan supervisor dengan tata
   letak aslinya, tanpa risiko mengubahnya secara tidak sengaja.
-- **Titik awal:** Beranda supervisor (Divisi saya), lalu beranda staff (Tasks).
+- **Titik awal:** Beranda supervisor (Tasks), lalu beranda staff (Tasks).
 - **Langkah:**
   1. Supervisor: Knowledge › "New document" › Guide; judul "JRN dok pembaca ‹waktu›"; ketik "JRN panduan
      untuk dibaca tim"; "Share" › "Publish"; tutup editor; keluar.
   2. Staff: Knowledge › cari judulnya › buka.
   3. "More"; lalu "More" › "Info".
-  4. Klik kanvas; ketik "JRN ubahan pembaca"; Enter, Backspace; `Ctrl+S`.
+  4. Klik isi dokumen; ketik "JRN ubahan pembaca"; Enter, Backspace; `Ctrl+S`.
   5. Muat ulang; "Back".
-- **Kriteria berhasil:** dokumen terbuka dalam Viewing: judul di bar atas, badge "Viewing", isi di
-  region "Document text", tanpa field judul, status simpan, Undo, Redo, "Edit", atau
-  "Share"; menu "More" hanya berisi Info, Comments, Version history, Activity, Download DOCX, dan
-  Export PDF; "Info" menampilkan penulis "Dev Supervisor" tanpa "Edit details"; isi editor tidak berubah
+- **Kriteria berhasil:** dokumen terbuka dalam Viewing: judul di bar atas, badge "Viewing" (desktop), isi di
+  region "Document text" (ponsel: teks dokumen), tanpa field judul, status simpan, Undo, Redo, "Edit", atau
+  "Share"; menu "More" hanya berisi Info, Comments, Version history, Activity, dan Download DOCX
+  (di ponsel juga Contents dan Page view); "Info" menampilkan penulis "Dev Supervisor" tanpa "Edit details"; isi editor tidak berubah
   setelah mengetik dan `Ctrl+S`, juga setelah muat ulang; selama sesi staff tidak ada permintaan `PUT`,
   `POST`, `PATCH`, atau `DELETE` ke `/api/v1/knowledge`.
 - **Data:** knowledge JRN baru.

@@ -1,12 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
 
-import { useActiveDivisionId } from "@/app/active-division";
 import { useListKpis } from "@/api/generated/endpoints/kpis/kpis";
 import type { ListKpisParams } from "@/api/generated/model/listKpisParams";
 import type { RiskStatus } from "@/api/generated/model/riskStatus";
-
-export const KPIS_TO_UPDATE_LIMIT = 50;
 
 export type DivisionKpiFilters = {
   risk?: RiskStatus | undefined;
@@ -38,14 +35,6 @@ export function useDivisionKpiList(
   return useListKpis(divisionKpiParams(divisionId ?? "", year, filters), {
     query: { placeholderData: keepPreviousData, enabled: Boolean(divisionId) },
   });
-}
-
-export function useKpisToUpdate(enabled = true) {
-  const divisionId = useActiveDivisionId() ?? "";
-  return useListKpis(
-    { division_id: divisionId, pic_id: "me", needs_checkin: true, limit: KPIS_TO_UPDATE_LIMIT },
-    { query: { enabled: enabled && Boolean(divisionId) } },
-  );
 }
 
 const monthFormats = new Map<string, Intl.DateTimeFormat>();

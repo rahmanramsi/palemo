@@ -1,10 +1,12 @@
 # 0050. Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel
 
-Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md) dan
+[0069](0069-halaman-awal-tanpa-dashboard.md)
 
 Bagian yang diganti: strip **Halaman terbuka**; grup **Tema** di menu akun; syarat tampil **Terakhir
 dibuka**, yang kini selalu ada di menu akun; `GET /dashboard/durations` serta `GET /project-types`,
 yang dihapus; dan timer di rail, yang [disembunyikan sementara](0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+Halaman pertama supervisor dan urutan menunya mengikuti [0069](0069-halaman-awal-tanpa-dashboard.md).
 
 Keputusan ini mengganti sebagian [0035](0035-kpi-saya-halaman-sendiri-dan-daftar-task-satu-kolom.md)
 (bottom nav dan sheet **Lainnya**), [0040](0040-halaman-tugas-papan-tim.md) (navigasi **Tugas**), dan

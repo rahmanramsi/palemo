@@ -2,14 +2,12 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
 const apiFieldLabels: Record<string, MessageDescriptor> = {
-  actual: msg`Actual`,
   actual_source: msg`Actual source`,
   api_token: msg`API token`,
   assignee_id: msg`PIC`,
   assignee_ids: msg`PIC`,
   audit_retention_days: msg`Audit log retention`,
   baseline: msg`Starting value`,
-  body_markdown: msg`Text`,
   decision: msg`Decision`,
   description: msg`Description`,
   direction: msg`Direction`,

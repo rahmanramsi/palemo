@@ -4,6 +4,24 @@ import { expect, type Journey } from "./journey";
 
 export type DocumentTemplate = "Blank document" | "SOP" | "Guide";
 
+const PHONE_BELOW_WIDTH = 768;
+
+function isPhone(page: Page): boolean {
+  return (page.viewportSize()?.width ?? PHONE_BELOW_WIDTH) < PHONE_BELOW_WIDTH;
+}
+
+function phoneReading(page: Page): Locator {
+  return page.locator('[data-slot="phone-reading"]');
+}
+
+function phoneEditing(page: Page): Locator {
+  return page.locator('[data-slot="phone-editing"]');
+}
+
+export function documentCanvas(page: Page): Locator {
+  return page.locator('[data-slot="canvas-document"] canvas').first();
+}
+
 export function titleBox(page: Page): Locator {
   return page.getByRole("textbox", { name: "Title", exact: true });
 }
@@ -15,8 +33,7 @@ export function saveStatus(page: Page): Locator {
 export async function newDocument(j: Journey, page: Page, template: DocumentTemplate) {
   await page.getByRole("main").getByRole("button", { name: "New document" }).first().click();
   await page.getByRole("menuitem", { name: template, exact: true }).click();
-  await expect(titleBox(page)).toHaveValue("Untitled document", { timeout: 30_000 });
-  await expect(j.editor().locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+  await expectEditing(page, "Untitled document");
   await j.settle(1500);
 }
 
@@ -35,10 +52,10 @@ export async function typeInDocument(
   text: string,
   opts: { click?: boolean; replace?: boolean; append?: boolean } = {},
 ) {
-  const canvas = j.editor().locator("canvas").first();
+  const canvas = documentCanvas(page);
   await expect(canvas).toBeVisible({ timeout: 30_000 });
   await j.settle(1000);
-  if (opts.click !== false) await canvas.click();
+  if (opts.click !== false) await (isPhone(page) ? canvas.tap() : canvas.click());
   if (opts.replace) {
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.press("Backspace");
@@ -59,7 +76,9 @@ export function documentHeading(page: Page, title: string): Locator {
 }
 
 export function documentText(page: Page): Locator {
-  return page.getByRole("region", { name: "Document text", exact: true });
+  return isPhone(page)
+    ? phoneReading(page).getByRole("article")
+    : page.getByRole("region", { name: "Document text", exact: true });
 }
 
 export function documentMode(page: Page): Locator {
@@ -67,67 +86,106 @@ export function documentMode(page: Page): Locator {
 }
 
 export async function expectDocumentOpen(page: Page) {
-  await expect(page.locator('[data-slot="wordcraft-editor"]')).toHaveAttribute("data-phase", "open", { timeout: 60_000 });
+  const reading = phoneReading(page).getByRole("article");
+  await expect(isPhone(page) ? reading.or(documentCanvas(page)) : documentCanvas(page)).toBeVisible({ timeout: 60_000 });
 }
 
 export async function expectViewing(page: Page, title: string) {
   await expect(documentHeading(page, title)).toBeVisible({ timeout: 30_000 });
   await expect(documentMode(page)).toHaveAttribute("data-mode", "viewing");
   await expectDocumentOpen(page);
-  await expect(page.locator('[data-slot="document-mode"]')).toContainText("Viewing");
+  if (!isPhone(page)) await expect(page.locator('[data-slot="document-mode"]')).toContainText("Viewing");
   await expect(titleBox(page)).toHaveCount(0);
   await expect(saveStatus(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Undo|Redo)$/ })).toHaveCount(0);
 }
 
-export async function startEditing(page: Page, title: string) {
-  await page.getByRole("banner").getByRole("button", { name: "Edit", exact: true }).click();
+async function expectEditing(page: Page, title: string) {
   await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
   await expect(documentMode(page)).toHaveAttribute("data-mode", "editing");
-  await expectDocumentOpen(page);
+  await expect(documentCanvas(page)).toBeVisible({ timeout: 60_000 });
 }
 
-export async function editorText(j: Journey): Promise<string> {
-  return j
-    .editor()
-    .locator("body")
-    .evaluate(async () => {
-      const api = (window as unknown as { wordcraft: { docInspect(): Promise<{ blocks: { text: string }[] }> } }).wordcraft;
-      const doc = await api.docInspect();
-      return doc.blocks.map((b) => b.text).join("\n");
+export async function startEditing(page: Page, title: string) {
+  await page.getByRole("banner").getByRole("button", { name: "Edit", exact: true }).click();
+  await expectEditing(page, title);
+}
+
+export async function openedForEditing(page: Page, title: string) {
+  if (!isPhone(page)) return expectEditing(page, title);
+  await expect(documentHeading(page, title)).toBeVisible({ timeout: 30_000 });
+  await startEditing(page, title);
+}
+
+type StoredElement = {
+  type?: string;
+  value?: string;
+  url?: string;
+  valueList?: StoredElement[];
+  trList?: { tdList: { value: StoredElement[] }[] }[];
+};
+
+async function storedElements(page: Page): Promise<StoredElement[]> {
+  const address = new URL(page.url());
+  const id = address.pathname.split("/")[2];
+  const version = address.searchParams.get("version");
+  const path = version ? `versions/${version}/content` : "content";
+  const response = await page.request.get(`${address.origin}/api/v1/knowledge/${id}/document/${path}`);
+  expect(response.status()).toBe(200);
+  const { content } = (await response.json()) as { content: { data: { main: StoredElement[] } } };
+  return content.data.main;
+}
+
+function nested(element: StoredElement): StoredElement[] {
+  const cells = (element.trList ?? []).flatMap((row) => row.tdList.flatMap((cell) => cell.value));
+  return [...(element.valueList ?? []), ...cells];
+}
+
+function textOf(elements: StoredElement[]): string {
+  return elements
+    .map((element) => {
+      const inside = nested(element);
+      if (inside.length > 0) return textOf(inside);
+      return element.type === "image" ? "" : (element.value ?? "");
+    })
+    .join("");
+}
+
+function linksOf(elements: StoredElement[]): string[] {
+  return elements.flatMap((element) => [...(element.url ? [element.url] : []), ...linksOf(nested(element))]);
+}
+
+export async function storedText(page: Page): Promise<string> {
+  return textOf(await storedElements(page));
+}
+
+export async function storedLinks(page: Page): Promise<string[]> {
+  return linksOf(await storedElements(page));
+}
+
+export async function clickOnlyLinkInDocument(page: Page) {
+  const canvas = documentCanvas(page);
+  const findLink = () =>
+    canvas.evaluate((element) => {
+      const { width, height } = element as HTMLCanvasElement;
+      const pixels = (element as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, width, height).data;
+      const [red, green, blue] = [0x05, 0x63, 0xc1];
+      let [left, right, top, bottom] = [width, -1, height, -1];
+      for (let at = 0; at < pixels.length; at += 4) {
+        if (pixels[at] !== red || pixels[at + 1] !== green || pixels[at + 2] !== blue || pixels[at + 3] !== 255) continue;
+        const x = (at / 4) % width;
+        const y = Math.floor(at / 4 / width);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      return right < 0 ? null : { x: (left + right) / 2 / width, y: (top + bottom) / 2 / height };
     });
-}
-
-export async function editorLinks(j: Journey): Promise<string[]> {
-  return j
-    .editor()
-    .locator("body")
-    .evaluate(async () => {
-      type Block = { runs?: { props?: { link?: string } }[] };
-      const api = (window as unknown as { wordcraft: { docInspect(): Promise<{ blocks: Block[] }> } }).wordcraft;
-      const doc = await api.docInspect();
-      return doc.blocks.flatMap((b) => (b.runs ?? []).flatMap((r) => (r.props?.link ? [r.props.link] : [])));
-    });
-}
-
-type Caret = { x: number; y: number; h: number };
-
-export async function clickDocumentText(j: Journey, page: Page, text: string) {
-  const caret = await j
-    .editor()
-    .locator("body")
-    .evaluate(async (_, needle) => {
-      const api = (window as unknown as {
-        wordcraft: { execute(c: string, a?: unknown): Promise<unknown>; uiInspect(): Promise<{ caret: Caret }> };
-      }).wordcraft;
-      await api.execute("edit.find", { text: needle });
-      const ui = await api.uiInspect();
-      await api.execute("caret.docStart", {});
-      return ui.caret;
-    }, text);
-  const frame = await page.locator('iframe[src*="/editor/"]').boundingBox();
-  if (!frame) throw new Error("editor frame is not visible");
-  await page.mouse.click(frame.x + caret.x - 20, frame.y + caret.y + caret.h / 2);
+  await expect.poll(findLink).not.toBeNull();
+  const link = (await findLink())!;
+  const box = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: link.x * box.width, y: link.y * box.height } });
 }
 
 export async function openInfo(page: Page): Promise<Locator> {
@@ -138,9 +196,12 @@ export async function openInfo(page: Page): Promise<Locator> {
 }
 
 export async function closeEditor(j: Journey, page: Page) {
+  if (isPhone(page) && (await phoneEditing(page).isVisible())) {
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(phoneReading(page)).toBeVisible({ timeout: 30_000 });
+  }
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(titleBox(page)).toBeHidden({ timeout: 30_000 });
-  await expect(page.locator('iframe[src*="/editor/"]')).toHaveCount(0);
+  await expect(documentMode(page)).toHaveCount(0, { timeout: 30_000 });
   await j.settle(800);
 }
 
@@ -166,7 +227,8 @@ export async function closeSheet(page: Page, sheet: Locator) {
 }
 
 export async function shareDocument(page: Page, opts: { publish: boolean; with?: string }) {
-  await page.getByRole("button", { name: "Share", exact: true }).first().click();
+  if (isPhone(page)) await moreAction(page, "Share");
+  else await page.getByRole("button", { name: "Share", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Share" });
   await expect(dialog).toBeVisible();
   if (opts.with) {

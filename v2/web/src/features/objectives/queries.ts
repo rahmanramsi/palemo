@@ -10,6 +10,7 @@ import {
   getGetKpiQueryKey,
   getKpi,
   getListObjectiveKpisQueryKey,
+  getListKpisQueryKey,
   getListObjectiveKpisQueryOptions,
   useGetKpi,
   useListObjectiveKpis,
@@ -70,6 +71,10 @@ export function useObjective(objectiveId: string) {
   return useGetObjective(objectiveId);
 }
 
+export function useAddedObjective(objectiveId: string | undefined) {
+  return useGetObjective(objectiveId ?? "", { query: { enabled: objectiveId !== undefined } });
+}
+
 export function useObjectiveKpis(objectiveId: string) {
   return useListObjectiveKpis(objectiveId, { limit: KPI_PAGE });
 }
@@ -100,6 +105,7 @@ export function useKpiTasks(divisionId: string, kpiId: string, enabled: boolean)
 export function invalidateObjectiveLists(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: getListObjectivesQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: getListKpisQueryKey() }),
     invalidateMissionSummaries(queryClient),
   ]);
 }

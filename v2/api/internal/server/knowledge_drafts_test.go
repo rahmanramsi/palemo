@@ -13,8 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/v2/api/internal/api/handlers"
-	"github.com/palemo/palemo/v2/api/internal/docx"
-	dt "github.com/palemo/palemo/v2/api/internal/docx/docxtest"
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/server"
@@ -93,10 +91,10 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	problemOf(t, do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"guide"}`), "draft-create")),
 		http.StatusUnprocessableEntity, "idempotency_key_reused")
 
-	content := dt.Minimal("platypus procedure")
-	w = do(h, putDoc(item+"/document?autosave=true", ac, "1", docx.MediaDocx, content))
+	content := canvasText("platypus procedure")
+	w = do(h, autosaveContent(item, ac, "1", content))
 	saved := decodeAs[draftDetail](t, w, http.StatusOK)
-	if saved.Document != nil || saved.WorkingCopy == nil || saved.WorkingCopy.Sha256 != sha(content) || saved.Version != 2 {
+	if saved.Document != nil || saved.WorkingCopy == nil || saved.WorkingCopy.Sha256 != sha([]byte(content)) || saved.Version != 2 {
 		t.Fatalf("first autosave: %s", w.Body)
 	}
 
@@ -104,6 +102,7 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Helper()
 		problemOf(t, do(h, req(http.MethodGet, item, cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		problemOf(t, do(h, req(http.MethodGet, item+"/document", cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
+		problemOf(t, do(h, req(http.MethodGet, item+"/document/content", cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		problemOf(t, do(h, req(http.MethodGet, item+"/activity", cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		problemOf(t, do(h, req(http.MethodPut, "/api/v1/me/recent-knowledge/"+created.ID, cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		for _, path := range []string{listA, listA + "&q=platypus", listA + "&q=Untitled",
@@ -124,13 +123,13 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Error("status=published lists a draft")
 	}
 
-	second := dt.Minimal("platypus procedure, second paragraph")
-	problemOf(t, do(h, putDoc(item+"/document?autosave=true", ac, "1", docx.MediaDocx, second)), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
-	w = do(h, putDoc(item+"/document?autosave=true", ac, "2", docx.MediaDocx, second))
+	second := canvasText("platypus procedure, second paragraph")
+	problemOf(t, do(h, autosaveContent(item, ac, "1", second)), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
+	w = do(h, autosaveContent(item, ac, "2", second))
 	if decodeAs[draftDetail](t, w, http.StatusOK).Version != 3 {
 		t.Fatalf("second autosave: %s", w.Body)
 	}
-	same := do(h, putDoc(item+"/document?autosave=true", ac, "3", docx.MediaDocx, second))
+	same := do(h, autosaveContent(item, ac, "3", second))
 	if decodeAs[draftDetail](t, same, http.StatusOK).Version != 3 {
 		t.Fatalf("unchanged autosave bumped the version: %s", same.Body)
 	}
@@ -142,7 +141,10 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	if keys := f.objectKeys(t, prefix); len(keys) != 1 {
 		t.Fatalf("objects after autosaves = %v, want only the working copy", keys)
 	}
-	if w := do(h, req(http.MethodGet, item+"/document", ac, "")); w.Code != http.StatusOK || sha(w.Body.Bytes()) != sha(second) {
+	if c := decodeAs[contentJSON](t, do(h, req(http.MethodGet, item+"/document/content", ac, "")), http.StatusOK); string(c.Content) != second {
+		t.Fatalf("content serves the working copy: %s", c.Content)
+	}
+	if w := do(h, req(http.MethodGet, item+"/document", ac, "")); w.Code != http.StatusOK || !strings.Contains(wordFileText(t, w.Body.Bytes()), "second paragraph") {
 		t.Fatalf("download serves the working copy = %d", w.Code)
 	}
 
@@ -161,8 +163,8 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	}
 
 	problemOf(t, do(h, ifMatchReq(http.MethodPost, versions, ac, itoa(version), "named-none", "")), http.StatusConflict, knowledge.CodeNothingToVersion)
-	third := dt.Minimal("platypus procedure, final")
-	w = do(h, putDoc(item+"/document?autosave=true", ac, itoa(version), docx.MediaDocx, third))
+	third := canvasText("platypus procedure, final")
+	w = do(h, autosaveContent(item, ac, itoa(version), third))
 	version = decodeAs[draftDetail](t, w, http.StatusOK).Version
 	problemOf(t, do(h, ifMatchReq(http.MethodPost, versions, ac, itoa(version-1), "named-stale", `{"name":"Final"}`)), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 	w = do(h, ifMatchReq(http.MethodPost, versions, ac, itoa(version), "named-first", `{"name":"  Final  "}`))
@@ -180,15 +182,15 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Fatalf("named filter: %+v", named.Items)
 	}
 
-	fourth := dt.Minimal("platypus procedure, next session")
-	w = do(h, putDoc(item+"/document?autosave=true", ac, itoa(version), docx.MediaDocx, fourth))
+	fourth := canvasText("platypus procedure, next session")
+	w = do(h, autosaveContent(item, ac, itoa(version), fourth))
 	version = decodeAs[draftDetail](t, w, http.StatusOK).Version
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE knowledge_document_working SET updated_at = now() - interval '31 minutes'`)
 		return err
 	})
-	fifth := dt.Minimal("platypus procedure, after a break")
-	w = do(h, putDoc(item+"/document?autosave=true", ac, itoa(version), docx.MediaDocx, fifth))
+	fifth := canvasText("platypus procedure, after a break")
+	w = do(h, autosaveContent(item, ac, itoa(version), fifth))
 	version = decodeAs[draftDetail](t, w, http.StatusOK).Version
 	vs = decodeOK[struct {
 		Items []namedVersion `json:"items"`

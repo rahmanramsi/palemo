@@ -48,19 +48,25 @@ Untuk memulihkannya, lakukan langkah berikut dari `v2/api`:
 4. Perbaiki file migrasi, lalu jalankan `make migrate-up`. Jangan mengubah migrasi yang sudah
    diterapkan di lingkungan bersama; tambahkan migrasi baru.
 
-Ganti `N` dengan versi yang dirty dan `NAMA_TABEL` dengan tabel yang diperiksa. Kegagalan khusus
-`000036`/`000037` punya langkah sendiri di
-[Siapkan object storage dokumen Knowledge](object-storage.md).
+Ganti `N` dengan versi yang dirty dan `NAMA_TABEL` dengan tabel yang diperiksa. Database
+yang tertahan di `000036`/`000037` atau di `000087` punya langkah sendiri di
+[Siapkan object storage dokumen Knowledge](object-storage.md#dokumen-lama-dihapus-oleh-000087).
 
 ### `curl` ke deep link SPA mendapat `404`
 
 Route klien hanya mendapat `index.html` bila request menerima `text/html`. Tambahkan
 `-H 'Accept: text/html'`.
 
-### `/editor/` membalas `404`
+### `/canvas-editor/` membalas `404`
 
-Direktori `WORDCRAFT_DIR` tidak ada. Jalankan `./scripts/fetch-wordcraft.sh` dari `v2/api`. Lihat
-[Siapkan editor Wordcraft](wordcraft-editor.md).
+Editor dokumen belum dipasang di `PALEMO_CANVAS_EDITOR_DIR`. Jalankan
+`./scripts/canvas-editor/install.sh` dari `v2/web`, lalu mulai ulang API. Lihat
+[Siapkan editor dokumen](document-editor.md).
+
+### API berhenti dengan "the document editor must be installed"
+
+Penyebab dan perbaikannya sama dengan masalah di atas. Di luar `APP_ENV=development`, API tidak mau start
+tanpa editor dokumen.
 
 ## Web
 

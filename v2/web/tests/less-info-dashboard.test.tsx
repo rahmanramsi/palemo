@@ -19,6 +19,7 @@ import {
 } from "../src/api/generated/endpoints/dashboard/dashboard";
 import { getListDivisionsQueryKey } from "../src/api/generated/endpoints/organization/organization";
 import type { DashboardDivision } from "../src/api/generated/model/dashboardDivision";
+import type { DashboardDivisionSummary } from "../src/api/generated/model/dashboardDivisionSummary";
 import type { RiskCounts } from "../src/api/generated/model/riskCounts";
 import { meQueryKey } from "../src/api/me-session";
 import { SessionProvider } from "../src/app/session";
@@ -26,9 +27,13 @@ import { isoWeekOf, shiftIsoWeek } from "../src/features/dashboard/calendar";
 import { AsOfLine } from "../src/features/dashboard/components/dashboard-controls";
 import { DivisionTopLists } from "../src/features/dashboard/components/division-top-lists";
 import { DashboardOverviewPage } from "../src/features/dashboard/components/overview-page";
-import { RiskTile } from "../src/features/dashboard/components/risk-counts";
 import { WeekPicker } from "../src/features/dashboard/components/week-picker";
 import { DashboardWorkloadPage } from "../src/features/dashboard/components/workload-page";
+import {
+  byScoreThenName,
+  HUNDRED_PERCENT_MARK,
+  scoreBarShares,
+} from "../src/features/dashboard/division-score";
 import { addDays, todayInZone } from "../src/shared/lib/org-date";
 import { LOOKUP_LIMIT } from "../src/shared/lookups/divisions";
 
@@ -54,11 +59,18 @@ async function renderPage(node: ReactNode, seed: [readonly unknown[], unknown][]
   const root = createRootRoute({ component: Outlet });
   const app = createRoute({ getParentRoute: () => root, id: "_app", component: Outlet });
   const page = (path: string) =>
-    createRoute({ getParentRoute: () => app, path, component: () => node });
+    createRoute({
+      getParentRoute: () => app,
+      path,
+      validateSearch: () => ({ limit: 25 }),
+      component: () => node,
+    });
   const router = createRouter({
     routeTree: root.addChildren([app.addChildren([page("/overview/"), page("/workload")])]),
     history: createMemoryHistory({
-      initialEntries: [seed.some(([, v]) => v === workload) ? "/workload" : "/overview"],
+      initialEntries: [
+        seed.some(([, v]) => v === workload) ? "/workload?limit=25" : "/overview?limit=25",
+      ],
     }),
   });
   await router.load();
@@ -109,54 +121,93 @@ describe("as of date", () => {
   });
 });
 
-describe("risk tile", () => {
-  test("on-track and monitoring counts are not shown", async () => {
-    const html = await renderPage(
-      <RiskTile
-        label="KPIs"
-        monitoring
-        counts={counts({ total: 9, on_track: 7, not_measured: 2, monitoring: 2 })}
-      />,
-    );
-    expect(html).toContain(">9<");
-    expect(html).not.toContain("min-h-[8.5rem]");
-    expect(html).not.toMatch(/on track|monitoring|not measured/);
-  });
-
-  test("late, at risk and not measured stay", async () => {
-    const html = await renderPage(
-      <RiskTile
-        label="KPIs"
-        monitoring
-        counts={counts({ total: 12, late: 1, at_risk: 2, not_measured: 9, monitoring: 5 })}
-      />,
-    );
-    expect(html).toContain("1 late");
-    expect(html).toContain("2 at risk");
-    expect(html).toContain("4 not measured yet");
-  });
+const summary = (
+  name: string,
+  over: Partial<DashboardDivisionSummary> = {},
+): DashboardDivisionSummary => ({
+  division: { id: name, name } as DashboardDivisionSummary["division"],
+  objective_achievement: 87,
+  score: 102,
+  project_points: 15,
+  projects_on_time: 6,
+  projects_counted: 8,
+  objectives: counts(),
+  kpis: counts(),
+  projects: counts(),
+  ...over,
 });
 
-describe("performance headings", () => {
-  test("the year and the divisions heading are for screen readers only", async () => {
-    const overview = {
-      year,
-      as_of: today,
-      year_elapsed_percent: 50,
-      totals: { objectives: counts(), kpis: counts(), projects: counts() },
-      divisions: [],
-      truncated: false,
-    };
-    const html = await renderPage(<DashboardOverviewPage />, [
-      [getGetDashboardOverviewQueryKey({ year }), overview],
+const overviewPage = (divisions: DashboardDivisionSummary[]) =>
+  renderPage(<DashboardOverviewPage />, [
+    [
+      getGetDashboardOverviewQueryKey({ year }),
+      {
+        year,
+        as_of: today,
+        year_elapsed_percent: 50,
+        divisions,
+        truncated: false,
+      },
+    ],
+  ]);
+
+describe("performance", () => {
+  test("the table caption names the year for screen readers only", async () => {
+    const html = await overviewPage([summary("Operations")]);
+    expect(html).toContain(`>Divisions ${year}<`);
+    expect(visible(html)).not.toContain(`>Divisions ${year}<`);
+  });
+
+  test("the final score is shown with its two parts", async () => {
+    const html = await overviewPage([summary("Operations")]);
+    expect(html).toContain("102%");
+    expect(html).toContain("87%");
+    expect(html).toContain("+15 · ");
+    expect(html).toContain("6 of 8 on time");
+    expect(html).toContain("Final score 102%: KPI achievement 87%, project points +15");
+  });
+
+  test("without a measured KPI there is no score, bar or legend", async () => {
+    const html = await overviewPage([
+      summary("Operations", { objective_achievement: null, score: null }),
     ]);
-    expect(html).toContain(`Objectives <span class="sr-only">${year}</span>`);
-    expect(html).toContain(`KPIs <span class="sr-only">${year}</span>`);
-    expect(html).toMatch(
-      new RegExp(`<h2 id="divisions-heading" class="sr-only">Divisions ${year}`),
-    );
-    expect(html).toContain('aria-labelledby="divisions-heading"');
-    expect(visible(html)).not.toContain(`Divisions ${year}`);
+    expect(html).not.toContain('role="img"');
+    expect(html).not.toContain("+15");
+    expect(html).toContain("6 of 8 on time");
+    expect(html).not.toContain("Project points");
+  });
+
+  test("the highest score comes first and a missing score last", async () => {
+    const rows = [
+      summary("A", { score: null }),
+      summary("B", { score: 60 }),
+      summary("D", { score: 110 }),
+      summary("C", { score: 110 }),
+    ];
+    expect(rows.toSorted(byScoreThenName).map((d) => d.division.name)).toEqual([
+      "C",
+      "D",
+      "B",
+      "A",
+    ]);
+  });
+
+  test("the bar keeps its scale above 100%", () => {
+    const top = scoreBarShares(120, 140);
+    expect(top.kpi + top.projects).toBeCloseTo(100);
+    expect(top.kpi).toBeGreaterThan(HUNDRED_PERCENT_MARK);
+    expect(scoreBarShares(0, 0)).toEqual({ kpi: 0, projects: 0 });
+  });
+
+  test("late and at-risk counts link to the matching lists", async () => {
+    const html = await overviewPage([
+      summary("d1", { kpis: counts({ late: 1, at_risk: 2 }), projects: counts({ late: 3 }) }),
+    ]);
+    expect(html).toMatch(/href="\/division\/kpis\?[^"]*risk=late/);
+    expect(html).toMatch(/href="\/division\/kpis\?[^"]*risk=at_risk/);
+    expect(html).toContain("2 KPIs at risk");
+    expect(html).toMatch(/href="\/projects\?[^"]*risk=late/);
+    expect(html).toContain("3 projects late");
   });
 });
 
@@ -167,7 +218,6 @@ describe("top lists", () => {
     as_of: today,
     year_elapsed_percent: 50,
     objective_achievement: null,
-    kpi_achievement: null,
     objectives: counts(),
     kpis: counts(),
     projects: counts(),

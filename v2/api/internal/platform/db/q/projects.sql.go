@@ -3596,7 +3596,7 @@ func (q *Queries) ListProjectsPageByUpdatedBefore(ctx context.Context, arg ListP
 
 const lockProject = `-- name: LockProject :one
 SELECT id, division_id, name, description, status, start_date, finish_date, created_by, version, completed_at,
-       status_reason, status_changed_by
+       status_reason, status_changed_by, passed_finish_date
 FROM projects
 WHERE tenant_id = $1
   AND id = $2
@@ -3610,18 +3610,19 @@ type LockProjectParams struct {
 }
 
 type LockProjectRow struct {
-	ID              uuid.UUID
-	DivisionID      uuid.UUID
-	Name            string
-	Description     pgtype.Text
-	Status          string
-	StartDate       pgtype.Date
-	FinishDate      pgtype.Date
-	CreatedBy       uuid.UUID
-	Version         int32
-	CompletedAt     pgtype.Timestamptz
-	StatusReason    pgtype.Text
-	StatusChangedBy *uuid.UUID
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Description      pgtype.Text
+	Status           string
+	StartDate        pgtype.Date
+	FinishDate       pgtype.Date
+	CreatedBy        uuid.UUID
+	Version          int32
+	CompletedAt      pgtype.Timestamptz
+	StatusReason     pgtype.Text
+	StatusChangedBy  *uuid.UUID
+	PassedFinishDate pgtype.Date
 }
 
 func (q *Queries) LockProject(ctx context.Context, arg LockProjectParams) (LockProjectRow, error) {
@@ -3640,6 +3641,7 @@ func (q *Queries) LockProject(ctx context.Context, arg LockProjectParams) (LockP
 		&i.CompletedAt,
 		&i.StatusReason,
 		&i.StatusChangedBy,
+		&i.PassedFinishDate,
 	)
 	return i, err
 }
@@ -3772,7 +3774,7 @@ func (q *Queries) ProjectsCompletionBlockers(ctx context.Context, arg ProjectsCo
 
 const projectsStatusMeta = `-- name: ProjectsStatusMeta :many
 SELECT p.id, p.status_changed_at, p.status_changed_by, sb.display_name AS status_changed_by_name,
-       p.status_reason, cb.display_name AS created_by_name
+       p.finish_date, p.finish_date_set_on, p.passed_finish_date, p.status_reason, cb.display_name AS created_by_name
 FROM projects p
 LEFT JOIN users sb ON sb.tenant_id = p.tenant_id AND sb.id = p.status_changed_by
 LEFT JOIN users cb ON cb.tenant_id = p.tenant_id AND cb.id = p.created_by
@@ -3790,6 +3792,9 @@ type ProjectsStatusMetaRow struct {
 	StatusChangedAt     pgtype.Timestamptz
 	StatusChangedBy     *uuid.UUID
 	StatusChangedByName pgtype.Text
+	FinishDate          pgtype.Date
+	FinishDateSetOn     pgtype.Date
+	PassedFinishDate    pgtype.Date
 	StatusReason        pgtype.Text
 	CreatedByName       pgtype.Text
 }
@@ -3808,6 +3813,9 @@ func (q *Queries) ProjectsStatusMeta(ctx context.Context, arg ProjectsStatusMeta
 			&i.StatusChangedAt,
 			&i.StatusChangedBy,
 			&i.StatusChangedByName,
+			&i.FinishDate,
+			&i.FinishDateSetOn,
+			&i.PassedFinishDate,
 			&i.StatusReason,
 			&i.CreatedByName,
 		); err != nil {

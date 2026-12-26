@@ -26,7 +26,6 @@ const handlers: DocumentMenuHandlers = {
   name: noop,
   activity: noop,
   docx: noop,
-  pdf: noop,
   remove: noop,
 };
 
@@ -51,7 +50,6 @@ describe("document ⋯ menu", () => {
       "Name version",
       "Activity",
       "Download DOCX",
-      "Export PDF",
       "Delete document",
     ]);
     expect(actions.at(-1)?.destructive).toBe(true);
@@ -67,21 +65,13 @@ describe("document ⋯ menu", () => {
       "history",
       "activity",
       "docx",
-      "pdf",
       "delete",
     ]);
   });
 
-  test("readers can see info, comments, history and activity, download and export", () => {
+  test("readers can see info, comments, history and activity, and download", () => {
     const actions = menu({ editable: false, editing: false });
-    expect(actions.map((a) => a.id)).toEqual([
-      "info",
-      "comments",
-      "history",
-      "activity",
-      "docx",
-      "pdf",
-    ]);
+    expect(actions.map((a) => a.id)).toEqual(["info", "comments", "history", "activity", "docx"]);
     expect(actions.some((a) => a.destructive)).toBe(false);
   });
 
@@ -99,15 +89,6 @@ describe("document ⋯ menu", () => {
       useDocumentMenuActions({ editable: true, editing: true, canDownload: true, on }),
     );
     for (const action of actions) action.onSelect();
-    expect(calls).toEqual([
-      "info",
-      "comments",
-      "history",
-      "name",
-      "activity",
-      "docx",
-      "pdf",
-      "remove",
-    ]);
+    expect(calls).toEqual(["info", "comments", "history", "name", "activity", "docx", "remove"]);
   });
 });

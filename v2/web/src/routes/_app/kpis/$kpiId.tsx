@@ -12,7 +12,6 @@ const searchSchema = searchObject({
   checkin: optionalEnum(["new", "edit"]),
   period: isoDate,
   task: optionalEnum(["new"]),
-  actual: optionalEnum(["edit"]),
   from: originSearchParam,
 });
 

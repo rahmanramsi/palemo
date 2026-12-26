@@ -4,7 +4,6 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import {
   CalendarCheckIcon,
   ClipboardCheckIcon,
-  GaugeIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -36,7 +35,7 @@ import { kpiHasTasks, TaskList } from "@/features/objectives/components/kpi-task
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import {
-  actualSourceV2Labels,
+  actualSourceLabels,
   aggregationLabels,
   directionLabels,
   frequencyLabels,
@@ -56,7 +55,6 @@ const KpiChart = lazyWithRetry(() => import("@/features/objectives/components/kp
 const CheckinDialog = lazyWithRetry(
   () => import("@/features/objectives/components/checkin-dialog"),
 );
-const ActualDialog = lazyWithRetry(() => import("@/features/objectives/components/actual-dialog"));
 const CreateTaskDialog = lazyWithRetry(() => import("@/shared/tasks/create-task-dialog"));
 const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/components/delete-dialog"));
 
@@ -67,7 +65,7 @@ const KPI_CHART_RESERVED_HEIGHT = "h-60";
 export function kpiActualFacts(kpi: Kpi): { achievement: boolean; actual: boolean } {
   const measured = kpi.actual !== null;
   const missingActualShownElsewhere =
-    kpi.actual_source_v2 === "checkins" || (!kpi.monitoring && kpi.risk_status === "not_measured");
+    kpi.actual_source === "checkins" || (!kpi.monitoring && kpi.risk_status === "not_measured");
   return {
     achievement: measured && !kpi.monitoring,
     actual: measured || !missingActualShownElsewhere,
@@ -105,9 +103,8 @@ function KpiView({
   const navigate = useNavigate();
   const crumbs = useKpiCrumbs(objective);
   const perms = kpi.permissions;
-  const checkins = kpi.actual_source_v2 === "checkins";
+  const checkins = kpi.actual_source === "checkins";
   const canCheckin = perms?.can_checkin === true;
-  const canActual = perms?.can_update_actual === true && kpi.actual_source_v2 === "manual";
   const canEdit = perms?.can_edit === true;
   const canDelete = perms?.can_delete === true;
   const canAddTask = perms?.can_create_tasks === true;
@@ -123,9 +120,6 @@ function KpiView({
   const openCheckin = (m: "new" | "edit", period?: string) =>
     checkin.open({ checkin: m, ...(period ? { period } : {}) });
 
-  const actualOverlay = useOverlayParam("actual");
-  const actualOpen = canActual && actualOverlay.value === "edit";
-  const actualMounted = useMountAfterFirstOpen(actualOpen);
   const taskOverlay = useOverlayParam("task");
   const taskOpen = canAddTask && taskOverlay.value === "new";
   const taskMounted = useMountAfterFirstOpen(taskOpen);
@@ -145,13 +139,7 @@ function KpiView({
         params: { objectiveId: kpi.objective_id, kpiId: kpi.id },
       }),
   };
-  const primary: "checkin" | "actual" | "edit" | null = canCheckin
-    ? "checkin"
-    : canActual
-      ? "actual"
-      : canEdit
-        ? "edit"
-        : null;
+  const primary: "checkin" | "edit" | null = canCheckin ? "checkin" : canEdit ? "edit" : null;
   const more: DetailAction[] = [
     ...(canEdit && primary !== "edit" ? [editAction] : []),
     ...(canDelete
@@ -177,11 +165,6 @@ function KpiView({
         <ClipboardCheckIcon aria-hidden="true" data-icon="inline-start" />
         {t`Record actual`}
       </Button>
-    ) : primary === "actual" ? (
-      <Button className="pointer-coarse:h-11" onClick={() => actualOverlay.open("edit")}>
-        <GaugeIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Update actual`}
-      </Button>
     ) : primary === "edit" ? (
       <Button className="pointer-coarse:h-11" onClick={editAction.onSelect}>
         <PencilIcon aria-hidden="true" data-icon="inline-start" />
@@ -194,7 +177,7 @@ function KpiView({
   const details: { label: string; value: ReactNode }[] = [
     { label: t`Starting value`, value: <KpiBaselineValue kpi={kpi} /> },
     { label: t`Direction`, value: i18n._(directionLabels[kpi.direction]) },
-    { label: t`Actual source`, value: i18n._(actualSourceV2Labels[kpi.actual_source_v2]) },
+    { label: t`Actual source`, value: i18n._(actualSourceLabels[kpi.actual_source]) },
     ...(checkins
       ? [
           { label: t`Frequency`, value: i18n._(frequencyLabels[kpi.frequency]) },
@@ -331,11 +314,6 @@ function KpiView({
             periodStart={checkin.period}
             mode={checkinMode}
           />
-        </Suspense>
-      ) : null}
-      {actualMounted ? (
-        <Suspense fallback={null}>
-          <ActualDialog open={actualOpen} onClose={actualOverlay.close} kpi={kpi} />
         </Suspense>
       ) : null}
       {taskMounted ? (

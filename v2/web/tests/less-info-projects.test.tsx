@@ -40,6 +40,7 @@ const base: ProjectDetail = {
   has_tasks: true,
   progress: 25,
   completed_at: null,
+  finish_date_passed: false,
   version: 1,
   created_by: rina.id,
   created_at: "2026-12-01T00:00:00Z",

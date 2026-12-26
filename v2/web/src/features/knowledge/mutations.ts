@@ -28,7 +28,7 @@ export function useCreateKnowledge() {
 }
 
 export type KnowledgeChanges = Partial<
-  Pick<KnowledgeUpdate, "kind" | "title" | "body_markdown" | "shares" | "status">
+  Pick<KnowledgeUpdate, "kind" | "title" | "shares" | "status">
 >;
 
 export function usePatchKnowledge() {

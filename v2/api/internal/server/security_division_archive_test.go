@@ -192,8 +192,8 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		}
 		return o
 	}
-	if o := overview(); len(o.Divisions) != 1 || o.Divisions[0].Division.Id != live || o.Totals.Objectives.Total != 1 || o.Totals.Kpis.Total != 1 {
-		t.Fatalf("overview = %d divisions, %d objectives, %d KPIs; want 1, 1, 1", len(o.Divisions), o.Totals.Objectives.Total, o.Totals.Kpis.Total)
+	if o := overview(); len(o.Divisions) != 1 || o.Divisions[0].Division.Id != live || o.Divisions[0].Objectives.Total != 1 || o.Divisions[0].Kpis.Total != 1 {
+		t.Fatalf("overview = %+v; want 1 division with 1 objective and 1 KPI", o.Divisions)
 	}
 	var me gen.Me
 	if w := do(h, req(http.MethodGet, "/api/v1/me", staffC, "")); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &me) != nil || me.ActiveDivisionId.IsSpecified() && !me.ActiveDivisionId.IsNull() ||
@@ -265,8 +265,8 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 	if got := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&division_id="+a, staffC, ""))); !slices.Equal(got, []string{kpiArch.String()}) {
 		t.Fatalf("staff GET /kpis?pic_id=me after restore = %v", got)
 	}
-	if o := overview(); len(o.Divisions) != 2 || o.Totals.Objectives.Total != 2 {
-		t.Fatalf("overview after restore = %d divisions, %d objectives", len(o.Divisions), o.Totals.Objectives.Total)
+	if o := overview(); len(o.Divisions) != 2 || o.Divisions[0].Objectives.Total != 1 || o.Divisions[1].Objectives.Total != 1 {
+		t.Fatalf("overview after restore = %+v", o.Divisions)
 	}
 	if w := do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", staffC, `{"division_id":"`+a+`","title":"back"}`))); w.Code != http.StatusCreated {
 		t.Fatalf("task after restore = %d %s", w.Code, w.Body)

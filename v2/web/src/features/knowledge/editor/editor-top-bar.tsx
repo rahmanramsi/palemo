@@ -1,3 +1,4 @@
+import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import {
   ArrowLeftIcon,
@@ -6,49 +7,41 @@ import {
   EyeIcon,
   LoaderCircleIcon,
   PencilIcon,
-  Redo2Icon,
   Share2Icon,
-  Undo2Icon,
 } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
+import { problemMessage } from "@/api/problem-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { SaveState } from "@/features/knowledge/editor/use-document-session";
 import { TITLE_MAX } from "@/features/knowledge/schemas";
-import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
 
-export function SaveStatus({
-  state,
-  onRetry,
-  compact = false,
-}: {
-  state: SaveState;
-  onRetry: () => void;
-  compact?: boolean;
-}) {
+export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
   const { t } = useLingui();
-  const quietLabel = compact ? "sr-only" : undefined;
+  const { i18n } = useLinguiRuntime();
   let content = null;
   if (state.kind === "pending" || state.kind === "saving") {
     content = (
       <>
         <LoaderCircleIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-        <span className={quietLabel}>{t`Saving…`}</span>
+        <span>{t`Saving…`}</span>
       </>
     );
   } else if (state.kind === "saved") {
     content = (
       <>
         <CloudCheckIcon aria-hidden="true" className="size-4" />
-        <span className={quietLabel}>{t`Saved`}</span>
+        <span>{t`Saved`}</span>
       </>
     );
   } else if (state.kind === "failed") {
     content = (
       <>
         <CloudAlertIcon aria-hidden="true" className="size-4 text-destructive" />
-        <span className="text-destructive">{t`Not saved`}</span>
+        <span className="text-destructive" title={i18n._(problemMessage(state.error))}>
+          {t`Not saved`}
+        </span>
         <Button
           type="button"
           variant="link"
@@ -74,7 +67,7 @@ export function SaveStatus({
   );
 }
 
-function TitleInput({
+export function TitleInput({
   title,
   onRename,
 }: {
@@ -123,21 +116,8 @@ function TitleInput({
   );
 }
 
-function ShareButton({ compact, onShare }: { compact: boolean; onShare: () => void }) {
+export function ShareButton({ onShare }: { onShare: () => void }) {
   const { t } = useLingui();
-  if (compact) {
-    return (
-      <Button
-        type="button"
-        size="icon"
-        aria-label={t`Share`}
-        className="shrink-0 pointer-coarse:size-11"
-        onClick={onShare}
-      >
-        <Share2Icon aria-hidden="true" />
-      </Button>
-    );
-  }
   return (
     <Button type="button" className="shrink-0" onClick={onShare}>
       <Share2Icon aria-hidden="true" data-icon="inline-start" />
@@ -146,7 +126,7 @@ function ShareButton({ compact, onShare }: { compact: boolean; onShare: () => vo
   );
 }
 
-function BackButton({ onBack }: { onBack: () => void }) {
+export function BackButton({ onBack }: { onBack: () => void }) {
   const { t } = useLingui();
   return (
     <Button
@@ -163,122 +143,22 @@ function BackButton({ onBack }: { onBack: () => void }) {
   );
 }
 
-const barClass =
-  "flex h-14 shrink-0 items-center gap-1 border-b bg-background px-2 sm:gap-2 sm:px-3";
-
-export function ViewerTopBar({
-  title,
-  draft,
-  compact,
-  actions,
-  onBack,
-  onEdit,
-  onShare,
-}: {
-  title: string;
-  draft: boolean;
-  compact: boolean;
-  actions: readonly DetailAction[];
-  onBack: () => void;
-  onEdit?: (() => void) | undefined;
-  onShare?: (() => void) | undefined;
-}) {
+export function ViewingBadge() {
   const { t } = useLingui();
   return (
-    <header data-slot="editor-top-bar" data-mode="viewing" className={barClass}>
-      <BackButton onBack={onBack} />
-      <h1
-        title={title}
-        className="min-w-0 flex-1 truncate px-2 font-heading text-base font-semibold"
-      >
-        {title}
-      </h1>
-      {draft && !compact ? <Badge variant="outline">{t`Draft`}</Badge> : null}
-      <Badge variant="secondary" data-slot="document-mode" className="shrink-0">
-        <EyeIcon aria-hidden="true" />
-        <span className={compact ? "sr-only" : undefined}>{t`Viewing`}</span>
-      </Badge>
-      {onEdit ? (
-        compact ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={t`Edit`}
-            className="shrink-0 pointer-coarse:size-11"
-            onClick={onEdit}
-          >
-            <PencilIcon aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" className="shrink-0" onClick={onEdit}>
-            <PencilIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Edit`}
-          </Button>
-        )
-      ) : null}
-      {onShare ? <ShareButton compact={compact} onShare={onShare} /> : null}
-      <DetailOverflowMenu actions={actions} variant="ghost" />
-    </header>
+    <Badge variant="secondary" data-slot="document-mode" className="shrink-0">
+      <EyeIcon aria-hidden="true" />
+      {t`Viewing`}
+    </Badge>
   );
 }
 
-export function EditorTopBar({
-  title,
-  draft,
-  state,
-  compact,
-  actions,
-  onBack,
-  onRename,
-  onRetry,
-  onShare,
-  onUndo,
-  onRedo,
-}: {
-  title: string;
-  draft: boolean;
-  state: SaveState;
-  compact: boolean;
-  actions: readonly DetailAction[];
-  onBack: () => void;
-  onRename: (next: string) => Promise<boolean>;
-  onRetry: () => void;
-  onShare?: (() => void) | undefined;
-  onUndo: () => void;
-  onRedo: () => void;
-}) {
+export function EditButton({ onEdit }: { onEdit: () => void }) {
   const { t } = useLingui();
   return (
-    <header data-slot="editor-top-bar" data-mode="editing" className={barClass}>
-      <BackButton onBack={onBack} />
-      <TitleInput key={title} title={title} onRename={onRename} />
-      {draft && !compact ? <Badge variant="outline">{t`Draft`}</Badge> : null}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={t`Undo`}
-        aria-keyshortcuts="Control+Z Meta+Z"
-        className="shrink-0 pointer-coarse:size-11"
-        onClick={onUndo}
-      >
-        <Undo2Icon aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={t`Redo`}
-        aria-keyshortcuts="Control+Y Meta+Shift+Z"
-        className="shrink-0 pointer-coarse:size-11"
-        onClick={onRedo}
-      >
-        <Redo2Icon aria-hidden="true" />
-      </Button>
-      <SaveStatus state={state} onRetry={onRetry} compact={compact} />
-      {onShare ? <ShareButton compact={compact} onShare={onShare} /> : null}
-      <DetailOverflowMenu actions={actions} variant="ghost" />
-    </header>
+    <Button type="button" variant="outline" className="shrink-0" onClick={onEdit}>
+      <PencilIcon aria-hidden="true" data-icon="inline-start" />
+      {t`Edit`}
+    </Button>
   );
 }
