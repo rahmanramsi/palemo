@@ -95,8 +95,8 @@ container aplikasi sengaja tidak menyimpannya. Bentuk DSN untuk pemasangan Dokpl
 | Pulihkan akses dengan akses langsung | Login berhasil |
 | Buka `/oauth/logout` di Ecopa saat masih masuk | Sesi Palemo berakhir |
 
-Pengiriman webhook dan jawabannya tercatat di log audit aplikasi di Ecopa. Untuk memutus
-sesi user segera, nonaktifkan user itu di Ecopa.
+Pengiriman webhook dan jawabannya tercatat di log audit aplikasi di Ecopa. Memblokir user di Ecopa **tidak**
+memutus sesi Palemo; nonaktifkan user itu bila harus segera.
 
 ## Bila gagal
 

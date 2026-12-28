@@ -10,7 +10,10 @@ SELECT k.id, k.name, k.unit, k.division_id, d.name AS division_name, k.objective
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp
              WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id
-             ORDER BY kp.user_id)::uuid[] AS pic_ids
+             ORDER BY kp.user_id)::uuid[] AS pic_ids,
+       ARRAY(SELECT fp.user_id FROM kpi_former_pics fp
+             WHERE fp.tenant_id = k.tenant_id AND fp.kpi_id = k.id
+             ORDER BY fp.user_id)::uuid[] AS former_pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
     AND o.deleted_at IS NULL AND o.year = @year::smallint
@@ -43,7 +46,10 @@ WHERE k.tenant_id = @tenant_id
   AND NOT (sqlc.narg(user_ids)::uuid[] IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM kpi_pics kf
                            WHERE kf.tenant_id = k.tenant_id AND kf.kpi_id = k.id
-                             AND kf.user_id = ANY(sqlc.narg(user_ids)::uuid[])))
+                             AND kf.user_id = ANY(sqlc.narg(user_ids)::uuid[]))
+           AND NOT EXISTS (SELECT 1 FROM kpi_former_pics ff
+                           WHERE ff.tenant_id = k.tenant_id AND ff.kpi_id = k.id
+                             AND ff.user_id = ANY(sqlc.narg(user_ids)::uuid[])))
 ORDER BY d.name, o.name, o.id, k.position, k.id
 LIMIT @row_limit;
 
@@ -64,8 +70,10 @@ CROSS JOIN LATERAL (
                  FROM tasks t
                  JOIN task_assignees ta ON ta.tenant_id = t.tenant_id AND ta.task_id = t.id
                  WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
-                   AND task_counts_total(t.status, t.parent_task_id)
                    AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)
+                   AND NOT EXISTS (SELECT 1 FROM tasks pt
+                                   WHERE pt.tenant_id = t.tenant_id AND pt.id = t.parent_task_id
+                                     AND pt.status = 'rejected')
                  ORDER BY ta.user_id)::uuid[] AS ids
     OFFSET 0
 ) w
@@ -114,6 +122,14 @@ WHERE u.tenant_id = @tenant_id
       WHERE k.tenant_id = @tenant_id AND k.division_id = @division_id AND k.deleted_at IS NULL
         AND @include_former::boolean
       UNION
+      SELECT fp.user_id
+      FROM kpis k
+      JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+          AND o.deleted_at IS NULL AND o.year = @year::smallint
+      JOIN kpi_former_pics fp ON fp.tenant_id = k.tenant_id AND fp.kpi_id = k.id
+      WHERE k.tenant_id = @tenant_id AND k.division_id = @division_id AND k.deleted_at IS NULL
+        AND NOT progress_kpi_monitoring(k.tracking_only, k.target::float8)
+      UNION
       SELECT s.user_id
       FROM personal_scores s
       JOIN personal_score_kpis sk ON sk.tenant_id = s.tenant_id AND sk.score_id = s.id
@@ -124,26 +140,39 @@ LIMIT @row_limit;
 
 -- name: GetPersonalScorePerson :one
 SELECT u.id, u.display_name,
-       ARRAY(SELECT dm.division_id FROM division_members dm
-             JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL
-             WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id
+       ARRAY(SELECT d.id FROM divisions d
+             WHERE d.tenant_id = u.tenant_id AND d.deleted_at IS NULL
+               AND d.id IN (
+                   SELECT dm.division_id FROM division_members dm
+                   WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id
+                   UNION
+                   SELECT k.division_id FROM kpi_former_pics fp
+                   JOIN kpis k ON k.tenant_id = fp.tenant_id AND k.id = fp.kpi_id AND k.deleted_at IS NULL
+                       AND NOT progress_kpi_monitoring(k.tracking_only, k.target::float8)
+                   JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+                       AND o.deleted_at IS NULL AND o.year = @year::smallint
+                   WHERE fp.tenant_id = u.tenant_id AND fp.user_id = u.id)
              ORDER BY d.name, d.id)::uuid[] AS division_ids
 FROM users u
 WHERE u.tenant_id = @tenant_id AND u.id = @user_id;
 
 -- name: ListLockedPersonalScores :many
 SELECT s.id, s.user_id, s.kpi_average, s.project_points, s.calculated_score, s.final_score, s.adjustment_reason,
-       s.missing_periods, s.set_by, u.display_name AS set_by_name, s.set_at
+       s.missing_periods, s.set_by, u.display_name AS set_by_name, s.set_at, s.self_set
 FROM personal_scores s
 JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.set_by
 WHERE s.tenant_id = @tenant_id AND s.year = @year::smallint AND s.user_id = ANY(@user_ids::uuid[])
   AND s.unlocked_at IS NULL;
 
 -- name: ListPersonalScoreKpis :many
-SELECT kpi_id, division_id, division_name, objective_name, name, achievement, counted, missing_periods
-FROM personal_score_kpis
-WHERE tenant_id = @tenant_id AND score_id = @score_id
-ORDER BY division_name, objective_name, name, kpi_id;
+SELECT sk.kpi_id, sk.division_id, sk.division_name, sk.objective_name, sk.name, sk.achievement, sk.counted,
+       sk.missing_periods, sk.zero_periods,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp
+             WHERE kp.tenant_id = sk.tenant_id AND kp.kpi_id = sk.kpi_id
+             ORDER BY kp.user_id)::uuid[] AS pic_ids
+FROM personal_score_kpis sk
+WHERE sk.tenant_id = @tenant_id AND sk.score_id = @score_id
+ORDER BY sk.division_name, sk.objective_name, sk.name, sk.kpi_id;
 
 -- name: ListPersonalScoreProjects :many
 SELECT project_id, division_id, division_name, name, due_date, completed_on, on_time
@@ -153,22 +182,24 @@ ORDER BY due_date, name, project_id;
 
 -- name: InsertPersonalScore :one
 INSERT INTO personal_scores (tenant_id, user_id, year, kpi_average, project_points, calculated_score, final_score,
-                             adjustment_reason, missing_periods, set_by, set_at)
+                             adjustment_reason, missing_periods, set_by, set_at, self_set)
 VALUES (@tenant_id, @user_id, @year, @kpi_average, @project_points, @calculated_score, @final_score,
-        @adjustment_reason, @missing_periods, @set_by, @set_at)
+        @adjustment_reason, @missing_periods, @set_by, @set_at, @self_set)
 ON CONFLICT (tenant_id, user_id, year) WHERE unlocked_at IS NULL DO NOTHING
 RETURNING id;
 
 -- name: InsertPersonalScoreKpis :execrows
 INSERT INTO personal_score_kpis (tenant_id, score_id, kpi_id, division_id, division_name, objective_name, name, unit,
-                                 baseline, target, actual, achievement, counted, missing_periods)
+                                 baseline, target, actual, achievement, counted, missing_periods, zero_periods)
 SELECT k.tenant_id, @score_id::uuid, k.id, k.division_id, x.division_name, x.objective_name, x.name, k.unit,
        k.baseline, k.target, CASE WHEN x.measured THEN x.actual END, CASE WHEN x.measured THEN x.achievement END,
-       x.counted, x.missing_periods
+       x.counted, x.missing_periods, x.zero_periods
 FROM ROWS FROM (unnest(@kpi_ids::uuid[]), unnest(@division_names::text[]), unnest(@objective_names::text[]),
                 unnest(@names::text[]), unnest(@measured::boolean[]), unnest(@actuals::float8[]),
-                unnest(@achievements::float8[]), unnest(@counted::float8[]), unnest(@missing_periods::integer[]))
-     AS x(kpi_id, division_name, objective_name, name, measured, actual, achievement, counted, missing_periods)
+                unnest(@achievements::float8[]), unnest(@counted::float8[]), unnest(@missing_periods::integer[]),
+                unnest(@zero_periods::integer[]))
+     AS x(kpi_id, division_name, objective_name, name, measured, actual, achievement, counted, missing_periods,
+          zero_periods)
 JOIN kpis k ON k.id = x.kpi_id
 WHERE k.tenant_id = @tenant_id;
 
@@ -201,3 +232,12 @@ VALUES (@tenant_id, @user_id, @year, @division_id, @note, @checked_by, @checked_
 ON CONFLICT (tenant_id, user_id, year, division_id)
     DO UPDATE SET note = EXCLUDED.note, checked_by = EXCLUDED.checked_by, checked_at = EXCLUDED.checked_at
 RETURNING id;
+
+-- name: LockScoreSetter :exec
+SELECT id FROM users WHERE tenant_id = @tenant_id AND id = @user_id FOR KEY SHARE;
+
+-- name: LockScoreSetters :exec
+SELECT lock_score_setters(tenant_id) FROM users WHERE tenant_id = @tenant_id AND id = @user_id;
+
+-- name: IsOnlyScoreSetter :one
+SELECT is_only_score_setter(tenant_id, id)::boolean AS only_setter FROM users WHERE tenant_id = @tenant_id AND id = @user_id;

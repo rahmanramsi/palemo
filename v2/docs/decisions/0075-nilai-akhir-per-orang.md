@@ -1,6 +1,7 @@
 # 0075. Nilai akhir per orang dan laporan akhir tahun
 
-Status: Diterima (keputusan pemilik, 2026-12-26). Diterapkan di kode (migrasi `000091`).
+Status: Diterima (keputusan pemilik, 2026-12-26). Diterapkan di kode (migrasi `000091`; aturan
+28 Desember 2026: migrasi `000092`).
 Mengganti kalimat "Nilai akhir hanya
 untuk divisi, tidak untuk orang" di [0067](0067-nilai-akhir-divisi-dengan-proyek.md).
 
@@ -27,7 +28,7 @@ menentukan bonus akhir tahun.
 - KPI yang hanya dipantau tidak dihitung. KPI dengan beberapa PIC dihitung penuh untuk setiap PIC.
 - Orang di beberapa divisi punya satu nilai dari semua KPI-nya.
 - Poin proyek hanya untuk orang yang menyelesaikan minimal satu tugas di proyek itu.
-- Tidak ada yang menetapkan nilainya sendiri.
+- Tidak ada yang menetapkan nilainya sendiri, kecuali satu-satunya admin atau manager (lihat bagian terakhir).
 
 Nilai akhir divisi di 0067 tidak berubah.
 
@@ -38,3 +39,11 @@ Nilai akhir divisi di 0067 tidak berubah.
 - Nilai yang sudah terkunci bisa dibuka admin dan manager, dengan alasan. Tidak ada yang membuka nilainya sendiri.
 - Supervisor melihat rincian KPI di divisinya saja; KPI orang itu di divisi lain tampil sebagai ringkasan.
 - Palemo berhenti di nilai. Jumlah bonus tidak dihitung di aplikasi.
+
+## Aturan tambahan, diputuskan pemilik 28 Desember 2026
+
+- Hasil KPI orang yang dikeluarkan dari divisi tetap dihitung di nilainya.
+- Untuk KPI dengan perhitungan rata-rata atau nilai terakhir, periode yang tidak diisi sampai batas akhir bernilai 0.
+- Bila tidak ada admin atau manager aktif lain, satu-satunya admin atau manager boleh menetapkan nilainya sendiri.
+- Orang itu bisa membaca catatan supervisor tentang dirinya.
+- Menyelesaikan sub-tugas cukup untuk mendapat poin proyek.

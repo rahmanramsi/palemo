@@ -46,8 +46,8 @@ klien. Yang tersedia hanya:
 - implementasi acuan Akunta (Laravel), di repo lain dan tidak dibaca di sini.
 
 **Pengecekan ulang 2026-12-26.** Standar, prompt, panduan registrasi, dan `docs/INTEGRATION.md` masih di
-commit yang sama. Kode Ecopa sudah maju sampai HEAD `74b8dda328`; pemetaan checklist go-live
-ada di §21, dan catatan perilaku Ecopa disimpan di luar repo.
+commit yang sama. Kode Ecopa sudah maju sampai HEAD `74b8dda328`; perbedaan kode dengan teks standar
+dicatat di §21.
 
 Sebelum registrasi sungguhan, cek ulang:
 `gh api "repos/OpenSynergic/app-management-portal/commits?path=docs/CHILD_APP_INTEGRATION_STANDARD.md&per_page=5"`.
@@ -1081,3 +1081,20 @@ Kode Ecopa dibaca pada HEAD `74b8dda328`. Belum ada satu request pun yang dikiri
 | Bootstrap tanpa entitas dummy | Hanya user dan role admin | `TestAdminBootstrapStaysInItsTenant` |
 | Grant, revoke, restore, disable | Jam logis per user dan pencabutan sesi | `TestStaleGrantAfterRevokeAndRevocations` |
 | Revoke dan back-channel logout mengakhiri sesi lokal | `auth.RevokeAllForUser` | `TestBackchannelLogoutEndToEnd` |
+
+### Perilaku Ecopa yang tidak tertulis di standar
+
+| Perilaku | Akibat untuk Palemo |
+|---|---|
+| Saat menyetujui, Platform Owner memilih organisasi pemilik aplikasi. Anggota organisasi lain mendapat 403 di halaman Ecopa | Pilih organisasi pilot |
+| Setelah Palemo menjawab approval 2xx, Ecopa mengirim grant dan `app.admin_bootstrap` untuk owner | Tenant belum ada, jadi hasilnya `ignored` (E7). Organization Owner pertama yang login mendapat wizard |
+| Platform Owner juga mendapat `app_role=admin`, dengan organisasi rumahnya sendiri | Bila ia login lebih dulu, wizard membuat tenant untuk organisasi rumahnya, bukan organisasi pilot |
+| Akses ditolak tampil di halaman Ecopa; tidak ada redirect balik | `ecopa_denied` hanya muncul untuk request yang tidak sah |
+| Logout token juga dikirim ke aplikasi Unrestricted saat user logout lewat `/oauth/logout`, dinonaktifkan, atau dihapus | Lebih luas daripada teks standar. Tombol keluar biasa di dashboard Ecopa tidak mengirim apa pun |
+| Job logout untuk user yang sudah dihapus tidak menemukan user itu | Hanya webhook `user.deleted` yang mengakhiri sesi |
+| **Memblokir** user (berbeda dari menonaktifkan) tidak mengirim webhook atau logout token | Sesi Palemo hidup sampai habis: 60 menit tanpa aktivitas, paling lama 12 jam. Untuk memutus segera, nonaktifkan user atau keluarkan dari aplikasi |
+| Menghapus pengecualian user pada aplikasi Unrestricted tidak mengirim `app.access.restored` bila user tidak punya assignment | Palemo tetap menolak (E16). Beri user akses langsung di Ecopa |
+| Organization Owner yang diangkat belakangan bisa tidak punya assignment | Pada mode Restricted, rekonsiliasi mencabutnya. Kirim ulang admin bootstrap atau beri akses langsung |
+| Callback approval dicoba 6 kali selama ±10,5 jam, lalu berhenti. Jawaban 4xx langsung menghentikannya | Palemo harus menyala dan terjangkau saat persetujuan. Bila terlewat, aplikasi harus didaftarkan ulang bersama admin Ecopa |
+| `X-Ecopa-Delivery` sama dengan `event_id` | Dedup Palemo memakai `event_id` dari body, jadi tidak terpengaruh |
+| Token API hanya berlaku saat aplikasi Restricted | Rekonsiliasi tidak tersedia pada mode Unrestricted |

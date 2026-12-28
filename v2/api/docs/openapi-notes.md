@@ -37,7 +37,10 @@ edit it directly. Not in this version: time tracking, dashboard, knowledge, audi
   `kind=activity` limits the page to one source; a cursor belongs to its `kind`.
 - Personal scores: the read returns `if_set` only to someone who may set the score now. `calculation` in it
   identifies the numbers shown; `setPersonalScore` needs it back and answers `409 personal_score_changed` when the
-  data has changed since. A set score is returned from its stored copy, never recalculated.
+  data has changed since. A set score is returned from its stored copy, never recalculated. `if_set` also reaches
+  the only active admin or manager for the own score; `self_set` marks the result.
+- `PersonalScoreKpi.achievement` is the number of the KPI page. `counted` differs from it by the 0 to 100 limit and
+  by `zero_periods`.
 - `GET /dashboard/divisions/{id}` is also the year-end report: `months` has one entry per month up to December, with
   `achievement` null after the last measured month. `kpis_counted_from_tasks` KPIs appear only in that last month.
 - `TaskDetail.created_by_user` is the creator's id and name; `null` when the creator is unknown.

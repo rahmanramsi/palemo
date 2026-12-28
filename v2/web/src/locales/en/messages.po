@@ -334,6 +334,10 @@ msgstr "{others, plural, one {# more} other {# more}}"
 msgid "{partText} of {wholeText}"
 msgstr "{partText} of {wholeText}"
 
+#: src/features/scores/components/score-page.tsx
+msgid "{periods} counted as 0%"
+msgstr "{periods} counted as 0%"
+
 #: src/features/reviews/components/decision-announcement.tsx
 msgid "{remaining} remaining"
 msgstr "{remaining} remaining"
@@ -409,8 +413,8 @@ msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, one {# word} other {# words}}"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "+5 per project on time with a finished task of the person, at most 20"
-msgstr "+5 per project on time with a finished task of the person, at most 20"
+msgid "+5 per project on time with a finished task or sub-task of the person, at most 20"
+msgstr "+5 per project on time with a finished task or sub-task of the person, at most 20"
 
 #: src/features/collaboration/snooze/labels.ts
 msgid "1 day"
@@ -1351,6 +1355,10 @@ msgstr "Average"
 #: src/features/objectives/labels.ts
 msgid "Average of the periods, for example percentages or scores"
 msgstr "Average of the periods, for example percentages or scores"
+
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Averages and latest values: a period not filled counts as 0% once entry closes and in a set score"
+msgstr "Averages and latest values: a period not filled counts as 0% once entry closes and in a set score"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "Averages and latest values: the full target"
@@ -4310,8 +4318,8 @@ msgid "KPIs of {name}, {count}"
 msgstr "KPIs of {name}, {count}"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "KPIs of every division count"
-msgstr "KPIs of every division count"
+msgid "KPIs of every division count, also after the person was removed from it"
+msgstr "KPIs of every division count, also after the person was removed from it"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "KPIs without a value and monitoring KPIs are left out"
@@ -6068,6 +6076,11 @@ msgstr "Overdue tasks, oldest due date first"
 msgid "Overview"
 msgstr "Overview"
 
+#: src/features/audit/field-labels.ts
+#: src/features/scores/components/score-page.tsx
+msgid "Own score"
+msgstr "Own score"
+
 #: src/features/knowledge/canvas/bottom-bar.tsx
 msgid "Page {shown} of {pages}"
 msgstr "Page {shown} of {pages}"
@@ -6198,10 +6211,18 @@ msgstr "Periods"
 msgid "Periods couldn’t be loaded"
 msgstr "Periods couldn’t be loaded"
 
+#: src/features/audit/field-labels.ts
+msgid "Periods counted as 0%"
+msgstr "Periods counted as 0%"
+
 #: src/features/scores/components/people-scores.tsx
 #: src/features/scores/components/score-page.tsx
 msgid "Periods not filled"
 msgstr "Periods not filled"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Periods not filled, counted as 0%"
+msgstr "Periods not filled, counted as 0%"
 
 #: src/features/dashboard/components/workload-page.tsx
 #: src/features/objectives/components/add-member-dialog.tsx

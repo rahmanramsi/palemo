@@ -4646,9 +4646,12 @@ type PersonalScore struct {
 
 	// Score Final score when `set_at` is set, otherwise the calculated score so far.
 	Score nullable.Nullable[AchievementPercent] `json:"score"`
-	SetAt nullable.Nullable[time.Time]          `json:"set_at"`
-	SetBy nullable.Nullable[UserSummary]        `json:"set_by"`
-	Year  int32                                 `json:"year"`
+
+	// SelfSet The person set this score as the only active admin or manager.
+	SelfSet bool                           `json:"self_set"`
+	SetAt   nullable.Nullable[time.Time]   `json:"set_at"`
+	SetBy   nullable.Nullable[UserSummary] `json:"set_by"`
+	Year    int32                          `json:"year"`
 }
 
 // PersonalScoreCheck defines model for PersonalScoreCheck.
@@ -4675,13 +4678,19 @@ type PersonalScoreKpi struct {
 	// Achievement The real achievement of the KPI, not clamped. Null without an actual.
 	Achievement nullable.Nullable[AchievementPercent] `json:"achievement"`
 
-	// Counted What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.
+	// CanOpen Display hint: the caller may open the KPI. False for a person who left the division.
+	CanOpen bool `json:"can_open"`
+
+	// Counted What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.
 	Counted        nullable.Nullable[AchievementPercent] `json:"counted"`
 	Division       DivisionRef                           `json:"division"`
 	Id             uuid.UUID                             `json:"id"`
 	MissingPeriods int32                                 `json:"missing_periods"`
 	Name           string                                `json:"name"`
 	ObjectiveName  string                                `json:"objective_name"`
+
+	// ZeroPeriods Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.
+	ZeroPeriods int32 `json:"zero_periods"`
 }
 
 // PersonalScoreList defines model for PersonalScoreList.
@@ -4727,6 +4736,9 @@ type PersonalScorePreview struct {
 
 	// UnfilledKpiCount KPIs without any actual that count as 0.
 	UnfilledKpiCount int32 `json:"unfilled_kpi_count"`
+
+	// ZeroPeriodCount Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.
+	ZeroPeriodCount int32 `json:"zero_period_count"`
 }
 
 // PersonalScoreProject defines model for PersonalScoreProject.

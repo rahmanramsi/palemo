@@ -75,7 +75,10 @@ type KPI struct {
 	Achievement    *float64
 	Counted        *float64
 	MissingPeriods int
+	ZeroPeriods    int
+	CanOpen        bool
 	pics           []uuid.UUID
+	periods        periods
 }
 
 type Project struct {
@@ -94,6 +97,7 @@ type Calculation struct {
 	Score          *float64
 	MissingPeriods int
 	UnfilledKPIs   int
+	ZeroPeriods    int
 	KPIs           []KPI
 	Projects       []Project
 }
@@ -108,6 +112,7 @@ type Locked struct {
 	MissingPeriods   int
 	SetBy            Ref
 	SetAt            time.Time
+	SelfSet          bool
 }
 
 type clock struct {
@@ -179,7 +184,8 @@ func loadKPIs(ctx context.Context, qs *q.Queries, c clock, year int, sc rowScope
 	out := make([]KPI, 0, len(rows))
 	for _, r := range rows {
 		k := KPI{ID: r.ID, Name: r.Name, ObjectiveID: r.ObjectiveID, ObjectiveName: r.ObjectiveName,
-			Division: Ref{r.DivisionID, r.DivisionName}, Weight: int(r.Weight), Monitoring: r.Monitoring, pics: r.PicIds}
+			Division: Ref{r.DivisionID, r.DivisionName}, Weight: int(r.Weight), Monitoring: r.Monitoring, pics: mergedPICs(r.PicIds, r.FormerPicIds),
+			CanOpen: mayOpenKPI(c.p, r.DivisionID, r.PicIds)}
 		if r.HasActual {
 			k.Actual = &r.Actual
 		}
@@ -194,6 +200,7 @@ func loadKPIs(ctx context.Context, qs *q.Queries, c clock, year int, sc rowScope
 			}
 			trackedFrom := kpiperiod.TrackedFrom(frequency, year, kpiperiod.Today(r.CreatedAt.Time, c.p.Loc()))
 			k.MissingPeriods = kpiperiod.CheckinStatus(frequency, year, c.today, trackedFrom, filled).MissingCount
+			k.periods = periodsOf(kpiperiod.Aggregation(r.Aggregation), frequency, year, c.today, trackedFrom, filled)
 		}
 		out = append(out, k)
 	}
@@ -217,16 +224,22 @@ func loadProjects(ctx context.Context, qs *q.Queries, c clock, year int, sc rowS
 	return out, nil
 }
 
-func calculate(person uuid.UUID, kpis []KPI, projects []Project, unfilledCountsAsZero bool) Calculation {
+func calculate(person uuid.UUID, kpis []KPI, projects []Project, asAfterDeadline bool) Calculation {
 	out := Calculation{KPIs: []KPI{}, Projects: []Project{}}
 	var counted []*float64
 	for _, k := range kpis {
 		if k.Monitoring || !slices.Contains(k.pics, person) {
 			continue
 		}
-		k.Counted = progress.PersonKPICounted(k.Achievement, unfilledCountsAsZero)
+		zero := k.periods.zero(asAfterDeadline)
+		k.Counted = progress.PersonKPICounted(
+			progress.WithUnfilledPeriodsAsZero(k.Achievement, k.periods.counted(zero), zero), asAfterDeadline || zero > 0)
+		k.MissingPeriods = max(k.MissingPeriods, zero)
 		if k.Achievement == nil {
 			out.UnfilledKPIs++
+		} else {
+			k.ZeroPeriods = zero
+			out.ZeroPeriods += zero
 		}
 		out.MissingPeriods += k.MissingPeriods
 		counted = append(counted, k.Counted)
@@ -259,7 +272,7 @@ func (c Calculation) Fingerprint() string {
 	kpis := slices.Clone(c.KPIs)
 	slices.SortFunc(kpis, func(a, b KPI) int { return a.ID.Compare(b.ID) })
 	for _, k := range kpis {
-		fmt.Fprintf(h, "kpi %s %s %s %d\n", k.ID, number(k.Achievement), number(k.Counted), k.MissingPeriods)
+		fmt.Fprintf(h, "kpi %s %s %s %d %d\n", k.ID, number(k.Achievement), number(k.Counted), k.MissingPeriods, k.ZeroPeriods)
 	}
 	projects := slices.Clone(c.Projects)
 	slices.SortFunc(projects, func(a, b Project) int { return a.ID.Compare(b.ID) })
@@ -279,7 +292,7 @@ func loadLocked(ctx context.Context, qs *q.Queries, tenant uuid.UUID, year int, 
 	for _, r := range rows {
 		out[r.UserID] = Locked{ID: r.ID, KPIAverage: r.KpiAverage, ProjectPoints: r.ProjectPoints,
 			CalculatedScore: r.CalculatedScore, FinalScore: r.FinalScore, AdjustmentReason: textPtr(r.AdjustmentReason),
-			MissingPeriods: int(r.MissingPeriods), SetBy: Ref{r.SetBy, r.SetByName}, SetAt: r.SetAt.Time}
+			MissingPeriods: int(r.MissingPeriods), SetBy: Ref{r.SetBy, r.SetByName}, SetAt: r.SetAt.Time, SelfSet: r.SelfSet}
 	}
 	return out, nil
 }

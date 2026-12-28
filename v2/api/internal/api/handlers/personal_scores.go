@@ -163,10 +163,11 @@ func scoreOut(p personalscore.Person) gen.PersonalScore {
 	out := gen.PersonalScore{Person: scoreUserOut(p.Person), Year: i32(p.Year), AsOf: dateOut(p.AsOf),
 		KpiAverage: dashPctOut(p.KPIAverage), ProjectPoints: p.ProjectPoints, CalculatedScore: dashPctOut(p.CalculatedScore),
 		Score: dashPctOut(p.Score), AdjustmentReason: nullableOf(p.AdjustmentReason), SetAt: nullableTimeOut(p.SetAt),
-		SetBy: nullable.NewNullNullable[gen.UserSummary](), MissingPeriods: i32(p.MissingPeriods),
+		SetBy: nullable.NewNullNullable[gen.UserSummary](), SelfSet: p.SelfSet, MissingPeriods: i32(p.MissingPeriods),
 		Kpis: mapItems(p.KPIs, func(k personalscore.KPI) gen.PersonalScoreKpi {
 			return gen.PersonalScoreKpi{Id: k.ID, Name: k.Name, ObjectiveName: k.ObjectiveName, Division: scoreDivisionOut(k.Division),
-				Achievement: dashPctOut(k.Achievement), Counted: dashPctOut(k.Counted), MissingPeriods: i32(k.MissingPeriods)}
+				Achievement: dashPctOut(k.Achievement), Counted: dashPctOut(k.Counted), MissingPeriods: i32(k.MissingPeriods),
+				ZeroPeriods: i32(k.ZeroPeriods), CanOpen: k.CanOpen}
 		}),
 		Projects:       mapItems(p.Projects, scoreProjectOut),
 		OtherDivisions: nullable.NewNullNullable[gen.PersonalScoreOtherDivisions](),
@@ -185,7 +186,7 @@ func scoreOut(p personalscore.Person) gen.PersonalScore {
 	}
 	if s := p.IfSet; s != nil {
 		out.IfSet = nullable.NewNullableWithValue(gen.PersonalScorePreview{Calculation: s.Fingerprint, KpiAverage: dashPctOut(&s.KPIAverage),
-			Score: dashPctOut(&s.Score), UnfilledKpiCount: i32(s.UnfilledKPIs)})
+			Score: dashPctOut(&s.Score), UnfilledKpiCount: i32(s.UnfilledKPIs), ZeroPeriodCount: i32(s.ZeroPeriods)})
 	}
 	return out
 }

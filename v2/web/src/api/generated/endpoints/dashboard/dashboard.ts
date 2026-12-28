@@ -489,7 +489,7 @@ export const getListDivisionPersonalScoresUrl = (divisionId: string,
 
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -542,7 +542,7 @@ export type ListDivisionPersonalScoresQueryError = ErrorType<InvalidCursorRespon
 
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -559,7 +559,7 @@ export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof 
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -576,7 +576,7 @@ export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof 
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -587,7 +587,7 @@ export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof 
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -626,9 +626,10 @@ export const getGetPersonalScoreUrl = (userId: string,
 }
 
 /**
- * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export const getPersonalScore = async (userId: string,
@@ -679,9 +680,10 @@ export type GetPersonalScoreQueryError = ErrorType<InvalidCursorResponse | Unaut
 
 
 /**
- * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -696,9 +698,10 @@ export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersona
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -713,9 +716,10 @@ export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersona
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -724,9 +728,10 @@ export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersona
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -756,7 +761,7 @@ export const getCheckPersonalScoreUrl = (userId: string,) => {
 }
 
 /**
- * A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+ * A supervisor of `division_id`, for a member of that division or a removed member listed for that year; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
  * Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
  * @summary Mark a score as checked
  */
@@ -812,7 +817,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CheckPersonalScoreMutationVariables = {userId: string;data: BodyType<PersonalScoreCheckInput>;headers: CheckPersonalScoreHeaders}
 
     /**
- * A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+ * A supervisor of `division_id`, for a member of that division or a removed member listed for that year; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
  * Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
  * @summary Mark a score as checked
  */
@@ -835,9 +840,9 @@ export const useCheckPersonalScore = <TError = ErrorType<BadRequestResponse | Un
 }
 
 /**
- * Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+ * Manager or admin. The own score only while the caller is the only active admin or manager of the organization (`self_set`), otherwise 403 `own_score_forbidden`. Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
  * `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
- * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+ * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers, the reason and `self_set`.
  * @summary Set and lock a score
  */
 export const setPersonalScore = async (userId: string,
@@ -892,9 +897,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetPersonalScoreMutationVariables = {userId: string;data: BodyType<PersonalScoreSetInput>;headers: SetPersonalScoreHeaders}
 
     /**
- * Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+ * Manager or admin. The own score only while the caller is the only active admin or manager of the organization (`self_set`), otherwise 403 `own_score_forbidden`. Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
  * `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
- * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+ * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers, the reason and `self_set`.
  * @summary Set and lock a score
  */
 export const useSetPersonalScore = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

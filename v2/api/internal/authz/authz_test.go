@@ -601,6 +601,8 @@ func TestPersonalScoreRules(t *testing.T) {
 			}
 			expect("set or unlock other", ActionPersonalScoreSet, Resource{UserID: other}, c.set, "")
 			expect("set or unlock own", ActionPersonalScoreSet, Resource{UserID: self}, false, c.setOwnCode)
+			expect("set own as the only setter", ActionPersonalScoreSet, Resource{UserID: self, OnlyScoreSetter: true}, c.set, "")
+			expect("check own as the only setter", ActionPersonalScoreCheck, Resource{UserID: self, DivisionID: divA, OnlyScoreSetter: true}, false, c.checkOwnCode)
 			expect("set nobody", ActionPersonalScoreSet, Resource{}, false, "")
 			expect("check other", ActionPersonalScoreCheck, Resource{UserID: other, DivisionID: divA}, c.check, "")
 			expect("check own", ActionPersonalScoreCheck, Resource{UserID: self, DivisionID: divA}, false, c.checkOwnCode)

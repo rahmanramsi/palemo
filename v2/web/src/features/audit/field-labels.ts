@@ -65,6 +65,8 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   locked: msg`Locked`,
   project_count: msg`Projects`,
   project_points: msg`Project points`,
+  self_set: msg`Own score`,
+  zero_periods: msg`Periods counted as 0%`,
   unlock_reason: msg`Reason`,
   pinned: msg`Pinned`,
   position: msg`Position`,

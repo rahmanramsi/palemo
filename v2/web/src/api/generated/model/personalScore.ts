@@ -64,6 +64,8 @@ export interface PersonalScore {
      * @nullable
      */
   set_at: string | null;
+  /** The person set this score as the only active admin or manager. */
+  self_set: boolean;
   /**
      * @minimum 0
      * @maximum 2147483647

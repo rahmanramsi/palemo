@@ -29,6 +29,14 @@ func PersonKPICounted(achievement *float64, unfilledCountsAsZero bool) *float64 
 	return &v
 }
 
+func WithUnfilledPeriodsAsZero(achievement *float64, filled, unfilled int) *float64 {
+	if achievement == nil || unfilled <= 0 {
+		return achievement
+	}
+	v := *achievement * float64(filled) / float64(filled+unfilled)
+	return &v
+}
+
 func PersonKPIAverage(counted []*float64) *float64 {
 	var sum float64
 	n := 0

@@ -38,6 +38,7 @@ type SetPreview struct {
 	KPIAverage   float64
 	Score        float64
 	UnfilledKPIs int
+	ZeroPeriods  int
 }
 
 type Person struct {
@@ -52,6 +53,7 @@ type Person struct {
 	AdjustmentReason *string
 	SetBy            *Ref
 	SetAt            *time.Time
+	SelfSet          bool
 	MissingPeriods   int
 	KPIs             []KPI
 	Projects         []Project
@@ -69,8 +71,8 @@ type subject struct {
 	self       bool
 }
 
-func loadSubject(ctx context.Context, qs *q.Queries, p authz.Principal, userID uuid.UUID) (subject, error) {
-	r, err := qs.GetPersonalScorePerson(ctx, q.GetPersonalScorePersonParams{TenantID: p.TenantID, UserID: userID})
+func loadSubject(ctx context.Context, qs *q.Queries, p authz.Principal, userID uuid.UUID, year int) (subject, error) {
+	r, err := qs.GetPersonalScorePerson(ctx, q.GetPersonalScorePersonParams{TenantID: p.TenantID, UserID: userID, Year: intconv.SaturateInt16(year)})
 	if err != nil {
 		return subject{}, notFoundIfNoRows(err)
 	}
@@ -95,7 +97,7 @@ func (s *Service) GetPerson(ctx context.Context, userID uuid.UUID, year *int32) 
 	var out Person
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		qs := q.New(tx)
-		sub, err := loadSubject(ctx, qs, c.p, userID)
+		sub, err := loadSubject(ctx, qs, c.p, userID, y)
 		if err != nil {
 			return err
 		}
@@ -111,7 +113,12 @@ func (s *Service) GetPerson(ctx context.Context, userID uuid.UUID, year *int32) 
 
 func person(ctx context.Context, qs *q.Queries, c clock, sub subject, year int) (Person, error) {
 	out := Person{Person: sub.Ref, Year: year, AsOf: c.today, EntryClosed: c.entryClosed(year), Checks: []Check{}, CanCheckIn: []Ref{}}
-	mayDecide := authz.Can(c.p, authz.ActionPersonalScoreSet, authz.Resource{UserID: sub.ID})
+	mayUnlock := authz.Can(c.p, authz.ActionPersonalScoreSet, authz.Resource{UserID: sub.ID})
+	onlySetter, err := isOnlySetter(ctx, qs, c.p, sub)
+	if err != nil {
+		return Person{}, err
+	}
+	maySet := authz.Can(c.p, authz.ActionPersonalScoreSet, authz.Resource{UserID: sub.ID, OnlyScoreSetter: onlySetter})
 	locked, err := loadLocked(ctx, qs, c.p.TenantID, year, []uuid.UUID{sub.ID})
 	if err != nil {
 		return Person{}, err
@@ -119,8 +126,8 @@ func person(ctx context.Context, qs *q.Queries, c clock, sub subject, year int) 
 	if l, ok := locked[sub.ID]; ok {
 		out.KPIAverage, out.ProjectPoints, out.CalculatedScore, out.Score = &l.KPIAverage, l.ProjectPoints, &l.CalculatedScore, &l.FinalScore
 		out.AdjustmentReason, out.SetBy, out.SetAt, out.MissingPeriods = l.AdjustmentReason, &l.SetBy, &l.SetAt, l.MissingPeriods
-		out.CanUnlock = mayDecide
-		if out.KPIs, out.Projects, err = loadLockedRows(ctx, qs, c.p.TenantID, l.ID); err != nil {
+		out.SelfSet, out.CanUnlock = l.SelfSet, mayUnlock
+		if out.KPIs, out.Projects, err = loadLockedRows(ctx, qs, c.p, l.ID); err != nil {
 			return Person{}, err
 		}
 	} else {
@@ -131,9 +138,9 @@ func person(ctx context.Context, qs *q.Queries, c clock, sub subject, year int) 
 		calc := calculate(sub.ID, kpis, projects, out.EntryClosed)
 		out.KPIAverage, out.ProjectPoints, out.CalculatedScore, out.Score = calc.KPIAverage, calc.ProjectPoints, calc.Score, calc.Score
 		out.MissingPeriods, out.KPIs, out.Projects = calc.MissingPeriods, calc.KPIs, calc.Projects
-		if final := calculate(sub.ID, kpis, projects, true); mayDecide && c.settable(year) && final.Score != nil {
+		if final := calculate(sub.ID, kpis, projects, true); maySet && c.settable(year) && final.Score != nil {
 			out.IfSet = &SetPreview{Fingerprint: final.Fingerprint(), KPIAverage: *final.KPIAverage, Score: *final.Score,
-				UnfilledKPIs: final.UnfilledKPIs}
+				UnfilledKPIs: final.UnfilledKPIs, ZeroPeriods: final.ZeroPeriods}
 		}
 	}
 	seesEverything := sub.self || c.p.SeesAllDivisions()
@@ -146,7 +153,7 @@ func person(ctx context.Context, qs *q.Queries, c clock, sub subject, year int) 
 		return Person{}, err
 	}
 	for _, r := range checks {
-		if !sub.self && (seesEverything || slices.Contains(sub.supervised, r.DivisionID)) {
+		if seesEverything || slices.Contains(sub.supervised, r.DivisionID) {
 			out.Checks = append(out.Checks, Check{Division: Ref{r.DivisionID, r.DivisionName}, Note: textPtr(r.Note),
 				CheckedBy: Ref{r.CheckedBy, r.CheckedByName}, CheckedAt: r.CheckedAt.Time})
 		}
@@ -214,21 +221,22 @@ func loadPersonRows(ctx context.Context, qs *q.Queries, c clock, userID uuid.UUI
 	return kpis, projects, err
 }
 
-func loadLockedRows(ctx context.Context, qs *q.Queries, tenant, scoreID uuid.UUID) ([]KPI, []Project, error) {
-	ks, err := qs.ListPersonalScoreKpis(ctx, q.ListPersonalScoreKpisParams{TenantID: tenant, ScoreID: scoreID})
+func loadLockedRows(ctx context.Context, qs *q.Queries, p authz.Principal, scoreID uuid.UUID) ([]KPI, []Project, error) {
+	ks, err := qs.ListPersonalScoreKpis(ctx, q.ListPersonalScoreKpisParams{TenantID: p.TenantID, ScoreID: scoreID})
 	if err != nil {
 		return nil, nil, err
 	}
 	kpis := make([]KPI, 0, len(ks))
 	for _, r := range ks {
 		k := KPI{ID: r.KpiID, Name: r.Name, ObjectiveName: r.ObjectiveName, Division: Ref{r.DivisionID, r.DivisionName},
-			Counted: &r.Counted, MissingPeriods: int(r.MissingPeriods)}
+			Counted: &r.Counted, MissingPeriods: int(r.MissingPeriods), ZeroPeriods: int(r.ZeroPeriods),
+			CanOpen: mayOpenKPI(p, r.DivisionID, r.PicIds)}
 		if r.Achievement.Valid {
 			k.Achievement = &r.Achievement.Float64
 		}
 		kpis = append(kpis, k)
 	}
-	ps, err := qs.ListPersonalScoreProjects(ctx, q.ListPersonalScoreProjectsParams{TenantID: tenant, ScoreID: scoreID})
+	ps, err := qs.ListPersonalScoreProjects(ctx, q.ListPersonalScoreProjectsParams{TenantID: p.TenantID, ScoreID: scoreID})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -247,7 +255,7 @@ type CheckInput struct {
 }
 
 func (s *Service) Check(ctx context.Context, userID uuid.UUID, in CheckInput) (Person, error) {
-	return s.change(ctx, userID, in.Year, authz.ActionPersonalScoreCheck, in.DivisionID,
+	return s.change(ctx, userID, in.Year, decision{action: authz.ActionPersonalScoreCheck, division: in.DivisionID},
 		func(tx pgx.Tx, c clock, sub subject, year int) error {
 			qs := q.New(tx)
 			if !slices.Contains(sub.divisions, in.DivisionID) {
@@ -275,7 +283,7 @@ type SetInput struct {
 }
 
 func (s *Service) Set(ctx context.Context, userID uuid.UUID, in SetInput) (Person, error) {
-	return s.change(ctx, userID, in.Year, authz.ActionPersonalScoreSet, uuid.Nil(),
+	return s.change(ctx, userID, in.Year, decision{action: authz.ActionPersonalScoreSet, ownIfOnlySetter: true},
 		func(tx pgx.Tx, c clock, sub subject, year int) error {
 			qs := q.New(tx)
 			if !c.settable(year) {
@@ -308,7 +316,7 @@ func storeScore(ctx context.Context, tx pgx.Tx, c clock, userID uuid.UUID, year 
 	}
 	id, err := qs.InsertPersonalScore(ctx, q.InsertPersonalScoreParams{TenantID: tenant, UserID: userID, Year: intconv.SaturateInt16(year),
 		KpiAverage: average, ProjectPoints: calc.ProjectPoints, CalculatedScore: calculated, FinalScore: final,
-		AdjustmentReason: pgOptText(in.Reason), MissingPeriods: intconv.SaturateInt32(calc.MissingPeriods), SetBy: c.p.UserID, SetAt: pgTime(c.now)})
+		AdjustmentReason: pgOptText(in.Reason), MissingPeriods: intconv.SaturateInt32(calc.MissingPeriods), SetBy: c.p.UserID, SetAt: pgTime(c.now), SelfSet: c.p.UserID == userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errLocked
 	}
@@ -326,6 +334,7 @@ func storeScore(ctx context.Context, tx pgx.Tx, c clock, userID uuid.UUID, year 
 		k.Achievements = append(k.Achievements, orZero(r.Achievement))
 		k.Counted = append(k.Counted, orZero(r.Counted))
 		k.MissingPeriods = append(k.MissingPeriods, intconv.SaturateInt32(r.MissingPeriods))
+		k.ZeroPeriods = append(k.ZeroPeriods, intconv.SaturateInt32(r.ZeroPeriods))
 	}
 	if _, err := qs.InsertPersonalScoreKpis(ctx, k); err != nil {
 		return err
@@ -345,7 +354,8 @@ func storeScore(ctx context.Context, tx pgx.Tx, c clock, userID uuid.UUID, year 
 		}
 	}
 	after := audit.Fields{"user_id": userID, "year": year, "kpi_average": average, "project_points": calc.ProjectPoints,
-		"calculated_score": calculated, "final_score": final, "kpi_count": len(calc.KPIs), "project_count": len(calc.Projects)}
+		"calculated_score": calculated, "final_score": final, "kpi_count": len(calc.KPIs), "project_count": len(calc.Projects),
+		"zero_periods": calc.ZeroPeriods, "self_set": c.p.UserID == userID}
 	if in.Reason != nil {
 		after["adjustment_reason"] = *in.Reason
 	}
@@ -358,7 +368,7 @@ type UnlockInput struct {
 }
 
 func (s *Service) Unlock(ctx context.Context, userID uuid.UUID, in UnlockInput) (Person, error) {
-	return s.change(ctx, userID, in.Year, authz.ActionPersonalScoreSet, uuid.Nil(),
+	return s.change(ctx, userID, in.Year, decision{action: authz.ActionPersonalScoreSet},
 		func(tx pgx.Tx, c clock, sub subject, year int) error {
 			qs := q.New(tx)
 			l, locked, err := lockedScore(ctx, qs, c, sub.ID, year)
@@ -382,7 +392,31 @@ func (s *Service) Unlock(ctx context.Context, userID uuid.UUID, in UnlockInput) 
 		})
 }
 
-func (s *Service) change(ctx context.Context, userID uuid.UUID, year int32, action authz.Action, divisionID uuid.UUID,
+type decision struct {
+	action          authz.Action
+	division        uuid.UUID
+	ownIfOnlySetter bool
+}
+
+func isOnlySetter(ctx context.Context, qs *q.Queries, p authz.Principal, sub subject) (bool, error) {
+	if !sub.self || !p.SeesAllDivisions() {
+		return false, nil
+	}
+	return qs.IsOnlyScoreSetter(ctx, q.IsOnlyScoreSetterParams{TenantID: p.TenantID, UserID: p.UserID})
+}
+
+func lockIfOnlySetter(ctx context.Context, qs *q.Queries, p authz.Principal) (bool, error) {
+	ownRowBeforeSettersToKeepLockOrder := q.LockScoreSetterParams{TenantID: p.TenantID, UserID: p.UserID}
+	if err := qs.LockScoreSetter(ctx, ownRowBeforeSettersToKeepLockOrder); err != nil {
+		return false, err
+	}
+	if err := qs.LockScoreSetters(ctx, q.LockScoreSettersParams{TenantID: p.TenantID, UserID: p.UserID}); err != nil {
+		return false, err
+	}
+	return qs.IsOnlyScoreSetter(ctx, q.IsOnlyScoreSetterParams{TenantID: p.TenantID, UserID: p.UserID})
+}
+
+func (s *Service) change(ctx context.Context, userID uuid.UUID, year int32, d decision,
 	fnBuildingItsOwnQueriesToKeepDevLoginOutOfProdBinary func(tx pgx.Tx, c clock, sub subject, year int) error) (Person, error) {
 	c, err := s.clock(ctx)
 	if err != nil {
@@ -394,11 +428,17 @@ func (s *Service) change(ctx context.Context, userID uuid.UUID, year int32, acti
 	}
 	var out Person
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		sub, err := loadSubject(ctx, q.New(tx), c.p, userID)
+		sub, err := loadSubject(ctx, q.New(tx), c.p, userID, y)
 		if err != nil {
 			return err
 		}
-		if err := authz.Require(ctx, action, authz.Resource{UserID: sub.ID, DivisionID: divisionID}); err != nil {
+		onlySetter := false
+		if d.ownIfOnlySetter && sub.self && c.p.SeesAllDivisions() {
+			if onlySetter, err = lockIfOnlySetter(ctx, q.New(tx), c.p); err != nil {
+				return err
+			}
+		}
+		if err := authz.Require(ctx, d.action, authz.Resource{UserID: sub.ID, DivisionID: d.division, OnlyScoreSetter: onlySetter}); err != nil {
 			return err
 		}
 		if err := fnBuildingItsOwnQueriesToKeepDevLoginOutOfProdBinary(tx, c, sub, y); err != nil {

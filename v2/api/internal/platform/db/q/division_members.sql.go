@@ -12,6 +12,35 @@ import (
 	"uuid"
 )
 
+const keepFormerKpiPics = `-- name: KeepFormerKpiPics :execrows
+INSERT INTO kpi_former_pics (tenant_id, kpi_id, user_id, removed_by)
+SELECT kp.tenant_id, kp.kpi_id, kp.user_id, $1::uuid
+FROM kpi_pics kp
+JOIN kpis k ON k.tenant_id = kp.tenant_id AND k.id = kp.kpi_id
+WHERE kp.tenant_id = $2 AND k.division_id = $3 AND kp.user_id = $4
+ON CONFLICT (tenant_id, kpi_id, user_id) DO NOTHING
+`
+
+type KeepFormerKpiPicsParams struct {
+	RemovedBy  *uuid.UUID
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+}
+
+func (q *Queries) KeepFormerKpiPics(ctx context.Context, arg KeepFormerKpiPicsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keepFormerKpiPics,
+		arg.RemovedBy,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseAddReviewReviewers = `-- name: ReleaseAddReviewReviewers :exec
 INSERT INTO review_reviewers (tenant_id, review_id, user_id)
 SELECT $1::uuid, i.review_id, x.user_id

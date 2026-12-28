@@ -39,15 +39,25 @@ func (q *Queries) CountYearKpisWithoutPic(ctx context.Context, arg CountYearKpis
 
 const getPersonalScorePerson = `-- name: GetPersonalScorePerson :one
 SELECT u.id, u.display_name,
-       ARRAY(SELECT dm.division_id FROM division_members dm
-             JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL
-             WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id
+       ARRAY(SELECT d.id FROM divisions d
+             WHERE d.tenant_id = u.tenant_id AND d.deleted_at IS NULL
+               AND d.id IN (
+                   SELECT dm.division_id FROM division_members dm
+                   WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id
+                   UNION
+                   SELECT k.division_id FROM kpi_former_pics fp
+                   JOIN kpis k ON k.tenant_id = fp.tenant_id AND k.id = fp.kpi_id AND k.deleted_at IS NULL
+                       AND NOT progress_kpi_monitoring(k.tracking_only, k.target::float8)
+                   JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+                       AND o.deleted_at IS NULL AND o.year = $1::smallint
+                   WHERE fp.tenant_id = u.tenant_id AND fp.user_id = u.id)
              ORDER BY d.name, d.id)::uuid[] AS division_ids
 FROM users u
-WHERE u.tenant_id = $1 AND u.id = $2
+WHERE u.tenant_id = $2 AND u.id = $3
 `
 
 type GetPersonalScorePersonParams struct {
+	Year     int16
 	TenantID uuid.UUID
 	UserID   uuid.UUID
 }
@@ -59,7 +69,7 @@ type GetPersonalScorePersonRow struct {
 }
 
 func (q *Queries) GetPersonalScorePerson(ctx context.Context, arg GetPersonalScorePersonParams) (GetPersonalScorePersonRow, error) {
-	row := q.db.QueryRow(ctx, getPersonalScorePerson, arg.TenantID, arg.UserID)
+	row := q.db.QueryRow(ctx, getPersonalScorePerson, arg.Year, arg.TenantID, arg.UserID)
 	var i GetPersonalScorePersonRow
 	err := row.Scan(&i.ID, &i.DisplayName, &i.DivisionIds)
 	return i, err
@@ -67,9 +77,9 @@ func (q *Queries) GetPersonalScorePerson(ctx context.Context, arg GetPersonalSco
 
 const insertPersonalScore = `-- name: InsertPersonalScore :one
 INSERT INTO personal_scores (tenant_id, user_id, year, kpi_average, project_points, calculated_score, final_score,
-                             adjustment_reason, missing_periods, set_by, set_at)
+                             adjustment_reason, missing_periods, set_by, set_at, self_set)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10, $11)
+        $8, $9, $10, $11, $12)
 ON CONFLICT (tenant_id, user_id, year) WHERE unlocked_at IS NULL DO NOTHING
 RETURNING id
 `
@@ -86,6 +96,7 @@ type InsertPersonalScoreParams struct {
 	MissingPeriods   int32
 	SetBy            uuid.UUID
 	SetAt            pgtype.Timestamptz
+	SelfSet          bool
 }
 
 func (q *Queries) InsertPersonalScore(ctx context.Context, arg InsertPersonalScoreParams) (uuid.UUID, error) {
@@ -101,6 +112,7 @@ func (q *Queries) InsertPersonalScore(ctx context.Context, arg InsertPersonalSco
 		arg.MissingPeriods,
 		arg.SetBy,
 		arg.SetAt,
+		arg.SelfSet,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -109,16 +121,18 @@ func (q *Queries) InsertPersonalScore(ctx context.Context, arg InsertPersonalSco
 
 const insertPersonalScoreKpis = `-- name: InsertPersonalScoreKpis :execrows
 INSERT INTO personal_score_kpis (tenant_id, score_id, kpi_id, division_id, division_name, objective_name, name, unit,
-                                 baseline, target, actual, achievement, counted, missing_periods)
+                                 baseline, target, actual, achievement, counted, missing_periods, zero_periods)
 SELECT k.tenant_id, $1::uuid, k.id, k.division_id, x.division_name, x.objective_name, x.name, k.unit,
        k.baseline, k.target, CASE WHEN x.measured THEN x.actual END, CASE WHEN x.measured THEN x.achievement END,
-       x.counted, x.missing_periods
+       x.counted, x.missing_periods, x.zero_periods
 FROM ROWS FROM (unnest($2::uuid[]), unnest($3::text[]), unnest($4::text[]),
                 unnest($5::text[]), unnest($6::boolean[]), unnest($7::float8[]),
-                unnest($8::float8[]), unnest($9::float8[]), unnest($10::integer[]))
-     AS x(kpi_id, division_name, objective_name, name, measured, actual, achievement, counted, missing_periods)
+                unnest($8::float8[]), unnest($9::float8[]), unnest($10::integer[]),
+                unnest($11::integer[]))
+     AS x(kpi_id, division_name, objective_name, name, measured, actual, achievement, counted, missing_periods,
+          zero_periods)
 JOIN kpis k ON k.id = x.kpi_id
-WHERE k.tenant_id = $11
+WHERE k.tenant_id = $12
 `
 
 type InsertPersonalScoreKpisParams struct {
@@ -132,6 +146,7 @@ type InsertPersonalScoreKpisParams struct {
 	Achievements   []float64
 	Counted        []float64
 	MissingPeriods []int32
+	ZeroPeriods    []int32
 	TenantID       uuid.UUID
 }
 
@@ -147,6 +162,7 @@ func (q *Queries) InsertPersonalScoreKpis(ctx context.Context, arg InsertPersona
 		arg.Achievements,
 		arg.Counted,
 		arg.MissingPeriods,
+		arg.ZeroPeriods,
 		arg.TenantID,
 	)
 	if err != nil {
@@ -194,9 +210,25 @@ func (q *Queries) InsertPersonalScoreProjects(ctx context.Context, arg InsertPer
 	return result.RowsAffected(), nil
 }
 
+const isOnlyScoreSetter = `-- name: IsOnlyScoreSetter :one
+SELECT is_only_score_setter(tenant_id, id)::boolean AS only_setter FROM users WHERE tenant_id = $1 AND id = $2
+`
+
+type IsOnlyScoreSetterParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+}
+
+func (q *Queries) IsOnlyScoreSetter(ctx context.Context, arg IsOnlyScoreSetterParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isOnlyScoreSetter, arg.TenantID, arg.UserID)
+	var only_setter bool
+	err := row.Scan(&only_setter)
+	return only_setter, err
+}
+
 const listLockedPersonalScores = `-- name: ListLockedPersonalScores :many
 SELECT s.id, s.user_id, s.kpi_average, s.project_points, s.calculated_score, s.final_score, s.adjustment_reason,
-       s.missing_periods, s.set_by, u.display_name AS set_by_name, s.set_at
+       s.missing_periods, s.set_by, u.display_name AS set_by_name, s.set_at, s.self_set
 FROM personal_scores s
 JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.set_by
 WHERE s.tenant_id = $1 AND s.year = $2::smallint AND s.user_id = ANY($3::uuid[])
@@ -221,6 +253,7 @@ type ListLockedPersonalScoresRow struct {
 	SetBy            uuid.UUID
 	SetByName        string
 	SetAt            pgtype.Timestamptz
+	SelfSet          bool
 }
 
 func (q *Queries) ListLockedPersonalScores(ctx context.Context, arg ListLockedPersonalScoresParams) ([]ListLockedPersonalScoresRow, error) {
@@ -244,6 +277,7 @@ func (q *Queries) ListLockedPersonalScores(ctx context.Context, arg ListLockedPe
 			&i.SetBy,
 			&i.SetByName,
 			&i.SetAt,
+			&i.SelfSet,
 		); err != nil {
 			return nil, err
 		}
@@ -307,10 +341,14 @@ func (q *Queries) ListPersonalScoreChecks(ctx context.Context, arg ListPersonalS
 }
 
 const listPersonalScoreKpis = `-- name: ListPersonalScoreKpis :many
-SELECT kpi_id, division_id, division_name, objective_name, name, achievement, counted, missing_periods
-FROM personal_score_kpis
-WHERE tenant_id = $1 AND score_id = $2
-ORDER BY division_name, objective_name, name, kpi_id
+SELECT sk.kpi_id, sk.division_id, sk.division_name, sk.objective_name, sk.name, sk.achievement, sk.counted,
+       sk.missing_periods, sk.zero_periods,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp
+             WHERE kp.tenant_id = sk.tenant_id AND kp.kpi_id = sk.kpi_id
+             ORDER BY kp.user_id)::uuid[] AS pic_ids
+FROM personal_score_kpis sk
+WHERE sk.tenant_id = $1 AND sk.score_id = $2
+ORDER BY sk.division_name, sk.objective_name, sk.name, sk.kpi_id
 `
 
 type ListPersonalScoreKpisParams struct {
@@ -327,6 +365,8 @@ type ListPersonalScoreKpisRow struct {
 	Achievement    pgtype.Float8
 	Counted        float64
 	MissingPeriods int32
+	ZeroPeriods    int32
+	PicIds         []uuid.UUID
 }
 
 func (q *Queries) ListPersonalScoreKpis(ctx context.Context, arg ListPersonalScoreKpisParams) ([]ListPersonalScoreKpisRow, error) {
@@ -347,6 +387,8 @@ func (q *Queries) ListPersonalScoreKpis(ctx context.Context, arg ListPersonalSco
 			&i.Achievement,
 			&i.Counted,
 			&i.MissingPeriods,
+			&i.ZeroPeriods,
+			&i.PicIds,
 		); err != nil {
 			return nil, err
 		}
@@ -374,6 +416,14 @@ WHERE u.tenant_id = $1
       JOIN kpi_pics kp ON kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id
       WHERE k.tenant_id = $1 AND k.division_id = $2 AND k.deleted_at IS NULL
         AND $4::boolean
+      UNION
+      SELECT fp.user_id
+      FROM kpis k
+      JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+          AND o.deleted_at IS NULL AND o.year = $3::smallint
+      JOIN kpi_former_pics fp ON fp.tenant_id = k.tenant_id AND fp.kpi_id = k.id
+      WHERE k.tenant_id = $1 AND k.division_id = $2 AND k.deleted_at IS NULL
+        AND NOT progress_kpi_monitoring(k.tracking_only, k.target::float8)
       UNION
       SELECT s.user_id
       FROM personal_scores s
@@ -474,6 +524,34 @@ func (q *Queries) ListPersonalScoreProjects(ctx context.Context, arg ListPersona
 	return items, nil
 }
 
+const lockScoreSetter = `-- name: LockScoreSetter :exec
+SELECT id FROM users WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE
+`
+
+type LockScoreSetterParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+}
+
+func (q *Queries) LockScoreSetter(ctx context.Context, arg LockScoreSetterParams) error {
+	_, err := q.db.Exec(ctx, lockScoreSetter, arg.TenantID, arg.UserID)
+	return err
+}
+
+const lockScoreSetters = `-- name: LockScoreSetters :exec
+SELECT lock_score_setters(tenant_id) FROM users WHERE tenant_id = $1 AND id = $2
+`
+
+type LockScoreSettersParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+}
+
+func (q *Queries) LockScoreSetters(ctx context.Context, arg LockScoreSettersParams) error {
+	_, err := q.db.Exec(ctx, lockScoreSetters, arg.TenantID, arg.UserID)
+	return err
+}
+
 const unlockPersonalScore = `-- name: UnlockPersonalScore :execrows
 UPDATE personal_scores
 SET unlocked_by = $1, unlocked_at = $2, unlock_reason = $3
@@ -547,7 +625,10 @@ SELECT k.id, k.name, k.unit, k.division_id, d.name AS division_name, k.objective
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp
              WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id
-             ORDER BY kp.user_id)::uuid[] AS pic_ids
+             ORDER BY kp.user_id)::uuid[] AS pic_ids,
+       ARRAY(SELECT fp.user_id FROM kpi_former_pics fp
+             WHERE fp.tenant_id = k.tenant_id AND fp.kpi_id = k.id
+             ORDER BY fp.user_id)::uuid[] AS former_pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
     AND o.deleted_at IS NULL AND o.year = $1::smallint
@@ -580,7 +661,10 @@ WHERE k.tenant_id = $2
   AND NOT ($4::uuid[] IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM kpi_pics kf
                            WHERE kf.tenant_id = k.tenant_id AND kf.kpi_id = k.id
-                             AND kf.user_id = ANY($4::uuid[])))
+                             AND kf.user_id = ANY($4::uuid[]))
+           AND NOT EXISTS (SELECT 1 FROM kpi_former_pics ff
+                           WHERE ff.tenant_id = k.tenant_id AND ff.kpi_id = k.id
+                             AND ff.user_id = ANY($4::uuid[])))
 ORDER BY d.name, o.name, o.id, k.position, k.id
 LIMIT $5
 `
@@ -618,6 +702,7 @@ type YearKpiResultsRow struct {
 	CheckinStarts []pgtype.Date
 	CheckinValues []float64
 	PicIds        []uuid.UUID
+	FormerPicIds  []uuid.UUID
 }
 
 func (q *Queries) YearKpiResults(ctx context.Context, arg YearKpiResultsParams) ([]YearKpiResultsRow, error) {
@@ -660,6 +745,7 @@ func (q *Queries) YearKpiResults(ctx context.Context, arg YearKpiResultsParams) 
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.PicIds,
+			&i.FormerPicIds,
 		); err != nil {
 			return nil, err
 		}
@@ -733,8 +819,10 @@ CROSS JOIN LATERAL (
                  FROM tasks t
                  JOIN task_assignees ta ON ta.tenant_id = t.tenant_id AND ta.task_id = t.id
                  WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
-                   AND task_counts_total(t.status, t.parent_task_id)
                    AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)
+                   AND NOT EXISTS (SELECT 1 FROM tasks pt
+                                   WHERE pt.tenant_id = t.tenant_id AND pt.id = t.parent_task_id
+                                     AND pt.status = 'rejected')
                  ORDER BY ta.user_id)::uuid[] AS ids
     OFFSET 0
 ) w

@@ -63,6 +63,14 @@ function Numbers({
           },
         ]
       : []),
+    ...(preview.zero_period_count > 0
+      ? [
+          {
+            label: t`Periods not filled, counted as 0%`,
+            value: format.number(preview.zero_period_count),
+          },
+        ]
+      : []),
   ];
   return (
     <dl className="divide-y rounded-lg border text-sm">

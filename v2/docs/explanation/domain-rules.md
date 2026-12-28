@@ -51,13 +51,32 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   muncul di sana sampai diselesaikan, tetapi nilai akhir sudah menghitungnya terlambat.
 - **Nilai akhir per orang** (`progress.PersonScore`, [0075](../decisions/0075-nilai-akhir-per-orang.md)): rata-rata
   capaian KPI dinilai yang PIC-nya orang itu, masing-masing 0 sampai 100%, + 5 per proyek tepat waktu, paling
-  banyak 20. Proyek dihitung bila orang itu PIC minimal satu task selesai di dalamnya. Selama tahun berjalan KPI yang
-  belum terukur tidak ikut; saat ditetapkan dan setelah 6 Januari KPI tanpa realisasi bernilai 0. Tanpa KPI dinilai,
-  nilainya kosong dan tidak bisa ditetapkan.
+  banyak 20. Proyek dihitung bila orang itu PIC minimal satu task atau sub-task selesai di dalamnya; yang menunggu
+  persetujuan, ditolak, atau berada di bawah task yang ditolak tidak dihitung. Progres dan hitungan lain tetap hanya
+  memakai task induk. Selama tahun berjalan KPI yang belum terukur tidak ikut; saat ditetapkan dan setelah 6 Januari
+  KPI tanpa realisasi bernilai 0. Tanpa KPI dinilai, nilainya kosong dan tidak bisa ditetapkan.
+- **Periode kosong di nilai orang** (`internal/personalscore/periods.go`): hanya untuk agregasi `average` dan
+  `latest`, dan hanya periode yang sudah ditutup untuk pengisian sejak KPI dipantau (`kpiperiod.TrackedFrom`).
+  - Yang bernilai 0 adalah sumbangan capaiannya, bukan realisasinya. Jadi periode kosong tidak pernah menaikkan
+    nilai, juga untuk KPI yang lebih kecil lebih baik atau yang punya nilai awal.
+  - `average`: capaian × periode terisi ÷ (periode terisi + periode kosong), lalu dibatasi 0 sampai 100%.
+  - `latest`: 0 bila periode terakhir kosong. Periode terbuka yang sudah diisi tetap menjadi nilai terakhir.
+  - Saat ditetapkan, semua periode kosong tahun itu dianggap sudah ditutup, sama seperti KPI tanpa realisasi.
+    Menetapkan sebelum realisasi Desember diisi berarti Desember bernilai 0; dialognya menyebut jumlah periodenya.
+  - Capaian di halaman KPI, grafik, dan nilai akhir divisi tidak berubah.
+- **PIC yang dikeluarkan dari divisi** (`org.ReleaseMember`): KPI yang PIC-nya orang itu saat dikeluarkan dicatat di
+  `kpi_former_pics` dan tetap dihitung di nilainya, di semua tahun, dengan realisasi terbaru. Di luar nilai ia bukan
+  PIC lagi. Ia tetap di daftar **Orang** divisi itu untuk tahun KPI-nya, dan supervisor divisi itu bisa membuka dan
+  memeriksa nilainya. Bila ia menjadi PIC lagi catatannya dihapus, jadi KPI tidak dihitung dua kali dan pergantian PIC
+  sesudahnya berlaku seperti biasa. Menonaktifkan user dan perubahan akses dari Ecopa tidak mengubah PIC.
 - **Menetapkan nilai** (`internal/personalscore`): mulai 1 Desember tahun itu. Klien mengirim sidik
   `if_set.calculation` dari angka yang dilihat; bila datanya sudah berubah jawabannya `409 personal_score_changed`.
   Nilai yang ditetapkan disimpan utuh dengan rinciannya, jadi perubahan data, PIC, atau keanggotaan sesudahnya tidak
-  mengubahnya. Membukanya memerlukan alasan. Tidak ada yang memeriksa, menetapkan, atau membuka nilainya sendiri.
+  mengubahnya. Membukanya memerlukan alasan. Tidak ada yang memeriksa atau membuka nilainya sendiri. Menetapkan nilai
+  sendiri hanya boleh bagi satu-satunya admin atau manager aktif di organisasi. Ini diperiksa di transaksi yang sama
+  setelah mengunci perubahan peran, diperiksa lagi oleh trigger database, dan ditandai `self_set` di halaman dan audit.
+- **Catatan supervisor** di nilai dibaca oleh orang itu sendiri (dengan nama dan tanggal), supervisor divisi itu,
+  manager, dan admin.
 - **Capaian per bulan** di Kinerja divisi (`internal/dashboard/months.go`): dihitung dari satu query realisasi. Nilai
   periode masuk di bulan akhir periodenya. Bulan terakhir yang terukur sama dengan capaian KPI halaman itu. Garis
   ekspektasi memuat KPI yang sama. KPI yang dihitung dari task tidak punya riwayat bulanan yang bisa dipercaya

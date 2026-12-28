@@ -334,6 +334,10 @@ msgstr "{others, plural, other {# lainnya}}"
 msgid "{partText} of {wholeText}"
 msgstr "{partText} dari {wholeText}"
 
+#: src/features/scores/components/score-page.tsx
+msgid "{periods} counted as 0%"
+msgstr "{periods} dihitung 0%"
+
 #: src/features/reviews/components/decision-announcement.tsx
 msgid "{remaining} remaining"
 msgstr "{remaining} tersisa"
@@ -409,8 +413,8 @@ msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, other {# kata}}"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "+5 per project on time with a finished task of the person, at most 20"
-msgstr "+5 per proyek tepat waktu yang memuat tugas selesai orang itu, paling banyak 20"
+msgid "+5 per project on time with a finished task or sub-task of the person, at most 20"
+msgstr "+5 per proyek tepat waktu yang memuat tugas atau sub-tugas selesai orang itu, paling banyak 20"
 
 #: src/features/collaboration/snooze/labels.ts
 msgid "1 day"
@@ -1351,6 +1355,10 @@ msgstr "Rata-rata"
 #: src/features/objectives/labels.ts
 msgid "Average of the periods, for example percentages or scores"
 msgstr "Rata-rata periode, misalnya persentase atau skor"
+
+#: src/features/objectives/components/reading-guide.tsx
+msgid "Averages and latest values: a period not filled counts as 0% once entry closes and in a set score"
+msgstr "Rata-rata dan nilai terakhir: periode yang belum diisi dihitung 0% setelah pengisian ditutup dan pada nilai yang ditetapkan"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "Averages and latest values: the full target"
@@ -4310,8 +4318,8 @@ msgid "KPIs of {name}, {count}"
 msgstr "KPI {name}, {count}"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "KPIs of every division count"
-msgstr "KPI dari semua divisi dihitung"
+msgid "KPIs of every division count, also after the person was removed from it"
+msgstr "KPI dari semua divisi dihitung, juga setelah orang itu dikeluarkan dari divisinya"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "KPIs without a value and monitoring KPIs are left out"
@@ -6068,6 +6076,11 @@ msgstr "Tugas terlambat, tenggat paling awal dulu"
 msgid "Overview"
 msgstr "Ringkasan"
 
+#: src/features/audit/field-labels.ts
+#: src/features/scores/components/score-page.tsx
+msgid "Own score"
+msgstr "Nilai sendiri"
+
 #: src/features/knowledge/canvas/bottom-bar.tsx
 msgid "Page {shown} of {pages}"
 msgstr "Halaman {shown} dari {pages}"
@@ -6198,10 +6211,18 @@ msgstr "Periode"
 msgid "Periods couldn’t be loaded"
 msgstr "Periode tidak bisa dimuat"
 
+#: src/features/audit/field-labels.ts
+msgid "Periods counted as 0%"
+msgstr "Periode dihitung 0%"
+
 #: src/features/scores/components/people-scores.tsx
 #: src/features/scores/components/score-page.tsx
 msgid "Periods not filled"
 msgstr "Belum diisi"
+
+#: src/features/scores/components/score-dialogs.tsx
+msgid "Periods not filled, counted as 0%"
+msgstr "Periode belum diisi, dihitung 0%"
 
 #: src/features/dashboard/components/workload-page.tsx
 #: src/features/objectives/components/add-member-dialog.tsx

@@ -296,8 +296,8 @@ func TestPersonalScoreAccess(t *testing.T) {
 	}
 	wantNumber(t, "other divisions average", rest.KpiAverage, pct(60))
 	wantNumber(t, "score for supervisor A", seenByA.Score, pct(70))
-	if len(seenByA.Checks) != 1 || len(psGet(t, h, cookies["supervisor B"], w.ann).Checks) != 0 || len(psGet(t, h, cookies["ann"], w.ann).Checks) != 0 {
-		t.Error("the note of supervisor A must reach supervisor A, not supervisor B or the person")
+	if len(seenByA.Checks) != 1 || len(psGet(t, h, cookies["supervisor B"], w.ann).Checks) != 0 || len(psGet(t, h, cookies["ann"], w.ann).Checks) != 1 {
+		t.Error("the note of supervisor A must reach supervisor A and the person, not supervisor B")
 	}
 
 	people := func(who string) map[uuid.UUID]gen.PersonalScoreRow {

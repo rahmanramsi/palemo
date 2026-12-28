@@ -7739,7 +7739,7 @@ paths:
       summary: Final scores of the people of a division (ADR 0075)
       description: |-
         One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
-        Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+        Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
         Rate limited in the `expensive` class.
       parameters:
         - $ref: "#/components/parameters/DashboardYear"
@@ -7776,9 +7776,10 @@ paths:
         - Dashboard
       summary: Final score of one person (ADR 0075)
       description: |-
-        Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
-        Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
-        Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+        Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+        KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+        Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+        Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
       parameters:
         - $ref: "#/components/parameters/DashboardYear"
       responses:
@@ -7812,7 +7813,7 @@ paths:
         - Dashboard
       summary: Mark a score as checked
       description: |-
-        A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+        A supervisor of `division_id`, for a member of that division or a removed member listed for that year; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
         Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -7864,9 +7865,9 @@ paths:
         - Dashboard
       summary: Set and lock a score
       description: |-
-        Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+        Manager or admin. The own score only while the caller is the only active admin or manager of the organization (`self_set`), otherwise 403 `own_score_forbidden`. Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
         `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
-        Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+        Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers, the reason and `self_set`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -17693,6 +17694,8 @@ components:
         - achievement
         - counted
         - missing_periods
+        - zero_periods
+        - can_open
       properties:
         id:
           type: string
@@ -17711,12 +17714,21 @@ components:
           description: "The real achievement of the KPI, not clamped. Null without an actual."
         counted:
           $ref: "#/components/schemas/AchievementPercent"
-          description: "What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out."
+          description: "What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out."
         missing_periods:
           type: integer
           format: int32
           minimum: 0
           maximum: 2147483647
+        zero_periods:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed."
+        can_open:
+          type: boolean
+          description: "Display hint: the caller may open the KPI. False for a person who left the division."
     PersonalScoreProject:
       type: object
       required:
@@ -17810,6 +17822,7 @@ components:
         - kpi_average
         - score
         - unfilled_kpi_count
+        - zero_period_count
       properties:
         calculation:
           type: string
@@ -17827,6 +17840,12 @@ components:
           minimum: 0
           maximum: 2147483647
           description: "KPIs without any actual that count as 0."
+        zero_period_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry."
     PersonalScorePermissions:
       type: object
       description: "Display hints; the server re-checks."
@@ -17855,6 +17874,7 @@ components:
         - adjustment_reason
         - set_by
         - set_at
+        - self_set
         - missing_periods
         - kpis
         - projects
@@ -17903,6 +17923,9 @@ components:
             - "null"
           format: date-time
           maxLength: 35
+        self_set:
+          type: boolean
+          description: "The person set this score as the only active admin or manager."
         missing_periods:
           type: integer
           format: int32

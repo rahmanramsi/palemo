@@ -37,11 +37,19 @@ export interface PersonalScoreKpi {
   division: DivisionRef;
   /** The real achievement of the KPI, not clamped. Null without an actual. */
   achievement: AchievementPercent | null;
-  /** What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out. */
+  /** What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out. */
   counted: AchievementPercent | null;
   /**
      * @minimum 0
      * @maximum 2147483647
      */
   missing_periods: number;
+  /**
+     * Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  zero_periods: number;
+  /** Display hint: the caller may open the KPI. False for a person who left the division. */
+  can_open: boolean;
 }

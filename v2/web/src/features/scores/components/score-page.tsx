@@ -194,7 +194,10 @@ function Decision({ score }: { score: PersonalScore }) {
   const format = useFormat();
   if (!score.set_by) return null;
   const facts = [
-    { label: t`Set by`, value: score.set_by.name },
+    {
+      label: t`Set by`,
+      value: score.self_set ? `${score.set_by.name} · ${t`Own score`}` : score.set_by.name,
+    },
     ...(score.adjustment_reason !== null
       ? [
           {
@@ -242,9 +245,13 @@ function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) 
   const severalDivisions = new Set(score.kpis.map((k) => k.division.id)).size > 1;
   const name = (k: PersonalScoreKpi) => (
     <span className="grid gap-0.5">
-      <KpiLink kpiId={k.id} className="font-medium">
-        {k.name}
-      </KpiLink>
+      {k.can_open ? (
+        <KpiLink kpiId={k.id} className="font-medium">
+          {k.name}
+        </KpiLink>
+      ) : (
+        <span className="font-medium [overflow-wrap:anywhere]">{k.name}</span>
+      )}
       <span className="text-xs text-muted-foreground">
         {severalDivisions ? `${k.objective_name} · ${k.division.name}` : k.objective_name}
       </span>
@@ -269,10 +276,33 @@ function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) 
     ) : (
       <span className="text-muted-foreground">–</span>
     );
+  const asZero = (k: PersonalScoreKpi) => {
+    if (k.zero_periods === 0) return null;
+    const periods = format.number(k.zero_periods);
+    const counted = format.percentExact(0);
+    return (
+      <span className="text-xs text-muted-foreground">
+        {k.zero_periods === k.missing_periods
+          ? t`Counted as ${counted}`
+          : t`${periods} counted as 0%`}
+      </span>
+    );
+  };
   const columns: DataTableColumn<PersonalScoreKpi>[] = [
     { id: "name", header: t`KPI`, rowHeader: true, minWidth: "12rem", cell: name },
     { id: "achievement", header: t`Achievement`, width: "11rem", grow: 20, cell: achievement },
-    { id: "missing", header: t`Periods not filled`, width: "9rem", grow: 14, cell: missing },
+    {
+      id: "missing",
+      header: t`Periods not filled`,
+      width: "9rem",
+      grow: 14,
+      cell: (k) => (
+        <span className="grid gap-0.5">
+          {missing(k)}
+          {asZero(k)}
+        </span>
+      ),
+    },
   ];
   const other = score.other_divisions;
   const otherAverage = other
@@ -297,8 +327,11 @@ function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) 
             <span className="flex flex-wrap justify-between gap-x-4 gap-y-1">
               {achievement(k)}
               {k.missing_periods > 0 ? (
-                <span className="text-muted-foreground">
-                  {t`Periods not filled`} {missing(k)}
+                <span className="grid gap-0.5 text-end">
+                  <span className="text-muted-foreground">
+                    {t`Periods not filled`} {missing(k)}
+                  </span>
+                  {asZero(k)}
                 </span>
               ) : null}
             </span>

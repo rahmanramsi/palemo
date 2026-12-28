@@ -58,13 +58,13 @@
   4. Manager membuka orang yang sama lewat Performance, membaca catatan, lalu "Set score".
   5. Muat ulang, lalu baca nilainya di daftar People.
   6. "Unlock score" dengan alasan, lalu "Adjust score" menjadi 91.5 dengan alasan; keluar.
-  7. Staff membuka "Score details" lagi.
+  7. Staff membuka "Score details" lagi dan membaca catatan supervisor.
 - **Kriteria berhasil:** nilai akhir = capaian KPI + poin proyek; KPI JRN tampil 80%; Staff dan Supervisor tidak
   punya aksi untuk menetapkan; manager melihat angka yang sama dengan Staff; dialog "Set score" menghitung KPI tanpa
-  realisasi sebagai 0% dan menyebut jumlahnya, dan nilai yang terkunci sama dengan "Calculated score" di dialog; setelah ditetapkan
+  realisasi dan periode kosong (rata-rata dan nilai terakhir) sebagai 0% dan menyebut jumlahnya, dan nilai yang terkunci sama dengan "Calculated score" di dialog; setelah ditetapkan
   tanggalnya tampil di halaman orang dan di daftar People, dan tetap setelah muat ulang; setelah dibuka nilainya
-  "Not set" lagi; nilai yang disesuaikan tampil 91.5% dengan alasannya, juga untuk Staff; Staff tidak melihat catatan
-  supervisor.
+  "Not set" lagi; nilai yang disesuaikan tampil 91.5% dengan alasannya, juga untuk Staff; Staff melihat catatan
+  supervisor tentang dirinya dengan nama dan tanggalnya.
 - **Data:** objective dan KPI JRN baru di Operations, tahun berjalan. Nilai baru bisa ditetapkan mulai 1 Desember
   ([0075](../decisions/0075-nilai-akhir-per-orang.md)), jadi spec dilewati di bulan lain. Nilai Dev Staff tahun
   berjalan terkunci setelah journey ini, sehingga database uji di-reset sebelum dijalankan lagi.

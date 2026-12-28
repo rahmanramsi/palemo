@@ -45,4 +45,10 @@ export interface PersonalScorePreview {
      * @maximum 2147483647
      */
   unfilled_kpi_count: number;
+  /**
+     * Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  zero_period_count: number;
 }

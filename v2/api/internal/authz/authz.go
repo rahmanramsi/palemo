@@ -141,6 +141,7 @@ type Resource struct {
 	SupervisorChange bool
 	TaskClosed       bool
 	SupervisedPerson bool
+	OnlyScoreSetter  bool
 }
 
 type Effect uint8
@@ -261,6 +262,9 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		}
 		return hide
 	case ActionPersonalScoreSet:
+		if (admin || manager) && r.OnlyScoreSetter && isSelf(p, r) {
+			return allow
+		}
 		return refuseOwnScore(p, r, admin || manager)
 	case ActionPlatformRead, ActionPlatformWrite:
 		if !p.PlatformAdmin {

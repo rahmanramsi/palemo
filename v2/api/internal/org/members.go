@@ -244,6 +244,13 @@ func (s *Service) DeleteDivisionMember(ctx context.Context, divisionID, userID u
 	})
 }
 
+func actorOf(ctx context.Context) *uuid.UUID {
+	if p, ok := authz.PrincipalFrom(ctx); ok {
+		return &p.UserID
+	}
+	return nil
+}
+
 type releaseEvent struct {
 	kind  string
 	field string
@@ -267,6 +274,9 @@ func ReleaseMember(ctx context.Context, tx pgx.Tx, tenantID, divisionID, userID 
 	}
 	reviewers, err := qq.ReleaseTaskReviewers(ctx, q.ReleaseTaskReviewersParams{TenantID: tenantID, DivisionID: divisionID, UserID: userID})
 	if err != nil {
+		return err
+	}
+	if _, err := qq.KeepFormerKpiPics(ctx, q.KeepFormerKpiPicsParams{RemovedBy: actorOf(ctx), TenantID: tenantID, DivisionID: divisionID, UserID: userID}); err != nil {
 		return err
 	}
 	kpiPrimary, err := qq.ReleaseKpiPrimaryPic(ctx, q.ReleaseKpiPrimaryPicParams{TenantID: tenantID, DivisionID: divisionID, UserID: userID})

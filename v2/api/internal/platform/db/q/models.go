@@ -328,6 +328,14 @@ type KpiCheckinFeedback struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type KpiFormerPic struct {
+	TenantID  uuid.UUID
+	KpiID     uuid.UUID
+	UserID    uuid.UUID
+	RemovedBy *uuid.UUID
+	RemovedAt pgtype.Timestamptz
+}
+
 type KpiPic struct {
 	TenantID  uuid.UUID
 	KpiID     uuid.UUID
@@ -450,6 +458,7 @@ type PersonalScore struct {
 	UnlockedBy       *uuid.UUID
 	UnlockedAt       pgtype.Timestamptz
 	UnlockReason     pgtype.Text
+	SelfSet          bool
 }
 
 type PersonalScoreCheck struct {
@@ -478,6 +487,7 @@ type PersonalScoreKpi struct {
 	Achievement    pgtype.Float8
 	Counted        float64
 	MissingPeriods int32
+	ZeroPeriods    int32
 }
 
 type PersonalScoreProject struct {

@@ -445,7 +445,7 @@ export const GetDashboardDivisionResponse = zod.object({
 
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. Admin and manager also see people who left the division but are still PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -531,9 +531,10 @@ export const ListDivisionPersonalScoresResponse = zod.object({
 })
 
 /**
- * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task, at most 20.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. The supervisor notes in `checks` are not returned to the person.
+ * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export const getPersonalScorePathUserIdMax = 36;
@@ -610,6 +611,9 @@ export const getPersonalScoreResponseKpisItemCountedMax = 1000000000000;
 export const getPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
 export const getPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
 
+export const getPersonalScoreResponseKpisItemZeroPeriodsMin = 0;
+export const getPersonalScoreResponseKpisItemZeroPeriodsMax = 2147483647;
+
 export const getPersonalScoreResponseKpisMax = 20000;
 
 export const getPersonalScoreResponseProjectsItemIdMax = 36;
@@ -669,6 +673,9 @@ export const getPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
 export const getPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
 export const getPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
 
+export const getPersonalScoreResponseIfSetOneZeroPeriodCountMin = 0;
+export const getPersonalScoreResponseIfSetOneZeroPeriodCountMax = 2147483647;
+
 export const getPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
 
 export const getPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
@@ -704,6 +711,7 @@ export const GetPersonalScoreResponse = zod.object({
 })).max(getPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "set_at": zod.iso.datetime({"offset":true}).max(getPersonalScoreResponseSetAtMax).nullable(),
+  "self_set": zod.boolean().describe('The person set this score as the only active admin or manager.'),
   "missing_periods": zod.int().min(getPersonalScoreResponseMissingPeriodsMin).max(getPersonalScoreResponseMissingPeriodsMax),
   "kpis": zod.array(zod.object({
   "id": zod.uuid().max(getPersonalScoreResponseKpisItemIdMax),
@@ -714,8 +722,10 @@ export const GetPersonalScoreResponse = zod.object({
   "name": zod.string().max(getPersonalScoreResponseKpisItemDivisionNameMax)
 }),
   "achievement": zod.number().min(getPersonalScoreResponseKpisItemAchievementMin).max(getPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
-  "counted": zod.number().min(getPersonalScoreResponseKpisItemCountedMin).max(getPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
-  "missing_periods": zod.int().min(getPersonalScoreResponseKpisItemMissingPeriodsMin).max(getPersonalScoreResponseKpisItemMissingPeriodsMax)
+  "counted": zod.number().min(getPersonalScoreResponseKpisItemCountedMin).max(getPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(getPersonalScoreResponseKpisItemMissingPeriodsMin).max(getPersonalScoreResponseKpisItemMissingPeriodsMax),
+  "zero_periods": zod.int().min(getPersonalScoreResponseKpisItemZeroPeriodsMin).max(getPersonalScoreResponseKpisItemZeroPeriodsMax).describe('Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.'),
+  "can_open": zod.boolean().describe('Display hint: the caller may open the KPI. False for a person who left the division.')
 })).max(getPersonalScoreResponseKpisMax),
   "projects": zod.array(zod.object({
   "id": zod.uuid().max(getPersonalScoreResponseProjectsItemIdMax),
@@ -757,7 +767,8 @@ export const GetPersonalScoreResponse = zod.object({
   "calculation": zod.string().min(getPersonalScoreResponseIfSetOneCalculationMin).max(getPersonalScoreResponseIfSetOneCalculationMax).regex(getPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
   "kpi_average": zod.number().min(getPersonalScoreResponseIfSetOneKpiAverageMin).max(getPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
   "score": zod.number().min(getPersonalScoreResponseIfSetOneScoreMin).max(getPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
-  "unfilled_kpi_count": zod.int().min(getPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(getPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+  "unfilled_kpi_count": zod.int().min(getPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(getPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.'),
+  "zero_period_count": zod.int().min(getPersonalScoreResponseIfSetOneZeroPeriodCountMin).max(getPersonalScoreResponseIfSetOneZeroPeriodCountMax).describe('Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.')
 }).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
   "permissions": zod.object({
   "can_unlock": zod.boolean(),
@@ -769,7 +780,7 @@ export const GetPersonalScoreResponse = zod.object({
 })
 
 /**
- * A supervisor of `division_id`, for a member of that division; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+ * A supervisor of `division_id`, for a member of that division or a removed member listed for that year; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
  * Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
  * @summary Mark a score as checked
  */
@@ -864,6 +875,9 @@ export const checkPersonalScoreResponseKpisItemCountedMax = 1000000000000;
 export const checkPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
 export const checkPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
 
+export const checkPersonalScoreResponseKpisItemZeroPeriodsMin = 0;
+export const checkPersonalScoreResponseKpisItemZeroPeriodsMax = 2147483647;
+
 export const checkPersonalScoreResponseKpisMax = 20000;
 
 export const checkPersonalScoreResponseProjectsItemIdMax = 36;
@@ -923,6 +937,9 @@ export const checkPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
 export const checkPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
 export const checkPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
 
+export const checkPersonalScoreResponseIfSetOneZeroPeriodCountMin = 0;
+export const checkPersonalScoreResponseIfSetOneZeroPeriodCountMax = 2147483647;
+
 export const checkPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
 
 export const checkPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
@@ -958,6 +975,7 @@ export const CheckPersonalScoreResponse = zod.object({
 })).max(checkPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "set_at": zod.iso.datetime({"offset":true}).max(checkPersonalScoreResponseSetAtMax).nullable(),
+  "self_set": zod.boolean().describe('The person set this score as the only active admin or manager.'),
   "missing_periods": zod.int().min(checkPersonalScoreResponseMissingPeriodsMin).max(checkPersonalScoreResponseMissingPeriodsMax),
   "kpis": zod.array(zod.object({
   "id": zod.uuid().max(checkPersonalScoreResponseKpisItemIdMax),
@@ -968,8 +986,10 @@ export const CheckPersonalScoreResponse = zod.object({
   "name": zod.string().max(checkPersonalScoreResponseKpisItemDivisionNameMax)
 }),
   "achievement": zod.number().min(checkPersonalScoreResponseKpisItemAchievementMin).max(checkPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
-  "counted": zod.number().min(checkPersonalScoreResponseKpisItemCountedMin).max(checkPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
-  "missing_periods": zod.int().min(checkPersonalScoreResponseKpisItemMissingPeriodsMin).max(checkPersonalScoreResponseKpisItemMissingPeriodsMax)
+  "counted": zod.number().min(checkPersonalScoreResponseKpisItemCountedMin).max(checkPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(checkPersonalScoreResponseKpisItemMissingPeriodsMin).max(checkPersonalScoreResponseKpisItemMissingPeriodsMax),
+  "zero_periods": zod.int().min(checkPersonalScoreResponseKpisItemZeroPeriodsMin).max(checkPersonalScoreResponseKpisItemZeroPeriodsMax).describe('Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.'),
+  "can_open": zod.boolean().describe('Display hint: the caller may open the KPI. False for a person who left the division.')
 })).max(checkPersonalScoreResponseKpisMax),
   "projects": zod.array(zod.object({
   "id": zod.uuid().max(checkPersonalScoreResponseProjectsItemIdMax),
@@ -1011,7 +1031,8 @@ export const CheckPersonalScoreResponse = zod.object({
   "calculation": zod.string().min(checkPersonalScoreResponseIfSetOneCalculationMin).max(checkPersonalScoreResponseIfSetOneCalculationMax).regex(checkPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
   "kpi_average": zod.number().min(checkPersonalScoreResponseIfSetOneKpiAverageMin).max(checkPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
   "score": zod.number().min(checkPersonalScoreResponseIfSetOneScoreMin).max(checkPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
-  "unfilled_kpi_count": zod.int().min(checkPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(checkPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+  "unfilled_kpi_count": zod.int().min(checkPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(checkPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.'),
+  "zero_period_count": zod.int().min(checkPersonalScoreResponseIfSetOneZeroPeriodCountMin).max(checkPersonalScoreResponseIfSetOneZeroPeriodCountMax).describe('Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.')
 }).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
   "permissions": zod.object({
   "can_unlock": zod.boolean(),
@@ -1023,9 +1044,9 @@ export const CheckPersonalScoreResponse = zod.object({
 })
 
 /**
- * Manager or admin, never the own score (403 `own_score_forbidden`). Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
+ * Manager or admin. The own score only while the caller is the only active admin or manager of the organization (`self_set`), otherwise 403 `own_score_forbidden`. Stores a permanent copy of the KPI rows, projects and numbers; later changes to them do not alter it. From December 1 of the year in the organization time zone (409 `personal_score_not_open` before).
  * `calculation` is `if_set.calculation` of the score the caller looked at; when the numbers changed since → 409 `personal_score_changed` and nothing is stored. 409 `personal_score_locked` when already set, 409 `personal_score_no_kpis` without scored KPIs. `final_score` adjusts the result and needs a `reason`.
- * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers and the reason.
+ * Requires `Idempotency-Key`. Audited as `personal_score.set` with the numbers, the reason and `self_set`.
  * @summary Set and lock a score
  */
 export const setPersonalScorePathUserIdMax = 36;
@@ -1126,6 +1147,9 @@ export const setPersonalScoreResponseKpisItemCountedMax = 1000000000000;
 export const setPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
 export const setPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
 
+export const setPersonalScoreResponseKpisItemZeroPeriodsMin = 0;
+export const setPersonalScoreResponseKpisItemZeroPeriodsMax = 2147483647;
+
 export const setPersonalScoreResponseKpisMax = 20000;
 
 export const setPersonalScoreResponseProjectsItemIdMax = 36;
@@ -1185,6 +1209,9 @@ export const setPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
 export const setPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
 export const setPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
 
+export const setPersonalScoreResponseIfSetOneZeroPeriodCountMin = 0;
+export const setPersonalScoreResponseIfSetOneZeroPeriodCountMax = 2147483647;
+
 export const setPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
 
 export const setPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
@@ -1220,6 +1247,7 @@ export const SetPersonalScoreResponse = zod.object({
 })).max(setPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "set_at": zod.iso.datetime({"offset":true}).max(setPersonalScoreResponseSetAtMax).nullable(),
+  "self_set": zod.boolean().describe('The person set this score as the only active admin or manager.'),
   "missing_periods": zod.int().min(setPersonalScoreResponseMissingPeriodsMin).max(setPersonalScoreResponseMissingPeriodsMax),
   "kpis": zod.array(zod.object({
   "id": zod.uuid().max(setPersonalScoreResponseKpisItemIdMax),
@@ -1230,8 +1258,10 @@ export const SetPersonalScoreResponse = zod.object({
   "name": zod.string().max(setPersonalScoreResponseKpisItemDivisionNameMax)
 }),
   "achievement": zod.number().min(setPersonalScoreResponseKpisItemAchievementMin).max(setPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
-  "counted": zod.number().min(setPersonalScoreResponseKpisItemCountedMin).max(setPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
-  "missing_periods": zod.int().min(setPersonalScoreResponseKpisItemMissingPeriodsMin).max(setPersonalScoreResponseKpisItemMissingPeriodsMax)
+  "counted": zod.number().min(setPersonalScoreResponseKpisItemCountedMin).max(setPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(setPersonalScoreResponseKpisItemMissingPeriodsMin).max(setPersonalScoreResponseKpisItemMissingPeriodsMax),
+  "zero_periods": zod.int().min(setPersonalScoreResponseKpisItemZeroPeriodsMin).max(setPersonalScoreResponseKpisItemZeroPeriodsMax).describe('Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.'),
+  "can_open": zod.boolean().describe('Display hint: the caller may open the KPI. False for a person who left the division.')
 })).max(setPersonalScoreResponseKpisMax),
   "projects": zod.array(zod.object({
   "id": zod.uuid().max(setPersonalScoreResponseProjectsItemIdMax),
@@ -1273,7 +1303,8 @@ export const SetPersonalScoreResponse = zod.object({
   "calculation": zod.string().min(setPersonalScoreResponseIfSetOneCalculationMin).max(setPersonalScoreResponseIfSetOneCalculationMax).regex(setPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
   "kpi_average": zod.number().min(setPersonalScoreResponseIfSetOneKpiAverageMin).max(setPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
   "score": zod.number().min(setPersonalScoreResponseIfSetOneScoreMin).max(setPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
-  "unfilled_kpi_count": zod.int().min(setPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(setPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+  "unfilled_kpi_count": zod.int().min(setPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(setPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.'),
+  "zero_period_count": zod.int().min(setPersonalScoreResponseIfSetOneZeroPeriodCountMin).max(setPersonalScoreResponseIfSetOneZeroPeriodCountMax).describe('Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.')
 }).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
   "permissions": zod.object({
   "can_unlock": zod.boolean(),
@@ -1378,6 +1409,9 @@ export const unlockPersonalScoreResponseKpisItemCountedMax = 1000000000000;
 export const unlockPersonalScoreResponseKpisItemMissingPeriodsMin = 0;
 export const unlockPersonalScoreResponseKpisItemMissingPeriodsMax = 2147483647;
 
+export const unlockPersonalScoreResponseKpisItemZeroPeriodsMin = 0;
+export const unlockPersonalScoreResponseKpisItemZeroPeriodsMax = 2147483647;
+
 export const unlockPersonalScoreResponseKpisMax = 20000;
 
 export const unlockPersonalScoreResponseProjectsItemIdMax = 36;
@@ -1437,6 +1471,9 @@ export const unlockPersonalScoreResponseIfSetOneScoreMax = 1000000000000;
 export const unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMin = 0;
 export const unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMax = 2147483647;
 
+export const unlockPersonalScoreResponseIfSetOneZeroPeriodCountMin = 0;
+export const unlockPersonalScoreResponseIfSetOneZeroPeriodCountMax = 2147483647;
+
 export const unlockPersonalScoreResponsePermissionsCheckDivisionsItemNameMax = 200;
 
 export const unlockPersonalScoreResponsePermissionsCheckDivisionsMax = 500;
@@ -1472,6 +1509,7 @@ export const UnlockPersonalScoreResponse = zod.object({
 })).max(unlockPersonalScoreResponseSetByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "set_at": zod.iso.datetime({"offset":true}).max(unlockPersonalScoreResponseSetAtMax).nullable(),
+  "self_set": zod.boolean().describe('The person set this score as the only active admin or manager.'),
   "missing_periods": zod.int().min(unlockPersonalScoreResponseMissingPeriodsMin).max(unlockPersonalScoreResponseMissingPeriodsMax),
   "kpis": zod.array(zod.object({
   "id": zod.uuid().max(unlockPersonalScoreResponseKpisItemIdMax),
@@ -1482,8 +1520,10 @@ export const UnlockPersonalScoreResponse = zod.object({
   "name": zod.string().max(unlockPersonalScoreResponseKpisItemDivisionNameMax)
 }),
   "achievement": zod.number().min(unlockPersonalScoreResponseKpisItemAchievementMin).max(unlockPersonalScoreResponseKpisItemAchievementMax).nullable().describe('The real achievement of the KPI, not clamped. Null without an actual.'),
-  "counted": zod.number().min(unlockPersonalScoreResponseKpisItemCountedMin).max(unlockPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement between 0 and 100, 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
-  "missing_periods": zod.int().min(unlockPersonalScoreResponseKpisItemMissingPeriodsMin).max(unlockPersonalScoreResponseKpisItemMissingPeriodsMax)
+  "counted": zod.number().min(unlockPersonalScoreResponseKpisItemCountedMin).max(unlockPersonalScoreResponseKpisItemCountedMax).nullable().describe('What the KPI contributes to the mean: the achievement with `zero_periods` applied, kept between 0 and 100; 0 for an unfilled KPI after the entry deadline or in a set score, null while it is left out.'),
+  "missing_periods": zod.int().min(unlockPersonalScoreResponseKpisItemMissingPeriodsMin).max(unlockPersonalScoreResponseKpisItemMissingPeriodsMax),
+  "zero_periods": zod.int().min(unlockPersonalScoreResponseKpisItemZeroPeriodsMin).max(unlockPersonalScoreResponseKpisItemZeroPeriodsMax).describe('Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.'),
+  "can_open": zod.boolean().describe('Display hint: the caller may open the KPI. False for a person who left the division.')
 })).max(unlockPersonalScoreResponseKpisMax),
   "projects": zod.array(zod.object({
   "id": zod.uuid().max(unlockPersonalScoreResponseProjectsItemIdMax),
@@ -1525,7 +1565,8 @@ export const UnlockPersonalScoreResponse = zod.object({
   "calculation": zod.string().min(unlockPersonalScoreResponseIfSetOneCalculationMin).max(unlockPersonalScoreResponseIfSetOneCalculationMax).regex(unlockPersonalScoreResponseIfSetOneCalculationRegExp).describe('Identifies the numbers shown; send it back with `setPersonalScore`.'),
   "kpi_average": zod.number().min(unlockPersonalScoreResponseIfSetOneKpiAverageMin).max(unlockPersonalScoreResponseIfSetOneKpiAverageMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
   "score": zod.number().min(unlockPersonalScoreResponseIfSetOneScoreMin).max(unlockPersonalScoreResponseIfSetOneScoreMax).nullable().describe('Percent (not clamped to 0..100). Aggregated values (objective, division, mission averages) are computed with each KPI capped at 120 (min(KPI achievement, 120)); a single KPI\'s own achievement is not capped. Null when nothing is measured yet.'),
-  "unfilled_kpi_count": zod.int().min(unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.')
+  "unfilled_kpi_count": zod.int().min(unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMin).max(unlockPersonalScoreResponseIfSetOneUnfilledKpiCountMax).describe('KPIs without any actual that count as 0.'),
+  "zero_period_count": zod.int().min(unlockPersonalScoreResponseIfSetOneZeroPeriodCountMin).max(unlockPersonalScoreResponseIfSetOneZeroPeriodCountMax).describe('Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.')
 }).describe('The numbers a set would store now.'),zod.null()]).describe('Present when the caller may set the score now; null otherwise.'),
   "permissions": zod.object({
   "can_unlock": zod.boolean(),

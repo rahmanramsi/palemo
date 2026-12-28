@@ -79,9 +79,10 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     locked = await readSetPreview(dialog);
     expect(locked.projects, "poin proyek sama dengan yang tampil").toBe(shown.projects);
     expect(Math.abs(locked.kpi + locked.projects - locked.final), "nilai dihitung = KPI + proyek").toBeLessThan(0.15);
-    expect(locked.final, "KPI tanpa realisasi bernilai 0, jadi nilai tidak naik").toBeLessThanOrEqual(shown.final);
+    expect(locked.final, "KPI tanpa realisasi dan periode kosong bernilai 0, jadi nilai tidak naik").toBeLessThanOrEqual(shown.final);
     const unfilled = dialog.getByText("KPIs without an actual, counted as 0%", { exact: true });
-    if (locked.final < shown.final) await expect(unfilled).toBeVisible();
+    const emptyPeriods = dialog.getByText("Periods not filled, counted as 0%", { exact: true });
+    if (locked.final < shown.final) await expect(unfilled.or(emptyPeriods).first()).toBeVisible();
     else await expect(unfilled).toHaveCount(0);
     await dialog.getByRole("button", { name: "Set score" }).click();
     await expect(dialog).toBeHidden();
@@ -122,12 +123,14 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
 
   await j.login("staff");
 
-  await j.step(7, `${PERSON} melihat nilai yang ditetapkan, tanggal, dan alasannya, tanpa catatan supervisor`, async () => {
+  await j.step(7, `${PERSON} melihat nilai yang ditetapkan, tanggal, dan alasannya, serta catatan supervisor tentang dirinya`, async () => {
     await openOwnScore();
     await expect(main.getByText(SET_ON)).toBeVisible();
     expect((await readScore(page)).final).toBe(91.5);
     await expect(main.getByText(adjustReason, { exact: true })).toBeVisible();
-    await expect(main.getByText(note, { exact: true })).toHaveCount(0);
+    const check = main.getByRole("region", { name: "Supervisor check" }).getByRole("listitem").filter({ hasText: note });
+    await expect(check).toContainText(DIVISION);
+    await expect(check).toContainText("Dev Supervisor");
     await expectNoActions();
   });
 

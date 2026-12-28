@@ -51,6 +51,14 @@ WHERE ta.tenant_id = @tenant_id
   AND ta.user_id = @user_id
 RETURNING ta.task_id;
 
+-- name: KeepFormerKpiPics :execrows
+INSERT INTO kpi_former_pics (tenant_id, kpi_id, user_id, removed_by)
+SELECT kp.tenant_id, kp.kpi_id, kp.user_id, sqlc.narg(removed_by)::uuid
+FROM kpi_pics kp
+JOIN kpis k ON k.tenant_id = kp.tenant_id AND k.id = kp.kpi_id
+WHERE kp.tenant_id = @tenant_id AND k.division_id = @division_id AND kp.user_id = @user_id
+ON CONFLICT (tenant_id, kpi_id, user_id) DO NOTHING;
+
 -- name: ReleaseKpiPrimaryPic :many
 UPDATE kpis k
 SET pic_id = (SELECT kp.user_id
