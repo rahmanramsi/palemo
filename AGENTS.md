@@ -2,25 +2,21 @@
 
 These instructions apply to the entire repository and must be followed by every AI agent and future development session.
 
-## Windows development server
+## Repository layout
 
-When working in the Windows/Laragon environment, start the API and frontend together by running the root script:
+The application is in the repository root: `api/` (Go), `web/` (React), `journeys/`, and `docs/`. Start it as described in `README.md`.
 
-```powershell
-.\Start-Dev.ps1
-```
-
-Do not start the two development servers with separate ad-hoc commands when this script is available.
+The previous Laravel application is only on the `main` branch, for reference. Do not build on it.
 
 ## Required context
 
 Before changing application code, read:
 
-1. `specs/00-vision-architecture.md`
+1. `ARCHITECTURE.md` and `CONTRIBUTING.md`
 2. `specs/05-security-performance-standards.md`
-3. The relevant module specification under `specs/modules/`
+3. The relevant decisions in `docs/decisions/`
 
-For REST endpoints, database changes, or tests, also follow the applicable NPMS skills and the conventions in `specs/02-api-specification.md` and `specs/03-tech-stack.md`.
+For REST endpoints, database changes, or tests, also follow `api/README.md`, `api/db/README.md`, and `journeys/README.md`. The other files in `specs/` describe the original product; where they differ, `docs/decisions/` applies.
 
 ## Non-negotiable rules
 
