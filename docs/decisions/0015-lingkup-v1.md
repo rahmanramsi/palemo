@@ -4,7 +4,7 @@ Status: Diterima
 
 ## Konteks
 
-Palemo v2 dibangun dari journey tiap role (lihat [0006](0006-penulisan-ulang-tanpa-migrasi.md)).
+Palemo dibangun dari journey tiap role (lihat [0006](0006-penulisan-ulang-tanpa-migrasi.md)).
 Fitur yang tidak dibutuhkan journey menambah biaya tanpa manfaat.
 
 ## Keputusan

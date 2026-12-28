@@ -16,7 +16,7 @@ Layar task punya kontrol saring yang berbeda di tiap tampilan:
   Papan punya filter label di toolbar papan.
 - Tidak ada filter "tanpa PIC", filter tenggat di papan, atau urutan daftar selain urutan bawaan.
 
-Pemilik produk menilai UI sudah terlalu penuh, jadi filter tambahan tidak boleh menambah kontrol
+UI sudah padat, jadi filter tambahan tidak boleh menambah kontrol
 tingkat pertama (lihat [Riset kejelasan](../../web/research/ux-clarity-principles.md), aturan K1, K2,
 dan T3). Peran Staff diprioritaskan: Pekerjaan saya dan detail project yang dilihat Staff.
 

@@ -1,7 +1,7 @@
 # Klien API dan build web
 
 Referensi ini memuat perilaku klien API, cache query, build produksi, dan toolchain aplikasi web
-Palemo v2 (`web`). Cara menjalankan aplikasi ada di [README web](../../web/README.md).
+Palemo (`web`). Cara menjalankan aplikasi ada di [README web](../../web/README.md).
 
 ## Variabel lingkungan
 

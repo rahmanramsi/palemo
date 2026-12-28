@@ -11,7 +11,7 @@ Halaman **Divisi** menampilkan objective dalam satu daftar yang dikelompokkan pe
 lipat. Struktur kerja divisi adalah **Visi** → **Misi** → **Objective** → KPI
 ([0016](0016-struktur-kerja-divisi-objective-kpi-task.md)).
 
-Pemilik produk meminta tampilan peta untuk struktur itu, di samping daftar yang sudah ada. Peta
+Peta menampilkan struktur itu, di samping daftar yang sudah ada. Peta
 memakai data dan dialog tambah yang sudah ada. Isolasi divisi
 ([0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)) dan otorisasi di backend tetap
 berlaku.
@@ -22,7 +22,7 @@ berlaku.
 
 - Halaman **Divisi** punya pilihan **Daftar** / **Peta**.
 - **Daftar** adalah daftar objective yang dikelompokkan per misi. Grup misi bisa dilipat dan dibuka,
-  dan state lipatnya disimpan per perangkat (tambahan prototipe #6).
+  dan state lipatnya disimpan per perangkat.
 
 ### Isi peta
 
@@ -45,7 +45,7 @@ berlaku.
 - Misi yang ditambahkan saat **Visi** terlipat membuka **Visi**. Menambah objective pindah ke halaman
   lain; saat kembali, peta terbuka dengan lipatan awal.
 - Setelah KPI ditambahkan dari peta, user kembali ke peta divisi dan tahun yang sama dengan
-  objective-nya terbuka dan KPI baru terlihat (keputusan pemilik, 2026-12-23). Ini berlaku sekali;
+  objective-nya terbuka dan KPI baru terlihat (2026-12-23). Ini berlaku sekali;
   setelah muat ulang atau Kembali, peta terbuka dengan lipatan awal.
 
 ### Menambah dari peta
@@ -66,8 +66,7 @@ berlaku.
 ### Halaman Divisi
 
 - Baris angka di bawah judul **Divisi** dihapus.
-- Aktivitas divisi tetap di drawer kanan (`?activity=`). Letak aktivitas di bawah daftar objective
-  seperti di prototipe tidak diikuti.
+- Aktivitas divisi tetap di drawer kanan (`?activity=`).
 
 ## Konsekuensi
 
@@ -83,4 +82,4 @@ berlaku.
 
 ## Alternatif yang ditolak
 
-- **State lipat simpul peta disimpan per perangkat**: dibuang pemilik.
+- **State lipat simpul peta disimpan per perangkat**: dibuang.

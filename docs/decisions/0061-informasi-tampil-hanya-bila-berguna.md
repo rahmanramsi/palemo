@@ -1,6 +1,6 @@
 # 0061. Informasi tampil hanya bila berguna
 
-Status: Diterima (keputusan pemilik, 2026-12-23), diganti sebagian oleh
+Status: Diterima (2026-12-23), diganti sebagian oleh
 [0063](0063-susunan-detail-task.md). Diterapkan di kode.
 
 Mengganti sebagian [0051](0051-blok-work-dan-kotak-masuk.md): baris Kotak masuk di panel Work tidak lagi
@@ -17,7 +17,7 @@ Pengguna jadi sulit melihat hal yang ingin ia ketahui atau kerjakan.
 - Keterangan yang sudah terlihat di layar yang sama tidak diulang.
 - Hal berikut selalu tampil: risiko, tenggat dan keterlambatan, review wajib, kunci dan alasannya, galat,
   penanggung jawab, divisi aktif, nama aksesibel, dan bukti audit.
-- Pengurangan ini juga disetujui:
+- Yang juga tidak ditampilkan:
   - waktu di baris Kotak masuk pada panel Work;
   - "Aktif" dan "Tanpa peran organisasi" di halaman Pengguna;
   - nama pengisi realisasi bila ia penanggung jawab KPI itu;

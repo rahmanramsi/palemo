@@ -1,12 +1,12 @@
-# Arsitektur Palemo v2
+# Arsitektur Palemo
 
-Dokumen ini memetakan kode Palemo v2: bagian mana melakukan apa, batas antar lapisan, dan aturan
+Dokumen ini memetakan kode Palemo: bagian mana melakukan apa, batas antar lapisan, dan aturan
 yang tidak boleh dilanggar. Isinya hanya hal yang jarang berubah. Nama file dan tipe disebut tanpa
 tautan; cari dengan pencarian simbol di editor.
 
 ## Gambaran umum
 
-Palemo v2 melayani banyak organisasi (tenant) dari satu instalasi. Setiap organisasi Ecopa
+Palemo melayani banyak organisasi (tenant) dari satu instalasi. Setiap organisasi Ecopa
 terhubung ke satu tenant Palemo, dan user masuk lewat Ecopa (OIDC).
 
 Satu biner Go (`api/`) menyajikan tiga hal dari satu origin:

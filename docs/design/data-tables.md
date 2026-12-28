@@ -11,7 +11,6 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
 | Cursor | API mengembalikan `{items, next_cursor, prev_cursor}` (null bila habis). `?cursor=` untuk dua arah, `?limit=` 10, 25, atau 50. Endpoint daftar tidak mengembalikan `total`. | [Standar API REST](../decisions/0017-standar-api-rest.md) | Aturan proyek |
 | Sort | Sort hanya di kolom yang punya indeks, karena cursor membutuhkan urutan stabil ditambah `id`. | — | Aturan proyek |
 
-
 ## State tabel di URL
 
 - Search params divalidasi Zod di route (`validateSearch`): `cursor`, `limit` (bawaan 25), `sort`,
@@ -27,9 +26,9 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
   dengan angka tabular di samping label, dan nama aksesibel yang menyebut jumlahnya.
 - Di Divisi › Objective, filter **Misi** dan **Terlambat** ada di satu tombol **Filter** (`FilterButton`) di
   semua lebar layar, dan pilihan **Tahun** ada di bar atas divisi.
-- Semua tombol **Filter** memakai satu ikon, `SlidersHorizontalIcon` ([temuan UI #11](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+- Semua tombol **Filter** memakai satu ikon, `SlidersHorizontalIcon`.
 - Pilihan di dalam tombol **Filter** punya label terlihat. Pemilih **Tahun** di bar halaman tanpa label
-  terlihat (`aria-label="Tahun"`), di Kinerja sama dengan di layar divisi ([temuan UI #13](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+  terlihat (`aria-label="Tahun"`), di Kinerja sama dengan di layar divisi.
 - Sumber: [TanStack Router search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) — V.
 
 ## Pagination cursor
@@ -56,7 +55,7 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
 | Jangan memakai pola APG grid. Grid hanya untuk data yang bisa diedit atau dinavigasi per sel; tabel Palemo memakai tautan dan tombol biasa. | [APG grid](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) | V |
 | Kolom yang bisa di-sort: `<button>` di dalam `th` (`SortableHeader`). `aria-sort` hanya di kolom yang sedang di-sort. Ikon arah `aria-hidden`. Penjelasan cara sort ditulis di caption. | [APG sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/) | V |
 | Baris membuka detail lewat tautan asli (TanStack Router `Link`) di sel identitas. Bila seluruh baris perlu bisa diklik, pakai pseudo-element `::after` pada tautan itu. Jangan meletakkan tombol di dalam tautan, dan jangan membuat `<tr onClick>` tanpa tautan. | Aturan HTML: konten interaktif tidak boleh bersarang. | P |
-| Aksi baris: satu `DropdownMenu` di kolom terakhir (`aria-label="Aksi untuk NAMA"`), di luar tautan. Bila aksinya hanya 1–2, boleh berupa tombol langsung. Pemicu ⋯ di header bernama "Lainnya", di baris "Aksi untuk ‹nama›" ([temuan UI #26](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). Dalam satu menu, semua item berikon atau tidak satu pun ([temuan UI #21](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). | [NN/g data tables](https://www.nngroup.com/articles/data-tables/) | V |
+| Aksi baris: satu `DropdownMenu` di kolom terakhir (`aria-label="Aksi untuk NAMA"`), di luar tautan. Bila aksinya hanya 1–2, boleh berupa tombol langsung. Pemicu ⋯ di header bernama "Lainnya", di baris "Aksi untuk ‹nama›". Dalam satu menu, semua item berikon atau tidak satu pun. | [NN/g data tables](https://www.nngroup.com/articles/data-tables/) | V |
 | Seleksi massal hanya bila ada aksi massal. Saat ini tidak ada; review diputuskan satu per satu. | NN/g data tables | V |
 | Header sticky (`sticky top-0` di dalam kontainer scroll). Kolom pertama sticky bila tabel scroll horizontal (`stickyFirstColumn`). Area yang scroll horizontal bisa difokus (WCAG 2.1.1). `scroll-padding` agar fokus tidak tertutup (WCAG 2.4.11). | NN/g mobile tables, NN/g data tables | V |
 | Angka rata kanan, Manrope `tabular-nums`. Teks rata kiri. Tanggal sesuai locale. | Lihat [Font dan angka](foundations.md#font-dan-angka). | P |

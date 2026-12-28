@@ -1,6 +1,5 @@
 # Komponen field dan picker
 
-
 Semua field tampil seragam dan tidak memakai picker bawaan browser. Aturan ini ditegakkan oleh
 primitif di `src/components/ui`, komponen bersama di `src/shared/pickers` dan `src/shared/forms`, dan
 penjaga ESLint.

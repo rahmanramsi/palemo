@@ -1,7 +1,7 @@
-# Multica dibandingkan dengan Palemo v2
+# Multica dibandingkan dengan Palemo
 
 Catatan ini merangkum cara Multica menangani workspace, peran, status issue, dan review. Isinya dipakai
-sebagai bahan keputusan untuk papan task, review, dan konteks divisi di Palemo v2.
+sebagai bahan keputusan untuk papan task, review, dan konteks divisi di Palemo.
 
 Sumber: repositori `multica-ai/multica`, commit `9e965dc` (16 Desember 2026), terutama dokumentasi di
 `apps/docs/content/docs/`. Multica adalah ruang kerja tim untuk agen coding (Claude Code, Codex, dan
@@ -59,7 +59,7 @@ paling dekat dengan divisi. Multica juga tidak menjadikan pemisahan internal seb
 
 ## Teknologi
 
-Backend Go dengan `chi`, `pgx/v5`, dan `gorilla/websocket` (`server/go.mod`). Ini mirip Palemo v2
+Backend Go dengan `chi`, `pgx/v5`, dan `gorilla/websocket` (`server/go.mod`). Ini mirip Palemo
 (net/http, pgx, SSE).
 
 ## Pelajaran untuk Palemo

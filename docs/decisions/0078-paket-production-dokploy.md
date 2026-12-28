@@ -4,7 +4,7 @@ Status: Diterima (2026-12-26). Uji di server sungguhan belum dilakukan.
 
 ## Konteks
 
-Palemo v2 dipasang di satu server milik sendiri lewat Dokploy, yang mengatur domain, HTTPS, dan Traefik. Kode editor
+Palemo dipasang di satu server milik sendiri lewat Dokploy, yang mengatur domain, HTTPS, dan Traefik. Kode editor
 dokumen ada di repo privat, sedangkan repo Palemo publik. Di luar development API menolak object store tanpa `https`.
 
 ## Keputusan

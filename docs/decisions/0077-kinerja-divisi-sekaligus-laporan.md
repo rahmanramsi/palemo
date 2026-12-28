@@ -1,6 +1,6 @@
 # 0077. Kinerja divisi sekaligus laporan akhir tahun
 
-Status: Diterima (keputusan pemilik, 2026-12-26). Diterapkan di kode.
+Status: Diterima (2026-12-26). Diterapkan di kode.
 
 ## Konteks
 

@@ -286,7 +286,7 @@ Timer aktif ada di bagian bawah rail, tepat di atas menu akun
   konten (lihat [Layout shift](foundations.md#layout-shift)).
 - **Ponsel**: rail ada di laci, jadi timer tampil saat laci dibuka lewat **Buka navigasi**.
 - Timer di rail berisi durasi (format di bawah) sebagai tautan ke task, dan tombol Stop. Nama task
-  menjadi bagian nama aksesibel tautan (dari prototipe yang disetujui pemilik).
+  menjadi bagian nama aksesibel tautan.
 - Durasi dihitung dari `started_at` milik server, bukan dari penghitung lokal. Tampilan diperbarui
   setiap detik dengan Manrope `tabular-nums`. Saat tab browser tidak terlihat, pembaruan berhenti
   dan dihitung ulang saat tab kembali.
@@ -377,7 +377,7 @@ Timer aktif ada di bagian bawah rail, tepat di atas menu akun
   kartu di kolom itu dan mengosongkan isian untuk kartu berikutnya, Esc menutup isian. Kartu baru
   ditaruh di urutan terakhir kolom.
 - **Buka kartu**: mengeklik kartu membuka halaman [Detail task](#detail-task)
-  ([0063](../decisions/0063-susunan-detail-task.md#tambahan-pemilik-2026-12-23)). Ctrl/Cmd+klik
+  ([0063](../decisions/0063-susunan-detail-task.md#tambahan)). Ctrl/Cmd+klik
   membukanya di tab baru; menyeret kartu tidak pernah membukanya.
   - Kode halaman dan data task dimuat lebih dulu saat kartu disorot, difokus, atau disentuh. Nomor dan
     judul dari kartu tampil selama sisanya dimuat.

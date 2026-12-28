@@ -66,7 +66,7 @@ menyetujui tanpa membaca. Label tombol konfirmasi menyebut hasilnya ("Tolak task
 [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) — V.
 
 Dialog konfirmasi di tabel berikut memakai satu komponen, `ConfirmDialog` dari
-`@/shared/overlays/confirm-dialog`, bukan `AlertDialog` mentah ([temuan UI #10](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+`@/shared/overlays/confirm-dialog`, bukan `AlertDialog` mentah.
 
 | Aksi | Pola |
 |---|---|
@@ -97,7 +97,6 @@ field selama paling lama 8 detik.
 Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`. Jangan menambah
 `sonner` atau `vaul`.
 
-
 ## Tooltip
 
 - Tooltip bukan satu-satunya tempat info penting. Tooltip tidak berfungsi di layar sentuh dan
@@ -112,7 +111,6 @@ Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`.
 
 - Aturan atau penjelasan yang perlu dibaca di layar sentuh memakai popover **?** yang bisa dibuka
   dengan tap dan keyboard (lihat [Penjelasan sistem bukan teks permanen](ui-writing.md#penjelasan-sistem-bukan-teks-permanen)).
-
 
 ## Gerak dan animasi
 

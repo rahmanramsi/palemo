@@ -12,7 +12,7 @@ Pola umum: sebutkan keadaannya, paling banyak satu kalimat pendek dan satu aksi
 
 ### Sebutkan keadaannya
 
-Keputusan pemilik: [0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md).
+Keputusan: [0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md).
 
 - **Lakukan**: fakta, lalu aksi singkat setelah titik tengah bila ada. Paling banyak satu kalimat.
 - **Jangan**: "dulu", akhiran "-nya", "sebentar lagi", atau penjelasan cara kerja sistem.

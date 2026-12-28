@@ -52,8 +52,8 @@ memakai layanan dari [0044](0044-lampiran-task-dan-layanan-berkas.md).
 
 ### Penyimpangan dari riset
 
-- **Bukti opsional di gelombang 3.** Pengaturan "bukti wajib" per KPI dan tanda "bukti kurang" dari
-  supervisor ada di gelombang 5.
+- **Bukti opsional.** Pengaturan "bukti wajib" per KPI dan tanda "bukti kurang" dari
+  supervisor dicatat di [0047](0047-digest-feedback-bukti-wajib-dan-pengikut.md).
 - **Batas unggah untuk periode baru** belum dikirim API karena `UploadLimits` hanya ada di respons
   daftar bukti sebuah check-in. Klien memakai salinan batas default (25 MiB dan allowlist yang sama)
   sampai check-in tersimpan. Server tetap memvalidasi setiap unggahan.

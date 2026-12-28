@@ -12,8 +12,7 @@ Staff perlu melampirkan foto dan dokumen hasil kerja ke task. Bukti realisasi KP
 di [riset kolaborasi task](../../web/research/task-collaboration.md) bagian A6 dan B9. Bagian
 **Penyimpangan dari riset** di bawah mencatat hal yang dibuat berbeda.
 
-Batas default berlaku selama pemilik produk belum menetapkan angka lain. Semuanya konfigurasi
-instance.
+Semua batas adalah konfigurasi instance dengan nilai default.
 
 ## Keputusan
 

@@ -1,6 +1,6 @@
 # Rencana API
 
-Halaman ini memuat rencana awal pembangunan API Palemo v2: arah, journey acuan, struktur kode dan
+Halaman ini memuat rencana awal pembangunan API Palemo: arah, journey acuan, struktur kode dan
 model data awal, fase, dan risiko. Keputusan yang sudah final dicatat sebagai ADR di
 [keputusan arsitektur](../decisions/README.md). Struktur kode yang berlaku ada di
 [Arsitektur](../../ARCHITECTURE.md), dan aturan domain ada di
@@ -8,7 +8,7 @@ model data awal, fase, dan risiko. Keputusan yang sudah final dicatat sebagai AD
 
 ## Arah
 
-- Palemo v2 adalah penulisan ulang tanpa migrasi; lihat
+- Lingkup awal ada di
   [0006](../decisions/0006-penulisan-ulang-tanpa-migrasi.md).
 - Struktur repo: `api` (Go) dan `web` (React).
 - Integrasi Ecopa (`specs/plans/ecopa-child-app-integration.md`) dirancang sejak fondasi: sesi di
@@ -23,13 +23,9 @@ v4.20.1, oapi-codegen v2.8.1, go-oidc v3.22.0, x/oauth2 v0.38.0, River v0.51.2, 
 v2.16.0. Versi yang dipin saat ini ada di
 [Kode yang dihasilkan dan toolchain API](../reference/api-codegen-and-toolchain.md).
 
-`specs/03-tech-stack.md` masih menyebut gin, gorm, asynq, dan Laravel. Spec itu perlu
-diperbarui sebelum v2 menjadi aplikasi utama.
-
 ## Journey acuan
 
-Daftar ini adalah draf awal tujuan per role yang menjadi acceptance criteria API. Tujuan per role
-masih perlu dikonfirmasi pemilik produk. Endpoint diturunkan dari journey, bukan dari aplikasi lama.
+Daftar ini adalah draf awal tujuan per role yang menjadi acceptance criteria API. Endpoint diturunkan dari journey.
 Katalog journey yang berlaku ada di [User journey](../journeys/README.md).
 
 ## Staff — menyelesaikan pekerjaan tepat waktu dan lolos review pertama
@@ -141,8 +137,7 @@ Template project (fase 2) sudah dihapus, dan timer (fase 4) disembunyikan di web
 
 - Tujuan per role masih draf dan perlu dikonfirmasi pengguna nyata.
 - Penilaian akhir tahun (KPI/objective) belum didesain; struktur kerja ([0016](../decisions/0016-struktur-kerja-divisi-objective-kpi-task.md)) disiapkan agar datanya tersedia.
-- Dua aplikasi berjalan berdampingan sementara; `AGENTS.md` dan spec masih menyebut Laravel dan
-  perlu diperbarui saat v2 menjadi aplikasi utama.
+
 - Standar Ecopa bisa berubah; cek ulang sumber kanonik sebelum fase 8.
 - Belum terverifikasi riset: kompatibilitas pgx/sqlc dengan `uuid.UUID` stdlib, penolakan field
   asing di strict-server oapi-codegen, efektivitas aturan `sqlc vet`, overhead RLS. Semuanya

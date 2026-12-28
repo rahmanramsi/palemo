@@ -1,6 +1,6 @@
 # 0060. Mengubah task langsung di Detail task dan memutuskan review di sana
 
-Status: Diterima (keputusan pemilik, 2026-12-23), diganti sebagian oleh
+Status: Diterima (2026-12-23), diganti sebagian oleh
 [0062](0062-perlu-review-hanya-di-task.md) dan [0063](0063-susunan-detail-task.md)
 
 Siapa yang boleh mengubah task diatur di [0059](0059-anggota-divisi-boleh-mengubah-task.md).
@@ -43,7 +43,7 @@ sehingga reviewer berpindah-pindah di antara keduanya.
 
 ## Rincian teknis
 
-Bagian ini mencatat pilihan implementasi, bukan keputusan pemilik. Perilaku layarnya ada di
+Bagian ini mencatat pilihan implementasi. Perilaku layarnya ada di
 [Pola layar: Detail task](../design/screen-patterns.md#detail-task).
 
 - **Versi**: setiap kontrol memakai versi task saat kontrol itu dibuka (`If-Match`). Bentrok pada

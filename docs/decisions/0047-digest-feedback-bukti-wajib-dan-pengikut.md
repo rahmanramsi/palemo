@@ -4,13 +4,12 @@ Status: Diterima
 
 ## Konteks
 
-Gelombang 1 sampai 4 kolaborasi task melayani Staff: komentar, mention, follow, notifikasi in-app
+Fitur kolaborasi task yang sudah ada melayani Staff: komentar, mention, follow, notifikasi in-app
 ([0042](0042-notifikasi-in-app.md), [0043](0043-komentar-follow-dan-mention-task.md)), lampiran
 ([0044](0044-lampiran-task-dan-layanan-berkas.md)), bukti realisasi KPI
 ([0045](0045-bukti-realisasi-kpi.md)), serta notifikasi tenggat dan tugas berulang
-([0046](0046-tenggat-dan-tugas-berulang.md)). Gelombang 5 di
-[riset kolaborasi task](../../web/research/task-collaboration.md) (bagian A4, A9, B11, dan
-gelombang 5) menambahkan kebutuhan atasan:
+([0046](0046-tenggat-dan-tugas-berulang.md)). Atasan punya kebutuhan lain ([riset kolaborasi task](../../web/research/task-collaboration.md),
+bagian A4, A9, dan B11):
 
 - digest tim in-app sekali sehari;
 - feedback tercatat pada realisasi KPI tanpa menolaknya;
@@ -114,10 +113,10 @@ Semua kebutuhan memakai mekanisme notifikasi yang sudah ada: outbox River `colla
   otomatis (pembuat, PIC, reviewer, pemberi komentar, yang di-mention) tidak menerimanya, supaya
   perilaku Staff tidak berubah dan Inbox tidak penuh oleh perpindahan kartu. Staff yang menekan
   **Follow** sendiri ikut menerimanya, karena ia memilih mengikuti.
-- **Manager tidak mengelola pengikut.** Brief gelombang menyebut PIC, supervisor, dan admin. Manager
+- **Manager tidak mengelola pengikut.** Hanya PIC, supervisor, dan admin. Manager
   tetap bisa mengikuti task sendiri.
 - **Endpoint tambahan.** Riset hanya menyebut `PUT …/followers/{user_id}` dan `POST …/feedback`.
-  Gelombang ini menambah `GET` dan `DELETE` pengikut, `GET` feedback, dan
+  Keputusan ini menambah `GET` dan `DELETE` pengikut, `GET` feedback, dan
   `POST /kpis/{kpi_id}/evidence-uploads`, karena bukti wajib perlu bisa disimpan bersama realisasi
   baru tanpa membuat realisasi kosong lebih dulu.
 - **Impor KPI tidak memeriksa bukti wajib.** Impor Excel mengisi realisasi massal tanpa bukti. Bukti

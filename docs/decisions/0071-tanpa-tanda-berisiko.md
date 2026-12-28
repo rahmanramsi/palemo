@@ -1,6 +1,6 @@
 # 0071. Tanpa tanda Berisiko
 
-Status: Diterima (keputusan pemilik, 2026-12-26). Diterapkan 2026-12-26 (migrasi `000090`).
+Status: Diterima (2026-12-26). Diterapkan 2026-12-26 (migrasi `000090`).
 
 Mengganti sebagian [0021](0021-satu-aturan-risiko-bawaan.md) (status `at_risk`),
 [0065](0065-halaman-divisi-berpusat-pada-misi.md) (jumlah berisiko di misi), dan
@@ -8,8 +8,7 @@ Mengganti sebagian [0021](0021-satu-aturan-risiko-bawaan.md) (status `at_risk`),
 
 ## Konteks
 
-Tanda **Berisiko** membandingkan capaian dengan bagian waktu yang sudah lewat. Pemilik produk tidak
-memahami artinya, dan objective bisa ditandai berisiko padahal KPI-nya tidak, karena pembandingnya berbeda.
+Tanda **Berisiko** membandingkan capaian dengan bagian waktu yang sudah lewat. Artinya sulit dipahami, dan objective bisa ditandai berisiko padahal KPI-nya tidak, karena pembandingnya berbeda.
 
 ## Keputusan
 
@@ -17,6 +16,6 @@ memahami artinya, dan objective bisa ditandai berisiko padahal KPI-nya tidak, ka
   dan API. Tidak ada kata pengganti.
 - **Terlambat** tetap: tanggal selesai atau akhir tahun sudah lewat dan target belum tercapai.
 - Capaian, nilai akhir, dan aturan isian KPI tidak berubah.
-- Tulisan **Sesuai rencana** dan kolom **Risiko** juga dihapus (keputusan pemilik, 2026-12-26; diterapkan
+- Tulisan **Sesuai rencana** dan kolom **Risiko** juga dihapus (2026-12-26; diterapkan
   2026-12-26 di web, tanpa perubahan API atau migrasi). Tanpa Berisiko, tulisan itu tampil di semua yang
   terukur, juga yang capaiannya rendah. Yang tersisa hanya tanda **Terlambat** di samping nama.

@@ -1,6 +1,6 @@
 # Konvensi database
 
-Referensi skema PostgreSQL Palemo v2: daftar migrasi, konvensi skema, idiom SQL, grant, Row-Level
+Referensi skema PostgreSQL Palemo: daftar migrasi, konvensi skema, idiom SQL, grant, Row-Level
 Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan model data ada di
 [struktur kerja](../decisions/0016-struktur-kerja-divisi-objective-kpi-task.md) dan
 [rencana API](../plans/api-plan.md#model-data-awal). Aturan query sqlc ada di

@@ -24,7 +24,7 @@ tidak dilanjutkan.
 Kartu cepat dari [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md) hanya ada di kolom
 Belum dikerjakan, Sedang dikerjakan, dan Selesai, dan task baru tidak bisa dibuat di kategori review.
 
-Pemilik produk memutuskan status dan aturan berikut untuk ruang Work, yang dibuktikan di prototipe.
+Ruang Work memakai status dan aturan berikut.
 Batasan yang tetap berlaku: isolasi tenant dan divisi
 ([0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)), otorisasi di backend, audit
 dengan aktor dari sesi, dan `Idempotency-Key` untuk aksi yang bisa diulang.
@@ -90,8 +90,7 @@ dengan aktor dari sesi, dan `Idempotency-Key` untuk aksi yang bisa diulang.
   ([0048](0048-papan-task-bebas-dan-review-tidak-menahan.md)).
 - Backlog dan Terhambat ikut penyebut.
 - Project tanpa task dalam cakupan, serta project atau KPI yang semua task-nya Ditolak (penyebut 0),
-  memakai tampilan kosong progres yang sudah ada di produksi, bukan 0%
-  ([keputusan koordinator G2 dan G3](../plans/implementasi-workspace-dan-work.md#keputusan-koordinator-bukan-keputusan-pemilik)).
+  memakai tampilan kosong progres, bukan 0%.
 - Hitungan task hanya memakai task induk; aturannya ada di
   [0055](0055-sub-task-menggantikan-checklist.md).
 
@@ -125,11 +124,10 @@ dengan aktor dari sesi, dan `Idempotency-Key` untuk aksi yang bisa diulang.
 - Definisi task terbuka dan penyebut progres tersebar di banyak query. Satu query yang tidak memakai
   definisi bersama membuat angka tidak konsisten antar layar; tes angka dashboard lintas layar yang
   menangkapnya.
-- Kontrak API berubah tanpa kompatibilitas, yang diizinkan selama v2 hanya untuk pengembangan:
+- Kontrak API berubah tanpa kompatibilitas, yang diizinkan selama aplikasi belum dipakai di production:
   `TaskStatus` mendapat dua nilai baru, `POST /tasks` menerima semua status, dan deskripsi progres
   diperbarui.
-- Bentuk implementasi menurut rencana
-  ([Rencana implementasi](../plans/implementasi-workspace-dan-work.md), langkah 6 dan 7): enum
+- Bentuk implementasi: enum
   `TaskStatus` mendapat `backlog` dan `blocked`; fungsi SQL `task_is_open(status)` dipakai semua query
   task terbuka; fungsi SQL penyebut progres berdampingan dengan `task_counts_done` dan dipakai semua
   query progres KPI, objective, misi, project, dan dashboard.

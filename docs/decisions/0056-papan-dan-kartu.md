@@ -12,7 +12,7 @@ Keputusan ini juga mengganti sebagian [0034](0034-papan-task-sebagai-tampilan-da
 kartu, dan tombol menu **Pindahkan ke…** di setiap kartu untuk keyboard dan sentuhan. Aturan seret,
 urutan, sheet `?task=`, dan Ctrl/Cmd-klik dari 0038, 0040, dan
 [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md) tetap berlaku, kecuali sheet `?task=`: sejak
-[0063](0063-susunan-detail-task.md#tambahan-pemilik-2026-12-23) kartu membuka halaman Detail task.
+[0063](0063-susunan-detail-task.md#tambahan) kartu membuka halaman Detail task.
 
 ## Konteks
 
@@ -21,9 +21,7 @@ baris filter, pengingat KPI, dan tombol buat task. Kolom menyusut mengikuti leba
 relatif membuka popover tanggal-jam lengkap saat di-hover.
 
 Ruang Work memberi Tugas panel di sebelah kiri dengan view bawaan
-([0051](0051-blok-work-dan-kotak-masuk.md)), sehingga pilihan "siapa" pindah ke panel. Pemilik
-produk menetapkan bentuk papan dan kartu setelah meninjau prototipe ruang Work. Tambahan prototipe
-yang tidak berasal dari v2 atau dari keputusan pemilik dibuang.
+([0051](0051-blok-work-dan-kotak-masuk.md)), sehingga pilihan "siapa" pindah ke panel. Papan dan kartu perlu bentuk yang mengikuti pembagian itu.
 
 ## Keputusan
 
@@ -59,8 +57,7 @@ yang tidak berasal dari v2 atau dari keputusan pemilik dibuang.
 - Urutan kartu dalam kolom dan pindah kolom cukup dengan seret. Kartu tidak punya tombol menu
   **Pindahkan ke…** ([0034](0034-papan-task-sebagai-tampilan-daftar-task.md)) maupun aksi pindah urutan
   lewat menu. Status tetap bisa diubah di Detail task.
-- Tanpa mouse, kartu tidak bisa diurutkan dalam kolom. Pemilik sudah diberi tahu hal ini dan tetap
-  memilih "cukup seret". Ini penyimpangan dari WCAG 2.2 SC 2.5.7 yang diterima pemilik.
+- Tanpa mouse, kartu tidak bisa diurutkan dalam kolom. Ini penyimpangan dari WCAG 2.2 SC 2.5.7 yang diterima.
 - Kartu yang di-hover disorot di papan Tugas. Papan proyek tidak menyorot kartu saat di-hover.
 
 ### Waktu relatif
@@ -71,7 +68,7 @@ yang tidak berasal dari v2 atau dari keputusan pemilik dibuang.
 ### Tugaskan
 
 - **Tugaskan** pada task tanpa PIC membuka daftar orang. Memilih satu orang langsung memasang orang
-  itu sebagai PIC, tanpa dialog perencanaan (tambahan prototipe #11).
+  itu sebagai PIC, tanpa dialog perencanaan.
 
 ## Konsekuensi
 
@@ -92,15 +89,15 @@ yang tidak berasal dari v2 atau dari keputusan pemilik dibuang.
   aktif; keduanya dicatat di [0051](0051-blok-work-dan-kotak-masuk.md). Field lain di **Filter**
   tetap seperti 0040.
 - Alternatif tanpa seret (WCAG 2.2 SC 2.5.7) untuk pindah kolom adalah ubah status di Detail task.
-  Urutan kartu dalam kolom tidak punya alternatif tanpa seret; penyimpangan ini diputuskan pemilik.
+  Urutan kartu dalam kolom tidak punya alternatif tanpa seret; penyimpangan ini diterima.
 - Kartu cepat di semua kolom, termasuk **Dalam review**, dicatat di
   [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md).
 
 ## Alternatif yang ditolak
 
-- **Menu ⋯ di header kolom** berisi **Tambah kartu** dan **Sembunyikan kolom**: dibuang pemilik.
+- **Menu ⋯ di header kolom** berisi **Tambah kartu** dan **Sembunyikan kolom**: dibuang.
   **Tambah kartu** sama dengan tombol **+**, dan kolom Ditolak cukup diatur lewat
   **Tampilkan Ditolak** di menu ⋯ bar.
-- **Tombol KPI yang langsung membuka isian realisasi**: dibuang pemilik.
+- **Tombol KPI yang langsung membuka isian realisasi**: dibuang.
 - **Ikuti dan Pengikut di menu ⋯ Detail task**, di samping baris pengikut yang sudah punya aksi yang
-  sama: dibuang pemilik.
+  sama: dibuang.

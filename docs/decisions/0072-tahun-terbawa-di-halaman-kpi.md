@@ -1,6 +1,6 @@
 # 0072. Tahun terbawa di halaman KPI
 
-Status: Diterima (keputusan pemilik, 2026-12-26). Sudah diterapkan di kode.
+Status: Diterima (2026-12-26). Sudah diterapkan di kode.
 
 ## Konteks
 

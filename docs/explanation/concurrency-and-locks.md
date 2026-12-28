@@ -80,13 +80,10 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Urungkan pindah project atau KPI ([aturannya](domain-rules.md#urungkan-pindah-proyek-atau-kpi))
   membaca baris audit terakhir di bawah lock task, lalu mengunci sub-task yang belum berubah
   (`SubtasksUnchangedSinceMove`, `FOR UPDATE`) sebelum memulihkan setelan review-nya.
-- Sub-task ([0055](../decisions/0055-sub-task-menggantikan-checklist.md), belum diterapkan): menurut
-  rencana, perubahan KPI atau project induk diteruskan ke semua sub-tasknya dalam transaksi yang sama,
+- Sub-task ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)): perubahan KPI atau project induk diteruskan ke semua sub-tasknya dalam transaksi yang sama,
   begitu juga arsip dan buka arsip induk. Menghapus induk melepas sub-task lewat FK komposit
-  `ON DELETE SET NULL`, dan trigger menjaga satu tingkat. Urutan lock antara induk dan sub-task
-  (termasuk saat sub-task dibuat dan saat induk dipasang atau dilepas) ditetapkan saat implementasi,
-  di [rencana, langkah 12](../plans/implementasi-workspace-dan-work.md#langkah-12-sub-task), lalu
-  dicatat di sini.
+  `ON DELETE SET NULL`, dan trigger menjaga satu tingkat. Pengurutan lock-nya ada di
+  `internal/tasks/subtasks.go`.
 
 ## Timer
 
@@ -111,9 +108,7 @@ Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur
   task dan menyisipkan notifikasi baru untuk task yang sama berjalan berurutan lewat lock per user dan
   task. Lock-nya advisory lock transaksi
   `pg_advisory_xact_lock(hashtextextended('task_snooze:' || user_id || ':' || task_id, 0))`, sama
-  dengan `TaskLockBoardRanks`, karena baris `task_snoozes` belum tentu ada
-  ([rencana, langkah 11](../plans/implementasi-workspace-dan-work.md#langkah-11-tunda); keputusan
-  koordinator G4).
+  dengan `TaskLockBoardRanks`, karena baris `task_snoozes` belum tentu ada.
 - Yang mengambil lock: `PUT`, `POST …/return`, dan `DELETE` `/me/snoozes/{task_id}`, job pembangun
   tunda, penyisipan notifikasi di `collab_notify`, dan pengingat tenggat (`collab_due_soon`) sebelum
   membaca status tunda.
@@ -127,14 +122,13 @@ Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur
 
 ## Pin
 
-- Pin ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), belum diterapkan): kunci unik
+- Pin ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)): kunci unik
   `(tenant_id, user_id, item_type, item_id)` membuat dua **Sematkan** bersamaan untuk item yang sama
   menghasilkan satu pin. Urutan memakai posisi pecahan, sehingga menyeret satu pin hanya mengubah
   baris pin itu; pin baru masuk ke bawah. Pin bersifat pribadi, jadi perubahan urutan hanya
   bersaing dengan sesi lain milik user yang sama. Selama diseret, data dari server tidak menimpa
-  urutan lokal. Cara menghitung posisi baru dan lock-nya ditetapkan saat implementasi, di
-  [rencana, langkah 9](../plans/implementasi-workspace-dan-work.md#langkah-9-disematkan), lalu
-  dicatat di sini.
+  urutan lokal. Perubahan pin satu user di satu divisi
+  diurutkan advisory lock `work_pins:` (`db/queries/pins.sql`).
 
 ## User dan admin
 
@@ -161,10 +155,10 @@ Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur
   sehingga hanya berbenturan dengan `FOR UPDATE` milik arsip dan pembatalan arsip (`LockDivision`).
 - Sisipan supervisor, anggota tim, dan orang objective mengambil `FOR SHARE` pada baris user,
   sehingga berurutan dengan perubahan role dan penonaktifan.
-- Pelepasan anggota ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md), belum diterapkan): mengeluarkan anggota dari divisi melepas
+- Pelepasan anggota ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)): mengeluarkan anggota dari divisi melepas
   keterlibatannya di divisi itu dalam satu transaksi: PIC task, PIC KPI, reviewer task, anggota tim,
   dan orang di objective atau project. Task yang kehilangan semua PIC menjadi tanpa PIC, dan review
-  `pending` dirute ulang dengan `reroute`. Menurut rencana, pelepasan memakai pernyataan berbasis
+  `pending` dirute ulang dengan `reroute`. Pelepasan memakai pernyataan berbasis
   himpunan, bukan per baris, dan harus selesai dalam batas `transaction_timeout` untuk 1.000
   keterlibatan.
 

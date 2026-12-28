@@ -1,8 +1,8 @@
-# Riset: benchmark UI/UX aplikasi manajemen kerja dan dokumen untuk Palemo v2
+# Riset: benchmark UI/UX aplikasi manajemen kerja dan dokumen untuk Palemo
 
 Status: riset, belum keputusan. Dibuat: 2026-12-15.
 
-Dokumen ini membandingkan rencana UI/UX Palemo v2 (`web/PLAN.md`, `web/UX-GUIDELINES.md`) dengan
+Dokumen ini membandingkan rencana UI/UX Palemo (`web/PLAN.md`, `web/UX-GUIDELINES.md`) dengan
 praktik di aplikasi yang banyak dipakai. Ada sepuluh topik, mulai dari penanggung jawab task sampai
 letak pengaturan tema. Tiap topik berisi tiga bagian:
 

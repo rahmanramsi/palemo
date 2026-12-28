@@ -11,7 +11,7 @@ Bagian yang diganti 0058: `POST /me/notifications/read-all` dihapus. **Tandai se
 Staff perlu tahu saat ditugaskan, di-mention, mendapat komentar di task yang diikuti, diminta
 me-review, atau menerima hasil review, tanpa membuka papan berkali-kali. Rinciannya ada di
 [riset kolaborasi task](../../web/research/task-collaboration.md) bagian B2 dan B6. Email dan push
-tidak termasuk gelombang ini.
+tidak termasuk keputusan ini.
 
 ## Keputusan
 

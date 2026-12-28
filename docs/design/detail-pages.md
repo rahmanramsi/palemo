@@ -48,7 +48,7 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 ### Isi utama dan panel metadata
 
 - **Lakukan**: isi utama satu kolom di tengah. Deskripsi objective ada di bawah judul, tanpa judul bagian, lalu daftar KPI
-  (keputusan pemilik, 2026-12-26). Di Detail project, deskripsi ada di bawah papan. Panel **Properti** 260 px di
+  (2026-12-26). Di Detail project, deskripsi ada di bawah papan. Panel **Properti** 260 px di
   kanan yang bisa ditutup. Properti kosong tidak tampil. Di Detail task, properti kosong ada di **Tambah
   properti** ([0063](../decisions/0063-susunan-detail-task.md)). Papan project memakai seluruh lebar isi (lihat
   [Papan task](screen-patterns.md#papan-task)).
@@ -98,7 +98,7 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
   [Tab yang tidak muat menjadi select atau bagian bertumpuk](navigation-pages-and-settings.md#tab-yang-tidak-muat-menjadi-select-atau-bagian-bertumpuk).
 - **Komponen**: kontrol segmen (Daftar/Papan, Daftar/Peta, Menunggu/Diputuskan
   di Antrean review, tab Kotak masuk) memakai satu komponen `ViewToggle`, dengan ikon dan hitungan
-  opsional ([temuan UI #4](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+  opsional.
 - **Jangan**: tab terpotong; tab sebagai navigasi ke halaman lain.
 - **Cek**: di 360 px dan 320 px, semua tab terlihat tanpa terpotong. Refresh di tab kedua tetap di
   tab itu.

@@ -21,7 +21,7 @@ lain. Akibatnya, papan task hanya bisa memindahkan kartu ke Belum dikerjakan, Se
 Dalam review, dan kolom Selesai hanya tercapai lewat keputusan reviewer. Urutan kartu di dalam kolom
 juga tidak tersimpan.
 
-Pemilik produk menyetujui pengelolaan task yang lebih longgar, seperti papan Trello: tim memindahkan
+Pengelolaan task dibuat lebih longgar, seperti papan Trello: tim memindahkan
 kartu dengan bebas, mengatur urutannya, dan memakai review hanya untuk pekerjaan yang memerlukannya.
 Batasan yang tetap berlaku: isolasi tenant, otorisasi di backend, audit dengan aktor dari sesi, dan
 idempotency untuk aksi yang bisa diulang.

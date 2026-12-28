@@ -17,7 +17,7 @@ masih kalah praktis dibanding papan kanban umum seperti Trello:
   seperti "Desain" dan "Uji".
 - Kartu selesai menumpuk di kolom Selesai.
 
-Pemilik produk meminta cara kerja papan yang mengikuti Trello, dengan komponen dan token Palemo,
+Cara kerja papan mengikuti Trello, dengan komponen dan token Palemo,
 bukan salinan visual Trello. Batasan yang tetap berlaku: isolasi tenant (RLS ENABLE dan FORCE),
 otorisasi di backend dengan aktor dari sesi, audit untuk setiap mutasi, idempotency untuk aksi yang
 bisa diulang, kontrak API yang hanya berubah secara aditif, dan pembacaan papan per kolom dengan

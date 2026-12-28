@@ -26,7 +26,7 @@ divisi hanya diisolasi oleh kode aplikasi:
   per user di `users.role`. Orang yang sama tidak bisa menjadi supervisor di satu divisi dan staff di
   divisi lain.
 
-Pemilik produk ingin divisi bekerja seperti workspace di multica: ruang kerja sendiri, keanggotaan
+Divisi perlu bekerja sebagai workspace: ruang kerja sendiri, keanggotaan
 sendiri, dan role per keanggotaan. Tenant tetap dibutuhkan di atasnya, karena satu organisasi Ecopa
 dipetakan ke satu tenant (`api/ECOPA.md`), Admin mengelola user dan setelan untuk seluruh organisasi,
 dan Manager membandingkan kinerja antardivisi.

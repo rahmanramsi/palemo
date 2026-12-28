@@ -1,6 +1,6 @@
 # 0006. Palemo v2 adalah penulisan ulang tanpa migrasi
 
-Status: Diterima. Letak aplikasi lama diganti oleh [0079](0079-v2-menjadi-aplikasi-utama.md)
+Status: Diterima. Letak kode diganti oleh [0079](0079-aplikasi-di-root-repo.md)
 
 ## Konteks
 
@@ -23,8 +23,5 @@ kompatibilitas akan membawa masalah yang sama ke aplikasi baru.
 
 ## Konsekuensi
 
-- Aplikasi lama (`backend/`, `web/`) tetap berjalan sampai v2 menggantikannya.
 - Aturan di `specs/05-security-performance-standards.md` tetap berlaku penuh untuk v2: isolasi
   tenant, otorisasi di backend, audit, idempotensi, batas input, dan pagination.
-- `AGENTS.md` dan spec di root repo masih menyebut Laravel dan perlu diperbarui saat v2 menjadi
-  aplikasi utama.

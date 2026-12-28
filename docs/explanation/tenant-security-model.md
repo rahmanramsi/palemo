@@ -1,6 +1,6 @@
 # Model keamanan tenant
 
-Palemo v2 melayani banyak organisasi dalam satu database. Setiap organisasi adalah satu tenant. Penjelasan
+Palemo melayani banyak organisasi dalam satu database. Setiap organisasi adalah satu tenant. Penjelasan
 ini menguraikan bagaimana API menjaga data tenant terpisah, dari mana identitas request berasal, dan apa
 yang dicatat audit dan log.
 

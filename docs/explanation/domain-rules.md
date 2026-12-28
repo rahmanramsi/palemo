@@ -1,6 +1,6 @@
 # Aturan domain
 
-Halaman ini menjelaskan aturan domain Palemo v2 yang tidak terlihat dari kontrak API: kapan KPI
+Halaman ini menjelaskan aturan domain Palemo yang tidak terlihat dari kontrak API: kapan KPI
 jatuh tempo, task mana yang dianggap terbuka, siapa yang bisa membaca draf knowledge, dan mengapa
 impor serta dokumen knowledge dibatasi.
 
@@ -253,7 +253,6 @@ Bagian ini mencatat aturan implementasi (migrasi `000043`).
   objective bernilai `false`. `board_rank` lama = `'0' || lpad(<nomor urut>, 12, '0') || 'V'` menurut
   `(position, created_at, id)` per tenant, sehingga task lama tampil sebelum task baru.
 
-
 ## Papan task bebas dan review
 
 Keputusan lengkapnya ada di [0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md),
@@ -311,7 +310,7 @@ Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`
 
 ## Task terbuka dan progres
 
-Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) dan [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Status, task terbuka, dan kartu cepat di semua kolom sudah diterapkan (migrasi `000061`: check status tujuh nilai, fungsi `task_is_open(status)`, dan index parsial `tasks_assignee_open_idx` serta `tasks_due_open_idx` yang memakai fungsi itu). Migrasi yang mengganti isi `task_is_open` wajib membuat ulang kedua index itu dalam migrasi yang sama. Progres dan hanya-task-induk belum diterapkan.
+Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) dan [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Status, task terbuka, dan kartu cepat di semua kolom sudah diterapkan (migrasi `000061`: check status tujuh nilai, fungsi `task_is_open(status)`, dan index parsial `tasks_assignee_open_idx` serta `tasks_due_open_idx` yang memakai fungsi itu). Migrasi yang mengganti isi `task_is_open` wajib membuat ulang kedua index itu dalam migrasi yang sama.
 
 - **Status**: Backlog, Belum dikerjakan (`todo`), Sedang dikerjakan (`in_progress`), Dalam review
   (`review`), Terhambat, Selesai (`done`), dan Ditolak (`rejected`), dengan urutan ini untuk kolom
@@ -322,18 +321,15 @@ Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-da
   `open` dan `overdue`, **Task terlambat**, **Beban kerja**, **Ringkasan tim**, notifikasi tenggat, dan
   Pekerjaan terbuka. Notifikasi tenggat dan angka terlambat **Ringkasan tim** juga memuat sub-task
   (lihat poin berikut).
-- **Sub-task dan tenggat**: pemilik memutuskan sub-task bertenggat mendapat pengingat tenggat seperti
+- **Sub-task dan tenggat**: sub-task bertenggat mendapat pengingat tenggat seperti
   task induk ([0055](../decisions/0055-sub-task-menggantikan-checklist.md#konsekuensi)): sub-task
   terbuka mendapat **Tenggat besok** dan **Tenggat hari ini** (`collab_due_soon`) ke PIC-nya, dan
   sub-task terbuka yang terlambat masuk angka terlambat **Ringkasan tim** (`collab_team_digest`,
   `collab_manager_digest`). Aturannya ada di satu fungsi SQL `IMMUTABLE` atas induk task,
   `task_in_due_scope(p_parent_task_id uuid)`, yang dipakai semua query pengingat tenggat dan ringkasan
-  harian; sejak migrasi `000074_subtask_due_reminders` isinya `true`. **Hitungan terlambat (menunggu
-  pemilik)**: filter `overdue` dan `due`, **Task terlambat**, **Beban kerja**, dan hitungan lain tidak
+  harian; sejak migrasi `000074_subtask_due_reminders` isinya `true`. **Hitungan terlambat**: filter `overdue` dan `due`, **Task terlambat**, **Beban kerja**, dan hitungan lain tidak
   memakai fungsi ini dan tetap hanya task induk. Sub-task tidak tampil di daftar mana pun selain
   daftar sub-task satu induk (`parent_id`), dan daftar itu menolak `overdue` dan `due` (`400`).
-  Memasukkan sub-task ke hitungan terlambat mengubah aturan daftar dan hitungan hanya task induk di
-  bawah, yang menunggu jawaban pemilik.
 - **Progres**: pembilang tetap `task_counts_done`. Task Ditolak tidak masuk pembilang maupun penyebut;
   Backlog dan Terhambat ikut penyebut. Aturan ini berlaku untuk progres KPI (`tasks_done_percent`),
   objective, misi, project, dan dashboard. Project tanpa task dalam cakupan, serta project atau KPI
@@ -344,7 +340,7 @@ Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-da
   kerja**, **Task terlambat**, **Ringkasan tim**) hanya memakai task tanpa induk. Sub-task tidak
   dihitung di mana pun, kecuali angka terlambat di notifikasi **Ringkasan tim** (poin **Sub-task dan
   tenggat**).
-- **Bentuk implementasi menurut rencana**: fungsi SQL `task_is_open(status)` untuk semua query task
+- **Implementasi**: fungsi SQL `task_is_open(status)` untuk semua query task
   terbuka dan fungsi SQL penyebut progres `task_counts_total(p_status text) RETURNS boolean`
   (`IMMUTABLE`, migrasi `000062_progress_denominator`) di samping `task_counts_done`; keduanya hanya menghitung
   task induk. Bila definisi berubah, ubah fungsinya lewat migrasi baru.
@@ -352,7 +348,7 @@ Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-da
 ## Sub-task
 
 Keputusan lengkapnya ada di [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Sub-task menggantikan checklist; checklist dihapus seluruhnya
-dan datanya tidak dimigrasikan. Aturan ini belum diterapkan di kode saat ditulis.
+dan datanya tidak dimigrasikan.
 
 - **Struktur**: task punya paling banyak satu induk, hanya satu tingkat. Task tidak boleh menjadi
   induk dirinya sendiri. Induk harus di divisi yang sama dan terbaca oleh pengubah; bila tidak,
@@ -365,8 +361,7 @@ dan datanya tidak dimigrasikan. Aturan ini belum diterapkan di kode saat ditulis
 - **Tampilan**: sub-task hanya tampil di bagian **Sub-tugas** induk, tidak di papan atau daftar panel
   Work. Progres induk = sub-task Selesai ÷ sub-task yang tidak Ditolak.
 - **Hitungan dan tenggat**: semua hitungan dan progres hanya memakai task induk; pengingat tenggat
-  dan filter `overdue` untuk sub-task menunggu pemilik, dengan aturan sementara di satu fungsi SQL
-  (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Sub-task tidak bisa disematkan
+  juga memuat sub-task (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Sub-task tidak bisa disematkan
   ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)).
 - **Status dan pindah**: status induk dan sub-task saling lepas. Memindahkan induk tidak memindahkan
   sub-task.
@@ -377,7 +372,7 @@ dan datanya tidak dimigrasikan. Aturan ini belum diterapkan di kode saat ditulis
   selesai tidak menahan project; syarat lain tetap berlaku.
 - **Bagian Sub-tugas**: sub-task yang diarsip tidak tampil di bagian **Sub-tugas** dan tidak dihitung
   di progres induk. Task yang diarsip tidak bisa dipilih sebagai induk (`422`). Detail sub-task
-  menautkan ke induknya (keputusan koordinator G3).
+  menautkan ke induknya.
 - **Notifikasi**: tidak ada notifikasi sub-task tambahan.
 - **Checklist**: tabel, endpoint, service, ringkasan di review,
   dan toast **Urungkan** hapus item checklist dihapus. Label audit lama tetap dikenali agar log
@@ -561,9 +556,7 @@ Bagian ini mencatat aturan implementasi (migrasi `000054`).
 
 ## Tunda dan berhenti ikuti
 
-Keputusan lengkapnya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) dan [0051](../decisions/0051-blok-work-dan-kotak-masuk.md); bentuk implementasinya di
-[rencana implementasi](../plans/implementasi-workspace-dan-work.md) langkah 11 dan 14. Aturan ini
-belum diterapkan di kode saat ditulis.
+Keputusan lengkapnya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) dan [0051](../decisions/0051-blok-work-dan-kotak-masuk.md).
 
 - **Pribadi**: tunda dan berhenti ikuti hanya mengubah Kotak masuk pemirsa dan tidak diaudit. Semua
   query menyaring tenant, `user_id` sesi, dan divisi lingkup; tunda atau notifikasi user lain dijawab

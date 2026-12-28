@@ -25,8 +25,7 @@ diganti.
 Struktur kerja di [0016](0016-struktur-kerja-divisi-objective-kpi-task.md) memecah task hanya lewat
 checklist.
 
-Pemilik produk memutuskan sub-task satu tingkat sebagai pengganti checklist, dan checklist dihapus
-seluruhnya. Perilakunya dibuktikan di prototipe ruang Work. V2 masih dev-only, jadi data checklist
+Sub-task satu tingkat menggantikan checklist, dan checklist dihapus seluruhnya. Aplikasi belum dipakai di production, jadi data checklist
 tidak dimigrasikan. Batasan yang tetap berlaku: isolasi tenant dan divisi
 ([0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)), otorisasi di backend, audit
 dengan aktor dari sesi, dan `Idempotency-Key` untuk create yang bisa diulang.
@@ -118,28 +117,26 @@ dengan aktor dari sesi, dan `Idempotency-Key` untuk create yang bisa diulang.
 - Jejak checklist lama di aktivitas task tidak tampil lagi. Label audit lama tetap dikenali agar log
   audit lama terbaca.
 - Capaian KPI bisa bergeser karena sub-task keluar dari hitungan.
-- Pengingat tenggat (keputusan pemilik): sub-task bertenggat yang masih terbuka mendapat **Tenggat
+- Pengingat tenggat: sub-task bertenggat yang masih terbuka mendapat **Tenggat
   besok** dan **Tenggat hari ini** ke PIC-nya, sama seperti task induk, dan masuk angka task terlambat
   di notifikasi **Ringkasan tim** (supervisor dan manager). Aturan ini ada di fungsi SQL
   `task_in_due_scope`, yang dipakai semua query pengingat tenggat dan ringkasan harian; migrasi
   `000074_subtask_due_reminders` mengganti isinya menjadi `true`, dan down mengembalikan aturan hanya
   task induk.
-- Hitungan dan filter terlambat (menunggu pemilik): daftar task, filter `overdue` dan `due`, **Task
+- Hitungan dan filter terlambat: daftar task, filter `overdue` dan `due`, **Task
   terlambat**, **Beban kerja**, dan hitungan lain tetap hanya memakai task induk. Daftar `parent_id`
-  tetap menolak `overdue` dan `due`. Apakah sub-task masuk hitungan terlambat belum diputuskan
-  pemilik. Akibatnya angka terlambat di **Ringkasan tim** bisa lebih besar dari isi halaman **Tugas
+  tetap menolak `overdue` dan `due`. Akibatnya angka terlambat di **Ringkasan tim** bisa lebih besar dari isi halaman **Tugas
   terlambat** yang dibukanya.
 - Setiap daftar task yang lupa menyaring sub-task memunculkan sub-task di papan atau panel. Tes
   memeriksa bahwa tidak ada daftar yang memunculkan sub-task.
 - Mengubah KPI atau project induk menyentuh semua sub-tasknya dalam satu transaksi.
 - Pengecualian arsip untuk sub-task harus dijaga agar task biasa tetap hanya bisa diarsip saat
   Selesai atau Ditolak.
-- Kontrak API berubah tanpa kompatibilitas, yang diizinkan selama v2 hanya untuk pengembangan:
+- Kontrak API berubah tanpa kompatibilitas, yang diizinkan selama aplikasi belum dipakai di production:
   endpoint checklist dihapus dan task mendapat induk.
 - Spesifikasi journey yang memakai checklist (J-S4, J-S6, J-V2, J-M5), peta layar, dan pedoman desain
   diperbarui tanpa menjalankan journeys.
-- Bentuk implementasi menurut rencana
-  ([Rencana implementasi](../plans/implementasi-workspace-dan-work.md), langkah 12 dan 13):
+- Bentuk implementasi:
   `tasks.parent_task_id` dengan FK komposit `(tenant_id, division_id, parent_task_id)`
   `ON DELETE SET NULL` dan index `(tenant_id, parent_task_id)`; trigger satu tingkat; `parent_task_id`
   di create dan update, `GET /tasks?parent_id=`, `Task.subtask_progress`, dan `TaskDetail.subtasks`;

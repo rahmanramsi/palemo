@@ -10,7 +10,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0003](0003-rollback-migrasi-000037.md) | Rollback migrasi 000037 tidak mengembalikan byte dokumen ke PostgreSQL | Diterima |
 | [0004](0004-mundurkan-created-at-kpi-salinan-uji.md) | Mundurkan `created_at` KPI pada salinan uji journey | Diterima |
 | [0005](0005-unit-test-web-hanya-logika-murni.md) | Unit test web hanya untuk logika murni | Diterima |
-| [0006](0006-penulisan-ulang-tanpa-migrasi.md) | Palemo v2 adalah penulisan ulang tanpa migrasi | Diterima, diganti sebagian oleh 0079 |
+| [0006](0006-penulisan-ulang-tanpa-migrasi.md) | Palemo adalah penulisan ulang tanpa migrasi | Diterima, diganti sebagian oleh 0079 |
 | [0007](0007-http-dengan-net-http-standar.md) | HTTP dengan `net/http` standar | Diterima |
 | [0008](0008-pgx-dan-sqlc.md) | Akses database dengan pgx dan sqlc | Diterima |
 | [0009](0009-rls-sebagai-lapis-kedua-isolasi-tenant.md) | Row-Level Security sebagai lapis kedua isolasi tenant | Diterima |
@@ -83,7 +83,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0076](0076-organisasi-di-urutan-pertama.md) | Organisasi di urutan pertama | Diterima |
 | [0077](0077-kinerja-divisi-sekaligus-laporan.md) | Kinerja divisi sekaligus laporan akhir tahun | Diterima |
 | [0078](0078-paket-production-dokploy.md) | Paket production untuk Dokploy | Diterima |
-| [0079](0079-v2-menjadi-aplikasi-utama.md) | Palemo v2 menjadi aplikasi utama di root repo | Diterima |
+| [0079](0079-aplikasi-di-root-repo.md) | Aplikasi berada di root repo | Diterima |
 
 ## Tambah keputusan
 

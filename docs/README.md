@@ -1,6 +1,6 @@
-# Dokumentasi Palemo v2
+# Dokumentasi Palemo
 
-Indeks ini mendaftar semua dokumen rinci Palemo v2, dikelompokkan menurut kebutuhan pembaca. Untuk
+Indeks ini mendaftar semua dokumen rinci Palemo, dikelompokkan menurut kebutuhan pembaca. Untuk
 menjalankan aplikasi, mulai dari [README](../README.md).
 
 ## Panduan langkah
@@ -67,4 +67,4 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 
 ## Log
 
-[Log](log/README.md) memuat log kerja, evaluasi, hasil journey terbaru, dan daftar cacat.
+[Log](log/README.md) memuat hasil pengukuran performa.

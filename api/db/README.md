@@ -1,6 +1,6 @@
-# Database Palemo v2
+# Database Palemo
 
-Palemo v2 memakai PostgreSQL 18 dengan database `palemo_v2`. Folder ini berisi migrasi skema dan
+Palemo memakai PostgreSQL 18 dengan database `palemo_v2`. Folder ini berisi migrasi skema dan
 query sqlc.
 
 ## Ringkasan
@@ -10,8 +10,7 @@ query sqlc.
 - Setiap tabel tenant dilindungi RLS yang dipaksa (`FORCE`), sehingga role owner pun tunduk
   pada isolasi tenant.
 - Aplikasi terhubung sebagai role non-owner `palemo_app` dan memasang tenant per transaksi.
-- Database lokal berjalan di port `55432`. Port `5432` adalah database aplikasi Laravel lama
-  dan tidak boleh dipakai.
+- Database lokal berjalan di port `55432`.
 
 ## Role
 

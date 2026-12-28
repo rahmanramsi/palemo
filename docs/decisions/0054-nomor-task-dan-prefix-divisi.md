@@ -9,7 +9,7 @@ Bagian yang diganti: template project bukan lagi jalur pembuatan task.
 Task hanya dikenali lewat judul dan UUID: route detail task memakai UUID, dan **Cari** di Tugas hanya
 mencocokkan judul ([0040](0040-halaman-tugas-papan-tim.md)).
 
-Pemilik produk ingin nomor task seperti multica, misalnya `KEU-123`. Sejak
+Task perlu nomor yang mudah disebut, misalnya `KEU-123`. Sejak
 [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md), setiap divisi adalah workspace
 dengan isi kerja sendiri, dan task tidak bisa dipindah ke divisi lain. Karena itu nomor dan prefix
 berlaku per divisi.
@@ -59,8 +59,7 @@ berlaku per divisi.
   divisi aktif. Tautan nomor dari divisi lain harus dibuka setelah berpindah divisi.
 - Penghitung mengunci baris divisi di setiap pembuatan task. Pembuatan massal (template project, impor
   KPI) memegang lock lebih lama.
-- Bentuk implementasi menurut rencana
-  ([Rencana implementasi](../plans/implementasi-workspace-dan-work.md), langkah 5):
+- Bentuk implementasi:
   - kolom `divisions.task_prefix` (`^[A-Z0-9]{1,10}$`, unik `(tenant_id, task_prefix)`),
     `divisions.task_counter` (`bigint NOT NULL DEFAULT 0`), dan `tasks.number` (`bigint NOT NULL`,
     unik `(tenant_id, division_id, number)`); task hanya menyimpan angka, dan prefix dibaca dari divisi
@@ -78,4 +77,4 @@ berlaku per divisi.
 
 ## Alternatif yang ditolak
 
-- **Pratinjau prefix di dialog Buat divisi**: dibuang pemilik. Prefix tampil setelah divisi dibuat.
+- **Pratinjau prefix di dialog Buat divisi**: dibuang. Prefix tampil setelah divisi dibuat.

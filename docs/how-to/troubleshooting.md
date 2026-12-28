@@ -1,6 +1,6 @@
 # Pemecahan masalah
 
-Panduan ini mendaftar masalah yang sering muncul saat menjalankan Palemo v2 secara lokal, beserta
+Panduan ini mendaftar masalah yang sering muncul saat menjalankan Palemo secara lokal, beserta
 penyebab dan cara memperbaikinya. Setiap masalah ditulis sebagai gejala yang terlihat.
 
 ## API dan database
@@ -111,7 +111,7 @@ Akibatnya, skrip tidak bisa mengarahkannya ke `palemo_v2_journeys`. Perbaiki nam
 
 ### Mode pool gagal dengan "journey pool belongs to another run"
 
-Thread lain memegang pool. Tunggu thread itu menjalankan `scripts/pool.sh down`.
+Proses lain memegang pool. Tunggu proses itu menjalankan `scripts/pool.sh down`.
 
 Bila `pid` di pesan sudah tidak berjalan dan API pool sudah mati, lock dianggap basi dan
 `scripts/pool.sh up` mengambilnya. `scripts/pool.sh down --force` hanya untuk pool yang ditinggalkan.

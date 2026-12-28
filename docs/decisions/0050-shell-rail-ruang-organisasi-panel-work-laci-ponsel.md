@@ -23,23 +23,18 @@ nav dengan sheet **Lainnya** di ponsel, icon rail di tablet, dan sidebar per rol
 Pedoman navigasi melarang bottom nav bersamaan dengan drawer dan melarang menu laci sebagai
 satu-satunya jalan ke area inti di ponsel.
 
-Pemilik produk ingin ruang Work seperti multica: panel di samping halaman kerja yang memuat bagian
+Ruang Work membutuhkan panel di samping halaman kerja yang memuat bagian
 Work divisi aktif. Sejak [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md), setiap
 request isi kerja menyasar satu divisi aktif, dan shell punya pemilih divisi aktif. Admin dan
 manager juga bekerja di tingkat organisasi (halaman admin, **Kinerja**, **Beban kerja**), yang tidak
 terikat satu divisi.
 
-Bentuk shell ini sudah dibuktikan di prototipe. Bagian panel Work (Disematkan, Kotak masuk, Tugas,
-Proyek) dicatat di ADR tersendiri; ADR ini hanya mencatat kerangka shell. Pemilik meninjau dan
-menyetujui layar prototipe, lalu meminta rincian shell diambil dari sana. Rincian itu ditandai "dari
-prototipe yang disetujui pemilik". Isi menu akun dan batas Halaman terbuka mengikuti produksi dan
-ditandai "dari produksi".
+Bagian panel Work (Disematkan, Kotak masuk, Tugas,
+Proyek) dicatat di ADR tersendiri; ADR ini hanya mencatat kerangka shell.
 
 ## Keputusan
 
 ### Lebar layar
-
-Dari prototipe yang disetujui pemilik:
 
 | Lebar | Shell |
 |---|---|
@@ -53,7 +48,7 @@ Rail dan panel tidak bisa diciutkan di desktop, dan tidak ada pintasan **Mod+B**
 
 - Di desktop dan tablet, shell terdiri atas rail ikon di kiri, lalu panel Work. Rail berisi pemilih
   divisi, ruang utama, timer, dan menu akun.
-- Dari prototipe yang disetujui pemilik:
+- Susunannya:
   - bagian atas rail adalah pemilih divisi. Di ruang Organisasi, tempat itu berisi ubin prefix divisi
     aktif yang membuka **Tugas** bila user punya Work di divisi itu, dan logo Palemo bila tidak;
   - item rail dikelompokkan menjadi grup utama, grup **Lainnya**, dan grup **Instalasi**, dipisah
@@ -62,7 +57,7 @@ Rail dan panel tidak bisa diciutkan di desktop, dan tidak ada pintasan **Mod+B**
   - shell tidak punya lonceng. Notifikasi hanya dibuka lewat **Kotak masuk**;
   - **Antrean review** di rail memakai badge angka review yang menunggu di divisi aktif: semua
     review itu bagi admin dan manager, dan hanya yang ditugaskan kepadanya bagi user lain.
-- Dari produksi (`web/src/app/shell/user-menu.tsx`), menu akun berisi:
+- Menu akun (`web/src/app/shell/user-menu.tsx`) berisi:
   - nama, email, dan role;
   - grup **Terakhir dibuka**, paling banyak 6 halaman, hanya bila strip **Halaman terbuka** mati atau
     di ponsel;
@@ -80,7 +75,7 @@ Rail dan panel tidak bisa diciutkan di desktop, dan tidak ada pintasan **Mod+B**
 
 ### Item rail per role
 
-Dari prototipe yang disetujui pemilik. User yang punya Work di divisi aktif tidak melihat **Proyek**
+User yang punya Work di divisi aktif tidak melihat **Proyek**
 di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ruang Work (**Tugas**,
 **Kotak masuk**, dan **Proyek**).
 
@@ -103,7 +98,7 @@ di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ru
 - Admin dan manager mendapat ikon tersendiri di rail untuk ruang Organisasi.
 - Ruang Organisasi tidak punya pemilih divisi. Panelnya berisi halaman admin, **Kinerja**, dan
   **Beban kerja**.
-- Isi panel, dari prototipe yang disetujui pemilik:
+- Isi panel:
   - admin: **Divisi**, **Pengaturan**, **Pengguna**, **Log audit**; lalu **Kinerja** dan **Beban
     kerja**; lalu grup **Instalasi** berisi **Integrasi Ecopa** bila admin juga admin platform;
   - manager: **Divisi**; lalu **Kinerja** dan **Beban kerja**.
@@ -116,8 +111,8 @@ di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ru
 
 - Panel Work bisa disembunyikan lewat tombol panel. Rail tetap tampil.
 - Panel awalnya tertutup. Setelah user membuka atau menutupnya, state itu diingat per
-  perangkat (tambahan prototipe #15).
-- Dari prototipe yang disetujui pemilik: tidak ada top bar. Tombol panel (**Tampilkan panel** atau
+  perangkat.
+- Tidak ada top bar. Tombol panel (**Tampilkan panel** atau
   **Sembunyikan panel**) ada di kiri header halaman, hanya di halaman yang punya panel.
 
 ### Ponsel
@@ -126,7 +121,7 @@ di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ru
   dihapus.
 - Tombol panel di kiri bar halaman membuka laci dari kiri. Laci berisi rail dan panel Work yang sama
   dengan desktop.
-- Dari prototipe yang disetujui pemilik:
+- Susunannya:
   - tombol panel (**Buka navigasi**) ada di kiri header halaman di setiap halaman;
   - laci berisi rail dan panel ruang yang sedang dibuka: panel Organisasi di ruang Organisasi, dan
     panel Work di setiap halaman lain bila user punya Work di divisi aktif, termasuk halaman yang di
@@ -135,12 +130,12 @@ di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ru
 
 ### Halaman terbuka
 
-Dari prototipe yang disetujui pemilik: strip **Halaman terbuka** berada di atas area konten, di kanan
+Strip **Halaman terbuka** berada di atas area konten, di kanan
 rail dan panel, dan tetap terlihat saat halaman di-scroll. Strip tampil mulai tablet dan tidak tampil
 di ponsel. Tidak ada tombol **Halaman terbuka** terpisah.
 
-Dari produksi: **Halaman terbuka** memuat paling banyak 8 tab (`TAB_LIMIT` di
-`web/src/app/workspace-tabs/model.ts`), bukan 12 seperti prototipe.
+**Halaman terbuka** memuat paling banyak 8 tab (`TAB_LIMIT` di
+`web/src/app/workspace-tabs/model.ts`).
 
 ### Divisi aktif
 
@@ -167,7 +162,7 @@ Dari produksi: **Halaman terbuka** memuat paling banyak 8 tab (`TAB_LIMIT` di
   breakpoint", dan larangan menu laci di ponsel. Di ponsel, laci menjadi satu-satunya jalan ke area
   inti.
 - Dokumen desain berikut masih memuat shell lama (bottom nav, sheet **Lainnya**, sidebar 248 px,
-  Mod+B, top bar) dan harus diperbarui di G1-S:
+  Mod+B, top bar) dan harus mengikuti shell ini:
   [Daftar periksa review](../design/review-checklist.md) (baris Shell dan navigasi, ring fokus),
   [Fondasi](../design/foundations.md) (breakpoint, label bottom nav, bar timer di atas bottom nav),
   [Pola layar](../design/screen-patterns.md) (letak timer di ponsel dan di kaki sidebar, dan letak
@@ -180,23 +175,21 @@ Dari produksi: **Halaman terbuka** memuat paling banyak 8 tab (`TAB_LIMIT` di
   lagi menentukan letak item **Tugas** di navigasi.
 - Lonceng dan angkanya dari [0042](0042-notifikasi-in-app.md) tidak ada di shell. Angka belum dibaca
   tampil di bagian **Kotak masuk** panel Work dan di item **Kotak masuk** rail.
-- Bentuk implementasi menurut rencana
-  ([Rencana implementasi](../plans/implementasi-workspace-dan-work.md), G1-S):
+- Bentuk implementasi:
   - `bottom-nav`, `more-sheet`, dan `top-bar` dihapus, dan `sidebar` diganti rail dan panel di
     `web/src/app/shell` dan `web/src/app/navigation.ts`;
   - rail juga memuat timer dan menu akun; isi menu akun tetap seperti `user-menu.tsx`;
   - item disembunyikan berdasarkan `/me`; API tetap memeriksa izin;
   - panel dirender sekali di layout, dan laci serta panel tidak memuat data sampai terlihat;
   - tepat satu item aktif, fokus pindah ke `<h1>` saat pindah route, dan laci punya focus trap dan Esc.
-- Pemilih divisi sementara di shell lama dari P0 pindah ke rail. Berpindah divisi tetap hanya mengubah
+- Pemilih divisi ada di rail. Berpindah divisi tetap hanya mengubah
   tampilan ([0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)).
 - Penghapusan Durasi proyek menurut rencana juga menyentuh komponen durasi di `features/dashboard` dan
   nilai `project-durations` di allowlist tab ruang kerja dan `origin`. `GET /project-types` tetap bila
   masih dipakai form proyek. Penghapusan dikerjakan setelah shell baru karena berbagi `navigation.ts`.
-- Perubahan navigasi mewajibkan build produksi di akhir gelombang, dan pemeriksaan di 360 px, tablet,
+- Perubahan navigasi mewajibkan build produksi di akhir pengerjaan, dan pemeriksaan di 360 px, tablet,
   dan 1280 px.
 
 ## Alternatif yang ditolak
 
-- **Ikon Organisasi dan ubin divisi di rail membuka halaman terakhir yang dikunjungi**: dibuang
-  pemilik. Ikon Organisasi selalu ke halaman pertama ruang itu.
+- **Ikon Organisasi dan ubin divisi di rail membuka halaman terakhir yang dikunjungi**: dibuang. Ikon Organisasi selalu ke halaman pertama ruang itu.

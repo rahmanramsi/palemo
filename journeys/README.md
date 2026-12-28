@@ -1,6 +1,6 @@
-# Journey Palemo v2 yang direkam (Playwright)
+# Journey Palemo yang direkam (Playwright)
 
-Uji Playwright yang menjalankan setiap user journey Palemo v2 seperti user sungguhan dan merekamnya
+Uji Playwright yang menjalankan setiap user journey Palemo seperti user sungguhan dan merekamnya
 (video, screenshot per langkah, trace). Katalog dan aturan ada di [User journey](../docs/journeys/README.md).
 
 ## Ringkasan
@@ -18,15 +18,14 @@ Uji Playwright yang menjalankan setiap user journey Palemo v2 seperti user sungg
 
 - Bun untuk memasang dependensi, dan Node untuk `npx playwright` serta `scripts/report.mjs`.
 - Chromium untuk Playwright 1.65.0 (`chromium-1254`): `npx playwright install chromium` bila belum ada.
-- Postgres Palemo v2 berjalan di container `palemo_v2_postgres` dengan database `palemo_v2` yang
+- Postgres Palemo berjalan di container `palemo_v2_postgres` dengan database `palemo_v2` yang
   sudah dimigrasi dan di-seed (lihat Mulai cepat di [README API](../api/README.md)).
 - File `api/.env`. Skrip membaca rahasia dari file itu saat berjalan dan tidak pernah mencetaknya.
 - `ffmpeg` untuk mengubah rekaman menjadi MP4 (default `/opt/homebrew/bin/ffmpeg`).
-- Object store Palemo v2 (container `palemo_v2_seaweedfs`) yang sama dengan dev. API uji memakai
+- Object store Palemo (container `palemo_v2_seaweedfs`) yang sama dengan dev. API uji memakai
   prefix kunci sendiri, sehingga dokumen yang dibuat journey tidak bercampur dengan objek dev.
 
-Lingkungan uji tidak boleh menyentuh database `palemo_v2` secara langsung, Postgres aplikasi lama di
-port 5432, API dev di port 8081, atau server dev Vite yang dipakai untuk pengembangan (port 5180).
+Lingkungan uji tidak boleh menyentuh database `palemo_v2` secara langsung, API dev di port 8081, atau server dev Vite yang dipakai untuk pengembangan (port 5180).
 
 ## Menjalankan journey
 

@@ -1,6 +1,6 @@
 # 0059. Anggota divisi boleh mengubah task di divisinya
 
-Status: Diterima (keputusan pemilik, 2026-12-23), diganti sebagian oleh
+Status: Diterima (2026-12-23), diganti sebagian oleh
 [0062](0062-perlu-review-hanya-di-task.md)
 
 Mengganti sebagian:
@@ -35,7 +35,7 @@ tidak bisa memperbaiki deskripsinya. Untuk pekerjaan sehari-hari aturan ini terl
   - menghapus task hanya oleh pembuat, supervisor divisi, manager, dan admin;
   - objective dan target KPI hanya diatur oleh supervisor divisi, manager, dan admin.
 
-### Tambahan pemilik, 2026-12-23
+### Tambahan
 
 - Tidak ada yang boleh menambahkan dirinya sendiri sebagai reviewer task. Orang lain harus memilihnya.
   Reviewer bawaan (supervisor, manager, admin) tidak terpengaruh.
@@ -65,7 +65,7 @@ tidak bisa memperbaiki deskripsinya. Untuk pekerjaan sehari-hari aturan ini terl
 
 ## Rincian teknis
 
-Bagian ini mencatat pilihan implementasi, bukan keputusan pemilik.
+Bagian ini mencatat pilihan implementasi.
 
 - **Aksi yang dilonggarkan**: `task.update` dan `task.set_reviewers` berlaku untuk setiap anggota divisi
   task, manager, dan admin. `task.move` dan `task.submit` juga, selama task belum Selesai atau Ditolak.

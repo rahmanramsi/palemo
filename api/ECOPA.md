@@ -1,4 +1,4 @@
-# Integrasi Ecopa untuk Palemo v2 (Go)
+# Integrasi Ecopa
 
 ## Status: Sudah diimplementasikan, sudah diuji dengan kode Ecopa asli di komputer lokal (2026-12-28, §22), belum dengan Ecopa staging atau produksi
 ## Dibuat: 2026-12-11. Dicocokkan ulang dengan standar dan kode Ecopa: 2026-12-26 (§21)
@@ -6,10 +6,7 @@
 Langkah operator untuk registrasi sungguhan ada di
 [Hubungkan Palemo ke Ecopa](../docs/how-to/connect-ecopa.md).
 
-Dokumen ini menggantikan `specs/plans/ecopa-child-app-integration.md` (rencana untuk aplikasi
-Laravel lama) **untuk v2**. File lama tidak diubah; bagian yang tidak berlaku lagi dicatat di §15.
-Keputusan arsitektur v2 ([ADR 0007–0017](../docs/decisions/README.md)) tetap berlaku kecuali penyimpangan yang dicatat
-eksplisit di §2.
+[Keputusan arsitektur 0007–0017](../docs/decisions/README.md) berlaku kecuali penyimpangan yang dicatat di §2.
 Kode K1–K9 di dokumen ini adalah nomor keputusan lama: K1 = ADR 0007, K2 = 0008, K2′ = 0009,
 K3 = 0010, K4 = 0011, K5 = 0012, K6 = 0013, K7 = 0014, K8 = 0015, dan K9 = 0016.
 
@@ -21,11 +18,11 @@ Repo private `OpenSynergic/app-management-portal`, dibaca lewat `gh api`.
 
 | Dokumen | Commit terakhir yang menyentuh | Catatan |
 |---|---|---|
-| `docs/CHILD_APP_INTEGRATION_STANDARD.md` (kanonik, 1081 baris) | `89c65a0207` (2026-12-10T01:29Z) | Sama dengan pin rencana lama |
+| `docs/CHILD_APP_INTEGRATION_STANDARD.md` (kanonik, 1081 baris) | `89c65a0207` (2026-12-10T01:29Z) | Acuan dokumen ini |
 | `docs/prompts/IMPLEMENT_ECOPA_CHILD_APP_INTEGRATION.md` (prompt resmi coding agent) | `89c65a0207` | Ditulis ulang di commit yang sama; isinya konsisten dengan standar |
 | `docs/CHILD_APP_REGISTRATION_GUIDE.md` (dirujuk standar) | `cf5c9a8b4b` (2026-08-30) | Tidak berubah |
 | `docs/INTEGRATION.md` (kontrak ringkas, dirujuk) | `6c0b438bca` (2026-08-31) | Tidak berubah |
-| `docs/CHILD_APP_ENTITY_OWNERSHIP_MIGRATION.md` (dirujuk) | — | Untuk konsumen lama yang memakai `entity.*`/`assignment.*`; v2 tidak pernah memakainya |
+| `docs/CHILD_APP_ENTITY_OWNERSHIP_MIGRATION.md` (dirujuk) | — | Untuk konsumen lama yang memakai `entity.*`/`assignment.*`; Palemo tidak pernah memakainya |
 
 **Perubahan sejak `89c65a0207`: tidak ada.** HEAD repo saat dicek adalah `193d2885a9`
 (2026-12-10T02:17Z), 3 commit di depan pin. Tidak satu pun menyentuh dokumen integrasi. Yang berubah
@@ -53,7 +50,7 @@ Sebelum registrasi sungguhan, cek ulang:
 `gh api "repos/OpenSynergic/app-management-portal/commits?path=docs/CHILD_APP_INTEGRATION_STANDARD.md&per_page=5"`.
 Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
 
-### Ringkasan fakta standar yang membentuk desain v2
+### Ringkasan fakta standar yang membentuk desain
 - Discovery Ecopa: `issuer` **bukan URL** (`"ecopa"`), `token_endpoint_auth_methods_supported: ["client_secret_post"]`,
   `backchannel_logout_supported: true`, `backchannel_logout_session_supported: false`. Ecopa tidak
   mengiklankan `code_challenge_methods_supported`.
@@ -70,9 +67,9 @@ Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
 
 ---
 
-## 2. Penyimpangan dari `PLAN.md` dan migrasi gelombang 1 (perlu diketahui subthread API)
+## 2. Penyimpangan dari keputusan arsitektur dan migrasi awal
 
-| # | Di PLAN / migrasi | Untuk Ecopa | Keputusan |
+| # | Di keputusan / migrasi | Untuk Ecopa | Keputusan |
 |---|---|---|---|
 | P1 | [0011](../docs/decisions/0011-sesi-di-server-tanpa-token-csrf.md) dan [0017](../docs/decisions/0017-standar-api-rest.md): "OIDC + PKCE" | Standar melarang mengarang PKCE; Ecopa tidak mengiklankannya | PKCE **otomatis**: aktif hanya kalau discovery mengiklankan `S256` di `code_challenge_methods_supported`. Untuk Ecopa hasilnya mati, untuk Keycloak lokal hidup (bisa dipaksa `off` agar meniru Ecopa). Pengganti proteksinya: state sekali pakai yang terikat cookie browser (§6) |
 | P2 | [0011](../docs/decisions/0011-sesi-di-server-tanpa-token-csrf.md): `oidc_sid` + index | Ecopa tidak mengirim `sid` | Kolom tetap ada (berguna untuk IdP lain dan Keycloak). Logout Ecopa selalu mencabut per `sub` |
@@ -83,10 +80,10 @@ Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
 | P7 | `audit_events.tenant_id NOT NULL` | Mutasi tingkat instance (registrasi, `api_token`, status integrasi) tidak punya tenant | Tabel baru `platform_audit_events` (append-only, tanpa RLS) |
 | P8 | `tenants`: runtime role tanpa INSERT ("provisioning bukan aksi runtime") | Wizard onboarding kasus 2 harus membuat tenant | Fungsi `SECURITY DEFINER` sempit `auth_provision_tenant_for_ecopa_org(...)` yang hanya membuat tenant + admin pertama untuk `organization.id` yang belum tertaut (§5) |
 | P9 | `audit_events` append-only (trigger `forbid_mutation`, termasuk owner) | Standar: retensi audit log per organisasi diatur Organization Owner (default 365, rentang 30–3650) | Fase 8 **tidak** memangkas audit (audit disimpan selamanya). Pengecualian standar hanya mengatur *siapa* yang memegang setelan retensi. Kalau retensi dibangun, pemegangnya role tenant `admin`, dan pemangkasan butuh fungsi owner khusus yang dikecualikan dari trigger. Dicatat di §14 |
-| P10 | K7: River "saat PDF/webhook keluar dibangun" | Rekonsiliasi #09 dan pembersihan tabel sementara butuh job terjadwal | River diperkenalkan di fase 8 (periodic job). Webhook masuk **tidak** di-queue, tetapi diproses sinkron dalam satu transaksi (§7) |
+| P10 | K7: River "saat PDF/webhook keluar dibangun" | Rekonsiliasi #09 dan pembersihan tabel sementara butuh job terjadwal | River dipakai (periodic job). Webhook masuk **tidak** di-queue, tetapi diproses sinkron dalam satu transaksi (§7) |
 
 Temuan dari kode go-oidc v3.22.0 (dibaca langsung: `oidc/verify.go`, `oidc/logout.go`, `oidc/jwks.go`
-pada tag `v3.22.0`). Celah-celah ini harus ditutup sendiri di lapisan v2:
+pada tag `v3.22.0`). Celah-celah ini harus ditutup sendiri:
 - `RemoteKeySet` **menerima JWT tanpa `kid`** (mencoba semua kunci). Standar mewajibkan `kid`, jadi
   header harus diparse dan `kid` kosong ditolak.
 - `RemoteKeySet` mengambil ulang JWKS **setiap kali** `kid` tidak dikenal. Satu-satunya pengaman
@@ -102,7 +99,7 @@ pada tag `v3.22.0`). Celah-celah ini harus ditutup sendiri di lapisan v2:
 
 ---
 
-## 3. Pemetaan kontrak #01–#09 ke v2
+## 3. Pemetaan kontrak #01–#09
 
 Paket baru (mengikuti [struktur kode awal](../docs/plans/api-plan.md#struktur-kode-awal)):
 
@@ -230,7 +227,7 @@ mengikuti standar):
    `200 {"status":"applied","code":"registration_rejected"}`.
 6. `registration_verification_secret` **tidak** dihapus saat callback pertama. Ia dikosongkan oleh
    job pembersihan 7 hari setelah `registration_status` final. Ini jauh di atas jendela retry
-   Ecopa (60+300+1800+7200+28800 detik ≈ 10,5 jam). Angka 7 hari adalah keputusan v2 (§14).
+   Ecopa (60+300+1800+7200+28800 detik ≈ 10,5 jam). Angka 7 hari adalah pilihan Palemo (§14).
 
 ---
 
@@ -260,7 +257,7 @@ Resolusi di callback, setelah token valid:
   - user lama yang belum punya `ecopa_sub` **tidak** dicocokkan lewat email secara otomatis.
     Admin menautkannya eksplisit (`PATCH /users/{id}` dengan `ecopa_sub`, hanya admin tenant,
     tercatat audit) atau membiarkan login Ecopa membuat baris baru.
-  v2 tidak memigrasi data lama, jadi kasus ini hanya untuk tenant yang dibuat di v2 sebelum Ecopa
+  Kasus ini hanya untuk tenant yang dibuat di Palemo sebelum Ecopa
   aktif.
 
 **Kasus 2 — tenant belum ada, user adalah Organization Owner (`app_role = "admin"` di organisasi itu).**
@@ -291,7 +288,7 @@ User tidak pernah bisa memilih atau melihat tenant organisasi lain. Satu session
 
 ---
 
-## 6. SSO (kontrak #05) — detail v2
+## 6. SSO (kontrak #05)
 
 `GET /auth/ecopa/redirect?return_to=/…`
 1. Kalau `integration_status ≠ on` → `/login?error=ecopa_disabled`.
@@ -351,7 +348,7 @@ ulang gagal, kunci lama tetap dipakai (sama seperti discovery), tetapi paling la
 umur cache habis; sesudah itu cache dibuang dan semua `kid` gagal tertutup sebagai "unavailable"
 (503, bisa di-retry) sampai fetch berhasil lagi.
 
-`POST /api/v1/auth/logout` (lokal) mencabut session saat ini. **Keputusan:** fase 8 tidak memanggil
+`POST /api/v1/auth/logout` (lokal) mencabut session saat ini. **Keputusan:** Palemo tidak memanggil
 `end_session_endpoint` Ecopa karena standar tidak mendefinisikan parameternya. `GET /api/v1/auth/config`
 mengembalikan `ecopa_logout_url` (nilai `end_session_endpoint`, kalau ada). Web boleh menawarkan
 "Keluar juga dari Ecopa" sebagai navigasi biasa.
@@ -471,7 +468,7 @@ memuat role). Ini jadi lapis kedua kalau pencabutan session terlewat.
      audit platform `ecopa.pending_onboarding_invalidated`.
    - Catat audit tenant `session.revoked_by_idp` per tenant terdampak.
    Commit, **lalu** `200 {"status":"logged_out"}`.
-4. Tidak ada "persistent login / remember-me" di v2. Satu-satunya penyimpanan session adalah tabel
+4. Tidak ada "persistent login / remember-me". Satu-satunya penyimpanan session adalah tabel
    `sessions` (tanpa Redis), jadi "revoke di storage driver yang benar-benar dipakai" terpenuhi.
 
 Jalur `user.disabled`/`user.deleted` (§7) tetap independen dari logout token. Jalur ini wajib
@@ -505,7 +502,7 @@ karena aplikasi unrestricted tanpa assignment tidak menerima fan-out logout (§1
 
 ---
 
-## 10. Migrasi tambahan (fase 8, setelah migrasi gelombang 1–4; nomor menyesuaikan)
+## 10. Migrasi tambahan
 
 Semua migrasi punya up + down dan dijalankan sebagai `palemo_owner`. Grant ke `palemo_app` minimal.
 
@@ -532,7 +529,7 @@ Semua migrasi punya up + down dan dijalankan sebagai `palemo_owner`. Grant ke `p
      `CREATE UNIQUE INDEX users_local_email_uq ON users (tenant_id, email) WHERE ecopa_sub IS NULL`
      dan `CREATE INDEX users_tenant_email_idx ON users (tenant_id, email)` (P5);
    - `CREATE INDEX users_ecopa_sub_idx ON users (ecopa_sub) WHERE ecopa_sub IS NOT NULL` (P6).
-   Index di tabel besar dibuat `CONCURRENTLY` di file terpisah (K3); di fase 8 tabel masih kecil.
+   Index di tabel besar dibuat `CONCURRENTLY` di file terpisah (K3).
 3. **`ecopa_webhook_receipts`** (instance-level, tanpa RLS):
    - kolom: `id uuid uuidv7()`, `event_id text UNIQUE CHECK 1..128`, `event text CHECK 1..100`,
      `delivery_id text CHECK 1..128`, `occurred_at timestamptz`, `tenant_id uuid NULL REFERENCES tenants`,
@@ -616,7 +613,7 @@ migrasi.
   - `oidc_logout_tokens` dengan `expires_at < now() - 1 hari`;
   - `ecopa_webhook_receipts` yang lebih tua dari 90 hari. Ini jauh di atas jendela retry 10,5 jam;
   - pengosongan `registration_verification_secret` 7 hari setelah status final (§4).
-  - session kedaluwarsa (kalau belum dibuat di fase 1).
+  - session kedaluwarsa.
 
 ---
 
@@ -656,7 +653,7 @@ tanpa cookie session kecuali `/auth/ecopa/*`:
 | GET | `/api/v1/auth/config` | `getAuthConfig` | publik | `{ecopa_enabled, dev_login_enabled, ecopa_logout_url}` |
 | GET | `/api/v1/auth/ecopa/onboarding` | `getEcopaOnboarding` | cookie onboarding | `{organization_name, can_create_workspace}`; 401 kalau tidak ada record |
 | POST | `/api/v1/auth/ecopa/onboarding/workspace` | `createEcopaWorkspace` | cookie onboarding + `Idempotency-Key` | `{name}` → 201 + `Location`; 403 (bukan owner/kasus 3), 409 (`already_linked`), 422 |
-| POST | `/api/v1/auth/logout` | `logout` | session | 204 (kalau belum ada di fase 1) |
+| POST | `/api/v1/auth/logout` | `logout` | session | 204 |
 | GET | `/api/v1/me` | (sudah ada) | session | **Tambah field** `platform_admin`, `ecopa_profile_url`, `identity_provider` (`ecopa`/`dev`) |
 | GET | `/api/v1/platform/ecopa` | `getEcopaIntegration` | session + platform_admin | Key non-secret + `has_*`; tanpa nilai secret |
 | PUT | `/api/v1/platform/ecopa/api-token` | `putEcopaApiToken` | platform_admin | `{api_token}` write-only → 204; panjang 16–512 |
@@ -672,7 +669,7 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 
 ---
 
-## 14. Keputusan yang diambil tanpa pemilik (pilihan yang paling mudah diubah)
+## 14. Pilihan implementasi yang mudah diubah
 
 | ID | Keputusan | Kenapa mudah diubah |
 |---|---|---|
@@ -690,7 +687,7 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 | E12 | `platform_audit_events` terpisah dari `audit_events` (P7) | Tabel baru, tanpa mengubah yang lama |
 | E13 | Rekonsiliasi tiap 6 jam + manual; pemeriksaan ulang per user kalau calon pencabutan > 20% atau daftar lebih dari satu halaman | Konstanta |
 | E14 | Kunci master dari env sebagai keyring dengan `key_id` | Rotasi didukung sejak awal |
-| E15 | Usulan slug `palemo` (dari rencana lama); final saat registrasi dan tidak diubah lagi | Belum dikirim ke Ecopa |
+| E15 | Usulan slug `palemo`; final saat registrasi dan tidak diubah lagi | Belum dikirim ke Ecopa |
 | E16 | Login dengan `app_access_status=revoked` lokal ditolak walaupun Ecopa menerbitkan code; pulih hanya lewat `restored` atau rekonsiliasi | Satu kondisi |
 | E17 | Tenant pra-Ecopa ditautkan lewat CLI; user lama ditautkan eksplisit oleh admin, tanpa pencocokan email | Bisa ditambah alat bantu kemudian |
 | E18 | `app.admin_bootstrap` dengan `occurred_at` > 60 hari lalu atau > 5 menit di masa depan → receipt `stale`, tanpa efek (§7, §17 no. 26) | Dua konstanta di `webhook/apply.go`; alternatif: jam logis per user |
@@ -700,34 +697,6 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 | E22 | `register --force-new` yang pasti ditolak Ecopa (401/409/422/429/503) atau tidak terhubung mengembalikan seluruh konfigurasi sebelumnya. Integrasi yang sudah jalan tidak mati karena percobaan yang gagal | `Snapshot`/`Restore` di `ecopa/config` |
 | E23 | Rekonsiliasi tidak mencabut Platform Owner yang tidak ada di daftar akses, karena Ecopa menerima mereka tanpa assignment. Pencabutan lewat `app.access.revoked`, `user.*`, dan logout token tetap berlaku. Organization Owner tidak dikecualikan (§21) | Satu kondisi di `reconcile.go` |
 | E24 | Kegagalan sebelum koneksi terbentuk dihitung "tidak ada yang terkirim", bukan "tidak diketahui" | Satu `Kind` di `ecopa/registration` |
-
----
-
-## 15. Bagian rencana lama (`specs/plans/ecopa-child-app-integration.md`) yang tidak berlaku untuk v2
-
-| Bagian lama | Status untuk v2 |
-|---|---|
-| "Kondisi sekarang" (tabel status Palemo lama, `notification_delivery_settings.ecopa_*`, `users.external_id`, webhook GitHub, `development-session`, cookie `npms_session`) | **Tidak berlaku.** v2 tidak memakai kode, skema, atau kontrak lama ([0006](../docs/decisions/0006-penulisan-ulang-tanpa-migrasi.md)) |
-| D1 `tenants.ecopa_organization_id` | Berlaku, sudah ada di migrasi 000001 |
-| D2 multi-organisasi sejak awal | Berlaku |
-| D3 role default `staff`, `admin_bootstrap` → `admin` | Berlaku, dilengkapi E6 |
-| D4 `platform_admin` untuk pengaturan instance | Berlaku (§12). "SMTP/notifikasi, queue" belum ada di v2 v1 |
-| D5 "login lokal / fallback hybrid", `development-session` | **Diganti** dengan dev login v2 (hanya env dev, fase 1) |
-| D6 pengecualian `tenant_id` untuk tabel config | Berlaku, juga untuk tabel instance lain di §10 |
-| D7 kredensial notifikasi Ecopa / `EcopaNotificationProvider` | **Tidak berlaku.** v2 v1 tidak punya integrasi notifikasi Ecopa |
-| "Spec yang harus diperbarui lebih dulu" (`auth-sso.md`, `ecopa-architecture-guidelines.md`, `01-domain-model.md`, `05-…`) | **Bukan prasyarat v2.** v2 mengikuti [keputusan arsitektur](../docs/decisions/README.md) dan dokumen ini. Pembaruan spec lama dilakukan saat v2 menjadi aplikasi utama ([rencana API](../docs/plans/api-plan.md#risiko)) |
-| Fase 0.1 sesi Laravel database/Redis + `user_sessions` | **Diganti** dengan tabel `sessions` v2 (K4), sudah ada di 000001 |
-| Fase 0.2 prasyarat otorisasi (`updateReview`, `updateTask`, Laravel Policy/Gate) | **Tidak berlaku.** Otorisasi v2 dibangun dari nol di `authz` (fase 1–3) |
-| Fase 0.3 nginx/PHP-FPM, pengecualian CSRF Laravel | **Diganti**: satu binary Go menyajikan semuanya; route root didaftarkan sebelum fallback SPA; endpoint server-ke-server di luar `CrossOriginProtection` (§3) |
-| Fase 1 data model (path `db/migrations/`, `external_id`, `ecopa_sso_states`, `ecopa_logout_tokens`) | **Diganti** dengan §10 (`ecopa_sub`, `oidc_login_states` dengan binding cookie, `oidc_logout_tokens` per `(issuer, jti)`) |
-| Fase 2 "halaman Settings untuk setup awal oleh admin lokal" | **Diganti** dengan CLI (E2) |
-| Fase 3 webhook | Berlaku secara substansi; dilengkapi multi-tenant per sub, event basi, dan pemrosesan sinkron (§7) |
-| Fase 4 SSO | Berlaku; ditambah binding cookie state dan detail go-oidc (§6, P3/P4) |
-| Fase 5 back-channel logout | Berlaku; ditambah pemeriksaan `iat`/`kid` sendiri (§2) |
-| Fase 6 retensi audit per tenant + job pembersihan | **Ditunda** (P9/E10) |
-| Fase 7 "Artisan command" rekonsiliasi | **Diganti** dengan worker River (§11) |
-| Strategi tes "Feature test per kontrak", harness `tmp/upgrade/` | **Diganti** dengan tes keamanan inti lean ([0019](../docs/decisions/0019-api-hanya-tes-keamanan-inti.md)) + IdP lokal (§16, §17) |
-| Pertanyaan terbuka 4 (notifikasi) dan 5 (`users.team_id` kosong) | **Tidak berlaku.** v2 tidak punya `team_id` di user; user tanpa divisi/tim tetap valid |
 
 ---
 
@@ -821,7 +790,7 @@ clients"; kutipan dicek 2026-12-11):
 - Docker: https://www.keycloak.org/getting-started/getting-started-docker
   (`docker run -p 127.0.0.1:8080:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin quay.io/keycloak/keycloak:26.8.2 start-dev`).
 
-Rencana pemakaian (diimplementasikan di fase 8; file baru, bukan mengubah `compose.yaml` yang ada):
+Rencana pemakaian (file terpisah dari `compose.yaml`):
 - `deploy/idp/compose.yaml` (Keycloak, port `127.0.0.1:8080`) + `deploy/idp/realm-palemo.json`
   (`--import-realm`). Isinya:
   - realm `palemo-dev`;
@@ -914,10 +883,10 @@ Semua dijalankan dengan Postgres nyata sebagai `palemo_app` dan fake Ecopa (§16
 25. User yang hilang dari daftar aktif → dicabut dan session-nya dicabut. Pagination diikuti. Error
     di tengah pagination → job gagal tanpa perubahan apa pun. Role lokal tidak berubah.
 
-**Tambahan evaluasi akhir (keputusan tanpa pemilik, E18/E19)**
+**Bootstrap basi dan umur kunci (E18/E19)**
 26. `app.admin_bootstrap` dengan `occurred_at` lebih tua dari 60 hari (bisa di-replay setelah receipt
     90 hari dihapus) atau lebih dari 5 menit di masa depan → 200, receipt `stale`, role tidak naik.
-    Batas ini sengaja lebih pendek dari retensi receipt; keputusan diambil tanpa pemilik (E18).
+    Batas ini sengaja lebih pendek dari retensi receipt (E18).
 27. Onboarding kasus 2 yang tertunda lalu `user.disabled`, `app.access.revoked`, `user.updated`
     (`platform_admin` berubah), atau back-channel logout untuk `sub` itu → baris pending ditutup
     (`POST …/onboarding/workspace` → 401); pending milik `sub` lain tetap.
@@ -967,7 +936,7 @@ Statusnya **"siap diuji dengan Ecopa", bukan "live"**. Yang dibutuhkan:
 9. Kontak operator Ecopa untuk kasus respons registrasi hilang (rekonsiliasi manual permintaan
    pending) dan replay `app.admin_bootstrap` bila perlu. Replay harus membawa `occurred_at` baru:
    bootstrap yang lebih tua dari 60 hari diabaikan sebagai `stale` (E18).
-10. Pertanyaan terbuka yang masih relevan dari rencana lama: siapa Platform Owner dan operator
+10. Yang perlu ditetapkan: siapa Platform Owner dan operator
     registrasi untuk Palemo; apakah Palemo langsung dibagikan ke banyak organisasi atau satu dulu.
 11. **PKCE dan umur code.** Minta Ecopa mengiklankan `code_challenge_methods_supported: ["S256"]` di
     discovery (mode PKCE `auto` langsung memakainya tanpa perubahan kode), dan konfirmasi bahwa
@@ -976,27 +945,9 @@ Statusnya **"siap diuji dengan Ecopa", bukan "live"**. Yang dibutuhkan:
 
 ---
 
-## 19. Urutan kerja fase 8 (selesai)
-
-1. Cek ulang standar (§1). Kalau berubah, perbarui dokumen ini dulu.
-2. Migrasi §10 + `secretbox` + `ecopa/config` + CLI `register/status/set-status/link-tenant/dev-configure`.
-3. River (`platform/jobs`) + job pembersihan.
-4. `oidcrp` (discovery, KeySet terbatas, verifier) + `/auth/ecopa/*` + onboarding 3 kasus.
-5. Webhook + handler event + pencabutan session.
-6. Back-channel logout.
-7. Endpoint `/api/v1/platform/ecopa/*` + rekonsiliasi.
-8. `ecopatest` + tes §17. Keycloak §16b + skenario manual.
-9. Pembaruan `openapi.yaml` (§13) dan gerbang verifikasi `EXECUTION.md`.
-
-Web (W9) butuh: tombol "Masuk dengan Ecopa" (`GET /api/v1/auth/config`), layar
-`/onboarding/workspace`, pesan `/login?error=<code>`, menu Platform (hanya kalau `platform_admin`),
-dan link profil Ecopa.
-
----
-
 ## 20. Catatan implementasi
 
-Bagian ini mencatat alasan desain dari implementasi fase 8 yang tidak terlihat dari kode saja.
+Bagian ini mencatat alasan desain yang tidak terlihat dari kode saja.
 
 ### OIDC relying party (`internal/ecopa/oidcrp`)
 

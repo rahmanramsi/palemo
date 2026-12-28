@@ -1,10 +1,9 @@
 # Kepentingan setiap peran
 
 Halaman ini menjelaskan kebutuhan Staff, Supervisor, Manager, dan Admin terhadap task dan KPI, titik
-tempat kebutuhan itu saling tarik-menarik, dan prinsip yang dipakai untuk memutuskan fitur. Pemilik
-produk menyetujui definisi ini pada 16 Desember 2026.
+tempat kebutuhan itu saling tarik-menarik, dan prinsip yang dipakai untuk memutuskan fitur.
 
-Definisi ini lahir dari masalah di lapangan. Aturan papan yang ketat (review wajib sebelum Done, kartu
+Aturan papan yang ketat (review wajib sebelum Done, kartu
 terkunci di In review, PIC wajib sebelum review) menahan Staff sehingga sulit melanjutkan pekerjaan
 lain. Aturan itu ada untuk menjaga angka KPI, tetapi dipasang di alat kerja Staff.
 

@@ -73,9 +73,7 @@ Hal berikut tetap menjadi tanggung jawab layar Palemo:
 
 ## Warna dan token
 
-Palemo v2 mempertahankan gaya warna aplikasi lama dan hanya mengubah kecerahan pasangan warna yang
-gagal kontras. Nilai sumber diambil dari stylesheet aplikasi lama: `.app-shell` dan
-`[data-theme-tone=…]`, `[data-ui-mode="dark"]`, dan warna teks yang paling sering dipakai.
+Kecerahan setiap pasangan warna dipilih supaya lolos ambang kontras.
 
 Rasio dihitung dengan rumus luminans relatif WCAG (lihat
 [Lampiran: menghitung ulang kontras](review-checklist.md#lampiran-menghitung-ulang-kontras)). Ambangnya
@@ -89,11 +87,11 @@ Palet dan mode tema:
 - Mode tema (terang, gelap, sistem) adalah preferensi user yang disimpan di server (`/me`). Nilainya
   juga disimpan di `localStorage` hanya sebagai cache untuk render pertama; kunci dan daftar nilainya
   sama di `src/app/preferences-storage.ts` dan `public/theme-init.js`.
-- `--tone-text` adalah warna teks tautan. Namanya berasal dari aplikasi lama.
+- `--tone-text` adalah warna teks tautan.
 
 ### Kontras di mode terang
 
-Konteks warna aplikasi lama:
+Warna pembanding:
 
 - Latar halaman `#f3f5f1`, panel `#fff`.
 - Teks nav sidebar `#8fa99a`.
@@ -111,7 +109,7 @@ Rasio token saat ini:
 | `--primary-foreground` di atas `--primary` | 8.97 |
 | `--sidebar-foreground` di atas `--sidebar` | 6.95 |
 
-Pasangan aplikasi lama yang gagal dengan palet ini: nav `em` di atas sidebar (2.77), submenu (4.38),
+Pasangan yang gagal dan tidak boleh dipakai: nav `em` di atas sidebar (2.77), submenu (4.38),
 dan focus ring 38% (1.86).
 
 Warna dasar mode terang:
@@ -128,9 +126,10 @@ Warna dasar mode terang:
 | Border input `#d7e0d9` di atas putih | 1.35 | ✗ bila border satu-satunya penanda field |
 | Border panel `#dfe5df` | 1.28 | boleh, karena dekoratif dan bukan komponen UI |
 
-### Kontras mode gelap aplikasi lama
+### Kontras di mode gelap
 
-Mode gelap aplikasi lama mengganti warna palet dengan abu-abu.
+Tabel ini mengukur palet abu-abu yang menjadi pembanding. Nilai yang dipakai ada di
+[Perbaikan kontras](#perbaikan-kontras).
 
 | Pasangan | Rasio | Hasil |
 |---|---|---|
@@ -217,8 +216,7 @@ Aturan token tambahan:
 
 ## Spacing
 
-Skala spacing disetujui pemilik setelah audit prototipe (121 capture, 4 role, 360 dan 1280 px).
-Semua nilai sudah dipakai di aplikasi; tidak ada nilai baru. Satu peran memakai satu nilai.
+Satu peran memakai satu nilai.
 
 | Peran | Nilai | Kelas | Contoh di production |
 |---|---|---|---|
@@ -269,8 +267,7 @@ dan "Assigned to me" (14), atau "Antrean review" (14) dan "Review queue" (12). A
 - Label pendek (tombol, tab, item navigasi, header kolom) diberi ruang +50% dari panjang bahasa
   Inggris.
 - Tombol dan tab tidak berlebar tetap. Teks boleh membungkus ke baris kedua.
-- Label item rail tampil di bawah ikon, boleh dua baris kecil, dan tidak disingkat (dari prototipe
-  yang disetujui pemilik, [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
+- Label item rail tampil di bawah ikon, boleh dua baris kecil, dan tidak disingkat ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
 - Setiap layar diperiksa dalam dua bahasa.
 
 Dasar: W3C mengutip pedoman IBM bahwa string Inggris sampai 10 karakter memanjang 200–300% saat
@@ -281,7 +278,7 @@ bukan untuk bahasa Indonesia; satu sumber non-formal menyebut teks Indonesia ±2
 
 ## Font dan angka
 
-Isi teks memakai **DM Sans**, dan judul memakai **Manrope** 600/700, seperti aplikasi lama. DM Sans
+Isi teks memakai **DM Sans**, dan judul memakai **Manrope** 600/700. DM Sans
 versi Google Fonts tidak punya fitur OpenType `tnum` dan angkanya proporsional (lebar "1" 312 unit,
 "0" 684 unit). Akibatnya `tabular-nums` tidak berpengaruh pada DM Sans: timer bergetar dan kolom
 angka tidak rata. Manrope (variable, wght 200–800) punya `tnum` dan `pnum`.
@@ -301,7 +298,7 @@ Aturan:
 - Dukungan browser: `size-adjust` didukung Chrome 92, Firefox 92, dan Safari 17. `ascent-override`
   belum didukung Safari. Di iOS, penyesuaian tinggi baris dari override tidak berlaku, dan
   `optional` yang mencegah swap.
-- Judul memakai `tracking-[-0.02em]`. Tracking -0.045em sampai -0.065em dari aplikasi lama hanya
+- Judul memakai `tracking-[-0.02em]`. Tracking -0.045em sampai -0.065em hanya
   dipakai di ukuran display. — P
 
 Sumber: [web.dev font best practices](https://web.dev/articles/font-best-practices),

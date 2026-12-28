@@ -1,6 +1,6 @@
 # 0058. Empat belas pemangkasan fitur
 
-Status: Diterima (keputusan pemilik, 2026-12-23), diganti sebagian oleh
+Status: Diterima (2026-12-23), diganti sebagian oleh
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md),
 [0061](0061-informasi-tampil-hanya-bila-berguna.md), [0062](0062-perlu-review-hanya-di-task.md), dan
 [0065](0065-halaman-divisi-berpusat-pada-misi.md)
@@ -37,21 +37,18 @@ Keputusan ini mengganti sebagian ADR berikut. Bagian lain dari setiap ADR tetap 
 | [0054](0054-nomor-task-dan-prefix-divisi.md) | Template project sebagai jalur pembuatan task |
 | [0055](0055-sub-task-menggantikan-checklist.md) | Konsekuensi untuk template project |
 
-Jawaban P1 di [rencana implementasi](../plans/implementasi-workspace-dan-work.md#pertanyaan-terbuka)
-(endpoint durasi tetap ada) juga diganti.
-
 ## Konteks
 
 Beberapa fitur punya dua atau tiga jalan untuk pekerjaan yang sama, dan beberapa setelan serta
 endpoint tidak dipakai. Setiap jalan tambahan menambah kontrol di layar, kode, dan aturan yang harus
-dijaga. Pemilik memilih dua belas pemangkasan, lalu menambah dua: template project (ke-13) dan
-tautan knowledge ke pekerjaan (ke-14). Pemilik juga menyembunyikan timer untuk sementara; itu bukan
+dijaga. Keputusan ini memuat empat belas pemangkasan, termasuk template project (ke-13) dan
+tautan knowledge ke pekerjaan (ke-14). Timer disembunyikan untuk sementara; itu bukan
 pemangkasan dan dicatat di [Disembunyikan sementara](#disembunyikan-sementara). Kode C1 sampai C23 di
 bawah adalah nomor usulan; nomor yang tidak tercantum tidak dipangkas oleh keputusan ini.
 
 ## Keputusan
 
-Pemilik memutuskan empat belas pemangkasan berikut:
+Empat belas hal berikut dihapus:
 
 | Kode | Yang dihapus | Yang hilang bagi user | Pengganti |
 |---|---|---|---|
@@ -114,7 +111,7 @@ Tautan tidak pernah memberi hak baca, jadi hak akses ke dokumen dan pekerjaan ti
 
 ## Disembunyikan sementara
 
-Pemilik menyembunyikan timer untuk sementara. Berbeda dengan pemangkasan di atas, kodenya tetap ada.
+Timer disembunyikan untuk sementara. Berbeda dengan pemangkasan di atas, kodenya tetap ada.
 
 - **Yang tidak tampil**: timer di rail dan laci ponsel, bagian **Waktu** di Detail task dan sheet task,
   dan pesan status yang menyebut timer. Web tidak memanggil operasi time entry mana pun.
@@ -135,7 +132,7 @@ Timer yang sedang berjalan saat disembunyikan:
 
 ## Pilihan teknis
 
-Bagian ini berisi pilihan teknis saat penerapan, bukan keputusan pemilik. Semuanya bisa diubah tanpa
+Bagian ini berisi pilihan teknis saat penerapan. Semuanya bisa diubah tanpa
 mengubah tabel di atas.
 
 ### Penyimpanan Terakhir dibuka

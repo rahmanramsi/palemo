@@ -1,6 +1,6 @@
 # 0066. KPI saya sebagai lembar isian
 
-Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di kode 2026-12-24.
+Status: Diterima (2026-12-24). Diterapkan di kode 2026-12-24.
 
 ## Konteks
 

@@ -1,7 +1,7 @@
-# Panduan kontribusi Palemo v2
+# Panduan kontribusi Palemo
 
 Panduan ini berisi gerbang verifikasi, konvensi kode, dan checklist review untuk perubahan di
-Palemo v2. Cara menjalankan aplikasi ada di [README](README.md).
+Palemo. Cara menjalankan aplikasi ada di [README](README.md).
 
 ## Aturan dasar
 

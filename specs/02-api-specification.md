@@ -82,7 +82,7 @@ Response 201:
 { "data": { "id": "uuid", "status": "planning", "checklist_generated": true } }
 ```
 
-> **Palemo v2:** `template_id` dihapus pada 2026-12-23 dan ditolak dengan `422`. Lihat [ADR 0058](../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#template-project).
+> **Palemo:** `template_id` dihapus pada 2026-12-23 dan ditolak dengan `422`. Lihat [ADR 0058](../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#template-project).
 
 Acceptance Criteria:
 - Jika `template_id` diisi, sistem otomatis clone struktur milestone/task/checklist dari
@@ -123,7 +123,7 @@ GET   /api/v1/reviews?entity_type=&entity_id=
 ```
 
 ### 5.7 Time Tracking
-> **Palemo v2:** operasi time entry tetap ada di API; timer disembunyikan di web sejak 2026-12-23. Lihat [ADR 0058](../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+> **Palemo:** operasi time entry tetap ada di API; timer disembunyikan di web sejak 2026-12-23. Lihat [ADR 0058](../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
 
 ```
 POST  /api/v1/time-entries/start   { "task_id": "uuid" }

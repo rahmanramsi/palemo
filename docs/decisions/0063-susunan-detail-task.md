@@ -1,6 +1,6 @@
 # 0063. Susunan Detail task
 
-Status: Diterima (keputusan pemilik, 2026-12-23). Diterapkan di kode.
+Status: Diterima (2026-12-23). Diterapkan di kode.
 
 Mengganti sebagian [0027](0027-konten-user-lewat-safemarkdown.md) (larangan Tiptap),
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md) (cara deskripsi diubah)
@@ -13,7 +13,7 @@ bernilai "Tidak ada", dan Komentar terpisah dari Aktivitas. Di multica deskripsi
 
 ## Keputusan
 
-- **Susunan halaman penuh meniru Detail issue multica** (contoh pemilik: LEC-108): bar atas berisi nomor
+- **Susunan halaman penuh meniru Detail issue multica**: bar atas berisi nomor
   dan judul di kiri serta aksi di kanan; satu kolom isi di tengah berurutan judul, deskripsi, lampiran,
   sub-tugas, garis, lalu alur aktivitas; kotak komentar di bawah; panel properti di kanan setinggi
   halaman.
@@ -43,7 +43,7 @@ tetap selalu tampil sesuai 0061.
 
 - **Istilah di aplikasi**: "review", "reviewer", dan **Ajukan review**, bukan "tinjauan" dan "peninjau".
 
-### Tambahan pemilik, 2026-12-23
+### Tambahan
 
 - **Panel samping task dihapus.** Mengklik kartu di papan langsung membuka halaman penuh Detail task.
   Aturan tentang panel samping di atas dan di 0060 serta 0061 tidak berlaku lagi.
@@ -57,7 +57,7 @@ tetap selalu tampil sesuai 0061.
 
 ## Rincian teknis
 
-Bagian ini mencatat pilihan implementasi, bukan keputusan pemilik.
+Bagian ini mencatat pilihan implementasi.
 
 - **Kembali ke papan**: asal task disimpan di state riwayat browser, posisi papan di memori tab.
   Setelah muat ulang atau di tab baru, tautan kembali memakai `from` di URL.

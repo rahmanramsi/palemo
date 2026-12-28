@@ -11,7 +11,7 @@ komponen field.
 | Satu kolom. Pengecualian: field pendek yang saling terkait (tanggal mulai dan selesai). | Semua form. | NN/g web forms | V |
 | Tandai field wajib. | Lihat [Satu konvensi wajib dan opsional](fields-and-pickers.md#satu-konvensi-wajib-dan-opsional). | [NN/g required fields](https://www.nngroup.com/articles/required-fields/) | V |
 | Jelaskan aturan format sejak awal. | Batas panjang teks mengikuti [Hapus teks yang tidak dibutuhkan](ui-writing.md#hapus-teks-yang-tidak-dibutuhkan). | NN/g web forms | V |
-| Jangan memakai tombol Reset atau Clear. Batal tampil lebih lemah dari tombol kirim: variant `outline` di semua dialog ([temuan UI #9](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). | — | idem | V |
+| Jangan memakai tombol Reset atau Clear. Batal tampil lebih lemah dari tombol kirim: variant `outline` di semua dialog. | — | idem | V |
 | `autocomplete`, `inputmode`, dan `enterkeyhint` sesuai data. | Login: `autocomplete="username"` dan `current-password`. User baru: `name`, `email`. Angka: `inputmode="decimal"` atau `numeric`. Field terakhir: `enterkeyhint="done"`; catatan review: `enterkeyhint="send"`. | — | B (dukungan browser `enterkeyhint` belum dicek) |
 | Satu tombol primary per form. | — | — | P |
 

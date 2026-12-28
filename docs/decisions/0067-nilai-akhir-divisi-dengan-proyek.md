@@ -1,6 +1,6 @@
 # 0067. Nilai akhir divisi: KPI ditambah proyek
 
-Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di kode (migrasi `000089`).
+Status: Diterima (2026-12-24). Diterapkan di kode (migrasi `000089`).
 Kalimat "Nilai akhir hanya untuk divisi" diganti oleh [0075](0075-nilai-akhir-per-orang.md).
 
 ## Konteks
@@ -24,10 +24,9 @@ sebagai jumlah yang terlambat dan berisiko.
 - **Tenggat boleh diundur sebelum lewat.** Tenggat yang diundur setelah lewat tetap dihitung terlambat.
 - Proyek yang dibatalkan dan proyek tanpa tenggat tidak dihitung.
 - Proyek yang tenggatnya diundur setelah lewat tetap dihitung di **tahun tenggat yang terlewat**, tidak di tahun
-  tenggat barunya. (Usulan pelaksana, disampaikan ke pemilik 2026-12-24.)
+  tenggat barunya.
 - Tanggal yang sudah lewat saat dipilih dianggap salah pilih bila diperbaiki pada **hari yang sama**. Bila
-  tanggal sebelumnya memang sudah lewat, proyek tetap terlambat. (Usulan pelaksana, disampaikan ke pemilik
-  2026-12-24.)
+  tanggal sebelumnya memang sudah lewat, proyek tetap terlambat.
 - Bila belum ada KPI yang terukur, nilai akhir kosong.
 - Batas capaian KPI 120% tetap berlaku, jadi nilai akhir paling tinggi 140%.
 

@@ -1,6 +1,6 @@
-# Palemo v2 API
+# Palemo API
 
-API Palemo v2 ditulis dalam Go. API melayani kontrak [`openapi.yaml`](openapi.yaml), aplikasi web, dan
+API Palemo ditulis dalam Go. API melayani kontrak [`openapi.yaml`](openapi.yaml), aplikasi web, dan
 editor knowledge dari satu origin.
 
 ## Ringkasan
@@ -31,8 +31,6 @@ make migrate-up                    # migrasi sebagai palemo_owner
 make seed-dev                      # opsional: data dev, idempoten
 make run                           # API dengan login dev di 127.0.0.1:8081
 ```
-
-Port `5432` adalah database aplikasi lama (Laravel, di branch `main`). Jangan pernah memakainya.
 
 Seed dev berisi tenant "Palemo Dev" dan divisi "Operations". Divisi itu disupervisi
 `supervisor@palemo.test`, dan `staff@palemo.test` adalah anggota tim "Ops Team". Seed juga berisi KPI

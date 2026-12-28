@@ -1,4 +1,4 @@
-# Riset: README vs dokumentasi rinci, dan usulan struktur dokumen Palemo v2
+# Riset: README vs dokumentasi rinci, dan usulan struktur dokumen Palemo
 
 Status: riset, belum keputusan. Dibuat: 2026-12-15.
 Konteks: pemilik menilai README v2 terlalu panjang (`EXECUTION.md`, bagian "README terlalu panjang").
@@ -83,7 +83,7 @@ Statistik:
 | Library/tool dengan situs docs | sqlc, turborepo, TanStack/router, playwright | 37 | 18 sampai 211 |
 | Library/tool tanpa situs docs terpisah | chi, goose, migrate, river | 283 | 139 sampai 474 |
 
-Palemo v2 adalah aplikasi, bukan library. Pembanding yang tepat adalah kelompok aplikasi.
+Palemo adalah aplikasi, bukan library. Pembanding yang tepat adalah kelompok aplikasi.
 
 ### 3.2 Sub-README di monorepo
 
@@ -126,7 +126,7 @@ bukan Markdown yang dipelihara manual.
 
 | Tempat | Isi | Tidak berisi | Target panjang |
 |---|---|---|---|
-| `README.md` root | Satu paragraf apa itu Palemo v2; peta folder (`api/`, `web/`, `journeys/`, `docs/`); mulai cepat (satu blok perintah untuk menjalankan semuanya); tautan ke README paket, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `docs/` | Konfigurasi lengkap, perilaku HTTP, riwayat, keputusan | 50 sampai 80 baris |
+| `README.md` root | Satu paragraf apa itu Palemo; peta folder (`api/`, `web/`, `journeys/`, `docs/`); mulai cepat (satu blok perintah untuk menjalankan semuanya); tautan ke README paket, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `docs/` | Konfigurasi lengkap, perilaku HTTP, riwayat, keputusan | 50 sampai 80 baris |
 | README paket (`api/`, `web/`, `journeys/`, `api/db/`, `web/src/shared/`) | Apa isi folder; prasyarat; perintah yang bisa disalin (jalankan, cek, tes); tabel 5 sampai 10 perintah umum; tautan ke docs rinci | Penjelasan mengapa, daftar variabel lengkap, troubleshooting panjang, setup opsional | 40 sampai 120 baris |
 | `ARCHITECTURE.md` | Masalah yang diselesaikan; codemap; batas lapisan; invariant (tenant, RLS, audit, idempotensi, tanpa login dev di biner produksi); cross-cutting concerns | Detail per modul, langkah operasional | 150 sampai 250 baris |
 | `CONTRIBUTING.md` | Gerbang verifikasi; konvensi kode (tanpa komentar, codegen, i18n); cara memperbarui baseline OpenAPI; checklist review | Setup awal (sudah di README) | 100 sampai 200 baris |
@@ -139,7 +139,7 @@ bukan Markdown yang dipelihara manual.
 | `docs/log/` | Log eksekusi, evaluasi, hasil journey, daftar cacat | Panduan | bebas, tidak ditautkan dari README kecuali satu baris |
 | `docs/research/` | Catatan riset seperti file ini | | bebas |
 
-## 5. Usulan struktur dokumen Palemo v2
+## 5. Usulan struktur dokumen Palemo
 
 ### 5.1 Pohon file
 
@@ -222,7 +222,7 @@ v2/
 
 | File | Maks | Bagian, berurutan |
 |---|---|---|
-| `README.md` | 80 | Palemo v2 (2 sampai 3 kalimat); Isi repo (tabel folder → satu baris); Mulai cepat (prasyarat singkat + satu blok perintah API dan web); Login dev; Dokumentasi (tautan ke ARCHITECTURE, CONTRIBUTING, `docs/README.md`) |
+| `README.md` | 80 | Palemo (2 sampai 3 kalimat); Isi repo (tabel folder → satu baris); Mulai cepat (prasyarat singkat + satu blok perintah API dan web); Login dev; Dokumentasi (tautan ke ARCHITECTURE, CONTRIBUTING, `docs/README.md`) |
 | `api/README.md` | 120 | Ringkasan; Prasyarat; Mulai cepat; Perintah umum (tabel); Variabel penting (≤8 baris, sisanya tautan); Verifikasi (perintah, detail ke CONTRIBUTING); Dokumen terkait |
 | `api/db/README.md` | 60 | Ringkasan; Role; Menjalankan migrasi; Tautan ke `db-conventions.md` dan `write-migration.md` |
 | `web/README.md` | 100 | Ringkasan; Prasyarat; Server dev; Perintah umum; Verifikasi; Dokumen terkait |

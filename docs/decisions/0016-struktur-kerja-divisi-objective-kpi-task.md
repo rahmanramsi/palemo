@@ -12,7 +12,7 @@ pekerjaan dan menjadikan tim pemilik pekerjaan.
 
 ## Keputusan
 
-Struktur kerja Palemo v2:
+Struktur kerja Palemo:
 
 ```
 Company

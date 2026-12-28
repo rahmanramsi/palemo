@@ -1,6 +1,6 @@
 # 0065. Halaman Divisi berpusat pada misi
 
-Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di kode 2026-12-24.
+Status: Diterima (2026-12-24). Diterapkan di kode 2026-12-24.
 
 Mengganti sebagian [0058](0058-dua-belas-pemangkasan-fitur.md): C11 (dialog gabungan visi dan misi) dan
 urutan misi. Peta di [0057](0057-peta-tujuan-divisi.md) tidak berubah.

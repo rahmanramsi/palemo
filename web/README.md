@@ -1,6 +1,6 @@
-# Palemo v2 web
+# Palemo web
 
-Aplikasi web Palemo v2 adalah single-page application (SPA) React yang memakai API Go di
+Aplikasi web Palemo adalah single-page application (SPA) React yang memakai API Go di
 [`api`](../api/README.md) dari origin yang sama.
 
 ## Ringkasan
@@ -16,7 +16,7 @@ Aplikasi web Palemo v2 adalah single-page application (SPA) React yang memakai A
 ## Prasyarat
 
 - Bun 1.4 atau lebih baru.
-- API Palemo v2 berjalan di `http://127.0.0.1:8081` untuk server dev. Untuk menyiapkan API, lihat
+- API Palemo berjalan di `http://127.0.0.1:8081` untuk server dev. Untuk menyiapkan API, lihat
   [README API](../api/README.md).
 
 ## Jalankan server dev

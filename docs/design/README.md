@@ -1,7 +1,7 @@
 # Pedoman UI/UX
 
 Pedoman ini menetapkan aturan tampilan, interaksi, struktur halaman, dan penulisan UI untuk semua
-layar aplikasi web Palemo v2 (`web/`). Setiap aturan menyebut apa yang dilakukan, apa yang
+layar aplikasi web Palemo (`web/`). Setiap aturan menyebut apa yang dilakukan, apa yang
 dihindari, cara memeriksanya, dan sumbernya.
 
 ## Tujuan dan ruang lingkup
@@ -25,12 +25,11 @@ Istilah yang dipakai di seluruh pedoman:
 
 | Istilah | Arti |
 |---|---|
-| Aplikasi lama | Aplikasi Palemo sebelumnya (Laravel, di branch `main`). Palemo v2 mempertahankan gaya visualnya dan memperbaiki kontrasnya. |
+
 | Ecopa | Penyedia identitas (OIDC) organisasi. User masuk ke Palemo lewat Ecopa; lihat [README API](../../api/README.md). |
 | Admin platform | User yang mengelola instalasi Palemo (mis. **Integrasi Ecopa**), terpisah dari role organisasi. Menu instalasi tampil di grup **Instalasi**. |
 | Task lepas | Task yang tidak berasal dari KPI atau project. |
 | canvas-editor | Editor dokumen yang dipakai untuk membuat dan mengubah knowledge. |
-
 
 ### Cara membaca aturan
 

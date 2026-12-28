@@ -12,7 +12,7 @@ lewat urungkan). Aturan follow, unfollow, dan `muted_at` di 0043 tetap berlaku.
 ## Konteks
 
 Panel Work dan halaman Kotak masuk ([0051](0051-blok-work-dan-kotak-masuk.md)) butuh empat perilaku
-pribadi yang dibuktikan di prototipe ruang Work dan disetujui pemilik produk:
+pribadi:
 
 - pin task dan project agar cepat dibuka;
 - berhenti mengikuti task dari Kotak masuk tanpa membuka task;
@@ -110,9 +110,7 @@ Sebelum keputusan ini, satu-satunya urungkan pada task adalah hapus item checkli
   di [0042](0042-notifikasi-in-app.md) dan unfollow di
   [0043](0043-komentar-follow-dan-mention-task.md). Semua query menyaring `user_id` dari sesi;
   pin atau tunda user lain dijawab `404`.
-- Bentuk implementasi menurut rencana
-  ([Rencana implementasi workspace dan Work](../plans/implementasi-workspace-dan-work.md), langkah 9,
-  11, 14, dan 15):
+- Bentuk implementasi:
   - `work_pins (tenant_id, division_id, user_id, item_type, item_id, position, created_at)` dengan
     unik `(tenant_id, user_id, item_type, item_id)`; `GET /me/pins?division_id=`,
     `POST /me/pins` (`Idempotency-Key`), `DELETE /me/pins/{id}`, dan `PUT /me/pins/order`; daftar
@@ -137,7 +135,7 @@ Sebelum keputusan ini, satu-satunya urungkan pada task adalah hapus item checkli
 
 - **Sematkan di menu kartu task**: kartu papan tidak punya tombol ⋯ ([0056](0056-papan-dan-kartu.md)), jadi pin tidak
   tersedia dari kartu.
-- **Tombol ⋯ di setiap baris Disematkan** (tambahan prototipe #3): dibuang pemilik; **Lepas
+- **Tombol ⋯ di setiap baris Disematkan**: dibuang; **Lepas
   sematan** tetap dari klik kanan dan dari Detail task atau menu project.
-- **Buka di tab baru di menu klik kanan item panel Work** (tambahan prototipe #4): dibuang pemilik;
+- **Buka di tab baru di menu klik kanan item panel Work**: dibuang;
   menu klik kanan panel hanya berisi **Sematkan**/**Lepas sematan**.

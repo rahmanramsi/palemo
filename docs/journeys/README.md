@@ -1,6 +1,6 @@
-# User journey Palemo v2
+# User journey Palemo
 
-Halaman ini memuat aturan user journey Palemo v2 dan indeks ID-nya. Katalog journey dibagi per role.
+Halaman ini memuat aturan user journey Palemo dan indeks ID-nya. Katalog journey dibagi per role.
 Setiap journey menjelaskan apa yang ingin dicapai user, dari mana ia mulai, langkah yang ia lakukan,
 dan apa yang harus terlihat atau tersimpan agar journey dianggap berhasil. Setiap journey punya uji
 Playwright `journeys/specs/ID.spec.ts` yang menjalankan langkahnya di aplikasi dan merekam prosesnya
@@ -85,7 +85,6 @@ tebal di atas. Pertahankan format ini saat menambah journey.
   orang itu, mis. staff melihat KPI yang ditugaskan di My KPIs.
 - **Tempo rekaman:** rekaman memakai tempo manusiawi (kursor meluncur, mengetik per karakter, jeda
   membaca). Rinciannya ada di [README journeys](../../journeys/README.md#tempo-rekaman).
-
 
 ## Journey yang digabung
 

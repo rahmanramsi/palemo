@@ -4,12 +4,12 @@ Status: Diterima
 
 ## Konteks
 
-Pedoman tertulis ada di [Pedoman UI/UX](../design/README.md). Agen dan developer juga membutuhkan
+Pedoman tertulis ada di [Pedoman UI/UX](../design/README.md). Developer juga membutuhkan
 patokan praktis untuk tugas UI tertentu, seperti animasi, layout shift, dan penulisan teks.
 
 ## Keputusan
 
-Saat mengerjakan UI, agen dan developer memakai skill berikut sebagai patokan. Sumber utamanya
+Saat mengerjakan UI, developer memakai skill berikut sebagai patokan. Sumber utamanya
 `github.com/emilkowalski/skills` (MIT, Emil Kowalski). Skill ini adalah panduan praktisi, bukan
 standar. Bila bertentangan dengan WCAG 2.2 atau `specs/05-security-performance-standards.md`, standar
 yang menang.

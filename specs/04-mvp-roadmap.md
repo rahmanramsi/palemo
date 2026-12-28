@@ -16,7 +16,7 @@
 - Project Template (load dari project berjalan → checklist)
 - Time Tracking dasar (start/stop, tanpa statistik kompleks dulu)
 
-> **Palemo v2:** Project Template dihapus dan timer disembunyikan sementara pada 2026-12-23. Lihat [ADR 0058](../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#keputusan).
+> **Palemo:** Project Template dihapus dan timer disembunyikan sementara pada 2026-12-23. Lihat [ADR 0058](../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#keputusan).
 
 ## Fase 2 — Supervision
 - Productivity Dashboard (statistik dasar per staff/team)

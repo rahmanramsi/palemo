@@ -2,7 +2,7 @@
 
 Status: riset, belum keputusan. Tanggal akses semua sumber: 2026-12-15.
 
-Konteks: pemilik produk menilai UI Palemo v2 "sangat penuh". Dokumen ini mengumpulkan temuan dari
+Konteks: pemilik produk menilai UI Palemo "sangat penuh". Dokumen ini mengumpulkan temuan dari
 sumber primer tentang cara merancang layar yang punya satu tujuan jelas dan tidak membingungkan,
 lalu menurunkannya menjadi aturan yang bisa diuji per layar. Setiap topik dibandingkan dengan
 [UX-GUIDELINES.md](../../docs/design/README.md).
@@ -288,7 +288,7 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Satu navigasi utama per breakpoint](../../docs/design/navigation.md#satu-navigasi-utama-per-breakpoint)
+- **Sudah**: [Satu navigasi utama per breakpoint](../../docs/design/navigation.md#rail-dan-panel-di-setiap-lebar)
   dengan `aria-current`, [Sidebar dua level dan breadcrumb di level ketiga](../../docs/design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga),
   [Lebar navigasi terbatas](../../docs/design/navigation.md#lebar-navigasi-terbatas) (sidebar sekarang 5–8
   item per role di `src/app/navigation.ts`, dalam batas 10),
@@ -340,7 +340,7 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
   [Bagian dulu, tab hanya bila berat](../../docs/design/detail-pages.md#bagian-dulu-tab-hanya-bila-berat),
   [Keadaan kosong berisi judul, satu kalimat, dan satu aksi](../../docs/design/ui-messages.md#keadaan-kosong-berisi-judul-satu-kalimat-dan-satu-aksi),
   [Model edit sesuai ukuran](../../docs/design/detail-pages.md#model-edit-sesuai-ukuran),
-  [State tanggal dipisah dari status risiko](../../docs/design/ui-messages.md#state-tanggal-dipisah-dari-status-risiko).
+  [State tanggal dipisah dari status risiko](../../docs/design/ui-messages.md#tenggat-tugas-dipisah-dari-tanda-terlambat).
 - **Bertentangan (perlu dicek di layar)**: kartu **Pekerjaan saya** memuat asal task, status, dan
   tenggat; bila asal ditampilkan sebagai badge, itu metadata deskriptif yang menurut Atlassian
   bukan lozenge (H2). Pedoman tidak menyebut bentuknya.

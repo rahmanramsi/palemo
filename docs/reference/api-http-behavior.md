@@ -1,6 +1,6 @@
 # Perilaku HTTP API
 
-Referensi perilaku HTTP API Palemo v2: rantai middleware, probe, shutdown, timeout, error, cache,
+Referensi perilaku HTTP API Palemo: rantai middleware, probe, shutdown, timeout, error, cache,
 rate limit, paginasi, dan perilaku kontrak khusus. Variabel yang disebut di sini dijelaskan di
 [Konfigurasi API](api-config.md).
 

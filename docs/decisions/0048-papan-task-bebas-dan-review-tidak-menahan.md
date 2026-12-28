@@ -14,8 +14,7 @@ Aturan papan dari 0037 menahan Staff di lapangan. Kartu tanpa PIC tidak bisa mas
 di In review terkunci sampai reviewer memutuskan, task yang wajib review tidak bisa masuk Done, dan
 Done bersifat final. Akibatnya Staff sulit melanjutkan pekerjaan lain sambil menunggu reviewer.
 
-Pemilik produk menetapkan prinsip di [Kepentingan setiap peran](../explanation/role-interests.md):
-papan task adalah alat kerja Staff dan tidak boleh menahan perpindahan kartu. Kebutuhan Supervisor
+Prinsipnya ada di [Kepentingan setiap peran](../explanation/role-interests.md): papan task adalah alat kerja Staff dan tidak boleh menahan perpindahan kartu. Kebutuhan Supervisor
 dan Manager dipenuhi lewat Review queue, umpan balik realisasi, bukti wajib, dan cara progres
 dihitung. Papan task meniru Trello ([0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md),
 [0040](0040-halaman-tugas-papan-tim.md)).
@@ -90,7 +89,7 @@ tanda ini. Tanda ini dipakai untuk dua hal:
   berubah setelah disetujui.
 - `Task.awaiting_approval` bernilai true untuk task `done` yang wajib review dan review terakhirnya
   bukan `approved`. Field ini hanya untuk perhitungan; kartu dan sheet tidak menampilkan penanda
-  apa pun (keputusan pemilik produk, 16 Desember 2026), dan tidak ada dialog atau langkah tambahan
+  apa pun, dan tidak ada dialog atau langkah tambahan
   bagi orang yang memindahkan.
 
 Progres KPI, objective, misi, project, dan dashboard menghitung task `done`, kecuali task
@@ -113,7 +112,7 @@ Pengajuan mencatat `task.submit` dan `review.submit` (dengan `assignee_id` subje
 
 ### Kontrak API
 
-Perubahan ini memutus kompatibilitas, yang diizinkan selama v2 hanya untuk pengembangan:
+Perubahan ini memutus kompatibilitas, yang diizinkan selama aplikasi belum dipakai di production:
 `TaskStatus` kehilangan `revision`, `ReviewStatus` mendapat `withdrawn`, `Task` dan `TaskDetail`
 mendapat `revision_requested` dan `awaiting_approval`, `task_unassigned` dihapus, dan deskripsi
 `moveTask`, `submitTask`, `decideReview`, serta `review_required` diperbarui.

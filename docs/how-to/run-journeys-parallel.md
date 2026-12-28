@@ -75,16 +75,16 @@ yang bersih. Build web di `.bin/pool/web` hanya diperbarui saat `up`.
 
 ## Lock pool
 
-Pool dipakai oleh satu thread pada satu waktu. Lock disimpan di `JOURNEYS_LOCK` (default `.run.lock` di
+Pool dipakai oleh satu proses pada satu waktu. Lock disimpan di `JOURNEYS_LOCK` (default `.run.lock` di
 direktori output bawaan). Lock tidak disimpan di `JOURNEYS_OUT`, karena port dan database pool dipakai
 bersama oleh semua direktori output.
 
 | File | Isi dan perilaku |
 |---|---|
-| `.run.lock` | Berisi `pid`, `thread` (`BB_THREAD_ID`, atau `manual`), `started`, dan `workers`. `scripts/pool.sh up` membuatnya, dan `scripts/pool.sh down` menghapusnya. Thread lain yang menjalankan `up` atau `down` ditolak selama API pool masih hidup. |
+| `.run.lock` | Berisi `pid`, `thread` (`BB_THREAD_ID`, atau `manual`), `started`, dan `workers`. `scripts/pool.sh up` membuatnya, dan `scripts/pool.sh down` menghapusnya. Proses lain yang menjalankan `up` atau `down` ditolak selama API pool masih hidup. |
 | `.run.lock.active` | Menandai run Playwright yang sedang berjalan. Konfigurasi Playwright mengambil lock ini sebelum direktori kerja Playwright dikosongkan, jadi run kedua tidak merusak artefak run pertama. Lock dilepas saat run selesai, dan dianggap basi bila `pid`-nya sudah mati. |
 
-Secara default, run kedua langsung gagal dengan pesan yang menyebut thread, `pid`, dan waktu mulai
+Secara default, run kedua langsung gagal dengan pesan yang menyebut pemegang, `pid`, dan waktu mulai
 pemegang lock. Dengan `JOURNEY_LOCK_WAIT=DETIK`, run kedua menunggu hingga sekian detik lebih dulu.
 
 ## Pilih tempo dan jumlah worker
@@ -92,7 +92,7 @@ pemegang lock. Dengan `JOURNEY_LOCK_WAIT=DETIK`, run kedua menunggu hingga sekia
 Pakai `JOURNEY_PACE=fast` dengan pool untuk iterasi, dan mode manusiawi dengan pool untuk rekaman akhir.
 Setiap test punya video sendiri, jadi rekaman paralel tidak tercampur.
 
-Pengukuran pada December 15, 2026, di Mac 10 core dan RAM 16 GB, dengan thread lain ikut memakai CPU:
+Pengukuran pada 15 Desember 2026, di Mac 10 core dan RAM 16 GB:
 
 | Run | Worker | Durasi | Hasil |
 |---|---|---|---|

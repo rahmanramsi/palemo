@@ -1,6 +1,6 @@
 # Rencana web
 
-Halaman ini memuat rencana awal pembangunan aplikasi web Palemo v2: arah, struktur kode awal, fase,
+Halaman ini memuat rencana awal pembangunan aplikasi web Palemo: arah, struktur kode awal, fase,
 dan risiko. Keputusan yang sudah final dicatat sebagai ADR di
 [keputusan arsitektur](../decisions/README.md). Tempat setiap layar ada di
 [peta layar per journey](web-screen-map.md), dan struktur kode yang berlaku ada di
@@ -8,10 +8,8 @@ dan risiko. Keputusan yang sudah final dicatat sebagai ADR di
 
 ## Arah
 
-- Aplikasi web ditulis ulang seperti API (lihat
-  [0006](../decisions/0006-penulisan-ulang-tanpa-migrasi.md)). Gaya visual dashboard aplikasi lama
-  dipertahankan: warna, preset tema (`--tone-*`), font, kepadatan, dan tata letak shell. Gaya itu
-  dibangun ulang sebagai token Tailwind dan shadcn (lihat
+- Gaya visual (warna, font, kepadatan, dan tata letak shell) dibangun sebagai token Tailwind dan shadcn
+  (lihat
   [0026](../decisions/0026-tailwind-shadcn-dan-gaya-aplikasi-lama.md)). Preset tema kemudian dihapus dan
   tinggal satu palet ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 - Layar diturunkan dari journey tiap role, bukan dari daftar fitur.
@@ -37,7 +35,7 @@ web/
     shared/lib/     format tanggal/angka, SafeMarkdown, util
     api/generated/  output Orval (di-commit, tidak pernah diedit tangan — D2)
     api/client.ts   mutator: credentials, Idempotency-Key, If-Match, problem+json → ApiError
-    styles/         globals.css: token tema (tone preset dari aplikasi lama), light/dark
+    styles/         globals.css: token tema, light/dark
 
 ## Fase
 
@@ -68,5 +66,3 @@ Fase web mengikuti fase API di [rencana API](api-plan.md#fase).
 - TanStack Router merilis sangat sering: versi dipin dan diperbarui berkala.
 - Full Bun: React Compiler (Babel), macro Lingui, dan Orval belum diuji di runtime Bun; dicek di
   W0. Bila ada yang gagal, cari perbaikan/alternatif yang jalan di Bun, bukan kembali ke Node.
-- Gaya lama ditulis dengan CSS biasa; menerjemahkannya ke token Tailwind/shadcn bisa tidak
-  persis sama di beberapa komponen.

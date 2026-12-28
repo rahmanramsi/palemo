@@ -219,7 +219,7 @@ Konteks Palemo yang dibandingkan:
     Spider [sp-update].
   - Penempatan: overlay milik Pekerjaan saya (sesuai PLAN §8.2), tanpa layar baru.
 - **Tambah (ditunda): email pengingat.**
-  - Semua produk punya email, sebagian Slack/Teams [qt-reminders][lt-notif][cs-reminders]. Palemo v2 belum
+  - Semua produk punya email, sebagian Slack/Teams [qt-reminders][lt-notif][cs-reminders]. Palemo belum
     punya kanal email; apakah memang sengaja tidak ada belum terverifikasi.
   - Untuk sekarang, tampilkan jumlah KPI yang perlu diperbarui sebagai lencana di item navigasi
     "Pekerjaan saya".

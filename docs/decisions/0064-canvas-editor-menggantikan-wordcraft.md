@@ -1,6 +1,6 @@
 # 0064. canvas-editor menggantikan Wordcraft
 
-Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di server dengan
+Status: Diterima (2026-12-24). Diterapkan di server dengan
 migrasi `000087`, yang menghapus isi dokumen lama ([rincian](../how-to/object-storage.md#dokumen-lama-dihapus-oleh-000087)).
 
 Mengganti [0036](0036-dokumen-knowledge-langsung-di-editor.md) pada bagian editor, format dokumen, dan
@@ -19,10 +19,8 @@ punya mode hanya baca, dan toolbar-nya dibuat oleh aplikasi. Repo itu privat; re
 - Repo Palemo tetap publik. Editor **dipasang dari luar repo**; kode, build, dan source map-nya tidak
   masuk ke repo Palemo. Orang tanpa akses ke repo editor tidak bisa memakai editor dokumen.
 - Fitur **saran perubahan** (mode Reviewing) dihapus. Komentar dokumen tetap ada.
-- Dokumen lama **tidak dikonversi**, karena aplikasi belum dipakai di production (keputusan pemilik,
-  2026-12-24). Dokumen lama di database pengembangan boleh hilang. Impor dan ekspor DOCX tetap ada.
+- Dokumen lama **tidak dikonversi**, karena aplikasi belum dipakai di production (2026-12-24). Dokumen lama di database pengembangan boleh hilang. Impor dan ekspor DOCX tetap ada.
 - File editor hanya bisa diunduh setelah masuk.
-- Wordcraft baru dihapus setelah pemilik melihat hasil percobaan.
 
 ### Setelah melihat percobaan, 2026-12-24
 
@@ -32,7 +30,7 @@ punya mode hanya baca, dan toolbar-nya dibuat oleh aplikasi. Repo itu privat; re
   baris tombol di bawahnya, dan tab **Tabel** yang hanya muncul saat kursor di tabel. Tombol yang tidak
   muat masuk ke **⋯**. Di desktop ada bar bawah berisi halaman, jumlah kata, dan zoom.
 - **Perubahan kode editor ada di branch `palemo`** di `openjournalteam/canvas-editor`, bukan lewat pull request
-  ke `main` (keputusan pemilik, 2026-12-24). Palemo memasang editor dari commit di branch itu.
+  ke `main` (2026-12-24). Palemo memasang editor dari commit di branch itu.
 - **Ekspor PDF dilewati dulu.** Menunya tidak tampil sampai ada keputusan baru.
 - **Font pengganti** yang lebarnya sama dengan Calibri, Arial, dan Times disertakan, dimuat hanya saat
   dokumen membutuhkannya.

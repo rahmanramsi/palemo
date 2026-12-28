@@ -1,4 +1,4 @@
-# Riset: filter, urutan, dan pencarian task untuk Palemo v2
+# Riset: filter, urutan, dan pencarian task untuk Palemo
 
 Status: riset. Keputusan yang diambil dari riset ini ada di
 [ADR 0039](../../docs/decisions/0039-filter-urutan-task-di-daftar-dan-papan.md). Tanggal akses

@@ -1,6 +1,6 @@
 # 0068. Tanpa sumber Manual pada KPI
 
-Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di kode 2026-12-24.
+Status: Diterima (2026-12-24). Diterapkan di kode 2026-12-24.
 
 Mengganti sebagian [0016](0016-struktur-kerja-divisi-objective-kpi-task.md): sumber realisasi KPI.
 

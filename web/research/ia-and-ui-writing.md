@@ -730,8 +730,7 @@ Usulan, bukan keputusan. Melanjutkan penomoran 5.3.
 ## 8. Halaman detail
 
 Ditambahkan 2026-12-12. Cakupan: halaman satu objek (tugas, tinjauan, sasaran + KPI, proyek, anggota).
-Bagian 8.2 hanya membahas tab **di dalam** satu detail; tab workspace/halaman tingkat app diriset di
-thread thr_8ef9cp7vzj dan tidak diputuskan di sini. Prefiks: DP = pedoman desain, DA = praktik
+Bagian 8.2 hanya membahas tab **di dalam** satu detail; tab workspace/halaman tingkat app tidak diputuskan di sini. Prefiks: DP = pedoman desain, DA = praktik
 aplikasi (dari dokumentasi/changelog resmi, bukan layar produk).
 
 ### 8.1 Struktur, header, aksi
@@ -874,7 +873,7 @@ model simpan).
   (mis. Ringkasan, KPI, Risiko, Aktivitas). Tab di dalam detail hanya bila ada ≥ 2 seksi independen
   berisi daftar panjang atau berat dimuat; ≤ 5 tab, label 1–2 kata, hitungan "(12)", header + status +
   aksi utama di atas tab, tab tercermin di URL, digulir horizontal di ponsel. Tab tingkat app/workspace
-  tidak diputuskan di sini (thread thr_8ef9cp7vzj). Dasar: DP-11–DP-15, DA-14.
+  tidak diputuskan di sini. Dasar: DP-11–DP-15, DA-14.
 - **R-36 — Model edit berdasarkan ukuran.** Satu field = inline edit (Simpan/Batal terlihat, Enter/Esc,
   teks panjang tidak menutup saat blur). Grup < 8 field = sheet/dialog. Lebih dari itu = mode edit
   dengan layout yang sama dan bar Simpan/Batal sticky, fokus ke field wajib kosong pertama. Setelah

@@ -1,4 +1,4 @@
-# Riset — Praktik Terbaik Go untuk Palemo v2 API (multi-tenant REST)
+# Riset — Praktik Terbaik Go untuk Palemo API (multi-tenant REST)
 
 Tanggal riset: 2026-12-11. Toolchain lokal: `go1.27.0` (darwin/arm64).
 Tujuan: mengonfirmasi atau mengoreksi keputusan K1–K9 di `api/PLAN.md` terhadap

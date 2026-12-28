@@ -1,6 +1,6 @@
 # Konfigurasi API
 
-Referensi variabel lingkungan API Palemo v2 dan timeout role database `palemo_app`.
+Referensi variabel lingkungan API Palemo dan timeout role database `palemo_app`.
 
 ## Variabel lingkungan
 

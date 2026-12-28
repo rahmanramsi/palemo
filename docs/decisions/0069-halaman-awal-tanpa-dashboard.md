@@ -1,6 +1,6 @@
 # 0069. Halaman awal tanpa dashboard
 
-Status: Diterima (keputusan pemilik, 2026-12-24). Diterapkan di kode 2026-12-24.
+Status: Diterima (2026-12-24). Diterapkan di kode 2026-12-24.
 
 Mengganti sebagian [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) (halaman pertama
 supervisor dan urutan menunya), [0056](0056-papan-dan-kartu.md) (tombol **KPI** di bar papan), dan
@@ -24,6 +24,5 @@ dan bar papan memakan tiga baris.
   dibuka dan terlihat bila sedang aktif.
 - Pemilih divisi mendapat **titik** bila divisi lain milik orang itu punya notifikasi yang belum dibaca, dan
   divisi yang dimaksud ditandai di daftarnya.
-- Urutan menu supervisor mengikuti halaman awalnya: **Tugas**, **Antrean review**, **KPI saya**, **Divisi saya**,
-  sesuai sketsa yang disetujui. Kelompok di bawahnya tidak berubah.
+- Urutan menu supervisor mengikuti halaman awalnya: **Tugas**, **Antrean review**, **KPI saya**, **Divisi saya**. Kelompok di bawahnya tidak berubah.
 - Tidak ada widget dan tidak ada pilihan halaman awal per orang.

@@ -27,21 +27,20 @@ Shell terdiri atas rail ikon di kiri dan panel di sampingnya ([0050](../decision
 | Tablet, 768–1023 px | Tanpa top bar. Rail ikon, lalu panel. Panel bisa disembunyikan lewat tombol **Tampilkan panel**/**Sembunyikan panel** di kiri header halaman, yang hanya ada di halaman yang punya panel; rail tetap tampil. Panel awalnya tertutup, dan state buka atau tutup diingat per perangkat. |
 | Desktop, mulai 1024 px | Rail ikon, lalu panel yang selalu tampil di halaman yang punya panel. |
 
-Lebar, isi laci, dan letak tombol panel di tabel ini dari prototipe yang disetujui pemilik
-([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
+Lebar, isi laci, dan letak tombol panel di tabel ini diputuskan di [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md).
 
 Rail berisi pemilih divisi, ruang utama, dan menu akun di paling bawah. Timer di atas menu akun
 [disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara). Item rail dikelompokkan menjadi grup utama, grup **Lainnya**, dan grup
 **Instalasi**, dipisah garis. Rail dan panel tidak bisa diciutkan di desktop, dan tidak ada pintasan
-**Mod+B** (dari prototipe yang disetujui pemilik). Rail dan panel dibuat sendiri di `src/app/shell`,
+**Mod+B**. Rail dan panel dibuat sendiri di `src/app/shell`,
 bukan komponen `Sidebar` shadcn. Daftar item per role ada di `src/app/shell/shell-model.ts`.
 
-Menu akun, dari produksi (`src/app/shell/user-menu.tsx`): nama, email, dan role; grup **Terakhir
+Menu akun (`src/app/shell/user-menu.tsx`): nama, email, dan role; grup **Terakhir
 dibuka**; **Pengaturan saya**; **Keluar**; dan **Keluar dari semua perangkat** dengan
 konfirmasi ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md),
 [0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 
-Item rail per role, dari prototipe yang disetujui pemilik. User yang punya Work di divisi aktif tidak
+User yang punya Work di divisi aktif tidak
 melihat **Proyek** di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ruang
 Work (**Tugas**, **Kotak masuk**, dan **Proyek**).
 
@@ -81,8 +80,7 @@ Ruang Organisasi:
   aktif yang membuka **Tugas** bila user punya Work di divisi itu, dan logo Palemo bila tidak;
 - panel admin berisi **Divisi**, **Pengaturan**, **Pengguna**, **Log audit**; lalu **Kinerja** dan
   **Beban kerja**; lalu grup **Instalasi** berisi **Integrasi Ecopa** bila admin juga admin platform.
-  Panel manager berisi **Divisi** (daftar lintas divisi); lalu **Kinerja** dan **Beban kerja**. Isi
-  panel ini dari prototipe yang disetujui pemilik;
+  Panel manager berisi **Divisi** (daftar lintas divisi); lalu **Kinerja** dan **Beban kerja**;
 - ikon Organisasi selalu membuka halaman pertama ruang itu: admin ke **Organisasi**, manager ke
   **Kinerja**;
 - halaman **Organisasi** tidak punya tab Divisi/Pengaturan, karena panel ruang ini sudah memuat
@@ -94,7 +92,7 @@ boleh berbeda per role.
 Item yang izinnya tidak dimiliki user (`/me.permissions`) disembunyikan. Menyembunyikan item hanya
 tampilan; API tetap memeriksa izin, dan pindah tempat di shell tidak mengubah hak akses halaman.
 **Integrasi Ecopa** untuk admin platform ada di grup **Instalasi**: di panel ruang Organisasi bagi
-admin, dan di rail bagi role lain (dari prototipe yang disetujui pemilik).
+admin, dan di rail bagi role lain.
 
 Di dalam shell, bahasa dan tema diatur hanya di **Pengaturan saya** (`/settings`,
 `usePreferences().setThemeMode`, `PATCH /me`). Halaman masuk punya menu bahasa dan tema sendiri;

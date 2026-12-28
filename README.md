@@ -1,11 +1,8 @@
-# Palemo v2
+# Palemo
 
-Palemo v2 adalah aplikasi manajemen kinerja dan kerja organisasi: Objective, KPI, Project, Task,
+Palemo adalah aplikasi manajemen kinerja dan kerja organisasi: Objective, KPI, Project, Task,
 Review, dan Knowledge. Satu instalasi melayani banyak organisasi (tenant) yang datanya terpisah.
 User masuk lewat Ecopa, penyedia identitas (OIDC) organisasi.
-
-Palemo v2 adalah penulisan ulang dengan API Go dan aplikasi web React. Aplikasi lama
-(Laravel) ada di branch `main`; tidak dipakai dan tidak dimigrasikan.
 
 ## Isi repo
 
@@ -15,7 +12,7 @@ Palemo v2 adalah penulisan ulang dengan API Go dan aplikasi web React. Aplikasi 
 | [`web/`](web/README.md) | Aplikasi web React (SPA) dengan Bun, TanStack, Lingui, dan shadcn/ui. |
 | [`journeys/`](journeys/README.md) | Uji Playwright yang menjalankan dan merekam setiap user journey. |
 | [`docs/`](docs/README.md) | Panduan, referensi, penjelasan, dan keputusan arsitektur. |
-| `specs/` | Spesifikasi produk awal. Standar keamanan dan performanya tetap berlaku. |
+| `specs/` | Spesifikasi produk, termasuk standar keamanan dan performa. |
 
 ## Mulai cepat
 
@@ -42,8 +39,7 @@ bun run dev
 Buka URL yang dicetak Vite. API berjalan di `http://127.0.0.1:8081`; periksa dengan
 `curl -i http://127.0.0.1:8081/readyz`.
 
-Postgres Palemo v2 memakai port `55432`. Port `5432` milik database aplikasi lama; jangan pakai
-port itu.
+Postgres Palemo memakai port `55432`.
 
 ## Login dev
 
@@ -64,7 +60,6 @@ Login dev hanya ada di build dengan tag `devlogin` (`make run`) dan hanya aktif 
 - [Keputusan arsitektur](docs/decisions/README.md): ADR bernomor, satu keputusan per file.
 - [Peta layar per journey](docs/plans/web-screen-map.md): tempat setiap layar web.
 - [Integrasi Ecopa](api/ECOPA.md): SSO, webhook, onboarding, dan rekonsiliasi.
-- [Log](docs/log/README.md): log kerja, evaluasi, hasil journey, dan daftar cacat.
 
 Standar keamanan dan performa untuk seluruh produk ada di
 [`specs/05-security-performance-standards.md`](specs/05-security-performance-standards.md).

@@ -1,6 +1,6 @@
 # 0062. Perlu review hanya diatur di task
 
-Status: Diterima dan diterapkan (keputusan pemilik, 2026-12-23)
+Status: Diterima dan diterapkan (2026-12-23)
 
 Mengganti sebagian [0037](0037-review-opsional-dan-urutan-papan-task.md) (review wajib dari project dan
 objective), [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md) (rujukannya ke induk),
@@ -29,7 +29,7 @@ dimatikan di task, dan aturannya sulit dipahami pengguna.
 
 ## Rincian teknis
 
-Bagian ini mencatat pilihan implementasi, bukan keputusan pemilik.
+Bagian ini mencatat pilihan implementasi.
 
 - **Migrasi `000086`** menghapus `projects.review_required` dan `objectives.review_required`. Sebelum itu,
   task dan seri berulang yang masih berjalan di bawah induk yang mewajibkan review ditandai, dengan

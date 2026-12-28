@@ -1,7 +1,6 @@
 # 0073. Impor Excel menerima file asli
 
-Status: Diterima. Aturan proyek adalah keputusan pemilik (2026-12-26). Aturan lain adalah pilihan
-implementasi dan menunggu konfirmasi pemilik. Diterapkan 2026-12-26, tanpa migrasi.
+Status: Diterima (2026-12-26). Diterapkan di kode, tanpa migrasi.
 
 ## Konteks
 
@@ -11,7 +10,7 @@ baris tanpa objective. Hak akses, batas ukuran, dan sifat semua-atau-tidak-sama-
 
 ## Keputusan
 
-### Keputusan pemilik: baris tanpa objective menjadi proyek
+### Baris tanpa objective menjadi proyek
 
 - Baris "KPI Detail" tanpa objective menjadi proyek di divisi itu, dari 1 Januari sampai 31 Desember tahun
   impor. Key activity-nya menjadi task proyek.
@@ -19,7 +18,7 @@ baris tanpa objective. Hak akses, batas ukuran, dan sifat semua-atau-tidak-sama-
   divisi. Tanpa hak itu, proyek dan task-nya berstatus **Dilewati** dan baris lain tetap diimpor.
 - Mengimpor file yang sama dua kali tidak membuat proyek atau task kedua.
 
-### Pilihan implementasi: menunggu konfirmasi pemilik
+### Aturan lain
 
 Proyek:
 

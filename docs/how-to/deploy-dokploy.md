@@ -1,6 +1,6 @@
 # Deploy dengan Dokploy
 
-Panduan ini memasang Palemo v2 di satu server lewat Dokploy. Dokploy membangun image di server dari repo ini;
+Panduan ini memasang Palemo di satu server lewat Dokploy. Dokploy membangun image di server dari repo ini;
 tidak ada registry. Alasannya ada di [0078](../decisions/0078-paket-production-dokploy.md).
 
 | File | Isi |

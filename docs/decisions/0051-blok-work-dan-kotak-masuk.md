@@ -20,8 +20,7 @@ lain kedua ADR itu tetap berlaku.
 
 ## Konteks
 
-Panel Work tampil di Tugas, Kotak masuk, dan Proyek ([0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)). Isinya dibuktikan di prototipe ruang
-Work, dengan perilaku per butir di spesifikasi Work yang sudah disetujui pemilik produk.
+Panel Work tampil di Tugas, Kotak masuk, dan Proyek ([0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)). Keputusan ini mengatur isinya.
 
 Sebelum keputusan ini:
 
@@ -131,16 +130,14 @@ Sebelum keputusan ini:
 
 - `/inbox` punya tiga tab: **Kotak masuk**, **Ditunda**, dan **Diarsipkan**. Hanya tab yang terbuka
   berlabel; dua lainnya tampil sebagai ikon dengan tooltip.
-- Halaman dibuka di tab terakhir yang dipakai. Tab disimpan per perangkat per divisi
-  (tambahan prototipe #13).
+- Halaman dibuka di tab terakhir yang dipakai. Tab disimpan per perangkat per divisi.
 - Tab **Ditunda** memuat subjek yang sedang ditunda, yang paling cepat kembali di atas. Setiap baris
   punya **Kembalikan sekarang**. Perilaku tunda diatur di [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md).
-- Dari produksi: setiap tab dimuat per halaman 30 subjek dengan cursor pagination dan tombol **Muat
-  lainnya** (`LoadMoreButton` di `web/src/shared/data-table/load-more.tsx`), sama seperti `/inbox`
-  sekarang.
+- Setiap tab dimuat per halaman 30 subjek dengan cursor pagination dan tombol **Muat
+  lainnya** (`LoadMoreButton` di `web/src/shared/data-table/load-more.tsx`).
 - Notifikasi yang diarsipkan mempertahankan status bacanya.
-Baris dan aksinya dari prototipe yang disetujui pemilik. Bagian ini menggantikan spesifikasi Work
-2.3.9, 2.3.11, dan 2.3.12 bila berbeda: tidak ada mode ringkas, batas tampil, maupun kartu hover.
+
+Tidak ada mode ringkas, batas tampil, maupun kartu hover.
 
 - Baris berisi ikon status task (atau ikon jenis untuk subjek selain task), nomor dan judul task (atau
   nama subjek), baris kedua siapa melakukan apa, waktu relatif, dan titik bila belum dibaca. Judul
@@ -150,14 +147,13 @@ Baris dan aksinya dari prototipe yang disetujui pemilik. Bagian ini menggantikan
   n jumlah notifikasi yang tiba selama ditunda.
 - Di tab **Ditunda**, waktu diganti "Kembali" dengan tanggal dan jam kembali, dan baris kedua
   pengingat mandiri berbunyi "Pengingat".
-- Hover atau fokus baris mengganti waktu dan titik dengan ikon aksi bertooltip (tambahan prototipe
-  #9):
+- Hover atau fokus baris mengganti waktu dan titik dengan ikon aksi bertooltip:
   - tab **Kotak masuk**: **Tandai dibaca**/**Tandai belum dibaca**, **Tunda** (hanya subjek task),
     dan **Arsipkan**;
   - tab **Ditunda**: **Kembalikan sekarang**, **Ubah waktu tunda**, dan **Batalkan penundaan**;
   - tab **Diarsipkan**: **Kembalikan**.
 - Setiap baris punya tombol ⋯. Di layar 768 px ke atas, ikon aksi dan ⋯ tampil saat hover atau fokus;
-  di bawahnya ikon aksi tidak tampil dan ⋯ selalu tampil (tambahan prototipe #9).
+  di bawahnya ikon aksi tidak tampil dan ⋯ selalu tampil.
 - Klik kanan baris membuka menu: **Buka di tab baru**, **Tandai dibaca**/**Tandai belum dibaca**,
   **Arsipkan** (atau **Kembalikan** di tab **Diarsipkan**), **Berhenti ikuti & arsipkan**, dan
   **Hapus**.
@@ -204,8 +200,7 @@ Baris dan aksinya dari prototipe yang disetujui pemilik. Bagian ini menggantikan
 ### Tanpa setelan Kotak masuk
 
 - Kotak masuk tidak punya setelan, baik di panel maupun di `/inbox`. Setelan jumlah baris, baris
-  ringkas, angka belum dibaca, dan badge belum dibaca di Work (spesifikasi Work 2.3.33) dihapus
-  pemilik.
+  ringkas, angka belum dibaca, dan badge belum dibaca di Work dihapus.
 
 ## Konsekuensi
 
@@ -213,9 +208,7 @@ Baris dan aksinya dari prototipe yang disetujui pemilik. Bagian ini menggantikan
 - Status pribadi (dibaca, belum dibaca, arsip notifikasi, setelan panel) tidak diaudit, sama seperti
   tandai dibaca di [0042](0042-notifikasi-in-app.md). Semua pernyataan menyaring penerima dari sesi
   dan divisi lingkup request.
-- Bentuk implementasi menurut rencana
-  ([Rencana implementasi workspace dan Work](../plans/implementasi-workspace-dan-work.md), langkah 1,
-  2, 3, 4, 8, 10, dan 14):
+- Bentuk implementasi:
   - view bawaan lewat parameter route `/tasks`; **Diikuti** lewat `GET /tasks?followed=true` yang
     join `task_followers` untuk user sesi dengan `muted_at IS NULL`;
   - `GET /tasks` menerima `sort` dan `limit`, dan `GET /tasks/count` memakai filter yang sama;
@@ -236,9 +229,8 @@ Baris dan aksinya dari prototipe yang disetujui pemilik. Bagian ini menggantikan
 
 ## Alternatif yang ditolak
 
-- **Angka di tab Ditunda** (tambahan prototipe #12): dibuang pemilik.
-- **Cuplikan komentar di baris Kotak masuk** (tambahan prototipe #14): dibuang pemilik.
-- **Kartu hover, batas tampil, dan mode ringkas di `/inbox`** (spesifikasi Work 2.3.9, 2.3.11,
-  2.3.12): diganti baris prototipe yang disetujui pemilik.
-- **Setelan Kotak masuk** (spesifikasi Work 2.3.33): dihapus pemilik.
-- **Teks kosong di bagian Kotak masuk panel** (tambahan prototipe #17): dibuang pemilik.
+- **Angka di tab Ditunda**: dibuang.
+- **Cuplikan komentar di baris Kotak masuk**: dibuang.
+- **Kartu hover, batas tampil, dan mode ringkas di `/inbox`**: diganti susunan baris di atas.
+- **Setelan Kotak masuk**: dihapus.
+- **Teks kosong di bagian Kotak masuk panel**: dibuang.

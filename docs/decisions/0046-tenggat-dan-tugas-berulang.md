@@ -9,11 +9,10 @@ Bagian yang diganti 0058: rencana menyalin tautan knowledge ke tugas berulang. T
 Staff punya pekerjaan rutin, misalnya laporan harian, mingguan, atau bulanan, yang seharusnya muncul
 sendiri di papan Tugas setiap periode (skenario S8). Staff juga perlu diingatkan task yang tenggatnya
 dekat (skenario S9). Rancangan awalnya ada di
-[riset kolaborasi task](../../web/research/task-collaboration.md) bagian A8, B10, dan gelombang 4.
+[riset kolaborasi task](../../web/research/task-collaboration.md) bagian A8 dan B10.
 Notifikasi in-app sudah ada ([0042](0042-notifikasi-in-app.md)).
 
-Pemilik produk belum menjawab apakah organisasi butuh kalender libur. Gelombang ini memakai keputusan
-bawaan: belum ada kalender libur, seri boleh melewati Sabtu dan Minggu, dan semua tanggal memakai zona
+Aturan bawaannya: belum ada kalender libur, seri boleh melewati Sabtu dan Minggu, dan semua tanggal memakai zona
 waktu organisasi.
 
 ## Keputusan
@@ -54,7 +53,7 @@ waktu organisasi.
 - `next_working_day` memajukan kejadian pada Sabtu atau Minggu ke Senin berikutnya. Dua kejadian yang
   jatuh pada hari yang sama, misalnya Sabtu dan Minggu seri harian, membuat satu task.
 - Semua tanggal dihitung di `Tenant.timezone`. Kolom ini sudah ada dengan default `Asia/Jakarta`,
-  sehingga gelombang ini tidak menambah default baru.
+  sehingga tidak ada default baru.
 
 ### Penjadwal
 
@@ -99,7 +98,7 @@ yang memakai aktor pembuat seri.
 ## Penyimpangan dari riset
 
 - **Tanggal bulanan 29 sampai 31 ditawarkan.** Riset menyarankan tanggal 1 sampai 28 ditambah "hari
-  terakhir bulan". Keputusan bawaan gelombang ini memindahkan tanggal 29 sampai 31 ke hari terakhir
+  terakhir bulan". Palemo memindahkan tanggal 29 sampai 31 ke hari terakhir
   bulan, sehingga satu field tanggal cukup dan tidak ada tanggal yang dilewati.
 - **Harian hari kerja diganti opsi "Skip Saturday and Sunday".** Opsi ini berlaku untuk semua
   frekuensi, sehingga seri bulanan yang jatuh pada akhir pekan juga bisa dipindah. Nilai
@@ -108,7 +107,7 @@ yang memakai aktor pembuat seri.
 - **Label, checklist, dan tautan knowledge belum disalin.** Templat mengikuti isi dialog **Create
   task**. Field ini bisa ditambah ke `recurring_series` tanpa mengubah kejadian yang sudah dibuat.
 - **Pembuat seri belum diberi tahu saat PIC dibuang.** Id yang dibuang dicatat di audit. Notifikasi
-  untuk pembuat seri dijadwalkan bersama kebutuhan Supervisor (gelombang 5).
+  untuk pembuat seri belum ada.
 - **Kejadian baru tidak memicu notifikasi `task_assigned`.** PIC sudah tahu seri itu, dan notifikasi
   harian akan menenggelamkan notifikasi lain. Task muncul di papan Tugas, dan `due_today` memberi
   tahu PIC pada hari tenggatnya.

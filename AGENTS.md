@@ -6,8 +6,6 @@ These instructions apply to the entire repository and must be followed by every 
 
 The application is in the repository root: `api/` (Go), `web/` (React), `journeys/`, and `docs/`. Start it as described in `README.md`.
 
-The previous Laravel application is only on the `main` branch, for reference. Do not build on it.
-
 ## Required context
 
 Before changing application code, read:
@@ -16,7 +14,7 @@ Before changing application code, read:
 2. `specs/05-security-performance-standards.md`
 3. The relevant decisions in `docs/decisions/`
 
-For REST endpoints, database changes, or tests, also follow `api/README.md`, `api/db/README.md`, and `journeys/README.md`. The other files in `specs/` describe the original product; where they differ, `docs/decisions/` applies.
+For REST endpoints, database changes, or tests, also follow `api/README.md`, `api/db/README.md`, and `journeys/README.md`. Where another file in `specs/` differs from `docs/decisions/`, the decision applies.
 
 ## Non-negotiable rules
 

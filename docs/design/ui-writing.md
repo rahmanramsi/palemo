@@ -63,7 +63,7 @@ sebagai paragraf permanen di layar utama.
   lebih dari satu aturan memakai satu ikon **?** dengan nama aksesibel **Cara membaca** di header, bukan
   **?** di setiap kolom atau tile. Teks "Cara membaca" tidak tampil di samping ikonnya. Bantuan ini memakai
   satu komponen (`ReadingGuide`, dengan tampilan pemicu yang sama seperti `HelpPopover`) di ujung kanan
-  toolbar filter tahun di semua layar ([temuan UI #8](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). Popover berisi aturan hitungnya. Popover bisa dibuka dengan tap dan keyboard (tooltip yang hanya muncul saat hover tidak
+  toolbar filter tahun di semua layar. Popover berisi aturan hitungnya. Popover bisa dibuka dengan tap dan keyboard (tooltip yang hanya muncul saat hover tidak
   cukup, lihat [Tooltip](interaction-and-motion.md#tooltip)).
 - **Jangan**: paragraf permanen di bawah judul, seperti `The objective’s achievement is the weighted
   average of its KPIs…` / `Capaian objective adalah rata-rata tertimbang dari KPI-nya…`.
@@ -188,7 +188,6 @@ sebagai paragraf permanen di layar utama.
 - **Sumber**: Linear updates.
 - **Status**: V
 
-
 ## Nada
 
 ### Netral seperti produk, tanpa "kami"
@@ -253,7 +252,6 @@ memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 - **Sumber**: Apple HIG writing.
 - **Status**: V
 
-
 ## Bahasa, tanggal, dan angka
 
 | Aturan | Penerapan | Sumber | Status |
@@ -262,7 +260,7 @@ memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 | `i18n.date()` dan `i18n.number()` Lingui sudah deprecated. Panggil `Intl` langsung dengan `i18n.locale`. | `useFormat()` di `src/shared/lib/format.ts`: `number`, `percent`, `date`, `dateTime`, `relative`, dan lainnya, dengan formatter di-cache per locale dan zona. | [Lingui core reference](https://lingui.dev/ref/core) | V |
 | Tanggal dan jam ditampilkan di zona waktu organisasi (`/me.tenant.timezone`), bukan zona browser. | `src/shared/lib/org-date.ts` (`useOrgTimeZone`, `todayInZone`). Tanggal bisnis (`YYYY-MM-DD`) ditampilkan tanpa pergeseran zona. | — | Aturan proyek |
 | Jangan menulis format tanggal dan angka dengan tangan. Jam `id` memakai 24 jam (h23), `en` 12 jam. | Lihat contoh di bawah tabel. | Intl (uji lokal di Bun) | V |
-| Tanggal relatif untuk peristiwa yang baru terjadi; absolut untuk yang perlu tepat atau sudah lebih dari 7 hari. Pakai `<time datetime>`. | Tenggat selalu absolut, ditambah konteks ("hari ini", "terlambat 2 hari"). Lama menunggu review relatif. Log audit selalu absolut. `RelativeTime` (`src/shared/lib/relative-age.ts`, diuji di `tests/`) hanya memakai bentuk numerik di bawah 7 hari kalender (zona organisasi): < 1 menit "baru saja" / "just now", lalu "5 menit lalu", "3 jam lalu", "kemarin", "2 hari lalu". Mulai 7 hari: tanggal ("8 Des"; tahun hanya bila beda tahun: "13 Des 2025"). Tidak pernah "kemarin dulu" atau "lusa" (`Intl.RelativeTimeFormat` `numeric: "auto"` menghasilkannya di `id`). `RelativeTime` adalah teks biasa tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Lama menunggu review memakai satuan yang sama dengan waktu relatif lain, dari satu fungsi ([temuan UI #7](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). | [Cloudscape timestamps](https://cloudscape.design/patterns/general/timestamps/). Ambang 7 hari: P | S |
+| Tanggal relatif untuk peristiwa yang baru terjadi; absolut untuk yang perlu tepat atau sudah lebih dari 7 hari. Pakai `<time datetime>`. | Tenggat selalu absolut, ditambah konteks ("hari ini", "terlambat 2 hari"). Lama menunggu review relatif. Log audit selalu absolut. `RelativeTime` (`src/shared/lib/relative-age.ts`, diuji di `tests/`) hanya memakai bentuk numerik di bawah 7 hari kalender (zona organisasi): < 1 menit "baru saja" / "just now", lalu "5 menit lalu", "3 jam lalu", "kemarin", "2 hari lalu". Mulai 7 hari: tanggal ("8 Des"; tahun hanya bila beda tahun: "13 Des 2025"). Tidak pernah "kemarin dulu" atau "lusa" (`Intl.RelativeTimeFormat` `numeric: "auto"` menghasilkannya di `id`). `RelativeTime` adalah teks biasa tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Lama menunggu review memakai satuan yang sama dengan waktu relatif lain, dari satu fungsi. | [Cloudscape timestamps](https://cloudscape.design/patterns/general/timestamps/). Ambang 7 hari: P | S |
 | Waktu absolut lewat `title` tidak cukup, karena tidak bisa dibuka di layar sentuh atau dengan keyboard. | Di detail dan riwayat, tampilkan waktu absolut sebagai teks kecil di samping teks relatif. `title` hanya tambahan. | NN/g tooltip, WCAG 1.4.13 | V |
 | Konten dari API (nama, catatan) tidak diterjemahkan. Kode error dipetakan ke pesan. | Pemetaan kode problem hanya di `src/api/problem-messages.ts`. | — | Aturan proyek |
 | `lang` di `<html>` mengikuti locale aktif. | Diatur oleh `public/theme-init.js` sebelum render pertama dan oleh `src/app/i18n.ts` saat bahasa berganti. Pembaca layar dan `hyphens: auto` membutuhkannya. | — | V |

@@ -1,35 +1,28 @@
 # Rencana persiapan production
 
-Rencana ini memuat pekerjaan sebelum Palemo v2 dipakai sungguhan. Cara memasangnya ada di
+Rencana ini memuat pekerjaan sebelum Palemo dipakai sungguhan. Cara memasangnya ada di
 [Deploy dengan Dokploy](../how-to/deploy-dokploy.md).
 
-## Keputusan pemilik, 2026-12-26
+## Lingkup
 
-- Palemo dipasang di **server milik sendiri** lewat **Dokploy**, dengan **Docker Compose yang sederhana**. Domain,
-  HTTPS, dan Traefik diatur di Dokploy, jadi tidak ada web server di file Compose.
-- Dipakai oleh **satu organisasi** dulu.
-- Divisi pertama untuk uji coba: **OJT**.
-
-## Belum diketahui
-
-- Apakah Ecopa siap menerima aplikasi baru. Login production hanya lewat Ecopa, jadi ini menentukan jadwal. Bila
-  belum siap, cara masuk lain harus diputuskan pemilik lebih dulu.
-- Nama domain dan tempat cadangan.
-- Apakah lampiran perlu dipindai virus (ClamAV, opsional).
+- Server sendiri dengan **Dokploy** dan **Docker Compose**. Domain, HTTPS, dan Traefik diatur di Dokploy.
+- Satu organisasi, dengan satu divisi untuk uji coba.
+- Login hanya lewat Ecopa, jadi kesiapan Ecopa menentukan jadwal.
 
 ## Tahap
 
-1. **Versi rilis**: nilai akhir per orang selesai, semua journey lolos, lalu fitur baru ditahan sampai rilis.
-2. **Database**: buang fungsi login dev dari rantai migrasi, dukung `CREATE INDEX CONCURRENTLY`, lalu gabungkan
-   migrasi ([Evaluasi akhir](../log/evaluation.md#wajib-sebelum-deploy-pertama)).
+1. **Versi rilis**: semua journey lolos, lalu fitur baru ditahan sampai rilis.
+2. **Database**: pindahkan fungsi login dev (`SECURITY DEFINER`, migrasi `000006`) ke luar rantai migrasi, dukung
+   `CREATE INDEX CONCURRENTLY`, lalu gabungkan migrasi.
 3. **Keamanan dan beban**: isolasi tenant, hak akses tiap role, nilai akhir, celah library, dan uji beban.
-4. **Staging**: file Docker Compose, image, dan panduannya sudah ada dan sudah dicoba di Mac
-   ([Deploy dengan Dokploy](../how-to/deploy-dokploy.md)). Sisanya: server, domain, token baca untuk repo editor, deploy
-   pertama di Dokploy, dan percobaan pulih dari cadangan di sana.
+4. **Staging**: server, domain, token baca untuk repo editor, deploy pertama di Dokploy, dan percobaan pulih dari
+   cadangan.
 5. **Ecopa staging**: registrasi, login, logout, pengguna baru, dan pengguna nonaktif
    ([kebutuhan dari Ecopa](../../api/ECOPA.md#18-yang-dibutuhkan-dari-pihak-ecopa-untuk-go-live)).
 6. **Cadangan**: database dan file dicadangkan otomatis ke luar server, dan pemulihannya pernah dicoba.
 7. **Operasional**: peringatan, panduan rilis dan kembali ke versi lama, retensi data, dan prosedur kebocoran data.
-8. **Perangkat sungguhan**: iPhone, Android, dan tablet.
-9. **Uji coba OJT**: impor KPI 2027 dari Excel, dipakai untuk pekerjaan sehari-hari.
+8. **Perangkat sungguhan**: iPhone, Android, tablet, dan pembaca layar.
+9. **Uji coba satu divisi**: impor KPI dari Excel, dipakai untuk pekerjaan sehari-hari.
 10. **Rilis bertahap** ke divisi lain, tanpa data demo atau data percobaan.
+
+Pemindaian virus lampiran (ClamAV) opsional.
