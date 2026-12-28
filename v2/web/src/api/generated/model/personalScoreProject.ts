@@ -43,4 +43,6 @@ export interface PersonalScoreProject {
      */
   completed_on: string | null;
   on_time: boolean;
+  /** Display hint: the caller may open the project. False for a person who left the division. */
+  can_open: boolean;
 }

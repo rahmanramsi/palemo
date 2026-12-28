@@ -71,8 +71,10 @@ type subject struct {
 	self       bool
 }
 
-func loadSubject(ctx context.Context, qs *q.Queries, p authz.Principal, userID uuid.UUID, year int) (subject, error) {
-	r, err := qs.GetPersonalScorePerson(ctx, q.GetPersonalScorePersonParams{TenantID: p.TenantID, UserID: userID, Year: intconv.SaturateInt16(year)})
+func loadSubject(ctx context.Context, qs *q.Queries, c clock, userID uuid.UUID, year int) (subject, error) {
+	p := c.p
+	r, err := qs.GetPersonalScorePerson(ctx, q.GetPersonalScorePersonParams{TenantID: p.TenantID, UserID: userID, Year: intconv.SaturateInt16(year),
+		Tz: p.Loc().String(), Today: pgDate(c.today)})
 	if err != nil {
 		return subject{}, notFoundIfNoRows(err)
 	}
@@ -97,7 +99,7 @@ func (s *Service) GetPerson(ctx context.Context, userID uuid.UUID, year *int32) 
 	var out Person
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		qs := q.New(tx)
-		sub, err := loadSubject(ctx, qs, c.p, userID, y)
+		sub, err := loadSubject(ctx, qs, c, userID, y)
 		if err != nil {
 			return err
 		}
@@ -243,7 +245,8 @@ func loadLockedRows(ctx context.Context, qs *q.Queries, p authz.Principal, score
 	projects := make([]Project, 0, len(ps))
 	for _, r := range ps {
 		projects = append(projects, Project{ID: r.ProjectID, Name: r.Name, Division: Ref{r.DivisionID, r.DivisionName},
-			DueDate: r.DueDate.Time, CompletedOn: datePtr(r.CompletedOn), OnTime: r.OnTime})
+			DueDate: r.DueDate.Time, CompletedOn: datePtr(r.CompletedOn), OnTime: r.OnTime,
+			CanOpen: p.CanReadDivision(r.DivisionID)})
 	}
 	return kpis, projects, nil
 }
@@ -428,7 +431,7 @@ func (s *Service) change(ctx context.Context, userID uuid.UUID, year int32, d de
 	}
 	var out Person
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		sub, err := loadSubject(ctx, q.New(tx), c.p, userID, y)
+		sub, err := loadSubject(ctx, q.New(tx), c, userID, y)
 		if err != nil {
 			return err
 		}

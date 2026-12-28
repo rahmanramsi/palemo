@@ -50,14 +50,24 @@ SELECT u.id, u.display_name,
                        AND NOT progress_kpi_monitoring(k.tracking_only, k.target::float8)
                    JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
                        AND o.deleted_at IS NULL AND o.year = $1::smallint
-                   WHERE fp.tenant_id = u.tenant_id AND fp.user_id = u.id)
+                   WHERE fp.tenant_id = u.tenant_id AND fp.user_id = u.id
+                   UNION
+                   SELECT p.division_id FROM task_former_assignees fa
+                   JOIN tasks t ON t.tenant_id = fa.tenant_id AND t.id = fa.task_id AND t.deleted_at IS NULL
+                   JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id AND p.deleted_at IS NULL
+                   WHERE fa.tenant_id = u.tenant_id AND fa.user_id = u.id
+                     AND progress_project_outcome(p.status, p.finish_date, p.passed_finish_date,
+                                                  timezone($2::text, p.completed_at)::date, $1::integer, $3::date) IS NOT NULL
+                     AND task_earns_project_points(t.status, t.review_required, t.tenant_id, t.id, t.parent_task_id))
              ORDER BY d.name, d.id)::uuid[] AS division_ids
 FROM users u
-WHERE u.tenant_id = $2 AND u.id = $3
+WHERE u.tenant_id = $4 AND u.id = $5
 `
 
 type GetPersonalScorePersonParams struct {
 	Year     int16
+	Tz       string
+	Today    pgtype.Date
 	TenantID uuid.UUID
 	UserID   uuid.UUID
 }
@@ -69,7 +79,13 @@ type GetPersonalScorePersonRow struct {
 }
 
 func (q *Queries) GetPersonalScorePerson(ctx context.Context, arg GetPersonalScorePersonParams) (GetPersonalScorePersonRow, error) {
-	row := q.db.QueryRow(ctx, getPersonalScorePerson, arg.Year, arg.TenantID, arg.UserID)
+	row := q.db.QueryRow(ctx, getPersonalScorePerson,
+		arg.Year,
+		arg.Tz,
+		arg.Today,
+		arg.TenantID,
+		arg.UserID,
+	)
 	var i GetPersonalScorePersonRow
 	err := row.Scan(&i.ID, &i.DisplayName, &i.DivisionIds)
 	return i, err
@@ -425,13 +441,22 @@ WHERE u.tenant_id = $1
       WHERE k.tenant_id = $1 AND k.division_id = $2 AND k.deleted_at IS NULL
         AND NOT progress_kpi_monitoring(k.tracking_only, k.target::float8)
       UNION
+      SELECT fa.user_id
+      FROM projects p
+      JOIN tasks t ON t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
+      JOIN task_former_assignees fa ON fa.tenant_id = t.tenant_id AND fa.task_id = t.id
+      WHERE p.tenant_id = $1 AND p.division_id = $2 AND p.deleted_at IS NULL
+        AND progress_project_outcome(p.status, p.finish_date, p.passed_finish_date,
+                                     timezone($5::text, p.completed_at)::date, $3::integer, $6::date) IS NOT NULL
+        AND task_earns_project_points(t.status, t.review_required, t.tenant_id, t.id, t.parent_task_id)
+      UNION
       SELECT s.user_id
       FROM personal_scores s
       JOIN personal_score_kpis sk ON sk.tenant_id = s.tenant_id AND sk.score_id = s.id
       WHERE s.tenant_id = $1 AND s.year = $3::smallint AND s.unlocked_at IS NULL
         AND sk.division_id = $2 AND $4::boolean)
 ORDER BY u.display_name, u.id
-LIMIT $5
+LIMIT $7
 `
 
 type ListPersonalScorePeopleParams struct {
@@ -439,6 +464,8 @@ type ListPersonalScorePeopleParams struct {
 	DivisionID    uuid.UUID
 	Year          int16
 	IncludeFormer bool
+	Tz            string
+	Today         pgtype.Date
 	RowLimit      int32
 }
 
@@ -454,6 +481,8 @@ func (q *Queries) ListPersonalScorePeople(ctx context.Context, arg ListPersonalS
 		arg.DivisionID,
 		arg.Year,
 		arg.IncludeFormer,
+		arg.Tz,
+		arg.Today,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -815,15 +844,18 @@ CROSS JOIN LATERAL (
                                     timezone($1::text, p.completed_at)::date, $2::integer, $3::date) AS outcome
 ) r
 CROSS JOIN LATERAL (
-    SELECT ARRAY(SELECT DISTINCT ta.user_id
+    SELECT ARRAY(SELECT DISTINCT a.user_id
                  FROM tasks t
-                 JOIN task_assignees ta ON ta.tenant_id = t.tenant_id AND ta.task_id = t.id
+                 CROSS JOIN LATERAL (
+                     SELECT ta.user_id FROM task_assignees ta
+                     WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id
+                     UNION
+                     SELECT fa.user_id FROM task_former_assignees fa
+                     WHERE fa.tenant_id = t.tenant_id AND fa.task_id = t.id
+                 ) a
                  WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
-                   AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)
-                   AND NOT EXISTS (SELECT 1 FROM tasks pt
-                                   WHERE pt.tenant_id = t.tenant_id AND pt.id = t.parent_task_id
-                                     AND pt.status = 'rejected')
-                 ORDER BY ta.user_id)::uuid[] AS ids
+                   AND task_earns_project_points(t.status, t.review_required, t.tenant_id, t.id, t.parent_task_id)
+                 ORDER BY a.user_id)::uuid[] AS ids
     OFFSET 0
 ) w
 WHERE p.tenant_id = $4

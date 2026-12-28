@@ -64,7 +64,7 @@ func divisionPeople(ctx context.Context, qs *q.Queries, c clock, divisionID uuid
 	}
 	out.Division = Ref{d.ID, d.Name}
 	people, err := qs.ListPersonalScorePeople(ctx, q.ListPersonalScorePeopleParams{TenantID: tenant, DivisionID: divisionID,
-		Year: y16, IncludeFormer: c.p.SeesAllDivisions(), RowLimit: MaxPeople + 1})
+		Year: y16, Tz: c.p.Loc().String(), Today: pgDate(c.today), IncludeFormer: c.p.SeesAllDivisions(), RowLimit: MaxPeople + 1})
 	if err != nil {
 		return out, err
 	}

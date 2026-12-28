@@ -156,7 +156,7 @@ func scoreRowOut(r personalscore.PersonRow) gen.PersonalScoreRow {
 
 func scoreProjectOut(p personalscore.Project) gen.PersonalScoreProject {
 	return gen.PersonalScoreProject{Id: p.ID, Name: p.Name, Division: scoreDivisionOut(p.Division), DueDate: dateOut(p.DueDate),
-		CompletedOn: nullableDateOut(p.CompletedOn), OnTime: p.OnTime}
+		CompletedOn: nullableDateOut(p.CompletedOn), OnTime: p.OnTime, CanOpen: p.CanOpen}
 }
 
 func scoreOut(p personalscore.Person) gen.PersonalScore {

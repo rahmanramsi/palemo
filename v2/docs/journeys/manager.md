@@ -61,7 +61,7 @@
   7. Staff membuka "Score details" lagi dan membaca catatan supervisor.
 - **Kriteria berhasil:** nilai akhir = capaian KPI + poin proyek; KPI JRN tampil 80%; Staff dan Supervisor tidak
   punya aksi untuk menetapkan; manager melihat angka yang sama dengan Staff; dialog "Set score" menghitung KPI tanpa
-  realisasi dan periode kosong (rata-rata dan nilai terakhir) sebagai 0% dan menyebut jumlahnya, dan nilai yang terkunci sama dengan "Calculated score" di dialog; setelah ditetapkan
+  realisasi dan periode kosong yang sudah berakhir (rata-rata dan nilai terakhir) sebagai 0% dan menyebut jumlahnya, dan nilai yang terkunci sama dengan "Calculated score" di dialog; setelah ditetapkan
   tanggalnya tampil di halaman orang dan di daftar People, dan tetap setelah muat ulang; setelah dibuka nilainya
   "Not set" lagi; nilai yang disesuaikan tampil 91.5% dengan alasannya, juga untuk Staff; Staff melihat catatan
   supervisor tentang dirinya dengan nama dan tanggalnya.

@@ -51,6 +51,16 @@ WHERE ta.tenant_id = @tenant_id
   AND ta.user_id = @user_id
 RETURNING ta.task_id;
 
+-- name: KeepFormerTaskAssignees :execrows
+INSERT INTO task_former_assignees (tenant_id, task_id, user_id, removed_by)
+SELECT ta.tenant_id, ta.task_id, ta.user_id, sqlc.narg(removed_by)::uuid
+FROM task_assignees ta
+JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+WHERE ta.tenant_id = @tenant_id AND t.division_id = @division_id AND ta.user_id = @user_id
+  AND t.project_id IS NOT NULL AND t.deleted_at IS NULL
+  AND task_earns_project_points(t.status, t.review_required, t.tenant_id, t.id, t.parent_task_id)
+ON CONFLICT (tenant_id, task_id, user_id) DO NOTHING;
+
 -- name: KeepFormerKpiPics :execrows
 INSERT INTO kpi_former_pics (tenant_id, kpi_id, user_id, removed_by)
 SELECT kp.tenant_id, kp.kpi_id, kp.user_id, sqlc.narg(removed_by)::uuid

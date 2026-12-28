@@ -1,7 +1,7 @@
 # 0075. Nilai akhir per orang dan laporan akhir tahun
 
 Status: Diterima (keputusan pemilik, 2026-12-26). Diterapkan di kode (migrasi `000091`; aturan
-28 Desember 2026: migrasi `000092`).
+28 Desember 2026: migrasi `000092` dan `000093`).
 Mengganti kalimat "Nilai akhir hanya
 untuk divisi, tidak untuk orang" di [0067](0067-nilai-akhir-divisi-dengan-proyek.md).
 
@@ -47,3 +47,7 @@ Nilai akhir divisi di 0067 tidak berubah.
 - Bila tidak ada admin atau manager aktif lain, satu-satunya admin atau manager boleh menetapkan nilainya sendiri.
 - Orang itu bisa membaca catatan supervisor tentang dirinya.
 - Menyelesaikan sub-tugas cukup untuk mendapat poin proyek.
+- Bila nilai ditetapkan sebelum batas akhir, hanya periode yang sudah berakhir yang dihitung 0. Periode yang masih
+  berjalan diabaikan.
+- Poin proyek orang yang dikeluarkan dari divisi tetap dihitung.
+- Satu-satunya admin atau manager tetap tidak boleh membuka nilainya sendiri yang sudah terkunci.

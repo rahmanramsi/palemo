@@ -28,6 +28,7 @@ func TestUnfilledPeriodsCountAsZero(t *testing.T) {
 	january := day(2025, 1, 1)
 	for _, c := range []struct {
 		name             string
+		frequency        kpiperiod.Frequency
 		aggregation      kpiperiod.Aggregation
 		baseline, target float64
 		filled           map[int]float64
@@ -39,8 +40,10 @@ func TestUnfilledPeriodsCountAsZero(t *testing.T) {
 		{name: "average, all filled", aggregation: kpiperiod.Average, target: 100, filled: months(12), today: afterDeadline, now: v(80), whenSet: v(80)},
 		{name: "average, 3 of 12 missing: 80*9/12", aggregation: kpiperiod.Average, target: 100, filled: months(12, 2, 5, 9), today: afterDeadline,
 			now: v(60), whenSet: v(60), zeroNow: 3, zeroSet: 3},
-		{name: "average, nothing is closed during the year; a set counts the 5 empty months", aggregation: kpiperiod.Average, target: 100,
-			filled: months(7), today: midYear, now: v(80), whenSet: v(46.7), zeroSet: 5},
+		{name: "average, nothing is closed in December; a set counts the 4 ended empty months, not December", aggregation: kpiperiod.Average, target: 100,
+			filled: months(7), today: december, now: v(80), whenSet: v(50.9), zeroSet: 4},
+		{name: "average, a running period that is filled counts", aggregation: kpiperiod.Average, target: 100, filled: months(12, 11), today: december,
+			now: v(80), whenSet: v(73.3), zeroSet: 1},
 		{name: "average, the last period is open until January 6", aggregation: kpiperiod.Average, target: 100, filled: months(10), today: lastEntryDay,
 			now: v(72.7), whenSet: v(66.7), zeroNow: 1, zeroSet: 2},
 		{name: "average, months before the KPI was tracked are left out", aggregation: kpiperiod.Average, target: 100, trackedFrom: day(2025, 7, 1),
@@ -60,12 +63,22 @@ func TestUnfilledPeriodsCountAsZero(t *testing.T) {
 			now: v(80), whenSet: v(80)},
 		{name: "latest, November is closed and empty, December still open", aggregation: kpiperiod.Latest, target: 100, filled: months(10), today: lastEntryDay,
 			now: v(0), whenSet: v(0), zeroNow: 1, zeroSet: 1},
-		{name: "latest, December is still open", aggregation: kpiperiod.Latest, target: 100, filled: months(11), today: december, now: v(80), whenSet: v(0), zeroSet: 1},
+		{name: "latest, December is still running and left out", aggregation: kpiperiod.Latest, target: 100, filled: months(11), today: december, now: v(80), whenSet: v(80)},
+		{name: "latest, December runs until the end of its last day", aggregation: kpiperiod.Latest, target: 100, filled: months(11), today: day(2025, 12, 31), now: v(80), whenSet: v(80)},
+		{name: "latest, December has ended with entry still open", aggregation: kpiperiod.Latest, target: 100, filled: months(11), today: day(2026, 1, 1), now: v(80), whenSet: v(0), zeroSet: 1},
+		{name: "latest, November has ended and is empty", aggregation: kpiperiod.Latest, target: 100, filled: months(10), today: december, now: v(80), whenSet: v(0), zeroSet: 1},
+		{name: "latest, November is empty but December is filled", aggregation: kpiperiod.Latest, target: 100, filled: months(12, 11), today: december, now: v(80), whenSet: v(80)},
+		{name: "quarterly average, Q4 is still running", frequency: kpiperiod.Quarterly, aggregation: kpiperiod.Average, target: 100, filled: months(7, 2, 3, 4, 5, 6),
+			today: december, now: v(80), whenSet: v(53.3), zeroSet: 1},
+		{name: "yearly without any actual is 0 when set, although the year is running", frequency: kpiperiod.Yearly, aggregation: kpiperiod.Latest, target: 100, today: december, whenSet: v(0)},
 		{name: "sum is never touched", aggregation: kpiperiod.Sum, target: 1200, filled: months(6), today: afterDeadline, now: v(40), whenSet: v(40)},
 		{name: "average without any actual waits while everything is open", aggregation: kpiperiod.Average, target: 100, today: midYear, whenSet: v(0)},
 		{name: "average without any actual is 0 once a period has closed", aggregation: kpiperiod.Average, target: 100, today: lastEntryDay, now: v(0), whenSet: v(0)},
 		{name: "sum without any actual waits until the deadline", aggregation: kpiperiod.Sum, target: 100, today: lastEntryDay, whenSet: v(0)},
 	} {
+		if c.frequency == "" {
+			c.frequency = kpiperiod.Monthly
+		}
 		if c.trackedFrom.IsZero() {
 			c.trackedFrom = january
 		}
@@ -78,7 +91,7 @@ func TestUnfilledPeriodsCountAsZero(t *testing.T) {
 		person := uuid.NewV7()
 		k := KPI{ID: uuid.NewV7(), pics: []uuid.UUID{person},
 			Achievement: progress.KPIAchievement(c.baseline, c.target, kpiperiod.Aggregate(c.aggregation, values)),
-			periods:     periodsOf(c.aggregation, kpiperiod.Monthly, year, c.today, c.trackedFrom, filled)}
+			periods:     periodsOf(c.aggregation, c.frequency, year, c.today, c.trackedFrom, filled)}
 		for _, m := range []struct {
 			what string
 			set  bool

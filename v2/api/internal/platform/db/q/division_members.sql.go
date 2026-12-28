@@ -41,6 +41,37 @@ func (q *Queries) KeepFormerKpiPics(ctx context.Context, arg KeepFormerKpiPicsPa
 	return result.RowsAffected(), nil
 }
 
+const keepFormerTaskAssignees = `-- name: KeepFormerTaskAssignees :execrows
+INSERT INTO task_former_assignees (tenant_id, task_id, user_id, removed_by)
+SELECT ta.tenant_id, ta.task_id, ta.user_id, $1::uuid
+FROM task_assignees ta
+JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+WHERE ta.tenant_id = $2 AND t.division_id = $3 AND ta.user_id = $4
+  AND t.project_id IS NOT NULL AND t.deleted_at IS NULL
+  AND task_earns_project_points(t.status, t.review_required, t.tenant_id, t.id, t.parent_task_id)
+ON CONFLICT (tenant_id, task_id, user_id) DO NOTHING
+`
+
+type KeepFormerTaskAssigneesParams struct {
+	RemovedBy  *uuid.UUID
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+}
+
+func (q *Queries) KeepFormerTaskAssignees(ctx context.Context, arg KeepFormerTaskAssigneesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keepFormerTaskAssignees,
+		arg.RemovedBy,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseAddReviewReviewers = `-- name: ReleaseAddReviewReviewers :exec
 INSERT INTO review_reviewers (tenant_id, review_id, user_id)
 SELECT $1::uuid, i.review_id, x.user_id

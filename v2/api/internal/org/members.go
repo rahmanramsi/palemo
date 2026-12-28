@@ -264,6 +264,9 @@ func ReleaseMember(ctx context.Context, tx pgx.Tx, tenantID, divisionID, userID 
 	if err != nil {
 		return err
 	}
+	if _, err := qq.KeepFormerTaskAssignees(ctx, q.KeepFormerTaskAssigneesParams{RemovedBy: actorOf(ctx), TenantID: tenantID, DivisionID: divisionID, UserID: userID}); err != nil {
+		return err
+	}
 	primary, err := qq.ReleaseTaskPrimaryAssignee(ctx, q.ReleaseTaskPrimaryAssigneeParams{TenantID: tenantID, DivisionID: divisionID, UserID: userID})
 	if err != nil {
 		return err

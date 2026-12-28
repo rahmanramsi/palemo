@@ -88,6 +88,7 @@ type Project struct {
 	DueDate     time.Time
 	CompletedOn *time.Time
 	OnTime      bool
+	CanOpen     bool
 	workers     []uuid.UUID
 }
 
@@ -219,21 +220,22 @@ func loadProjects(ctx context.Context, qs *q.Queries, c clock, year int, sc rowS
 	out := make([]Project, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Project{ID: r.ID, Name: r.Name, Division: Ref{r.DivisionID, r.DivisionName},
+			CanOpen: c.p.CanReadDivision(r.DivisionID),
 			DueDate: r.DueDate.Time, CompletedOn: datePtr(r.CompletedOn), OnTime: r.OnTime, workers: r.WorkerIds})
 	}
 	return out, nil
 }
 
-func calculate(person uuid.UUID, kpis []KPI, projects []Project, asAfterDeadline bool) Calculation {
+func calculate(person uuid.UUID, kpis []KPI, projects []Project, final bool) Calculation {
 	out := Calculation{KPIs: []KPI{}, Projects: []Project{}}
 	var counted []*float64
 	for _, k := range kpis {
 		if k.Monitoring || !slices.Contains(k.pics, person) {
 			continue
 		}
-		zero := k.periods.zero(asAfterDeadline)
+		zero := k.periods.zero(final)
 		k.Counted = progress.PersonKPICounted(
-			progress.WithUnfilledPeriodsAsZero(k.Achievement, k.periods.counted(zero), zero), asAfterDeadline || zero > 0)
+			progress.WithUnfilledPeriodsAsZero(k.Achievement, k.periods.counted(zero), zero), final || zero > 0)
 		k.MissingPeriods = max(k.MissingPeriods, zero)
 		if k.Achievement == nil {
 			out.UnfilledKPIs++

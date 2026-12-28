@@ -784,6 +784,14 @@ type TaskFollower struct {
 	AddedBy   *uuid.UUID
 }
 
+type TaskFormerAssignee struct {
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	UserID    uuid.UUID
+	RemovedBy *uuid.UUID
+	RemovedAt pgtype.Timestamptz
+}
+
 type TaskLabel struct {
 	ID         uuid.UUID
 	TenantID   uuid.UUID

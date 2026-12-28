@@ -489,7 +489,7 @@ export const getListDivisionPersonalScoresUrl = (divisionId: string,
 
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -542,7 +542,7 @@ export type ListDivisionPersonalScoresQueryError = ErrorType<InvalidCursorRespon
 
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -559,7 +559,7 @@ export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof 
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -576,7 +576,7 @@ export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof 
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -587,7 +587,7 @@ export function useListDivisionPersonalScores<TData = Awaited<ReturnType<typeof 
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
- * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
+ * Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
  * Rate limited in the `expensive` class.
  * @summary Final scores of the people of a division (ADR 0075)
  */
@@ -627,9 +627,9 @@ export const getGetPersonalScoreUrl = (userId: string,
 
 /**
  * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
- * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of. Work in a project that was finished when the person was removed keeps counting while that work counts as finished.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`), and when a score is set every unfilled period that has ended does, while a period still running is left out; this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export const getPersonalScore = async (userId: string,
@@ -681,9 +681,9 @@ export type GetPersonalScoreQueryError = ErrorType<InvalidCursorResponse | Unaut
 
 /**
  * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
- * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of. Work in a project that was finished when the person was removed keeps counting while that work counts as finished.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`), and when a score is set every unfilled period that has ended does, while a period still running is left out; this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -699,9 +699,9 @@ export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersona
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
- * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of. Work in a project that was finished when the person was removed keeps counting while that work counts as finished.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`), and when a score is set every unfilled period that has ended does, while a period still running is left out; this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -717,9 +717,9 @@ export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersona
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
- * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of. Work in a project that was finished when the person was removed keeps counting while that work counts as finished.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`), and when a score is set every unfilled period that has ended does, while a period still running is left out; this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -729,9 +729,9 @@ export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersona
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
- * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of.
- * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`); this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
- * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
+ * KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of. Work in a project that was finished when the person was removed keeps counting while that work counts as finished.
+ * Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`), and when a score is set every unfilled period that has ended does, while a period still running is left out; this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
+ * Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
  * @summary Final score of one person (ADR 0075)
  */
 export function useGetPersonalScore<TData = Awaited<ReturnType<typeof getPersonalScore>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

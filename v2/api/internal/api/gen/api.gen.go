@@ -4689,7 +4689,7 @@ type PersonalScoreKpi struct {
 	Name           string                                `json:"name"`
 	ObjectiveName  string                                `json:"objective_name"`
 
-	// ZeroPeriods Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.
+	// ZeroPeriods Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period that had ended when it was set, also while entry was still open.
 	ZeroPeriods int32 `json:"zero_periods"`
 }
 
@@ -4737,12 +4737,14 @@ type PersonalScorePreview struct {
 	// UnfilledKpiCount KPIs without any actual that count as 0.
 	UnfilledKpiCount int32 `json:"unfilled_kpi_count"`
 
-	// ZeroPeriodCount Sum of `zero_periods` over the KPIs with an actual, including periods that are still open for entry.
+	// ZeroPeriodCount Sum of `zero_periods` over the KPIs with an actual: unfilled periods that have ended, also while entry is still open. A period still running is left out.
 	ZeroPeriodCount int32 `json:"zero_period_count"`
 }
 
 // PersonalScoreProject defines model for PersonalScoreProject.
 type PersonalScoreProject struct {
+	// CanOpen Display hint: the caller may open the project. False for a person who left the division.
+	CanOpen     bool                                  `json:"can_open"`
 	CompletedOn nullable.Nullable[openapi_types.Date] `json:"completed_on"`
 	Division    DivisionRef                           `json:"division"`
 

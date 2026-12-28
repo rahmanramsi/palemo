@@ -12,36 +12,36 @@ import (
 type periods struct {
 	aggregation   kpiperiod.Aggregation
 	filled        int
-	unfilled      int
-	closedNow     int
-	lastEmptyNow  bool
-	lastEmptyThen bool
+	endedEmpty    int
+	closedEmpty   int
+	lastEndedGap  bool
+	lastClosedGap bool
 }
 
 func periodsOf(a kpiperiod.Aggregation, f kpiperiod.Frequency, year int, today, trackedFrom time.Time, filled []time.Time) periods {
 	out := periods{aggregation: a, filled: len(filled)}
 	for _, p := range kpiperiod.Periods(f, year) {
 		if slices.ContainsFunc(filled, p.Start.Equal) {
-			out.lastEmptyNow, out.lastEmptyThen = false, false
+			out.lastEndedGap, out.lastClosedGap = false, false
 			continue
 		}
-		if p.Start.Before(trackedFrom) {
+		if stillRunning := !p.End.Before(today); stillRunning || p.Start.Before(trackedFrom) {
 			continue
 		}
-		out.unfilled++
-		out.lastEmptyThen = true
+		out.endedEmpty++
+		out.lastEndedGap = true
 		if !kpiperiod.OpenForActuals(f, year, p, today) {
-			out.closedNow++
-			out.lastEmptyNow = true
+			out.closedEmpty++
+			out.lastClosedGap = true
 		}
 	}
 	return out
 }
 
-func (p periods) zero(asAfterDeadline bool) int {
-	n, lastEmpty := p.closedNow, p.lastEmptyNow
-	if asAfterDeadline {
-		n, lastEmpty = p.unfilled, p.lastEmptyThen
+func (p periods) zero(endedAsClosed bool) int {
+	n, lastEmpty := p.closedEmpty, p.lastClosedGap
+	if endedAsClosed {
+		n, lastEmpty = p.endedEmpty, p.lastEndedGap
 	}
 	switch {
 	case p.aggregation == kpiperiod.Average:

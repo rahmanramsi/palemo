@@ -61,14 +61,22 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
     nilai, juga untuk KPI yang lebih kecil lebih baik atau yang punya nilai awal.
   - `average`: capaian × periode terisi ÷ (periode terisi + periode kosong), lalu dibatasi 0 sampai 100%.
   - `latest`: 0 bila periode terakhir kosong. Periode terbuka yang sudah diisi tetap menjadi nilai terakhir.
-  - Saat ditetapkan, semua periode kosong tahun itu dianggap sudah ditutup, sama seperti KPI tanpa realisasi.
-    Menetapkan sebelum realisasi Desember diisi berarti Desember bernilai 0; dialognya menyebut jumlah periodenya.
+  - Saat ditetapkan, periode kosong yang sudah berakhir bernilai 0 walaupun pengisiannya masih terbuka. Periode yang
+    masih berjalan (Desember, kuartal 4, atau tahun itu) diabaikan; bila sudah diisi, isinya dihitung. Dialognya
+    menyebut jumlah periode yang bernilai 0. KPI tanpa realisasi sama sekali tetap bernilai 0.
   - Capaian di halaman KPI, grafik, dan nilai akhir divisi tidak berubah.
 - **PIC yang dikeluarkan dari divisi** (`org.ReleaseMember`): KPI yang PIC-nya orang itu saat dikeluarkan dicatat di
   `kpi_former_pics` dan tetap dihitung di nilainya, di semua tahun, dengan realisasi terbaru. Di luar nilai ia bukan
   PIC lagi. Ia tetap di daftar **Orang** divisi itu untuk tahun KPI-nya, dan supervisor divisi itu bisa membuka dan
   memeriksa nilainya. Bila ia menjadi PIC lagi catatannya dihapus, jadi KPI tidak dihitung dua kali dan pergantian PIC
-  sesudahnya berlaku seperti biasa. Menonaktifkan user dan perubahan akses dari Ecopa tidak mengubah PIC.
+  sesudahnya berlaku seperti biasa.
+- **Poin proyek setelah dikeluarkan dari divisi**: task dan sub-task proyek yang sudah selesai saat itu dicatat di
+  `task_former_assignees`. Syarat selesainya sama dengan poin proyek (`task_earns_project_points`) dan dinilai ulang
+  setiap kali: task yang dibuka lagi, ditolak, dihapus, atau proyek yang terlambat tidak memberi poin. Daftar **Orang**,
+  akses supervisor, dan kembalinya orang itu berlaku sama seperti PIC KPI yang dikeluarkan, untuk tahun tenggat
+  proyeknya. Setiap proyek dihitung sekali.
+- **Hanya mengeluarkan orang dari divisi** yang melepas KPI dan task. Menonaktifkan user, perubahan akses dari Ecopa,
+  dan mengarsipkan divisi tidak mengubah PIC.
 - **Menetapkan nilai** (`internal/personalscore`): mulai 1 Desember tahun itu. Klien mengirim sidik
   `if_set.calculation` dari angka yang dilihat; bila datanya sudah berubah jawabannya `409 personal_score_changed`.
   Nilai yang ditetapkan disimpan utuh dengan rinciannya, jadi perubahan data, PIC, atau keanggotaan sesudahnya tidak

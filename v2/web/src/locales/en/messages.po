@@ -1357,8 +1357,8 @@ msgid "Average of the periods, for example percentages or scores"
 msgstr "Average of the periods, for example percentages or scores"
 
 #: src/features/objectives/components/reading-guide.tsx
-msgid "Averages and latest values: a period not filled counts as 0% once entry closes and in a set score"
-msgstr "Averages and latest values: a period not filled counts as 0% once entry closes and in a set score"
+msgid "Averages and latest values: an ended period not filled counts as 0% once entry closes and in a set score"
+msgstr "Averages and latest values: an ended period not filled counts as 0% once entry closes and in a set score"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "Averages and latest values: the full target"
@@ -4297,6 +4297,10 @@ msgstr "KPIs"
 msgid "KPIs {year}"
 msgstr "KPIs {year}"
 
+#: src/features/objectives/components/reading-guide.tsx
+msgid "KPIs and projects of every division count, also after the person was removed from it"
+msgstr "KPIs and projects of every division count, also after the person was removed from it"
+
 #: src/features/my-kpis/components/my-kpis-page.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -4316,10 +4320,6 @@ msgstr "KPIs needing actuals"
 #: src/features/objectives/components/objective-table.tsx
 msgid "KPIs of {name}, {count}"
 msgstr "KPIs of {name}, {count}"
-
-#: src/features/objectives/components/reading-guide.tsx
-msgid "KPIs of every division count, also after the person was removed from it"
-msgstr "KPIs of every division count, also after the person was removed from it"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "KPIs without a value and monitoring KPIs are left out"

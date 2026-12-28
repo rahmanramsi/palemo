@@ -173,7 +173,7 @@ func TestPersonalScoreCountsUnfilledPeriodsAsZero(t *testing.T) {
 		average, ifSet       *float64
 		zeroRows, zeroPreset int32
 	}{
-		{"2025-12-10", pct(90), pct(30), 0, 5},
+		{"2025-12-10", pct(90), pct(77.7), 0, 3},
 		{"2026-01-06", pct(77.7), pct(30), 3, 5},
 		{"2026-01-07", pct(30), pct(30), 5, 5},
 	} {
@@ -205,9 +205,9 @@ func TestPersonalScoreCountsUnfilledPeriodsAsZero(t *testing.T) {
 	h := w.at(t, "2025-12-10")
 	mustStatus(t, do(h, dsIdem(http.MethodPost, psPath(w.cyd, "/set"), mgr, psSetBody(psGet(t, h, mgr, w.cyd), ""))), http.StatusOK)
 	locked := psGet(t, h, mgr, w.cyd)
-	wantNumber(t, "set average", locked.KpiAverage, pct(30))
+	wantNumber(t, "set average", locked.KpiAverage, pct(77.7))
 	for _, k := range locked.Kpis {
-		if want := map[uuid.UUID]int32{average: 4, latest: 1}[k.Id]; k.ZeroPeriods != want {
+		if want := map[uuid.UUID]int32{average: 3, latest: 0}[k.Id]; k.ZeroPeriods != want {
 			t.Errorf("set copy of %s keeps %d zero periods, want %d", k.Name, k.ZeroPeriods, want)
 		}
 	}
@@ -416,5 +416,128 @@ func TestFinishedSubTaskEarnsProjectPoints(t *testing.T) {
 		if progressOf() != before {
 			t.Errorf("%s: the sub-task changed the division page", c.name)
 		}
+	}
+}
+
+func TestPersonalScoreKeepsProjectPointsOfRemovedMembers(t *testing.T) {
+	t.Parallel()
+	w := newPsWorld(t)
+	h := w.at(t, "2026-01-10")
+	mgr, supA, supB := w.login(t, w.manager), w.login(t, w.supA), w.login(t, w.supB)
+	const done = "2025-06-10T10:00:00+07:00"
+	member := func(name string) uuid.UUID {
+		id := w.addUser(t, w.tenant, "ps-"+name+"@example.test", "")
+		w.addMember(t, w.tenant, w.divA, id, "staff")
+		return id
+	}
+	task := func(project, user uuid.UUID, status string, parent *uuid.UUID, review bool) uuid.UUID {
+		id := uuid.NewV7()
+		w.exec(t, w.tenant, `INSERT INTO tasks (id, tenant_id, division_id, project_id, title, assignee_id, status, completed_at, created_by, number, parent_task_id, review_required)
+			VALUES ($1, $2, $3, $4, 'Work', $5, $6::text, CASE WHEN $6::text = 'done' THEN now() END, $7, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1), $8, $9)`,
+			id, w.tenant, w.divA, project, user, status, w.admin, parent, review)
+		return id
+	}
+	remove := func(user uuid.UUID) {
+		t.Helper()
+		mustStatus(t, do(h, req(http.MethodDelete, "/api/v1/divisions/"+w.divA.String()+"/members/"+user.String(), w.cookie, "")), http.StatusNoContent)
+	}
+	points := func(user uuid.UUID) float64 {
+		t.Helper()
+		return psGet(t, h, mgr, user).ProjectPoints
+	}
+	want := func(what string, user uuid.UUID, p float64) {
+		t.Helper()
+		if got := points(user); got != p {
+			t.Errorf("%s: project points = %v, want %v", what, got, p)
+		}
+	}
+
+	dan := member("dan")
+	main, viaSub, open := w.project(t, w.divA, "2025-06-30", done), w.project(t, w.divA, "2025-06-30", done), w.project(t, w.divA, "2025-06-30", done)
+	late := w.project(t, w.divA, "2025-06-01", done)
+	finished := task(main, dan, "done", nil, false)
+	w.exec(t, w.tenant, `INSERT INTO task_assignees (tenant_id, task_id, user_id, position) VALUES ($1, $2, $3, 1)`, w.tenant, finished, w.cyd)
+	parent := task(viaSub, w.supA, "in_progress", nil, false)
+	task(viaSub, dan, "done", &parent, false)
+	unfinished := task(open, dan, "in_progress", nil, false)
+	waiting := task(open, dan, "done", nil, true)
+	task(late, dan, "done", nil, false)
+	want("before the removal", dan, 10)
+	cyd := points(w.cyd)
+
+	remove(dan)
+	want("after the removal", dan, 10)
+	want("a colleague on the same task", w.cyd, cyd)
+	if n := w.countRows(t, w.tenant, `SELECT count(*) FROM task_assignees WHERE user_id = $1`, dan); n != 0 {
+		t.Errorf("the removed member still has %d tasks", n)
+	}
+	if n := w.countRows(t, w.tenant, `SELECT count(*) FROM task_former_assignees WHERE user_id = $1 AND task_id = ANY($2)`, dan, []uuid.UUID{unfinished, waiting}); n != 0 {
+		t.Errorf("%d unfinished tasks were kept", n)
+	}
+	for who, cookie := range map[string]string{"manager": mgr, "supervisor A": supA} {
+		row, listed := w.people(t, h, cookie, w.divA)[dan]
+		if !listed || row.ProjectPoints != 10 {
+			t.Errorf("%s: listed %v with %v points, want 10", who, listed, row.ProjectPoints)
+		}
+		if p := psGet(t, h, cookie, dan); len(p.Projects) != 3 || !p.Projects[0].CanOpen {
+			t.Errorf("%s sees projects %+v", who, p.Projects)
+		}
+	}
+	for _, p := range psGet(t, h, w.login(t, dan), dan).Projects {
+		if p.CanOpen {
+			t.Error("the removed member is offered a project they may no longer open")
+		}
+	}
+	for who, r := range map[string]*http.Request{
+		"supervisor B":            req(http.MethodGet, psPath(dan, "?year=2025"), supB, ""),
+		"ben":                     req(http.MethodGet, psPath(dan, "?year=2025"), w.login(t, w.ben), ""),
+		"supervisor A, year 2024": req(http.MethodGet, psPath(dan, "?year=2024"), supA, ""),
+	} {
+		if got := do(h, r).Code; got != http.StatusNotFound {
+			t.Errorf("%s reads the removed member = %d, want 404", who, got)
+		}
+	}
+	mustStatus(t, do(h, dsIdem(http.MethodPost, psPath(dan, "/check"), supA, `{"year":2025,"division_id":"`+w.divA.String()+`"}`)), http.StatusOK)
+
+	w.exec(t, w.tenant, `UPDATE tasks SET status = 'in_progress', completed_at = NULL WHERE id = $1`, finished)
+	want("work reopened", dan, 5)
+	w.exec(t, w.tenant, `UPDATE tasks SET status = 'done', completed_at = now() WHERE id = $1`, finished)
+	want("work finished again", dan, 10)
+	w.exec(t, w.tenant, `UPDATE tasks SET status = 'rejected' WHERE id = $1`, parent)
+	want("task of the sub-task rejected", dan, 5)
+
+	w.addMember(t, w.tenant, w.divA, dan, "staff")
+	again := task(main, dan, "done", nil, false)
+	want("back with more work in the same project", dan, 5)
+	w.exec(t, w.tenant, `UPDATE tasks SET deleted_at = now() WHERE id = $1`, again)
+	w.exec(t, w.tenant, `INSERT INTO task_assignees (tenant_id, task_id, user_id, position) VALUES ($1, $2, $3, 2)`, w.tenant, finished, dan)
+	want("on the same task again", dan, 5)
+	w.exec(t, w.tenant, `DELETE FROM task_assignees WHERE task_id = $1 AND user_id = $2`, finished, dan)
+	want("taken off the task on purpose", dan, 0)
+}
+
+func TestFormerAssigneesAreIsolatedPerTenant(t *testing.T) {
+	t.Parallel()
+	w := newPsWorld(t)
+	w.exec(t, w.tenant, `INSERT INTO task_former_assignees (tenant_id, task_id, user_id) SELECT tenant_id, id, $1 FROM tasks LIMIT 1`, w.ben)
+	other := w.db.SeedTenant(t, "Other")
+	inOther := func(sql string, args ...any) (n int64, err error) {
+		err = pgx.BeginFunc(t.Context(), w.db.App, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), `SELECT set_config('app.tenant_id', $1, true)`, other.String()); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(t.Context(), sql, args...)
+			n = tag.RowsAffected()
+			return err
+		})
+		return n, err
+	}
+	for _, sql := range []string{`SELECT 1 FROM task_former_assignees`, `DELETE FROM task_former_assignees`} {
+		if n, err := inOther(sql); n != 0 || err != nil {
+			t.Errorf("%s from another tenant: %d rows, %v", sql, n, err)
+		}
+	}
+	if _, err := inOther(`INSERT INTO task_former_assignees (tenant_id, task_id, user_id) VALUES ($1, $2, $3)`, w.tenant, uuid.NewV7(), w.ben); err == nil {
+		t.Error("another tenant wrote a former assignee")
 	}
 }

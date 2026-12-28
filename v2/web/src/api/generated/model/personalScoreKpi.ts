@@ -45,7 +45,7 @@ export interface PersonalScoreKpi {
      */
   missing_periods: number;
   /**
-     * Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period of the year as closed.
+     * Unfilled periods that count as 0 in `counted`, for a KPI with an actual. Aggregation `average`: every unfilled period closed for entry. `latest`: 1 when the last period is unfilled and closed. `sum`: always 0. A set score counts every unfilled period that had ended when it was set, also while entry was still open.
      * @minimum 0
      * @maximum 2147483647
      */

@@ -110,8 +110,8 @@ export function ReadingGuide({
             <li>{t`Mean achievement of the person’s KPIs, each from 0% to 100%`}</li>
             <li>{t`+5 per project on time with a finished task or sub-task of the person, at most 20`}</li>
             <li>{t`KPIs without an actual count as 0% from January 7 and in a set score`}</li>
-            <li>{t`Averages and latest values: a period not filled counts as 0% once entry closes and in a set score`}</li>
-            <li>{t`KPIs of every division count, also after the person was removed from it`}</li>
+            <li>{t`Averages and latest values: an ended period not filled counts as 0% once entry closes and in a set score`}</li>
+            <li>{t`KPIs and projects of every division count, also after the person was removed from it`}</li>
           </Topic>
         ) : null}
         {shows("division-order") ? (

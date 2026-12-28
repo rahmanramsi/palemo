@@ -368,15 +368,18 @@ function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) 
 function ProjectRows({ query, score }: { query: QueryState; score: PersonalScore }) {
   const { t } = useLingui();
   const format = useFormat();
-  const name = (p: PersonalScoreProject) => (
-    <Link
-      to="/projects/$projectId"
-      params={{ projectId: p.id }}
-      className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
-    >
-      {p.name}
-    </Link>
-  );
+  const name = (p: PersonalScoreProject) =>
+    p.can_open ? (
+      <Link
+        to="/projects/$projectId"
+        params={{ projectId: p.id }}
+        className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+      >
+        {p.name}
+      </Link>
+    ) : (
+      <span className="font-medium [overflow-wrap:anywhere]">{p.name}</span>
+    );
   const date = (value: string | null) => (
     <span className="font-numeric tabular-nums">{value ? format.date(value) : "–"}</span>
   );
