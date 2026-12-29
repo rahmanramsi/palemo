@@ -3,7 +3,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 V2="$(cd "$HERE/.." && pwd)"
 BIN="$HERE/.bin/palemo-api-journeys"
-STATE="${JOURNEYS_OUT:-/Users/vantage/.bb/thread-storage/thr_7yu9vzp8fd/journeys}"
+STATE="${JOURNEYS_OUT:-$HOME/.cache/palemo-journeys}"
 WEBDIST="$HERE/.web-dist"; [[ "${JOURNEYS_WEB_DIST:-}" == prod ]] && WEBDIST="$V2/web/dist"
 PIDF="$HERE/.bin/api.pid"; LOG="$STATE/api-8098.log"
 mkdir -p "$HERE/.bin" "$STATE"

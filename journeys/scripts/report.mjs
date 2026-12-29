@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = process.env.JOURNEYS_OUT ?? "/Users/vantage/.bb/thread-storage/thr_7yu9vzp8fd/journeys";
+const OUT = process.env.JOURNEYS_OUT || path.join(os.homedir(), ".cache", "palemo-journeys");
 const CATALOG_DIR = path.resolve(HERE, "../../docs/journeys");
 const REC_DIR = path.join(OUT, "records");
 const REVIEW = path.resolve(HERE, "../review.json");

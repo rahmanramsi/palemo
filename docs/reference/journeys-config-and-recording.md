@@ -7,7 +7,7 @@ di `journeys`. Cara menjalankan uji ada di [README journeys](../../journeys/READ
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `JOURNEYS_OUT` | direktori di luar repo, ditetapkan di `lib/paths.ts` | Lokasi semua artefak: video, screenshot, record, trace, laporan, dan log API. |
+| `JOURNEYS_OUT` | `~/.cache/palemo-journeys` | Lokasi semua artefak: video, screenshot, record, trace, laporan, dan log API. |
 | `JOURNEYS_BASE_URL` | `http://localhost:8098` | Origin aplikasi yang diuji. |
 | `JOURNEYS_WEB_DIST` | kosong | `prod` menyajikan `web/dist` (build produksi) sebagai pengganti salinan development. |
 | `FFMPEG` | `/opt/homebrew/bin/ffmpeg` | Path `ffmpeg`. |

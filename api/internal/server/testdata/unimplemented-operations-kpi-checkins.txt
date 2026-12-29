@@ -1,3 +1,2 @@
-# operationIds added by the package-5 contract (2026-12-13, thr_htej4ts3e4) that still answer 501.
-# Owner: worker A (KPI check-ins). Remove an id when its handler ships.
-# (all four check-in operations shipped by worker A)
+# operationIds in openapi.yaml answered by the 501 fallback (handlers.Unimplemented).
+# Remove an id when its handler ships; add new spec operations here until implemented.

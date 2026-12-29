@@ -1,3 +1,2 @@
-# operationIds in openapi.yaml answered by the 501 fallback (handlers.Unimplemented; route parity test).
+# operationIds in openapi.yaml answered by the 501 fallback (handlers.Unimplemented).
 # Remove an id when its handler ships; add new spec operations here until implemented.
-# Area: phase 4 time tracking (wave 4, timer agent)

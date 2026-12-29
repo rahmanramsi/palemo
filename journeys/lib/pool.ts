@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { DEFAULT_OUT } from "./paths";
 
 export const POOL_MAX_WORKERS = 6;
 export const POOL_BASE_PORT = 8100;
-export const POOL_LOCK = process.env.JOURNEYS_LOCK ?? "/Users/vantage/.bb/thread-storage/thr_7yu9vzp8fd/journeys/.run.lock";
+export const POOL_LOCK = process.env.JOURNEYS_LOCK || path.join(DEFAULT_OUT, ".run.lock");
 export const POOL_RUN_LOCK = `${POOL_LOCK}.active`;
 
 function poolWorkersFromEnv(): number {

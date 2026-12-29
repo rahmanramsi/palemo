@@ -73,7 +73,7 @@
     },
     {
       "key": "manager",
-      "role_note": "manager@palemo.test. Business Development 2027 is read/preview only: imports are confirmed only into JRN divisions created by the journey (J-K2, J-K9). Owner file: /Users/vantage/.bb/thread-storage/thr_7yu9vzp8fd/Attachments/KPI-Business-Development-2027.xlsx (upload via the file chooser). UI language English.",
+      "role_note": "manager@palemo.test. Business Development 2027 is read/preview only: imports are confirmed only into JRN divisions created by the journey (J-K2, J-K9). UI language English.",
       "journeys": [
         "J-M1",
         "J-M6",
