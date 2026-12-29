@@ -18,7 +18,7 @@ Rencana ini memuat pekerjaan sebelum Palemo dipakai sungguhan. Cara memasangnya 
 4. **Staging**: server, domain, token baca untuk repo editor, deploy pertama di Dokploy, dan percobaan pulih dari
    cadangan.
 5. **Ecopa staging**: registrasi, login, logout, pengguna baru, dan pengguna nonaktif
-   ([kebutuhan dari Ecopa](../../api/ECOPA.md#18-yang-dibutuhkan-dari-pihak-ecopa-untuk-go-live)).
+   ([kebutuhan dari Ecopa](../../apps/api/ECOPA.md#18-yang-dibutuhkan-dari-pihak-ecopa-untuk-go-live)).
 6. **Cadangan**: database dan file dicadangkan otomatis ke luar server, dan pemulihannya pernah dicoba.
 7. **Operasional**: peringatan, panduan rilis dan kembali ke versi lama, retensi data, dan prosedur kebocoran data.
 8. **Perangkat sungguhan**: iPhone, Android, tablet, dan pembaca layar.

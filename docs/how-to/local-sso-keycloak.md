@@ -2,7 +2,7 @@
 
 Keycloak 26.8.2 menggantikan Ecopa untuk uji SSO manual dan back-channel logout sungguhan, khusus
 development. Latar belakangnya ada di
-[Integrasi Ecopa, bagian 16](../../api/ECOPA.md#16-pengujian-dengan-idp-oidc-lokal).
+[Integrasi Ecopa, bagian 16](../../apps/api/ECOPA.md#16-pengujian-dengan-idp-oidc-lokal).
 
 - Compose-nya terpisah dari `compose.yaml` (Postgres): project `palemo_v2_idp`, port
   `127.0.0.1:8180`.

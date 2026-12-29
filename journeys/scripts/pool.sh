@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-V2="$(cd "$HERE/.." && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
 C=palemo_v2_postgres
 TPL=palemo_v2_journeys_tpl
 BASE_PORT=8100
@@ -77,10 +77,10 @@ prepare_template() {
   if [[ "${1:-}" == fresh ]] || ! db_exists "$TPL"; then
     JOURNEYS_DB="$TPL" JOURNEYS_SKIP_OBJECTS=1 "$HERE/scripts/reset-db.sh"
   else
-    ( set -a; source "$V2/api/.env"; set +a
+    ( set -a; source "$ROOT/apps/api/.env"; set +a
       url="$(printf '%s' "$MIGRATE_DATABASE_URL" | sed -E 's#^(postgres(ql)?://[^/]+/)palemo_v2([?].*)?$#\1'"$TPL"'\3#')"
       case "$url" in */"$TPL"|*/"$TPL"\?*) ;; *) echo "refusing: migrate URL not swapped" >&2; exit 1;; esac
-      cd "$V2/api"; ./.bin/migrate -path db/migrations -database "$url" up 2>&1 | sed -E 's#://[^@]*@#://***@#g' )
+      cd "$ROOT/apps/api"; ./.bin/migrate -path db/migrations -database "$url" up 2>&1 | sed -E 's#://[^@]*@#://***@#g' )
   fi
   psql_pg -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$TPL' AND pid<>pg_backend_pid()" >/dev/null
 }
@@ -94,7 +94,7 @@ clone_db() {
 }
 
 seed_objects() {
-  ( set -a; source "$V2/api/.env"; set +a
+  ( set -a; source "$ROOT/apps/api/.env"; set +a
     JOURNEYS_DB="$TPL" JOURNEYS_OBJECT_PREFIX="journeys/w$1" bun "$HERE/scripts/seed-objects.ts" )
 }
 
@@ -103,7 +103,7 @@ start_api() {
   port="$(port_of "$i")"; db="$(db_name "$i")"
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then die "port $port is already in use"; fi
   (
-    set -a; source "$V2/api/.env"; set +a
+    set -a; source "$ROOT/apps/api/.env"; set +a
     swap() { sed -E 's#^(postgres(ql)?://[^/]+/)palemo_v2([?].*)?$#\1'"$db"'\3#'; }
     export DATABASE_URL="$(printf '%s' "$DATABASE_URL" | swap)"
     export MIGRATE_DATABASE_URL="$(printf '%s' "$MIGRATE_DATABASE_URL" | swap)"
@@ -112,7 +112,7 @@ start_api() {
     export PALEMO_OBJECT_STORE_PREFIX="journeys/w$i"
     export DB_MAX_CONNS="${POOL_DB_MAX_CONNS:-6}"
     export HTTP_ADDR="127.0.0.1:$port" PALEMO_PUBLIC_ORIGIN="http://localhost:$port" WEB_DIST_DIR="$webdist"
-    cd "$V2/api"; nohup "$BIN" >>"$LOGDIR/api-$port.log" 2>&1 & echo $! >"$RUNDIR/api-$i.pid"
+    cd "$ROOT/apps/api"; nohup "$BIN" >>"$LOGDIR/api-$port.log" 2>&1 & echo $! >"$RUNDIR/api-$i.pid"
   )
 }
 
@@ -132,8 +132,8 @@ cmd_up() {
   run_is_live && die "a journey run is active ($(describe "$RUNLOCK")); wait for it to finish"
   take_lock "$n"
   stop_apis
-  (cd "$V2/api" && go build -tags devlogin -o "$BIN" ./cmd/api)
-  local src="$HERE/.web-dist"; [[ "${JOURNEYS_WEB_DIST:-}" == prod ]] && src="$V2/web/dist"
+  (cd "$ROOT/apps/api" && go build -tags devlogin -o "$BIN" ./cmd/api)
+  local src="$HERE/.web-dist"; [[ "${JOURNEYS_WEB_DIST:-}" == prod ]] && src="$ROOT/apps/web/dist"
   [[ -f "$src/index.html" ]] || "$HERE/scripts/api.sh" web
   rsync -a --delete "$src/" "$RUNDIR/web/"
   prepare_template "$fresh"

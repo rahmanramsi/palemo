@@ -20,7 +20,7 @@ di browser tidak bisa dicabut sebelum kedaluwarsa.
 - Login OIDC memakai `coreos/go-oidc` v3.19 atau lebih baru (`VerifyLogout`) dan
   `golang.org/x/oauth2`. PKCE hanya dipakai bila discovery IdP mengiklankannya. Standar Ecopa melarang
   mengarang PKCE; issuer Ecopa adalah `"ecopa"` (bukan URL) dan `aud` adalah origin aplikasi. Detail
-  ada di [Integrasi Ecopa](../../api/ECOPA.md).
+  ada di [Integrasi Ecopa](../../apps/api/ECOPA.md).
 - Role, status aktif, dan penugasan divisi dibaca dari database pada setiap request, sehingga
   perubahan berlaku segera.
 - Menonaktifkan user mencabut semua sesinya di transaksi yang sama.

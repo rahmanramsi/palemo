@@ -538,7 +538,7 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 ([ADR 0036](../decisions/0036-dokumen-knowledge-langsung-di-editor.md),
 [ADR 0064](../decisions/0064-canvas-editor-menggantikan-wordcraft.md)). Pola ini menggantikan form
 "judul, jenis, divisi, lalu editor" yang dipakai sebelumnya. Riset pendukung ada di
-[riset aplikasi pembanding](../../web/research/ux-benchmark-apps.md).
+[riset aplikasi pembanding](../../apps/web/research/ux-benchmark-apps.md).
 
 ### Dokumen baru dengan satu klik
 

@@ -4,7 +4,7 @@ These instructions apply to the entire repository and must be followed by every 
 
 ## Repository layout
 
-The application is in the repository root: `api/` (Go), `web/` (React), `journeys/`, and `docs/`. Start it as described in `README.md`.
+The application code is in `apps/api/` (Go) and `apps/web/` (React). `journeys/` and `docs/` are in the repository root. Start it as described in `README.md`.
 
 ## Required context
 
@@ -14,7 +14,7 @@ Before changing application code, read:
 2. `specs/05-security-performance-standards.md`
 3. The relevant decisions in `docs/decisions/`
 
-For REST endpoints, database changes, or tests, also follow `api/README.md`, `api/db/README.md`, and `journeys/README.md`. Where another file in `specs/` differs from `docs/decisions/`, the decision applies.
+For REST endpoints, database changes, or tests, also follow `apps/api/README.md`, `apps/api/db/README.md`, and `journeys/README.md`. Where another file in `specs/` differs from `docs/decisions/`, the decision applies.
 
 ## Non-negotiable rules
 

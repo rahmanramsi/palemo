@@ -7,7 +7,7 @@ Referensi variabel lingkungan API Palemo dan timeout role database `palemo_app`.
 Konfigurasi dibaca sekali di `main`, divalidasi, dan API langsung berhenti bila ada nilai yang salah.
 Rahasia tidak pernah dicatat di log. `DATABASE_URL` ditampilkan dengan password tersamar.
 
-Nilai dev ada di `api/.env.example`. Bila `.env` tidak ada, target `make` memakai file itu.
+Nilai dev ada di `apps/api/.env.example`. Bila `.env` tidak ada, target `make` memakai file itu.
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -35,7 +35,7 @@ Nilai dev ada di `api/.env.example`. Bila `.env` tidak ada, target `make` memaka
 | `GOMEMLIMIT` | tanpa batas | Batas memori lunak runtime Go. Isi di deployment, di bawah batas memori proses (minimal 1,5 GB). Lihat [Memori server](../how-to/document-editor.md#memori-server). |
 | `PALEMO_JOBS` | `on` | `on` menjalankan worker River dan job berkala (pembersihan, penghapusan audit sesuai retensi, rekonsiliasi Ecopa) di proses ini; `off` hanya menyisipkan job. |
 | `WEB_DIST_DIR` | `../web/dist` | Direktori build SPA, relatif terhadap direktori kerja `api`. Bila tidak ada, API mencatat peringatan dan path non-API membalas `404`. |
-| `PALEMO_CANVAS_EDITOR_DIR` | `.canvas-editor` | File canvas-editor yang disajikan di `/canvas-editor/`, dipasang dengan `web/scripts/canvas-editor/install.sh`. Bila `manifest.json` atau file yang disebutnya tidak ada, API tidak mau start di luar `development`; di `development` API mencatat peringatan dan `/canvas-editor/` membalas `404`. Lihat [Siapkan editor dokumen](../how-to/document-editor.md). |
+| `PALEMO_CANVAS_EDITOR_DIR` | `.canvas-editor` | File canvas-editor yang disajikan di `/canvas-editor/`, dipasang dengan `apps/web/scripts/canvas-editor/install.sh`. Bila `manifest.json` atau file yang disebutnya tidak ada, API tidak mau start di luar `development`; di `development` API mencatat peringatan dan `/canvas-editor/` membalas `404`. Lihat [Siapkan editor dokumen](../how-to/document-editor.md). |
 | `SESSION_IDLE_TIMEOUT` | `60m` | Batas idle sesi (1 menit–24 jam). |
 | `SESSION_ABSOLUTE_TIMEOUT` | `12h` | Batas absolut sesi (1 menit–30 hari), tidak boleh lebih kecil dari batas idle. |
 | `PALEMO_PUBLIC_ORIGIN` | lihat `.env.example` | Origin publik aplikasi, dipakai integrasi Ecopa. |

@@ -81,7 +81,7 @@ TypeScript 7. Arahkan versi TypeScript editor ke `node_modules/typescript7`. Ala
 ### Request `/api` dari server dev web ditolak dengan `403`
 
 API menolak origin yang tidak dikenalnya. Pastikan `PALEMO_API_URL` menunjuk ke API yang benar, dan
-tambahkan origin server dev ke `TRUSTED_ORIGINS` di `api/.env`.
+tambahkan origin server dev ke `TRUSTED_ORIGINS` di `apps/api/.env`.
 
 ### Formulir masuk dev tidak muncul
 
@@ -106,7 +106,7 @@ Aplikasi uji menyajikan build produksi. Jalankan `scripts/api.sh web`, lalu `scr
 
 ### `scripts/api.sh start` berhenti dengan "refusing: DB URL not swapped"
 
-`DATABASE_URL` atau `MIGRATE_DATABASE_URL` di `api/.env` tidak berakhiran database `palemo_v2`.
+`DATABASE_URL` atau `MIGRATE_DATABASE_URL` di `apps/api/.env` tidak berakhiran database `palemo_v2`.
 Akibatnya, skrip tidak bisa mengarahkannya ke `palemo_v2_journeys`. Perbaiki nama database di file itu.
 
 ### Mode pool gagal dengan "journey pool belongs to another run"

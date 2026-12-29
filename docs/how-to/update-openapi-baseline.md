@@ -1,6 +1,6 @@
 # Perbarui baseline OpenAPI
 
-Panduan ini menjelaskan cara menerima breaking change yang disengaja pada kontrak `api/openapi.yaml`.
+Panduan ini menjelaskan cara menerima breaking change yang disengaja pada kontrak `apps/api/openapi.yaml`.
 
 ## Baseline dan breaking check
 

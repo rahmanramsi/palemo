@@ -15,7 +15,7 @@ pakai tanpa membawa CSS lama.
   lucide-react.
 - Arah visual hanya mengikuti gaya aplikasi lama, tanpa pedoman merek tambahan. Sumbernya:
   - preset tone (`--tone-primary`, `--tone-dark`, `--tone-soft`, `--tone-sidebar`, `--tone-text`,
-    `--tone-on-primary`) dan tema kustom di `web/src` aplikasi lama;
+    `--tone-on-primary`) dan tema kustom di `apps/web/src` aplikasi lama;
   - font aplikasi lama: DM Sans untuk teks dan Manrope untuk judul; angka yang berubah atau rata
     memakai Manrope karena DM Sans tidak punya tabular figures (lihat
     [Fondasi](../design/foundations.md));

@@ -20,6 +20,6 @@ Alternatif yang tidak dipakai: gorm, ent, dan sqlx.
 
 ## Konsekuensi
 
-- Query terlihat di `api/db/queries` dan bisa direview.
+- Query terlihat di `apps/api/db/queries` dan bisa direview.
 - Aturan tenant sqlc dijelaskan di
   [Kode yang dihasilkan dan toolchain API](../reference/api-codegen-and-toolchain.md).

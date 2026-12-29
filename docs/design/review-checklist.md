@@ -5,7 +5,7 @@ Layar tidak diuji dengan unit test (lihat
 dengan:
 
 - `bun run typecheck`, `bun run lint`, dan build produksi sesuai
-  [README web](../../web/README.md#verifikasi);
+  [README web](../../apps/web/README.md#verifikasi);
 - journey role yang terdampak di [katalog journey](../journeys/README.md), yang harus berhasil dari halaman
   awal role tanpa mengetik URL;
 - checklist umum dan checklist per layar di bawah.
@@ -79,7 +79,7 @@ Data dan error:
 ## Checklist kejelasan layar
 
 Jalankan di 360 px dan 1280 px dengan role utama layar. Dasar dan sumber setiap butir ada di
-[riset kejelasan layar](../../web/research/ux-clarity-principles.md#checklist-per-layar).
+[riset kejelasan layar](../../apps/web/research/ux-clarity-principles.md#checklist-per-layar).
 
 1. Tujuan layar tercatat di [rencana web](../plans/web-screen-map.md) dan bisa ditebak dari `<h1>`.
 2. Paling banyak satu tombol primary per tampilan; dialog atau sheet boleh punya satu sendiri.

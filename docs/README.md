@@ -33,7 +33,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 | [Komponen bersama web](reference/web-shared-components.md) | Katalog `src/shared`, picker, input, dan tampilan. |
 | [Halaman detail web](reference/web-detail-pages.md) | Bingkai `DetailPage` untuk semua halaman detail. |
 | [Konfigurasi dan rekaman journey](reference/journeys-config-and-recording.md) | Variabel, proyek Playwright, data uji, tempo, dan overlay rekaman. |
-| [Catatan OpenAPI](../api/docs/openapi-notes.md) | Catatan tentang kontrak `api/openapi.yaml`. |
+| [Catatan OpenAPI](../apps/api/docs/openapi-notes.md) | Catatan tentang kontrak `apps/api/openapi.yaml`. |
 
 ## Penjelasan
 
@@ -63,7 +63,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 | [Peta layar per journey](plans/web-screen-map.md) | Role, route, tujuan, dan isi setiap layar web. |
 | [Rencana API](plans/api-plan.md) | Arah, journey acuan, struktur kode dan model data awal, fase, dan risiko API. |
 | [Rencana web](plans/web-plan.md) | Arah, struktur kode awal, fase, dan risiko aplikasi web. |
-| [Integrasi Ecopa](../api/ECOPA.md) | SSO, webhook, onboarding, dan rekonsiliasi. |
+| [Integrasi Ecopa](../apps/api/ECOPA.md) | SSO, webhook, onboarding, dan rekonsiliasi. |
 
 ## Log
 

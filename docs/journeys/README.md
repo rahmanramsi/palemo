@@ -118,7 +118,7 @@ sementara. Daftarnya ada di `paused` di `journeys/groups.json`, yang dibaca `pla
 
 | ID | Alasan | Cara mengaktifkan lagi |
 |---|---|---|
-| J-S3 | Timer disembunyikan ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). | Setelah `timeTrackingShown` di `web/src/features/time-tracking/visibility.ts` kembali `true`, hapus J-S3 dari `paused`. |
+| J-S3 | Timer disembunyikan ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). | Setelah `timeTrackingShown` di `apps/web/src/features/time-tracking/visibility.ts` kembali `true`, hapus J-S3 dari `paused`. |
 
 ## Indeks ID
 

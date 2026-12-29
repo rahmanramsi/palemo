@@ -47,7 +47,7 @@ Aturan baca task sudah memberi lingkup tim:
   tombol **Filter** dengan PIC, Label, Project, dan Divisi. Divisi hanya tampil bila pemirsa bisa
   membaca lebih dari satu divisi. Semua filter ada di URL dan ikut tersimpan di tab ruang kerja.
 - Nilai awal: semua task tim, tanpa filter PIC. Riset filter
-  ([Riset filter task](../../web/research/task-filters.md)) menilai filter "hanya saya" wajib sebagai
+  ([Riset filter task](../../apps/web/research/task-filters.md)) menilai filter "hanya saya" wajib sebagai
   filter cepat, bukan sebagai nilai awal; Trello, Linear, dan Jira membuka papan tim tanpa filter
   orang. Karena itu **Ditugaskan ke saya** satu klik dari papan.
 - Pengingat **KPI yang perlu diperbarui** tetap di atas papan. Tombol **Buat task** dan kartu cepat

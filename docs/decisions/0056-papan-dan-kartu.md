@@ -76,7 +76,7 @@ Ruang Work memberi Tugas panel di sebelah kiri dengan view bawaan
   - tombol **KPI** memakai `GET /kpis?pic_id=me&needs_checkin=true` yang sudah ada; papan tidak
     butuh endpoint baru;
   - **Tugaskan** memakai `PATCH` task yang sudah ada;
-  - `RelativeTime` (`web/src/shared/display/relative-time.tsx`) menjadi teks biasa tanpa `Popover`,
+  - `RelativeTime` (`apps/web/src/shared/display/relative-time.tsx`) menjadi teks biasa tanpa `Popover`,
     dan pemakainya tidak berubah;
   - produksi belum punya komponen hover card, jadi sorotan berupa gaya kartu, bukan kartu
     melayang;

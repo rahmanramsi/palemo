@@ -1,7 +1,7 @@
 # Pedoman UI/UX
 
 Pedoman ini menetapkan aturan tampilan, interaksi, struktur halaman, dan penulisan UI untuk semua
-layar aplikasi web Palemo (`web/`). Setiap aturan menyebut apa yang dilakukan, apa yang
+layar aplikasi web Palemo (`apps/web/`). Setiap aturan menyebut apa yang dilakukan, apa yang
 dihindari, cara memeriksanya, dan sumbernya.
 
 ## Tujuan dan ruang lingkup
@@ -19,14 +19,14 @@ Aturan keamanan dan performa yang berlaku untuk seluruh produk ada di
 `specs/05-security-performance-standards.md`. Tempat setiap layar tercatat di
 [peta layar per journey](../plans/web-screen-map.md), dan keputusan arsitektur ada di
 [keputusan arsitektur](../decisions/README.md). Pola komponen bersama
-yang menerapkan pedoman ini dijelaskan di [README `src/shared`](../../web/src/shared/README.md).
+yang menerapkan pedoman ini dijelaskan di [README `src/shared`](../../apps/web/src/shared/README.md).
 
 Istilah yang dipakai di seluruh pedoman:
 
 | Istilah | Arti |
 |---|---|
 
-| Ecopa | Penyedia identitas (OIDC) organisasi. User masuk ke Palemo lewat Ecopa; lihat [README API](../../api/README.md). |
+| Ecopa | Penyedia identitas (OIDC) organisasi. User masuk ke Palemo lewat Ecopa; lihat [README API](../../apps/api/README.md). |
 | Admin platform | User yang mengelola instalasi Palemo (mis. **Integrasi Ecopa**), terpisah dari role organisasi. Menu instalasi tampil di grup **Instalasi**. |
 | Task lepas | Task yang tidak berasal dari KPI atau project. |
 | canvas-editor | Editor dokumen yang dipakai untuk membuat dan mengubah knowledge. |
@@ -52,7 +52,7 @@ Status aturan:
 | Aturan proyek | Ditetapkan untuk Palemo, tanpa sumber eksternal. |
 
 Riset yang mendasari aturan navigasi, penulisan UI, field, dan halaman detail ada di
-[riset arsitektur informasi dan penulisan UI](../../web/research/ia-and-ui-writing.md).
+[riset arsitektur informasi dan penulisan UI](../../apps/web/research/ia-and-ui-writing.md).
 
 ### Cara memeriksa
 

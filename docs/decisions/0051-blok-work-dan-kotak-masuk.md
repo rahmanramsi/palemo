@@ -134,7 +134,7 @@ Sebelum keputusan ini:
 - Tab **Ditunda** memuat subjek yang sedang ditunda, yang paling cepat kembali di atas. Setiap baris
   punya **Kembalikan sekarang**. Perilaku tunda diatur di [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md).
 - Setiap tab dimuat per halaman 30 subjek dengan cursor pagination dan tombol **Muat
-  lainnya** (`LoadMoreButton` di `web/src/shared/data-table/load-more.tsx`).
+  lainnya** (`LoadMoreButton` di `apps/web/src/shared/data-table/load-more.tsx`).
 - Notifikasi yang diarsipkan mempertahankan status bacanya.
 
 Tidak ada mode ringkas, batas tampil, maupun kartu hover.

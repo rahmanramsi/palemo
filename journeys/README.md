@@ -19,8 +19,8 @@ Uji Playwright yang menjalankan setiap user journey Palemo seperti user sungguha
 - Bun untuk memasang dependensi, dan Node untuk `npx playwright` serta `scripts/report.mjs`.
 - Chromium untuk Playwright 1.65.0 (`chromium-1254`): `npx playwright install chromium` bila belum ada.
 - Postgres Palemo berjalan di container `palemo_v2_postgres` dengan database `palemo_v2` yang
-  sudah dimigrasi dan di-seed (lihat Mulai cepat di [README API](../api/README.md)).
-- File `api/.env`. Skrip membaca rahasia dari file itu saat berjalan dan tidak pernah mencetaknya.
+  sudah dimigrasi dan di-seed (lihat Mulai cepat di [README API](../apps/api/README.md)).
+- File `apps/api/.env`. Skrip membaca rahasia dari file itu saat berjalan dan tidak pernah mencetaknya.
 - `ffmpeg` untuk mengubah rekaman menjadi MP4 (default `/opt/homebrew/bin/ffmpeg`).
 - Object store Palemo (container `palemo_v2_seaweedfs`) yang sama dengan dev. API uji memakai
   prefix kunci sendiri, sehingga dokumen yang dibuat journey tidak bercampur dengan objek dev.

@@ -2,7 +2,7 @@
 
 Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md)
 
-Berbeda dari [riset kolaborasi task](../../web/research/task-collaboration.md) bagian C, SSE dipakai sejak
+Berbeda dari [riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian C, SSE dipakai sejak
 awal dan polling menjadi cadangan.
 
 ## Konteks

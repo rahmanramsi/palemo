@@ -9,7 +9,7 @@ Kontrak yang dibuat dari anotasi kode mudah tertinggal dari perilaku sebenarnya.
 
 ## Keputusan
 
-- Kontrak OpenAPI 3.1 ditulis lebih dulu di `api/openapi.yaml`.
+- Kontrak OpenAPI 3.1 ditulis lebih dulu di `apps/api/openapi.yaml`.
 - Kode server dibuat dengan `oapi-codegen` v2.8.1 atau lebih baru (`std-http-server` dan
   `strict-server`). Versi v2.8.1 menutup advisory code injection.
 - Request divalidasi terhadap kontrak dengan `kin-openapi/openapi3filter`.

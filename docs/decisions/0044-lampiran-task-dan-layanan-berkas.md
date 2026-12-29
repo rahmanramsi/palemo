@@ -9,7 +9,7 @@ Bagian yang diganti: unggahan tidak lagi mengirim notifikasi `attachment_added`.
 
 Staff perlu melampirkan foto dan dokumen hasil kerja ke task. Bukti realisasi KPI
 ([0045](0045-bukti-realisasi-kpi.md)) membutuhkan mekanisme unggah yang sama. Rekomendasi aslinya ada
-di [riset kolaborasi task](../../web/research/task-collaboration.md) bagian A6 dan B9. Bagian
+di [riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian A6 dan B9. Bagian
 **Penyimpangan dari riset** di bawah mencatat hal yang dibuat berbeda.
 
 Semua batas adalah konfigurasi instance dengan nilai default.

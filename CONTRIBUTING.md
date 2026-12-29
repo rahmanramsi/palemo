@@ -18,11 +18,11 @@ Palemo. Cara menjalankan aplikasi ada di [README](README.md).
 Aturan lengkap keamanan dan performa ada di
 [`specs/05-security-performance-standards.md`](specs/05-security-performance-standards.md). Penjelasan modelnya ada di [Arsitektur](ARCHITECTURE.md).
 
-## API (`api/`)
+## API (`apps/api/`)
 
 ### Gerbang verifikasi API
 
-Jalankan dari `api/`:
+Jalankan dari `apps/api/`:
 
 ```sh
 make check
@@ -106,11 +106,11 @@ Query bernama `Global*` dikecualikan dan direview satu per satu di `sqlc.yaml`. 
 RLS adalah lapisan kedua. Rinciannya ada di
 [Kode yang dihasilkan dan toolchain API](docs/reference/api-codegen-and-toolchain.md#aturan-tenant-sqlc).
 
-## Web (`web/`)
+## Web (`apps/web/`)
 
 ### Verifikasi web
 
-Jalankan dari `web/`, sebanding dengan perubahan:
+Jalankan dari `apps/web/`, sebanding dengan perubahan:
 
 | Perubahan | Perintah |
 |---|---|
@@ -120,13 +120,13 @@ Jalankan dari `web/`, sebanding dengan perubahan:
 | Dependensi, konfigurasi Vite, entry point, routing, atau code splitting | `bun run build` |
 | Layar | Checklist manual di [Checklist review](docs/design/review-checklist.md#checklist-review) dan journey Playwright di [`journeys/`](journeys/README.md) |
 
-Unit test di `web/tests/` (`bun run test`) hanya menguji logika murni; alasannya ada di
+Unit test di `apps/web/tests/` (`bun run test`) hanya menguji logika murni; alasannya ada di
 [ADR 0005](docs/decisions/0005-unit-test-web-hanya-logika-murni.md). Perilaku komponen yang rawan
 regresi diuji sebagai uji regresi journeys; lihat [Tulis spec journey](docs/how-to/write-journey-spec.md).
 
 ### Konvensi kode web
 
-- Bun saja di `web/`. Node, npm, npx, pnpm, dan yarn tidak dipakai.
+- Bun saja di `apps/web/`. Node, npm, npx, pnpm, dan yarn tidak dipakai.
 - Tanpa komentar di kode: `bun run lint` menolak semua komentar kecuali direktif di
   `scripts/comment-policy.js`.
 - Selalu periksa tipe dengan `bun run typecheck`. `node_modules/.bin/tsc` adalah TypeScript 6.
@@ -142,7 +142,7 @@ regresi diuji sebagai uji regresi journeys; lihat [Tulis spec journey](docs/how-
   script inline.
 - Untuk menambah komponen shadcn/ui, jalankan `bunx --bun shadcn@latest add NAMA_KOMPONEN`.
 
-Pola per kebutuhan ada di [`web/src/shared/README.md`](web/src/shared/README.md).
+Pola per kebutuhan ada di [`apps/web/src/shared/README.md`](apps/web/src/shared/README.md).
 
 ## Journey (`journeys/`)
 

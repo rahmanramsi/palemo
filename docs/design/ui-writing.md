@@ -3,7 +3,7 @@
 Bagian ini menetapkan cara menulis teks antarmuka: label, penjelasan, angka, istilah, nada, pesan,
 tombol, dan status. Contoh ditulis berpasangan `en` / `id`. Aturan bahasa teknis (plural, format
 tanggal dan angka) ada di [Bahasa, tanggal, dan angka](#bahasa-tanggal-dan-angka). Riset pendukung ada
-di [riset IA dan penulisan UI](../../web/research/ia-and-ui-writing.md).
+di [riset IA dan penulisan UI](../../apps/web/research/ia-and-ui-writing.md).
 
 Periksa teks di layar yang berjalan pada 360 px dan 1280 px, dalam `en` dan `id`. Temuan berikut
 tergolong tinggi: pengaturan yang dicampur ke halaman daftar atau tabel, dan penjelasan sistem

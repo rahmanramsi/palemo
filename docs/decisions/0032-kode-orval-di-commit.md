@@ -9,8 +9,8 @@ perubahan itu tidak terlihat saat review.
 
 ## Keputusan
 
-- Kode hasil Orval di `web/src/api/generated/` di-commit.
-- Kode itu tidak pernah diedit tangan dan selalu dibuat ulang dari `api/openapi.yaml`.
+- Kode hasil Orval di `apps/web/src/api/generated/` di-commit.
+- Kode itu tidak pernah diedit tangan dan selalu dibuat ulang dari `apps/api/openapi.yaml`.
 
 ## Konsekuensi
 

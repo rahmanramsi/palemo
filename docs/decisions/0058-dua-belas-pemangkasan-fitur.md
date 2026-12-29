@@ -118,7 +118,7 @@ Timer disembunyikan untuk sementara. Berbeda dengan pemangkasan di atas, kodenya
 - **Yang tetap**: `features/time-tracking`, operasi API, tabel `time_entries`, otorisasi, dan aturan
   server yang menghentikan timer. Label audit dan filter untuk time entry tetap terbaca.
 - **Cara menampilkannya lagi**: ubah `timeTrackingShown` menjadi `true` di
-  `web/src/features/time-tracking/visibility.ts`. Semua tempat timer memakai konstanta itu. Tidak ada
+  `apps/web/src/features/time-tracking/visibility.ts`. Semua tempat timer memakai konstanta itu. Tidak ada
   setelan atau variabel lingkungan untuk ini.
 
 Timer yang sedang berjalan saat disembunyikan:

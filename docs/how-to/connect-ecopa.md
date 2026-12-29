@@ -1,7 +1,7 @@
 # Hubungkan Palemo ke Ecopa
 
 Panduan operator untuk mendaftarkan Palemo ke Ecopa dan membuat organisasi pertama. Lakukan di staging dulu,
-lalu ulangi di produksi. Alasan teknisnya ada di [Integrasi Ecopa](../../api/ECOPA.md).
+lalu ulangi di produksi. Alasan teknisnya ada di [Integrasi Ecopa](../../apps/api/ECOPA.md).
 
 > **Kode Integrasi hanya diketik di terminal server, saat diminta.** Jangan kirim lewat chat, jangan tulis di
 > perintah, file, atau variabel lingkungan.

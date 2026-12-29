@@ -13,8 +13,8 @@ model data awal, fase, dan risiko. Keputusan yang sudah final dicatat sebagai AD
 - Struktur repo: `api` (Go) dan `web` (React).
 - Integrasi Ecopa (`specs/plans/ecopa-child-app-integration.md`) dirancang sejak fondasi: sesi di
   server, identitas `sub`, dan tenant = `organization.id`. Rinciannya ada di
-  [Integrasi Ecopa](../../api/ECOPA.md).
-- Dasar teknis: [riset praktik terbaik Go](../../api/research/go-best-practices.md).
+  [Integrasi Ecopa](../../apps/api/ECOPA.md).
+- Dasar teknis: [riset praktik terbaik Go](../../apps/api/research/go-best-practices.md).
 
 ## Versi saat perencanaan
 

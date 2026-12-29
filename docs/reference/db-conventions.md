@@ -5,7 +5,7 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 [struktur kerja](../decisions/0016-struktur-kerja-divisi-objective-kpi-task.md) dan
 [rencana API](../plans/api-plan.md#model-data-awal). Aturan query sqlc ada di
 [Kode yang dihasilkan dan toolchain](api-codegen-and-toolchain.md). Role dan perintah migrasi ada di
-[README database](../../api/db/README.md).
+[README database](../../apps/api/db/README.md).
 
 ## Migrasi
 

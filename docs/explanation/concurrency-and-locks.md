@@ -136,7 +136,7 @@ Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur
   dulu mengunci baris admin aktif tenant itu dalam urutan id (`LockActiveAdmins`,
   `FOR NO KEY UPDATE`), lalu membaca ulang target dan memeriksa bahwa admin aktif lain masih ada.
   Urutan id mencegah deadlock, dan `FOR NO KEY UPDATE` tidak memblokir sisipan FK. Webhook Ecopa
-  `app.admin_bootstrap` memakai urutan yang sama (lihat §20 di [Integrasi Ecopa](../../api/ECOPA.md)).
+  `app.admin_bootstrap` memakai urutan yang sama (lihat §20 di [Integrasi Ecopa](../../apps/api/ECOPA.md)).
 - `UpdateUser` tidak pernah menulis `users.ecopa_sub`. Menulis kolom unique key, walaupun dengan
   nilai yang sama, mengambil row lock berkekuatan key yang memblokir sisipan `KEY SHARE` dari FK
   (mis. `audit_events.actor`) dan bisa membuat dua admin yang saling mengubah menjadi deadlock.

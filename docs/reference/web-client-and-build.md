@@ -1,13 +1,13 @@
 # Klien API dan build web
 
 Referensi ini memuat perilaku klien API, cache query, build produksi, dan toolchain aplikasi web
-Palemo (`web`). Cara menjalankan aplikasi ada di [README web](../../web/README.md).
+Palemo (`web`). Cara menjalankan aplikasi ada di [README web](../../apps/web/README.md).
 
 ## Variabel lingkungan
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `PALEMO_API_URL` | `http://127.0.0.1:8081` | Target proxy `/api` dan `/editor` untuk `bun run dev` dan `bun run preview`. Host dan port-nya sama dengan `HTTP_ADDR` di `api/.env.example` (`127.0.0.1:8081`). |
+| `PALEMO_API_URL` | `http://127.0.0.1:8081` | Target proxy `/api` dan `/editor` untuk `bun run dev` dan `bun run preview`. Host dan port-nya sama dengan `HTTP_ADDR` di `apps/api/.env.example` (`127.0.0.1:8081`). |
 | `VITE_APP_VERSION` | `import.meta.env.MODE` (mis. `production`) | Nilai `app_version` di laporan error browser. |
 
 Server dev meneruskan `/api` dan `/editor` ke API dengan `changeOrigin` dimatikan. Dengan begitu API
@@ -131,7 +131,7 @@ generate.
 
 API menyajikan `index.html` dengan `Cache-Control: no-cache` dan CSP ketat tanpa `unsafe-inline` dan
 tanpa `unsafe-eval`. Kebijakan yang dikirim API ada di `buildCSP` dalam
-`api/internal/web/web.go`. `bun run preview` memakai salinan kebijakan di `vite.config.ts`
+`apps/api/internal/web/web.go`. `bun run preview` memakai salinan kebijakan di `vite.config.ts`
 (`productionCsp`) agar build produksi bisa diuji tanpa API. Ubah keduanya bersamaan.
 
 Kebijakan ketat ini bekerja karena hal berikut:

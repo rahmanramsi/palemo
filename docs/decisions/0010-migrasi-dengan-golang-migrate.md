@@ -9,7 +9,7 @@ mendukung RLS.
 
 ## Keputusan
 
-- Migrasi memakai `golang-migrate` v4.20 atau lebih baru. File migrasi ada di `api/db/migrations`.
+- Migrasi memakai `golang-migrate` v4.20 atau lebih baru. File migrasi ada di `apps/api/db/migrations`.
 - `CREATE INDEX CONCURRENTLY` ditulis di file migrasi terpisah.
 - Prosedur memulihkan status dirty didokumentasikan.
 

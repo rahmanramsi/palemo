@@ -9,7 +9,7 @@ di `journeys`. Cara menjalankan uji ada di [README journeys](../../journeys/READ
 |---|---|---|
 | `JOURNEYS_OUT` | `~/.cache/palemo-journeys` | Lokasi semua artefak: video, screenshot, record, trace, laporan, dan log API. |
 | `JOURNEYS_BASE_URL` | `http://localhost:8098` | Origin aplikasi yang diuji. |
-| `JOURNEYS_WEB_DIST` | kosong | `prod` menyajikan `web/dist` (build produksi) sebagai pengganti salinan development. |
+| `JOURNEYS_WEB_DIST` | kosong | `prod` menyajikan `apps/web/dist` (build produksi) sebagai pengganti salinan development. |
 | `FFMPEG` | `/opt/homebrew/bin/ffmpeg` | Path `ffmpeg`. |
 | `JOURNEYS_OBJECT_PREFIX` | `journeys` | Prefix kunci object store untuk API uji, diteruskan sebagai `PALEMO_OBJECT_STORE_PREFIX`. Harus berbeda dari prefix dev. |
 | `JOURNEY_PACE` | `human` | `fast` mematikan semua jeda manusiawi untuk iterasi. Nilai lain berarti mode manusiawi. |
@@ -36,7 +36,7 @@ dan 5 menit dalam mode cepat.
 ## Salinan web development
 
 `scripts/api.sh web` membangun salinan web mode development ke `.web-dist/` tanpa mengubah sumber.
-Salinan ini diperlukan karena build produksi `web/dist` tidak memuat formulir dev **Sign in as…**
+Salinan ini diperlukan karena build produksi `apps/web/dist` tidak memuat formulir dev **Sign in as…**
 (`import.meta.env.DEV` bernilai false). Tanpa formulir itu, aplikasi tidak bisa dimasuki tanpa Ecopa.
 
 ## Database dan object store uji

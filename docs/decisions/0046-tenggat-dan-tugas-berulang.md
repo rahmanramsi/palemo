@@ -9,7 +9,7 @@ Bagian yang diganti 0058: rencana menyalin tautan knowledge ke tugas berulang. T
 Staff punya pekerjaan rutin, misalnya laporan harian, mingguan, atau bulanan, yang seharusnya muncul
 sendiri di papan Tugas setiap periode (skenario S8). Staff juga perlu diingatkan task yang tenggatnya
 dekat (skenario S9). Rancangan awalnya ada di
-[riset kolaborasi task](../../web/research/task-collaboration.md) bagian A8 dan B10.
+[riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian A8 dan B10.
 Notifikasi in-app sudah ada ([0042](0042-notifikasi-in-app.md)).
 
 Aturan bawaannya: belum ada kalender libur, seri boleh melewati Sabtu dan Minggu, dan semua tanggal memakai zona

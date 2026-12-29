@@ -3,7 +3,7 @@
 Halaman detail menampilkan satu record: task, project, objective, KPI, knowledge, atau divisi. Aturan di bagian ini melengkapi [Navigasi dan arsitektur informasi](navigation.md#navigasi-dan-arsitektur-informasi)
 dan [Form dan field](forms.md#form-dan-field). Bila batas angka berbeda, batas di kedua bagian itu yang
 berlaku, dan disebut di aturannya. Riset pendukung ada di
-[riset IA dan penulisan UI](../../web/research/ia-and-ui-writing.md).
+[riset IA dan penulisan UI](../../apps/web/research/ia-and-ui-writing.md).
 
 Periksa setiap aturan di layar yang berjalan pada 360 px dan 1280 px, mode terang dan gelap, dengan
 keyboard dan sentuhan, dengan role yang relevan. Temuan berikut tergolong tinggi: aksi yang terlihat

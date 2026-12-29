@@ -1,7 +1,7 @@
 # Tabel data
 
 Semua daftar dengan pagination server memakai `DataTable` di `src/shared/data-table`. Contoh
-pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
+pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
 
 ## Dasar teknis
 

@@ -83,7 +83,8 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0076](0076-organisasi-di-urutan-pertama.md) | Organisasi di urutan pertama | Diterima |
 | [0077](0077-kinerja-divisi-sekaligus-laporan.md) | Kinerja divisi sekaligus laporan akhir tahun | Diterima |
 | [0078](0078-paket-production-dokploy.md) | Paket production untuk Dokploy | Diterima |
-| [0079](0079-aplikasi-di-root-repo.md) | Aplikasi berada di root repo | Diterima |
+| [0079](0079-aplikasi-di-root-repo.md) | Aplikasi berada di root repo | Diterima, diganti sebagian oleh 0080 |
+| [0080](0080-api-dan-web-di-folder-apps.md) | API dan web berada di folder `apps` | Diterima |
 
 ## Tambah keputusan
 

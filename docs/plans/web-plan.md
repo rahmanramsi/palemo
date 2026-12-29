@@ -14,11 +14,11 @@ dan risiko. Keputusan yang sudah final dicatat sebagai ADR di
   tinggal satu palet ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 - Layar diturunkan dari journey tiap role, bukan dari daftar fitur.
 - Web adalah SPA yang hanya bicara dengan API di origin yang sama dan memakai cookie sesi. Kontrak
-  tunggalnya `api/openapi.yaml`; klien dibuat dari kontrak, tidak ditulis tangan.
+  tunggalnya `apps/api/openapi.yaml`; klien dibuat dari kontrak, tidak ditulis tangan.
 - Aturan `specs/05-security-performance-standards.md` berlaku: pagination, debounce, pembatalan
   request usang, code splitting, review bila bundle awal naik lebih dari 30 kB gzip, render konten
   aman, dan tidak ada rahasia di penyimpanan browser.
-- Dasar teknis: [riset React](../../web/research/react-best-practices.md).
+- Dasar teknis: [riset React](../../apps/web/research/react-best-practices.md).
 
 ## Struktur kode awal
 

@@ -28,7 +28,7 @@ divisi hanya diisolasi oleh kode aplikasi:
 
 Divisi perlu bekerja sebagai workspace: ruang kerja sendiri, keanggotaan
 sendiri, dan role per keanggotaan. Tenant tetap dibutuhkan di atasnya, karena satu organisasi Ecopa
-dipetakan ke satu tenant (`api/ECOPA.md`), Admin mengelola user dan setelan untuk seluruh organisasi,
+dipetakan ke satu tenant (`apps/api/ECOPA.md`), Admin mengelola user dan setelan untuk seluruh organisasi,
 dan Manager membandingkan kinerja antardivisi.
 
 V2 masih dev-only dan belum ada data produksi. Keputusan ini tidak menjaga kompatibilitas dengan skema,

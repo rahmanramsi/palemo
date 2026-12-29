@@ -9,10 +9,10 @@ tautan; cari dengan pencarian simbol di editor.
 Palemo melayani banyak organisasi (tenant) dari satu instalasi. Setiap organisasi Ecopa
 terhubung ke satu tenant Palemo, dan user masuk lewat Ecopa (OIDC).
 
-Satu biner Go (`api/`) menyajikan tiga hal dari satu origin:
+Satu biner Go (`apps/api/`) menyajikan tiga hal dari satu origin:
 
-- API JSON di `/api/v1`, sesuai kontrak `api/openapi.yaml`;
-- aplikasi web React (`web/`) hasil build;
+- API JSON di `/api/v1`, sesuai kontrak `apps/api/openapi.yaml`;
+- aplikasi web React (`apps/web/`) hasil build;
 - file editor dokumen (canvas-editor) di `/canvas-editor/`, hanya untuk user yang sudah masuk.
 
 Data disimpan di PostgreSQL 18 dengan Row-Level Security. Byte dokumen Knowledge disimpan di object
@@ -21,10 +21,10 @@ storage yang kompatibel dengan S3 (SeaweedFS di lingkungan lokal).
 Suite `journeys/` menjalankan aplikasi yang sama dari browser untuk setiap role dan merekam
 hasilnya.
 
-## API (`api/`)
+## API (`apps/api/`)
 
-API Go menyajikan kontrak `api/openapi.yaml`, aplikasi web, dan file editor dokumen dari satu biner dan satu
-origin. Folder di bawah ini relatif terhadap `api/`.
+API Go menyajikan kontrak `apps/api/openapi.yaml`, aplikasi web, dan file editor dokumen dari satu biner dan satu
+origin. Folder di bawah ini relatif terhadap `apps/api/`.
 
 ```
 cmd/api/                    composition root: config → logger → pool → server.NewHandler → http.Server
@@ -50,7 +50,7 @@ internal/platform/
   cookies/                  nama dan atribut cookie (termasuk mode cookie lokal)
 internal/web/               penyaji SPA (web.go) dan file editor dokumen (documenteditor.go)
 api-contract/               ruleset vacuum dan baseline oasdiff (openapi.baseline.yaml)
-db/                         migrasi dan query sqlc (api/db/README.md)
+db/                         migrasi dan query sqlc (apps/api/db/README.md)
 deploy/                     postgres/ (setelan role) dan idp/ (Keycloak dev)
 scripts/                    install-golangci-lint.sh
 ```
@@ -110,10 +110,10 @@ Organisasi. `reviews` tidak bisa dihapus, dan keputusan review hanya bisa dituli
 Versi dokumen Knowledge (`knowledge_document_versions`) dan objeknya di object storage juga tidak
 pernah ditimpa.
 
-## Aplikasi web (`web/`)
+## Aplikasi web (`apps/web/`)
 
-`web/` adalah SPA React yang dibangun dengan Vite dan dijalankan dengan Bun. API menyajikan hasil
-build dari origin yang sama dengan API. Klien API dibuat oleh Orval dari `api/openapi.yaml`.
+`apps/web/` adalah SPA React yang dibangun dengan Vite dan dijalankan dengan Bun. API menyajikan hasil
+build dari origin yang sama dengan API. Klien API dibuat oleh Orval dari `apps/api/openapi.yaml`.
 
 ```
 src/
@@ -176,7 +176,7 @@ aplikasi.
   menerjemahkan kode problem di satu tempat, `src/api/problem-messages.ts`.
 - **Bahasa.** Teks UI tersedia dalam `en` dan `id` lewat Lingui. Istilah mengikuti
   [glosarium](docs/design/glossary.md).
-- **Kontrak.** `api/openapi.yaml` adalah sumber tunggal. Kode server (oapi-codegen) dan klien web
+- **Kontrak.** `apps/api/openapi.yaml` adalah sumber tunggal. Kode server (oapi-codegen) dan klien web
   (Orval) dibuat dari kontrak itu, dan breaking change dijaga dengan baseline oasdiff.
 - **Tanpa komentar kode.** Kode Go dan TypeScript menjelaskan dirinya lewat nama dan tipe. Lint
   menolak komentar kecuali direktif fungsional.

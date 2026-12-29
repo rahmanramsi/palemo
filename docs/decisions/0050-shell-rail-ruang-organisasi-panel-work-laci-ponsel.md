@@ -57,7 +57,7 @@ Rail dan panel tidak bisa diciutkan di desktop, dan tidak ada pintasan **Mod+B**
   - shell tidak punya lonceng. Notifikasi hanya dibuka lewat **Kotak masuk**;
   - **Antrean review** di rail memakai badge angka review yang menunggu di divisi aktif: semua
     review itu bagi admin dan manager, dan hanya yang ditugaskan kepadanya bagi user lain.
-- Menu akun (`web/src/app/shell/user-menu.tsx`) berisi:
+- Menu akun (`apps/web/src/app/shell/user-menu.tsx`) berisi:
   - nama, email, dan role;
   - grup **Terakhir dibuka**, paling banyak 6 halaman, hanya bila strip **Halaman terbuka** mati atau
     di ponsel;
@@ -135,7 +135,7 @@ rail dan panel, dan tetap terlihat saat halaman di-scroll. Strip tampil mulai ta
 di ponsel. Tidak ada tombol **Halaman terbuka** terpisah.
 
 **Halaman terbuka** memuat paling banyak 8 tab (`TAB_LIMIT` di
-`web/src/app/workspace-tabs/model.ts`).
+`apps/web/src/app/workspace-tabs/model.ts`).
 
 ### Divisi aktif
 
@@ -177,7 +177,7 @@ di ponsel. Tidak ada tombol **Halaman terbuka** terpisah.
   tampil di bagian **Kotak masuk** panel Work dan di item **Kotak masuk** rail.
 - Bentuk implementasi:
   - `bottom-nav`, `more-sheet`, dan `top-bar` dihapus, dan `sidebar` diganti rail dan panel di
-    `web/src/app/shell` dan `web/src/app/navigation.ts`;
+    `apps/web/src/app/shell` dan `apps/web/src/app/navigation.ts`;
   - rail juga memuat timer dan menu akun; isi menu akun tetap seperti `user-menu.tsx`;
   - item disembunyikan berdasarkan `/me`; API tetap memeriksa izin;
   - panel dirender sekali di layout, dan laci serta panel tidak memuat data sampai terlihat;

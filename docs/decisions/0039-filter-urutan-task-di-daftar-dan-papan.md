@@ -4,7 +4,7 @@ Status: Diterima, diganti sebagian oleh [0040](0040-halaman-tugas-papan-tim.md) 
 
 Keputusan ini melengkapi [0034](0034-papan-task-sebagai-tampilan-daftar-task.md) dan
 [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md). Riset pendukungnya ada di
-[Riset filter task](../../web/research/task-filters.md).
+[Riset filter task](../../apps/web/research/task-filters.md).
 
 ## Konteks
 
@@ -17,7 +17,7 @@ Layar task punya kontrol saring yang berbeda di tiap tampilan:
 - Tidak ada filter "tanpa PIC", filter tenggat di papan, atau urutan daftar selain urutan bawaan.
 
 UI sudah padat, jadi filter tambahan tidak boleh menambah kontrol
-tingkat pertama (lihat [Riset kejelasan](../../web/research/ux-clarity-principles.md), aturan K1, K2,
+tingkat pertama (lihat [Riset kejelasan](../../apps/web/research/ux-clarity-principles.md), aturan K1, K2,
 dan T3). Peran Staff diprioritaskan: Pekerjaan saya dan detail project yang dilihat Staff.
 
 Batasan yang tetap berlaku: filter dijalankan di server, pembacaan dibatasi halaman, isolasi tenant

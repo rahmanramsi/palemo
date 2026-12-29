@@ -30,7 +30,7 @@ API memakai REST di atas semantik HTTP dengan OpenAPI 3.1 sebagai kontrak. Amplo
 | Versi | Path | `/api/v1`. Versi ini milik v2 dan tidak berhubungan dengan API lama. |
 | Auth dan CSRF | Cookie sesi dan `http.CrossOriginProtection` | Tanpa token CSRF; lihat [0011](0011-sesi-di-server-tanpa-token-csrf.md). |
 
-Endpoint yang dibutuhkan aplikasi web, menurut [riset React](../../web/research/react-best-practices.md):
+Endpoint yang dibutuhkan aplikasi web, menurut [riset React](../../apps/web/research/react-best-practices.md):
 
 - `GET /api/v1/me` mengembalikan user, tenant, role, `locale` (`en` bawaan atau `id`), dan flag izin
   untuk tampilan. Otorisasi tetap di server. `PATCH /api/v1/me` mengubah `locale`.

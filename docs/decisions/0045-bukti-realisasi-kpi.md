@@ -6,7 +6,7 @@ Status: Diterima
 
 PermenPANRB 6/2022 meminta kinerja didokumentasikan dengan bukti dukung atas hasil kerja, bukan bukti
 aktivitas. Aplikasi OKR yang dibandingkan membuat bukti opsional per update. Rekomendasinya ada di
-[riset kolaborasi task](../../web/research/task-collaboration.md) bagian A9. Penyimpanan berkas
+[riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian A9. Penyimpanan berkas
 memakai layanan dari [0044](0044-lampiran-task-dan-layanan-berkas.md).
 
 ## Keputusan

@@ -14,7 +14,7 @@ kompatibilitas akan membawa masalah yang sama ke aplikasi baru.
   database, atau kontrak API, dan tidak ada kewajiban kompatibilitas dengan perilaku lama.
 - Aplikasi lama hanya menjadi referensi tentang hal yang tidak boleh diulang.
 - Aplikasi web juga ditulis ulang: tidak ada kode, komponen, CSS, atau struktur layar yang dibawa dari
-  `web/` lama. Pengecualiannya gaya visual, lihat
+  `apps/web/` lama. Pengecualiannya gaya visual, lihat
   [0026](0026-tailwind-shadcn-dan-gaya-aplikasi-lama.md).
 - Layar dan endpoint diturunkan dari journey tiap role, bukan dari daftar fitur lama. Fitur yang tidak
   melayani journey tidak dibangun.

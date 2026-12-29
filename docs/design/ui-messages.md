@@ -28,7 +28,7 @@ Keputusan: [0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md).
 - **Akibat permanen** tetap disebut: `Tidak bisa diurungkan`.
 - **Aksi** seperti **Muat ulang** hanya disebut bila bisa dilakukan di tempat pesan itu tampil.
   Toast (`showErrorToast`) dan `FormErrorAlert` menampilkan **Muat ulang** sebagai tombol, bukan teks.
-- **Cek**: `web/tests/audit-labels.test.ts` menolak "dulu", "berkas", dan "task" di katalog `id`.
+- **Cek**: `apps/web/tests/audit-labels.test.ts` menolak "dulu", "berkas", dan "task" di katalog `id`.
 - **Status**: Aturan proyek
 
 ### Keadaan kosong berisi judul, satu kalimat, dan satu aksi

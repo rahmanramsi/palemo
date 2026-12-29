@@ -10,7 +10,7 @@
     "lint:goto": "bash scripts/lint-goto.sh",
     "typecheck": "tsc --noEmit",
     "report": "node scripts/report.mjs",
-    "lint:comments": "bun ../web/scripts/check-comments.ts ."
+    "lint:comments": "bun ../apps/web/scripts/check-comments.ts ."
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

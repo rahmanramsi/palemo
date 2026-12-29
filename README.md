@@ -8,21 +8,21 @@ User masuk lewat Ecopa, penyedia identitas (OIDC) organisasi.
 
 | Folder | Isi |
 |---|---|
-| [`api/`](api/README.md) | API Go, kontrak OpenAPI, migrasi PostgreSQL, dan penyajian aplikasi web dari satu origin. |
-| [`web/`](web/README.md) | Aplikasi web React (SPA) dengan Bun, TanStack, Lingui, dan shadcn/ui. |
+| [`apps/api/`](apps/api/README.md) | API Go, kontrak OpenAPI, migrasi PostgreSQL, dan penyajian aplikasi web dari satu origin. |
+| [`apps/web/`](apps/web/README.md) | Aplikasi web React (SPA) dengan Bun, TanStack, Lingui, dan shadcn/ui. |
 | [`journeys/`](journeys/README.md) | Uji Playwright yang menjalankan dan merekam setiap user journey. |
 | [`docs/`](docs/README.md) | Panduan, referensi, penjelasan, dan keputusan arsitektur. |
 | `specs/` | Spesifikasi produk, termasuk standar keamanan dan performa. |
 
 ## Mulai cepat
 
-Prasyarat: Docker dengan Compose, Go (versi di `api/go.mod`), Bun 1.4 atau lebih baru, `make`, dan
+Prasyarat: Docker dengan Compose, Go (versi di `apps/api/go.mod`), Bun 1.4 atau lebih baru, `make`, dan
 `curl`.
 
 Jalankan API di satu terminal:
 
 ```sh
-cd api
+cd apps/api
 make db-up && docker compose up -d seaweedfs
 make tools && make migrate-up && make seed-dev
 make run
@@ -31,7 +31,7 @@ make run
 Jalankan aplikasi web di terminal lain:
 
 ```sh
-cd web
+cd apps/web
 bun install
 bun run dev
 ```
@@ -59,7 +59,7 @@ Login dev hanya ada di build dengan tag `devlogin` (`make run`) dan hanya aktif 
 - [Pedoman UI/UX](docs/design/README.md): aturan tampilan, interaksi, dan penulisan UI.
 - [Keputusan arsitektur](docs/decisions/README.md): ADR bernomor, satu keputusan per file.
 - [Peta layar per journey](docs/plans/web-screen-map.md): tempat setiap layar web.
-- [Integrasi Ecopa](api/ECOPA.md): SSO, webhook, onboarding, dan rekonsiliasi.
+- [Integrasi Ecopa](apps/api/ECOPA.md): SSO, webhook, onboarding, dan rekonsiliasi.
 
 Standar keamanan dan performa untuk seluruh produk ada di
 [`specs/05-security-performance-standards.md`](specs/05-security-performance-standards.md).

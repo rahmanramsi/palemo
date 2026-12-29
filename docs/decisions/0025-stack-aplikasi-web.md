@@ -6,7 +6,7 @@ Status: Diterima
 
 Aplikasi web Palemo adalah dashboard di balik login tanpa kebutuhan SEO. API sudah ditulis dengan Go
 dan punya kontrak OpenAPI. Hampir semua layar adalah daftar dengan filter. Dasar teknisnya ada di
-[riset React](../../web/research/react-best-practices.md).
+[riset React](../../apps/web/research/react-best-practices.md).
 
 ## Keputusan
 

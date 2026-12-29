@@ -10,7 +10,7 @@ tugasnya. Journey Playwright sudah menjalankan aplikasi uji yang sama dari beran
 
 ## Keputusan
 
-Unit test di `web/tests/` (`bun run test`, runner bawaan Bun) hanya menguji logika murni, mis.
+Unit test di `apps/web/tests/` (`bun run test`, runner bawaan Bun) hanya menguji logika murni, mis.
 formatter waktu relatif `src/shared/lib/relative-age.ts`. Kualitas layar dijaga dengan checklist
 review manual di [Checklist review](../design/review-checklist.md) dan journey yang direkam. Perilaku komponen yang rawan
 regresi diuji sebagai uji regresi di suite journeys, mis. menu baris yang tetap terbuka saat daftar

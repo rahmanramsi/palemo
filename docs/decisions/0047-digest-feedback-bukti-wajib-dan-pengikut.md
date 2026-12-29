@@ -8,7 +8,7 @@ Fitur kolaborasi task yang sudah ada melayani Staff: komentar, mention, follow, 
 ([0042](0042-notifikasi-in-app.md), [0043](0043-komentar-follow-dan-mention-task.md)), lampiran
 ([0044](0044-lampiran-task-dan-layanan-berkas.md)), bukti realisasi KPI
 ([0045](0045-bukti-realisasi-kpi.md)), serta notifikasi tenggat dan tugas berulang
-([0046](0046-tenggat-dan-tugas-berulang.md)). Atasan punya kebutuhan lain ([riset kolaborasi task](../../web/research/task-collaboration.md),
+([0046](0046-tenggat-dan-tugas-berulang.md)). Atasan punya kebutuhan lain ([riset kolaborasi task](../../apps/web/research/task-collaboration.md),
 bagian A4, A9, dan B11):
 
 - digest tim in-app sekali sehari;

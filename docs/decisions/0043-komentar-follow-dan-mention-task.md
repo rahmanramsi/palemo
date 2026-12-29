@@ -5,7 +5,7 @@ Status: Diterima, diganti sebagian oleh [0052](0052-sematkan-ikuti-tunda-dan-uru
 ## Konteks
 
 Diskusi task sebelumnya berlangsung di luar Palemo. Task mendapat komentar, follow, dan @mention. Rinciannya ada di
-[riset kolaborasi task](../../web/research/task-collaboration.md) bagian B1, B3, dan B4.
+[riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian B1, B3, dan B4.
 
 ## Keputusan
 

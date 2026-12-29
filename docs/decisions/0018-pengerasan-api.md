@@ -4,7 +4,7 @@ Status: Diterima, diganti sebagian oleh [0049](0049-divisi-sebagai-workspace-den
 
 ## Konteks
 
-Analisis celah di [riset praktik terbaik API](../../api/research/api-best-practices.md) membandingkan
+Analisis celah di [riset praktik terbaik API](../../apps/api/research/api-best-practices.md) membandingkan
 rencana awal API dengan praktik industri. Semua usulan prioritas P0 sampai P2 di bagian (a) riset itu
 diadopsi. Halaman ini mencatat usulan yang mengubah keputusan lain.
 

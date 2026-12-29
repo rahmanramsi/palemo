@@ -1,6 +1,6 @@
 # 0079. Aplikasi berada di root repo
 
-Status: Diterima (2026-12-28)
+Status: Diterima (2026-12-28), diganti sebagian oleh [0080](0080-api-dan-web-di-folder-apps.md)
 
 ## Konteks
 

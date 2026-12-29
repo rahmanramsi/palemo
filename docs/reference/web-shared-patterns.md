@@ -189,7 +189,7 @@ cocok tetap masuk ke `FormErrorAlert`.
 ### Kode problem
 
 Setelah `bun run api:generate`, jalankan `bun run api:check-codes`. Perintah itu gagal bila kode yang
-didokumentasikan di `api/openapi.yaml` (setelah status seperti "409 `x`" atau setelah "code")
+didokumentasikan di `apps/api/openapi.yaml` (setelah status seperti "409 `x`" atau setelah "code")
 tidak punya pesan di `src/api/problem-messages.ts`.
 
 ## Overlay

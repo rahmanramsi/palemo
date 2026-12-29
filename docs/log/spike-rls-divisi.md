@@ -31,7 +31,7 @@ diisi dengan 58 migrasi yang ada, lalu dihapus setelah selesai. Tidak ada file r
   terakhir di `tasks_due_idx`). Totalnya 200.300 task tenant, sekitar 3% soft-deleted. Ada juga tenant
   kedua dengan 20 ribu task, 300 KPI (60 objective), 200 project, 600 `kpi_pics`, dan 166.716
   `checklist_items`. Setelah itu dijalankan `ANALYZE`.
-- Query yang diuji adalah teks asli dari `api/db/queries/tasks.sql`: `ListTasksByDue`,
+- Query yang diuji adalah teks asli dari `apps/api/db/queries/tasks.sql`: `ListTasksByDue`,
   `ListTasksByDueInDivisions`, `ListTasksByDueFiltered` (status terbuka, `open_work=true`), dan
   `ListTasksByDueFilteredInDivisions`. Nilai `row_limit` 51. Halaman 2 memakai keyset dari baris
   ke-50 halaman 1.

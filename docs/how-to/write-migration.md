@@ -1,8 +1,8 @@
 # Tulis migrasi
 
-Langkah menulis dan menguji migrasi PostgreSQL baru di `api/db/migrations`. Konvensi skema, RLS,
+Langkah menulis dan menguji migrasi PostgreSQL baru di `apps/api/db/migrations`. Konvensi skema, RLS,
 dan grant ada di [Konvensi database](../reference/db-conventions.md). Perintah `make migrate-*` ada
-di [README database](../../api/db/README.md#menjalankan-migrasi).
+di [README database](../../apps/api/db/README.md#menjalankan-migrasi).
 
 ## Tulis dan uji migrasi baru
 
