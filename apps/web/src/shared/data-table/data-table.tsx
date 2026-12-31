@@ -23,7 +23,8 @@ export type DataTableProps<T> = {
   empty: ReactNode;
   sort?: SortState;
   renderCard?: (row: T) => ReactNode;
-  cardsBelow?: "md" | "container";
+  cardsBelow?: "md" | "container" | "reader";
+  narrow?: "cards" | "rows";
   rowClassName?: string;
   cardSkeletonClassName?: string;
   skeletonRows?: number;
@@ -72,6 +73,18 @@ function columnWidthStyle({ width, grow }: { width?: string; grow?: number }) {
 const alignClass = (align: "start" | "end" | undefined) =>
   align === "end" ? "text-right font-numeric tabular-nums" : "text-left";
 
+const tableFrom = {
+  md: "hidden md:block",
+  container: "hidden @3xl/datatable:block",
+  reader: "hidden @min-[41rem]/datatable:block",
+} as const;
+
+const cardsUntil = {
+  md: "md:hidden",
+  container: "@3xl/datatable:hidden",
+  reader: "@min-[41rem]/datatable:hidden",
+} as const;
+
 export function DataTable<T>({
   caption,
   captionVisible = false,
@@ -83,6 +96,7 @@ export function DataTable<T>({
   sort,
   renderCard,
   cardsBelow = "md",
+  narrow = "cards",
   rowClassName = "h-12",
   cardSkeletonClassName,
   skeletonRows,
@@ -157,7 +171,7 @@ export function DataTable<T>({
         cardClass,
         "relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         framedTableClass,
-        renderCard && (cardsBelow === "md" ? "hidden md:block" : "hidden @3xl/datatable:block"),
+        renderCard && tableFrom[cardsBelow],
       )}
     >
       <table
@@ -201,7 +215,7 @@ export function DataTable<T>({
                   scope="col"
                   aria-sort={ariaSort}
                   className={cn(
-                    "h-10 px-3 py-2 align-middle font-medium text-balance text-muted-foreground",
+                    "h-10 px-3 py-2 align-middle text-[0.8125rem] font-normal text-balance text-muted-foreground",
                     alignClass(col.align),
                     stickyClass(col.id),
                     col.className,
@@ -283,8 +297,20 @@ export function DataTable<T>({
   );
 
   const cards = renderCard ? (
-    <div className={cardsBelow === "md" ? "md:hidden" : "@3xl/datatable:hidden"}>
-      {loading ? (
+    <div className={cardsUntil[cardsBelow]}>
+      {loading && narrow === "rows" ? (
+        <div aria-hidden="true" className={cn(cardClass, "divide-y overflow-hidden")}>
+          {Array.from({ length: Math.min(skeletonCount, 5) }, (_, i) => (
+            <div
+              key={i}
+              className={cn("grid content-center gap-2 px-4", cardSkeletonClassName ?? "h-24")}
+            >
+              <SkeletonText width="55%" />
+              <SkeletonText width="80%" />
+            </div>
+          ))}
+        </div>
+      ) : loading ? (
         <SkeletonCards
           count={Math.min(skeletonCount, 5)}
           {...(cardSkeletonClassName ? { cardClassName: cardSkeletonClassName } : {})}
@@ -294,7 +320,10 @@ export function DataTable<T>({
           aria-label={typeof caption === "string" ? caption : undefined}
           aria-busy={busy || undefined}
           className={cn(
-            "grid grid-cols-1 gap-2 transition-opacity duration-150",
+            "transition-opacity duration-150",
+            narrow === "rows"
+              ? cn(cardClass, "divide-y overflow-hidden")
+              : "grid grid-cols-1 gap-2",
             busy && "opacity-60",
           )}
         >

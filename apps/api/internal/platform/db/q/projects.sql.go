@@ -3705,6 +3705,46 @@ func (q *Queries) ProjectHasTasks(ctx context.Context, arg ProjectHasTasksParams
 	return has_tasks, err
 }
 
+const projectTaskCounts = `-- name: ProjectTaskCounts :many
+SELECT t.project_id::uuid AS project_id,
+       count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::integer AS done,
+       count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id))::integer AS total
+FROM tasks t
+WHERE t.tenant_id = $1 AND t.project_id = ANY($2::uuid[]) AND t.deleted_at IS NULL
+GROUP BY t.project_id
+`
+
+type ProjectTaskCountsParams struct {
+	TenantID   uuid.UUID
+	ProjectIds []uuid.UUID
+}
+
+type ProjectTaskCountsRow struct {
+	ProjectID uuid.UUID
+	Done      int32
+	Total     int32
+}
+
+func (q *Queries) ProjectTaskCounts(ctx context.Context, arg ProjectTaskCountsParams) ([]ProjectTaskCountsRow, error) {
+	rows, err := q.db.Query(ctx, projectTaskCounts, arg.TenantID, arg.ProjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProjectTaskCountsRow{}
+	for rows.Next() {
+		var i ProjectTaskCountsRow
+		if err := rows.Scan(&i.ProjectID, &i.Done, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const projectsCompletionBlockers = `-- name: ProjectsCompletionBlockers :many
 SELECT t.project_id::uuid AS project_id,
        bool_or(task_counts_open(t.status, t.parent_task_id))::boolean AS has_open_tasks,

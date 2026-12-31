@@ -9,7 +9,10 @@ export type SchedulePoint = {
   expected: number | null;
 };
 
-const PAD = { top: 12, right: 12, bottom: 28, left: 56 };
+const PAD = { top: 12, right: 12, bottom: 28 };
+const AXIS_MIN_WIDTH = 56;
+const AXIS_CHAR_WIDTH = 7.5;
+const AXIS_GAP = 16;
 
 function niceStep(range: number, ticks: number): number {
   const raw = range / ticks;
@@ -62,10 +65,14 @@ export function ScheduleChart({
   const ticks: number[] = [];
   for (let v = yMin; v <= yMax + step / 2; v += step) ticks.push(Number(v.toPrecision(12)));
 
+  const textOf = tickText ?? ((v: number) => format.number(v, { notation: "compact" }));
+  const longestTick = Math.max(...ticks.map((v) => textOf(v).length));
+  const padLeft = Math.max(AXIS_MIN_WIDTH, Math.ceil(longestTick * AXIS_CHAR_WIDTH) + AXIS_GAP);
+
   const plotH = Math.max(0, height - PAD.top - PAD.bottom);
-  const plotW = Math.max(0, width - PAD.left - PAD.right);
+  const plotW = Math.max(0, width - padLeft - PAD.right);
   const n = points.length;
-  const x = (i: number) => PAD.left + (n <= 1 ? plotW / 2 : (plotW * (i + 0.5)) / n);
+  const x = (i: number) => padLeft + (n <= 1 ? plotW / 2 : (plotW * (i + 0.5)) / n);
   const y = (v: number) => PAD.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
 
   const path = (pick: (p: SchedulePoint) => number | null) => {
@@ -83,19 +90,18 @@ export function ScheduleChart({
     return d;
   };
   const every = n === 0 ? 1 : Math.max(1, Math.ceil(32 / Math.max(1, plotW / n)));
-  const textOf = tickText ?? ((v: number) => format.number(v, { notation: "compact" }));
 
   return (
     <div className="flex h-full w-full flex-col gap-1">
       <ul
         aria-hidden="true"
         className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
-        style={{ paddingInlineStart: PAD.left }}
+        style={{ paddingInlineStart: padLeft }}
       >
         <li className="inline-flex items-center gap-1.5">
           <svg width={18} height={8} className="shrink-0 overflow-visible">
-            <line x1={0} x2={18} y1={4} y2={4} className="stroke-primary" strokeWidth={2} />
-            <circle cx={9} cy={4} r={3} className="fill-primary" />
+            <line x1={0} x2={18} y1={4} y2={4} className="stroke-mark" strokeWidth={2} />
+            <circle cx={9} cy={4} r={3} className="fill-mark" />
           </svg>
           {actualLabel}
         </li>
@@ -127,7 +133,7 @@ export function ScheduleChart({
             {ticks.map((v) => (
               <g key={v}>
                 <line
-                  x1={PAD.left}
+                  x1={padLeft}
                   x2={width - PAD.right}
                   y1={y(v)}
                   y2={y(v)}
@@ -135,7 +141,7 @@ export function ScheduleChart({
                   strokeWidth={1}
                 />
                 <text
-                  x={PAD.left - 8}
+                  x={padLeft - 8}
                   y={y(v) + 4}
                   textAnchor="end"
                   className="fill-muted-foreground"
@@ -164,12 +170,7 @@ export function ScheduleChart({
               strokeWidth={2}
               strokeDasharray="4 3"
             />
-            <path
-              d={path((p) => p.actual)}
-              fill="none"
-              className="stroke-primary"
-              strokeWidth={2}
-            />
+            <path d={path((p) => p.actual)} fill="none" className="stroke-mark" strokeWidth={2} />
             {points.map((p, i) =>
               p.actual === null ? null : (
                 <circle
@@ -177,7 +178,7 @@ export function ScheduleChart({
                   cx={x(i)}
                   cy={y(p.actual)}
                   r={3.5}
-                  className="fill-primary stroke-background"
+                  className="fill-mark stroke-background"
                   strokeWidth={1.5}
                 />
               ),

@@ -6,7 +6,7 @@ konfirmasi, dan tooltip.
 ## Target sentuh
 
 - Batas wajib semua target: 24×24 CSS px (WCAG 2.5.8, AA).
-- Target utama di ponsel berukuran **44×44 px**: item navigasi di laci dan tombol aksi. Ukuran ini setara WCAG 2.5.5 (AAA) dan default Apple;
+- Target utama di ponsel berukuran **44×44 px**: item bilah samping dan tombol aksi. Ukuran ini setara WCAG 2.5.5 (AAA) dan default Apple;
   bukan kewajiban WCAG AA.
 - Rujukan platform: Apple default 44×44 pt, minimum 28×28 pt, dengan padding ±12 pt di sekitar
   elemen berbingkai; Android minimal 48×48 dp.
@@ -23,7 +23,7 @@ Sumber: [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-min
 | Aturan | Status |
 |---|---|
 | Hover hanya untuk perangkat yang bisa hover. Varian `hover:` Tailwind 4 sudah otomatis dibungkus `@media (hover: hover)`. | V ([Tailwind states](https://tailwindcss.com/docs/hover-focus-and-other-states), [MDN hover](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover)) |
-| Tinggi layar penuh memakai `dvh` atau `svh`, bukan `100vh` (`vh` = `lvh`). Didukung Chrome 108, Firefox 101, Safari 15.4. | V ([MDN length](https://developer.mozilla.org/en-US/docs/Web/CSS/length)) |
+| Tinggi bidang halaman memakai `var(--page-h)` ([Bidang gulir](navigation.md#bidang-gulir-dan-ukuran-shell)). Di luar shell, pakai `dvh` atau `svh`, bukan `100vh` (`vh` = `lvh`). Didukung Chrome 108, Firefox 101, Safari 15.4. | V ([MDN length](https://developer.mozilla.org/en-US/docs/Web/CSS/length)) |
 | Font input ≥ 16 px di ponsel agar iOS Safari tidak zoom saat fokus. Tidak ada dokumen resmi WebKit; perilaku ini dikonfirmasi banyak laporan developer. Jangan mengatasinya dengan `maximum-scale=1`, karena merusak zoom (WCAG 1.4.4). Aturan `@media (pointer: coarse)` ini ada di `src/styles/base.css` di luar `@layer`, karena style tanpa layer menang atas utilitas Tailwind seperti `text-sm`. | S |
 | Kontainer scroll di dalam sheet atau drawer memakai `overscroll-behavior: contain` agar scroll tidak bocor ke halaman dan pull-to-refresh tidak terpicu. | V ([MDN overscroll-behavior](https://developer.mozilla.org/en-US/docs/Web/CSS/overscroll-behavior)) |
 | Highlight tap bawaan dihilangkan (`-webkit-tap-highlight-color: transparent`), tetapi state `:active` sendiri tetap disediakan. | P |
@@ -33,8 +33,8 @@ Sumber: [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-min
 
 | Area | Scroll | Status |
 |---|---|---|
-| Kolom papan, geser samping papan, panel Work (termasuk panel Organisasi di wadah yang sama). | `ScrollArea` (`src/components/ui/scroll-area.tsx`). | Aturan proyek |
-| Halaman, tabel, menu, pemilih, dialog, dan sheet atau drawer lain (`PanelSheet`, `OverlayBody`). | Scroll bawaan browser. | Aturan proyek |
+| Kolom papan dan geser samping papan. | `ScrollArea` (`src/components/ui/scroll-area.tsx`). | Aturan proyek |
+| Halaman (`<main id="main">`, bukan jendela browser), daftar dan bidang baca, tabel, menu, pemilih, dialog, dan sheet atau drawer lain (`PanelSheet`, `OverlayBody`). | Scroll bawaan browser. | Aturan proyek |
 
 - **Lakukan**: isi satu arah per `ScrollArea` (`orientation`). Padding tepi minimal 8 px diberikan di
   `viewportProps.className` atau di isi, supaya scrollbar tidak menutupi teks atau tombol. Kode yang
@@ -76,14 +76,15 @@ Dialog konfirmasi di tabel berikut memakai satu komponen, `ConfirmDialog` dari
 | Arsipkan divisi | `AlertDialog`, lalu toast **Urungkan**. Divisi yang diarsipkan bisa dipulihkan. |
 | Nonaktifkan user, ubah role | `AlertDialog` yang menyebut nama user dan dampaknya. User tidak dihapus. |
 | Ajukan review | `ConfirmDialog` "Ajukan TASK untuk review?" yang menyatakan bahwa detail tidak bisa diubah selama review dan berisi catatan opsional untuk reviewer (paling banyak 4000 karakter). Error tetap ditampilkan di dalam dialog. |
-| Setujui atau tolak review | `AlertDialog`; menyebut bahwa review berikutnya akan terbuka, kecuali bila task dibuka dari papan. Keputusan review bersifat append-only dan tidak bisa diurungkan. Fokus awal pada opsi yang tidak destruktif. |
+| Setujui atau tolak review | `AlertDialog`; menyebut bahwa review berikutnya akan terbuka, kecuali bila task dibuka dari papan. Fokus awal pada opsi yang tidak destruktif. |
+| Setujui review dengan **E** atau dari papan | Langsung tersimpan, dengan toast **Urungkan** ([Urungkan keputusan](screen-patterns.md#urungkan-keputusan)). |
 | Keluar dari form dengan perubahan belum tersimpan | `AlertDialog` "Buang perubahan" / "Lanjut mengedit". |
 
 Toast yang berisi aksi memakai `timeout` lebih panjang dari bawaan 5 detik: 8 detik untuk
-**Urungkan** pada perubahan task
+**Urungkan** pada perubahan task dan keputusan review
 ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#urungkan-perubahan-task)) serta untuk
-**Buka task**; 10 detik untuk arsip divisi dan untuk arsip, tunda,
-atau berhenti ikuti di Kotak masuk
+**Buka tugas**; 10 detik untuk arsip divisi dan untuk arsip, tunda,
+atau berhenti ikuti di Notifikasi
 ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#urungkan-aksi-kotak-masuk)). Toast Base UI berhenti menghitung saat di-hover,
 mendapat fokus, atau saat jendela kehilangan fokus. Dasarnya WCAG 2.2.1 (Timing Adjustable, A), yang
 berlaku untuk aksi berbatas waktu. — S
@@ -107,8 +108,7 @@ Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`.
 - Tombol yang hanya berisi ikon tetap punya `aria-label`; tooltip hanya tambahan.
 - Tooltip pertama muncul setelah jeda. Bila satu tooltip sudah terbuka, tooltip di sebelahnya
   langsung muncul tanpa animasi. — P. Base UI `Tooltip.Provider` mendukungnya lewat `timeout`;
-  aplikasi saat ini hanya memasang `TooltipProvider` (bawaan `delay` 400 ms) di rail shell. — B
-
+  aplikasi memasang `TooltipProvider` di shell. — B
 - Aturan atau penjelasan yang perlu dibaca di layar sentuh memakai popover **?** yang bisa dibuka
   dengan tap dan keyboard (lihat [Penjelasan sistem bukan teks permanen](ui-writing.md#penjelasan-sistem-bukan-teks-permanen)).
 
@@ -118,7 +118,7 @@ Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`.
 |---|---|---|---|
 | Durasi sebagian besar animasi 100–400 ms. Umpan balik kecil ±100 ms. Modal dan perubahan layar besar 200–300 ms. Animasi masuk sedikit lebih lama dari keluar. 500 ms sudah terasa lambat. | Token: `--dur-fast: 100ms` (tekan, toggle), `--dur-base: 200ms` (popover, dropdown), `--dur-slow: 300ms` (dialog, sheet, drawer masuk). Keluar ±200 ms. | [NN/g animation duration](https://www.nngroup.com/articles/animation-duration/) | V |
 | Easing `ease-out` untuk UI; jangan `ease-in`. Kurva `cubic-bezier(0.23, 1, 0.32, 1)`. Dropdown di bawah 300 ms. | Token `--ease-out`. | — | P |
-| Animasi menurut frekuensi: aksi yang sering (keputusan review berurutan, mulai dan hentikan timer, pintasan keyboard) tidak dianimasikan atau cukup ±100 ms. Aksi keyboard tidak dianimasikan. | — | — | P |
+| Animasi menurut frekuensi: aksi yang sering (keputusan review berurutan, mulai dan hentikan timer, pindah tab, pencarian, **J** / **K**) tidak dianimasikan atau cukup ±100 ms. Aksi keyboard tidak dianimasikan. | — | — | P |
 | Hanya animasikan `transform` dan `opacity`. Jangan memakai `transition: all`. `will-change` hanya bila terlihat pergeseran 1 px. Animasi `blur()` di bawah 20 px. | — | web.dev optimize CLS (transform): V. Sisanya P. | V, P |
 | Popover tumbuh dari pemicunya (`transform-origin`). Modal tetap di tengah. | Base UI menyediakan variabel origin. | — | P |
 | `prefers-reduced-motion`: gerak dimatikan atau diganti fade. Spinner tidak berputar. | Varian Tailwind `motion-reduce` dan `motion-safe`. | [WCAG 2.3.3 C39](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html), [Tailwind states](https://tailwindcss.com/docs/hover-focus-and-other-states) | V |

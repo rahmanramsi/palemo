@@ -2,6 +2,8 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   usePrefetchQuery,
+  useQueryClient,
+  type InfiniteData,
   type QueryClient,
   type skipToken,
 } from "@tanstack/react-query";
@@ -17,6 +19,7 @@ import {
 } from "@/api/generated/endpoints/kpis/kpis";
 import {
   getGetObjectiveQueryKey,
+  getGetObjectiveQueryOptions,
   getListObjectivesQueryKey,
   getObjective,
   listObjectives,
@@ -30,10 +33,12 @@ import {
 } from "@/api/generated/endpoints/organization/organization";
 import { getListTasksQueryKey, listTasks } from "@/api/generated/endpoints/tasks/tasks";
 import type { Kpi } from "@/api/generated/model/kpi";
+import type { Objective } from "@/api/generated/model/objective";
 import type { ObjectiveDetail } from "@/api/generated/model/objectiveDetail";
 import type { RiskStatus } from "@/api/generated/model/riskStatus";
 import { invalidateMissionSummaries } from "@/features/objectives/missions";
-import { nextCursorParam } from "@/shared/data-table/load-more";
+import { flattenPages, nextCursorParam } from "@/shared/data-table/load-more";
+import type { ListPage } from "@/shared/data-table/types";
 import { refreshScoresInBackground } from "@/shared/lib/score-cache";
 import type { PageSize } from "@/shared/lib/search";
 
@@ -47,17 +52,15 @@ export function useDivisionDetail(divisionId: string | undefined) {
 export const GROUPED_OBJECTIVES_PAGE = 100;
 
 export function useDivisionObjectivesByMission(params: {
-  divisionId: string;
+  divisionId: string | undefined;
   year: number;
   risk?: RiskStatus | undefined;
-  missionId?: string | undefined;
 }) {
   const query = {
-    division_id: params.divisionId,
+    division_id: params.divisionId ?? "",
     year: params.year,
     limit: GROUPED_OBJECTIVES_PAGE,
     ...(params.risk ? { risk: params.risk } : {}),
-    ...(params.missionId ? { mission_id: params.missionId } : {}),
   };
   return useInfiniteQuery({
     queryKey: [...getListObjectivesQueryKey(query), "infinite"],
@@ -65,7 +68,28 @@ export function useDivisionObjectivesByMission(params: {
       listObjectives({ ...query, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
+    enabled: params.divisionId !== undefined,
   });
+}
+
+export function useListedObjective(objectiveId: string): Objective | undefined {
+  const queryClient = useQueryClient();
+  const lists = queryClient.getQueriesData<InfiniteData<ListPage<Objective>>>({
+    queryKey: getListObjectivesQueryKey(),
+    predicate: (query) => query.queryKey.at(-1) === "infinite",
+  });
+  for (const [, list] of lists) {
+    const objective = flattenPages(list).find((item) => item.id === objectiveId);
+    if (objective) return objective;
+  }
+  return undefined;
+}
+
+export function prefetchObjective(queryClient: QueryClient, objectiveId: string) {
+  return Promise.all([
+    queryClient.prefetchQuery(getGetObjectiveQueryOptions(objectiveId)),
+    queryClient.prefetchQuery(getListObjectiveKpisQueryOptions(objectiveId, { limit: KPI_PAGE })),
+  ]);
 }
 
 export function useObjective(objectiveId: string) {
@@ -151,8 +175,15 @@ export function storeKpi(queryClient: QueryClient, kpi: Kpi) {
 }
 
 export function removeObjective(queryClient: QueryClient, objectiveId: string) {
-  queryClient.removeQueries({ queryKey: getGetObjectiveQueryKey(objectiveId), exact: true });
-  queryClient.removeQueries({ queryKey: getListObjectiveKpisQueryKey(objectiveId) });
+  queryClient.removeQueries({
+    queryKey: getGetObjectiveQueryKey(objectiveId),
+    exact: true,
+    type: "inactive",
+  });
+  queryClient.removeQueries({
+    queryKey: getListObjectiveKpisQueryKey(objectiveId),
+    type: "inactive",
+  });
   refreshScoresInBackground(queryClient);
   return invalidateObjectiveLists(queryClient);
 }

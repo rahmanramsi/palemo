@@ -16,11 +16,12 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
 
   await j.login("supervisor");
 
-  await j.step(1, `Tasks › Create task: PIC Dev Staff dan ${SECOND_PIC}, Reviewer ${REVIEWER}`, async () => {
+  await j.step(1, `Tasks › Create task: PIC Dev Staff dan ${SECOND_PIC}, Requires review, Reviewer ${REVIEWER}`, async () => {
     await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+    await dialog.getByRole("checkbox", { name: "Requires review" }).check();
     await pickPeople(j, dialog, "PIC", ["Dev Staff", SECOND_PIC]);
     await dropPeople(dialog, ["Dev Supervisor"]);
     await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(2);
@@ -92,7 +93,7 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
     await expect(decisionAnnouncement(page, `Approved “${title}”`)).toBeVisible({ timeout: 30_000 });
   });
 
-  await j.step(9, "Review queue: task tidak lagi menunggu; Show › Decided › buka task: Done", async () => {
+  await j.step(9, "Review queue: task tidak lagi menunggu; tab Decided › buka task: Done", async () => {
     await openReviewQueue(j);
     await expectNotInQueue(page, title);
     await openReviewQueue(j);

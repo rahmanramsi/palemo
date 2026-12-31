@@ -16,7 +16,6 @@ import {
   planLaneMove,
   planMove,
   quickAddTarget,
-  samePlace,
   standardLanes,
   withSessionCards,
   type BoardLane,
@@ -105,12 +104,6 @@ describe("placement", () => {
     expect(placementAt(ids, "a", 4)).toEqual({ after_id: "d" });
     expect(placementAt([], "x", 0)).toEqual({});
     expect(placementAt(["x"], "y", 1)).toEqual({ after_id: "x" });
-  });
-
-  test("samePlace detects drops that change nothing", () => {
-    expect(samePlace(ids, "b", placementAt(ids, "b", 1))).toBe(true);
-    expect(samePlace(ids, "b", placementAt(ids, "b", 2))).toBe(true);
-    expect(samePlace(ids, "b", placementAt(ids, "b", 3))).toBe(false);
   });
 
   test("insertAt places the card by its neighbours", () => {

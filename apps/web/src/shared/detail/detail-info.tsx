@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from "react";
 import type { UserSummary } from "@/api/generated/model/userSummary";
 import { Button } from "@/components/ui/button";
 import type { DetailFact, DetailFactEntry } from "@/shared/detail/detail-page";
-import { useFormat } from "@/shared/lib/format";
+import { PersonTime } from "@/shared/display/person-time";
 import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 
@@ -20,16 +20,13 @@ export interface DetailInfoProps {
 
 function useInfoRows({ createdBy, createdAt, updatedAt, facts = [] }: DetailInfoProps) {
   const { t } = useLingui();
-  const format = useFormat();
-  const timestamp = (at: string) => (
-    <span className="font-numeric tabular-nums">{format.dateTime(at)}</span>
-  );
   const rows: DetailFact[] = [
     ...facts.filter((f): f is DetailFact => Boolean(f)),
-    ...(createdBy ? [{ label: t`Created by`, value: createdBy.name }] : []),
-    ...(createdAt ? [{ label: t`Created`, value: timestamp(createdAt) }] : []),
+    ...(createdBy || createdAt
+      ? [{ label: t`Created`, value: <PersonTime name={createdBy?.name} at={createdAt} /> }]
+      : []),
     ...(updatedAt && updatedAt !== createdAt
-      ? [{ label: t`Updated`, value: timestamp(updatedAt) }]
+      ? [{ label: t`Updated`, value: <PersonTime at={updatedAt} /> }]
       : []),
   ];
   return rows;
@@ -48,12 +45,12 @@ export function DetailInfoLines(info: DetailInfoProps) {
   return (
     <dl
       data-slot="detail-info"
-      className="grid min-w-0 grid-cols-1 gap-1 text-xs/5 text-muted-foreground"
+      className="grid min-w-0 grid-cols-1 gap-2 text-xs/5 text-muted-foreground"
     >
       {rows.map((row) => (
-        <div key={row.label} className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] gap-x-2">
+        <div key={row.label} className="grid min-w-0">
           <dt className="[overflow-wrap:anywhere]">{row.label}</dt>
-          <dd className="min-w-0 [overflow-wrap:anywhere]">{row.value}</dd>
+          <dd className="min-w-0 text-foreground [overflow-wrap:anywhere]">{row.value}</dd>
         </div>
       ))}
     </dl>

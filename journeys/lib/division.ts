@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, type Journey } from "./journey";
-import { navDrawer, shellRoot } from "./shell";
+import { closeNav, shellRoot } from "./shell";
 
 export function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -15,12 +15,7 @@ export function toast(page: Page, name: string): Locator {
 }
 
 export async function closeShellDrawer(j: Journey): Promise<void> {
-  if (!j.isMobile) return;
-  const drawer = navDrawer(j.page);
-  await expect(async () => {
-    if (await drawer.isVisible().catch(() => false)) await j.page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden({ timeout: 1_000 });
-  }).toPass({ timeout: 10_000 });
+  await closeNav(j.page);
 }
 
 function divisionOption(page: Page, name: string): Locator {
@@ -34,13 +29,9 @@ export async function openMyDivision(j: Journey): Promise<void> {
 }
 
 export async function divisionPicker(j: Journey): Promise<Locator> {
-  const picker = (await shellRoot(j)).getByRole("combobox", { name: "Switch division" });
-  if (await picker.count()) return picker;
-  await j.nav(/^(Tasks|Tugas)$/);
-  await expect(j.page.getByRole("main").getByRole("heading", { level: 1 }).first()).toBeVisible();
-  const again = (await shellRoot(j)).getByRole("combobox", { name: "Switch division" });
-  await expect(again).toBeVisible();
-  return again;
+  const picker = (await shellRoot(j)).getByRole("combobox", { name: /, (Switch division|Pindah divisi)(,|$)/ });
+  await expect(picker).toBeVisible();
+  return picker;
 }
 
 export async function expectActiveDivision(j: Journey, name: string): Promise<void> {
@@ -86,33 +77,78 @@ export async function startInDivision(j: Journey, name: string): Promise<void> {
   await expect(j.page.getByRole("main").getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
 }
 
+export async function chooseDivisionMenu(page: Page, item: RegExp): Promise<void> {
+  await page.getByRole("main").getByRole("button", { name: /^(More|Lainnya)$/ }).first().click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 export async function aboutDivision(page: Page): Promise<Locator> {
-  const main = page.getByRole("main");
   const name = /^(About division|Tentang divisi)$/;
-  const toggle = main.getByRole("button", { name });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  const panel = main.getByRole("complementary", { name });
+  const panel = page.getByRole("dialog", { name });
+  if (!(await panel.isVisible().catch(() => false))) await chooseDivisionMenu(page, name);
   await expect(panel).toBeVisible();
   return panel;
 }
 
-export function missionSection(page: Page, mission: string): Locator {
-  return page.getByRole("main").getByRole("region", { name: new RegExp(`^Mission \\d+\\s*${escapeRe(mission)}`) });
+export async function closeAboutDivision(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: /^(About division|Tentang divisi)$/ })).toBeHidden();
+}
+
+export function divisionTab(page: Page, name: string): Locator {
+  return page.getByRole("main").getByRole("tablist", { name: /^(Division|Divisi)$/ }).getByRole("tab", { name: new RegExp(`^${name}(\\s|$)`) });
+}
+
+export async function openDivisionTab(page: Page, name: string): Promise<void> {
+  await divisionTab(page, name).click();
+  await expect(divisionTab(page, name)).toHaveAttribute("aria-selected", "true");
+}
+
+export function goalList(page: Page): Locator {
+  return page.getByRole("main").getByRole("region", { name: "Missions and objectives" });
+}
+
+export function goalRow(page: Page, objective: string): Locator {
+  return goalList(page).getByRole("link", { name: new RegExp(`^${escapeRe(objective)} Achievement `) });
+}
+
+export function missionRow(page: Page, mission: string): Locator {
+  return goalList(page).getByRole("link", { name: new RegExp(`^${escapeRe(mission)}.* Mission \\d+$`) });
+}
+
+export function goalReader(page: Page): Locator {
+  return page.getByRole("main").getByRole("region", { name: "Details", exact: true }).first();
+}
+
+export async function openMission(page: Page, mission: string): Promise<Locator> {
+  await missionRow(page, mission).click();
+  const reader = goalReader(page);
+  await expect(reader.getByRole("heading", { level: 2, name: new RegExp(`^${escapeRe(mission)}`) })).toBeVisible();
+  return reader;
+}
+
+export async function expectObjectiveOpen(page: Page, objective: string): Promise<void> {
+  await expect(goalReader(page).getByRole("heading", { level: 2, name: objective, exact: true })).toBeVisible();
+}
+
+export async function openObjective(page: Page, objective: string): Promise<void> {
+  await goalRow(page, objective).click();
+  await expectObjectiveOpen(page, objective);
 }
 
 export async function addObjective(page: Page, mission: string, objective: string): Promise<Locator> {
-  const section = missionSection(page, mission);
-  await section.getByRole("button", { name: /^Add objective to mission \d+$/ }).click();
+  const reader = await openMission(page, mission);
+  await reader.getByRole("button", { name: /^Add objective to mission \d+$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Add objective" });
   await dialog.getByRole("textbox", { name: /^Objective name/ }).fill(objective);
   await dialog.getByRole("button", { name: "Add objective" }).click();
   await expect(dialog).toBeHidden();
-  const link = section.getByRole("link", { name: objective, exact: true });
-  await expect(link).toBeVisible();
-  return link;
+  await expect(toast(page, "Objective added")).toBeVisible();
+  await expect(goalRow(page, objective)).toBeVisible();
+  return goalRow(page, objective);
 }
 
 export async function createObjective(page: Page, mission: string, objective: string): Promise<void> {
   await (await addObjective(page, mission, objective)).click();
-  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: objective })).toBeVisible();
+  await expectObjectiveOpen(page, objective);
 }

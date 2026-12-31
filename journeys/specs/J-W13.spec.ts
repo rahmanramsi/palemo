@@ -13,6 +13,7 @@ import {
   shareDocument,
   storedText,
   typeInDocument,
+  openDocument,
 } from "../lib/knowledge";
 
 test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa mengubahnya", { tag: "@mobile" }, async ({ j, page }) => {
@@ -54,8 +55,7 @@ test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa me
     await j.nav("Knowledge");
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
     await j.settle(600);
-    const results = main.getByRole("table", { name: "Knowledge" }).or(main.getByRole("list", { name: "Knowledge" })).first();
-    await results.getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     await expect(documentText(page)).toContainText(body);
     const bar = page.getByRole("banner");
@@ -67,10 +67,10 @@ test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa me
     await documentMore(page).click();
     await expect(page.getByRole("menuitem")).toHaveText([
       ...(j.isMobile ? ["Contents", "Page view"] : []),
-      "Info",
-      "Comments",
-      "Version history",
-      "Activity",
+      "Open info",
+      "Open comments",
+      "Open version history",
+      "Open activity",
       "Download DOCX",
     ]);
     await page.keyboard.press("Escape");

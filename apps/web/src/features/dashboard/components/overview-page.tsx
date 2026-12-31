@@ -15,7 +15,7 @@ import { DashboardDivisionPage } from "@/features/dashboard/components/division-
 import { OverviewFrame } from "@/features/dashboard/components/overview-frame";
 import { LateLine } from "@/features/dashboard/components/late-line";
 import { ScoreBar, ScoreLegend, usePointsText } from "@/features/dashboard/components/score-bar";
-import { NotMeasured } from "@/features/dashboard/components/stat-tile";
+import { NotMeasured } from "@/features/dashboard/components/not-measured";
 import { byScoreThenName } from "@/features/dashboard/division-score";
 import { asListQuery } from "@/features/dashboard/list-adapter";
 import { prefetchOverview, useDashboardOverview } from "@/features/dashboard/queries";
@@ -25,7 +25,6 @@ import { DataTable } from "@/shared/data-table/data-table";
 import { useFormat } from "@/shared/lib/format";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 import { todayInZone } from "@/shared/lib/org-date";
-import { cn } from "@/shared/lib/utils";
 
 const routeApi = getRouteApi("/_app/overview/");
 
@@ -46,6 +45,7 @@ function OverviewContent() {
   const year = search.year ?? thisYear;
   const query = useDashboardOverview(year);
   const data = query.data;
+  const shownYear = data?.year ?? year;
   const guide = (
     <ReadingGuide
       topics={[
@@ -90,7 +90,7 @@ function OverviewContent() {
         getRowKey={(d) => d.division.id}
         skeletonRows={5}
         paginationLabel={t`Divisions pages`}
-        rowClassName="h-16"
+        rowClassName="relative h-14"
         cardSkeletonClassName="h-44"
         cardsBelow="container"
         columns={[
@@ -128,17 +128,21 @@ function OverviewContent() {
             header: t`Projects`,
             width: "12rem",
             grow: 18,
-            cell: (d) => <ProjectPoints row={d} />,
+            cell: (d) => (
+              <span className="whitespace-nowrap">
+                <ProjectPoints row={d} />
+              </span>
+            ),
           },
           {
             id: "attention",
-            header: t`Needs attention`,
+            header: t`Late`,
             width: "8rem",
             grow: 20,
-            cell: (d) => <Attention row={d} year={year} />,
+            cell: (d) => <Attention row={d} year={shownYear} />,
           },
         ]}
-        renderCard={(d) => <DivisionCard row={d} year={year} />}
+        renderCard={(d) => <DivisionCard row={d} year={shownYear} linkYear={search.year} />}
         empty={<EmptyState title={t`No divisions to show`} />}
       />
       {data && data.divisions.some((d) => d.score !== null) ? <ScoreLegend /> : null}
@@ -149,7 +153,7 @@ function OverviewContent() {
 function Score({ value }: { value: number | null }) {
   const format = useFormat();
   return (
-    <span className="font-numeric text-2xl leading-8 font-semibold tabular-nums">
+    <span className="font-numeric text-xl leading-8 font-semibold tabular-nums">
       {value === null ? <NotMeasured /> : format.percent(value)}
     </span>
   );
@@ -178,7 +182,7 @@ function ProjectPoints({ row }: { row: DashboardDivisionSummary }) {
   const onTime = format.number(row.projects_on_time);
   const counted = format.number(row.projects_counted);
   return (
-    <span className="font-numeric whitespace-nowrap tabular-nums">
+    <span className="font-numeric tabular-nums">
       {row.score === null ? null : `${pointsText(row.project_points)} · `}
       <span className="text-muted-foreground">{t`${onTime} of ${counted} on time`}</span>
     </span>
@@ -221,15 +225,7 @@ function Attention({ row, year }: { row: DashboardDivisionSummary; year: number 
   );
 }
 
-function DivisionLink({
-  row,
-  year,
-  stretched = false,
-}: {
-  row: DashboardDivisionSummary;
-  year: number | undefined;
-  stretched?: boolean;
-}) {
+function DivisionLink({ row, year }: { row: DashboardDivisionSummary; year: number | undefined }) {
   const queryClient = useQueryClient();
   const prefetch = () => prefetchOverview(queryClient, { division: row.division.id, year });
   return (
@@ -239,22 +235,27 @@ function DivisionLink({
       onMouseEnter={prefetch}
       onFocus={prefetch}
       title={row.division.name}
-      className={cn(
-        "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",
-        stretched && "outline-none after:absolute after:inset-0 after:rounded-xl",
-      )}
+      className="line-clamp-2 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
     >
       {row.division.name}
     </Link>
   );
 }
 
-function DivisionCard({ row, year }: { row: DashboardDivisionSummary; year: number }) {
+function DivisionCard({
+  row,
+  year,
+  linkYear,
+}: {
+  row: DashboardDivisionSummary;
+  year: number;
+  linkYear: number | undefined;
+}) {
   const { t } = useLingui();
   const currentYear = year === useThisYear();
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 text-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-      <DivisionLink row={row} year={currentYear ? undefined : year} stretched />
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 text-sm">
+      <DivisionLink row={row} year={linkYear} />
       <div className="flex items-center gap-3">
         <span className="sr-only">{t`Final score`}</span>
         <span className="min-w-17">
@@ -262,7 +263,7 @@ function DivisionCard({ row, year }: { row: DashboardDivisionSummary; year: numb
         </span>
         <ScoreBar row={row} className="min-w-0 flex-1" />
       </div>
-      <dl className="grid gap-1">
+      <dl className="grid grid-cols-[minmax(0,1fr)] gap-1 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap justify-between gap-x-3">
           <dt className="text-muted-foreground">{t`KPI achievement`}</dt>
           <dd>

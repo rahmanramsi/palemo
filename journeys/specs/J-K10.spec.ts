@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { noteAndEvidence, openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
+import { noteAndEvidence, openEntry, openKpi, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { cameraPhotoFile, chooseFiles, pdfFile } from "../lib/files";
 
 test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j, page }) => {
@@ -46,8 +46,7 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
   });
 
   await j.step(6, "Buka KPI › riwayat periode › 3 evidence items: tautan, berkas, dan foto", async () => {
-    await main.getByRole("link", { name: kpi, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    await openKpi(page, kpi);
     const toggle = main.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();

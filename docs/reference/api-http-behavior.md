@@ -167,6 +167,9 @@ dilacak (`defaultMaxTrackedKeys`). Saat batas itu tercapai, entri kedaluwarsa di
 lalu entri yang paling cepat kedaluwarsa (`evictSoonestExpiring`). Request tidak pernah ditolak
 karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 
+Kuota per kelas ada di `internal/platform/ratelimit/ratelimit.go`. `GET /search` memakai kelas sendiri
+(`Search`, 120 request per menit per user), sehingga mengetik di pencarian tidak menghabiskan kuota request lain.
+
 ## Paginasi
 
 - Cursor tidak ditandatangani. Isinya JSON base64url berisi versi, arah, nilai sort, id, dan hash
@@ -221,6 +224,14 @@ karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 - **File Word asli** (`getKnowledgeDocumentVersionOriginal`) hanya ada pada versi yang membawa `conversion`:
   versi hasil impor, serta versi yang dipulihkan atau diberi nama dari versi itu. Versi lain mendapat
   `404`. Unduhan dokumen dan versi (`…/document`, `…/file`) selalu `.docx` yang dibuat dari isi dokumen.
+- **`GET /search`**: `q` 2–100 karakter setelah spasi tepi dibuang. Respons berisi paling banyak 5 hasil per
+  jenis (task, project, KPI, orang, knowledge), tanpa cursor dan tanpa jumlah total, hanya record yang boleh
+  dibaca pemanggil. Sub-tugas dan isi divisi yang diarsipkan tidak ikut; draf hanya untuk penulisnya. Task
+  dicari dari awal kata judul atau nomor lengkap (`PMS-12`). Teks pencarian tidak pernah dicatat di log.
+- **`POST /reviews/{id}/decision/undo`**: tanpa body, wajib `Idempotency-Key`. Hanya pembuat keputusan (`403`),
+  paling lama 60 detik (`422 undo_expired`), dan hanya selama task belum berubah (`412 version_mismatch`).
+  Review tanpa keputusan mendapat `409 invalid_status_transition`
+  ([aturan lengkap](../explanation/domain-rules.md#urungkan-keputusan-review)).
 - **Nama referensi** (`refnames.Resolve`) hanya mengembalikan nama tampilan untuk record hidup yang
   boleh dibaca pemanggil menurut aturan `GET` record itu sendiri. Selain itu id-nya tidak muncul,
   sehingga nama tidak pernah mengungkap keberadaan record yang tidak terbaca. Nama tampilan user

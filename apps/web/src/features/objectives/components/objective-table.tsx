@@ -1,55 +1,118 @@
 import { useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, ClockIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { KpiSummary } from "@/api/generated/model/kpiSummary";
 import type { Objective } from "@/api/generated/model/objective";
 import { Button } from "@/components/ui/button";
 import { canAddKpi } from "@/features/objectives/can-add-kpi";
-import { ObjectiveLink } from "@/features/objectives/components/objective-cells";
 import { isKpiLate } from "@/features/objectives/components/kpi-cells";
+import { ObjectiveLink } from "@/features/objectives/components/objective-cells";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { LateBadge, nameWithBadgeClass } from "@/shared/display/status-badge";
+import { LateBadge, nameWithBadgeClass, StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-const wideCell = "hidden @xl/missions:table-cell";
-const narrowOnly = "@xl/missions:hidden";
-const rowClass = "h-11 border-t";
-const kpiRowClass = "h-11 border-t bg-muted/40";
+const actualCell = "hidden @xl/goals:table-cell";
+const barCell = "hidden @md/goals:table-cell";
 const touchName =
   "relative pointer-coarse:[&_a]:after:absolute pointer-coarse:[&_a]:after:inset-0 pointer-coarse:[&_a]:after:content-['']";
-const kpiIndent = "ps-13.5 pointer-coarse:ps-15.5";
+const headClass = "h-9 text-[0.8125rem] font-normal text-muted-foreground";
 
-function PercentText({ value, label }: { value: number | null; label: string }) {
+function PercentCell({ value, strong = false }: { value: number | null; strong?: boolean }) {
   const format = useFormat();
   return (
-    <span className="font-numeric text-sm tabular-nums">
-      <span className="sr-only">{label} </span>
+    <td className={cn("ps-3 text-end align-middle tabular-nums", strong ? "font-semibold" : "")}>
       {value === null ? "–" : format.percent(value)}
-    </span>
+    </td>
   );
 }
 
-function NameCell({
-  children,
-  value,
-  late,
-}: {
-  children: ReactNode;
-  value: ReactNode;
-  late: boolean;
-}) {
+function BarCell({ value, label }: { value: number | null; label: string }) {
   return (
-    <div className={cn("grid min-w-0 flex-1 gap-0.5 py-1.5", touchName)}>
-      <span className={nameWithBadgeClass}>
-        {children}
-        {late ? <LateBadge /> : null}
-      </span>
-      {value ? <span className={cn("flex min-h-6 items-center", narrowOnly)}>{value}</span> : null}
-    </div>
+    <td className={cn("ps-4 align-middle", barCell)}>
+      {value === null ? null : <ProgressBar value={value} label={label} showValue={false} />}
+    </td>
+  );
+}
+
+function useActualText() {
+  const { t } = useLingui();
+  const format = useFormat();
+  return ({ actual, target_value: target, unit: rawUnit, direction }: KpiSummary) => {
+    const unit = rawUnit.trim();
+    const value = (n: number) => (unit === "%" ? format.percent(n) : format.number(n));
+    const withUnit = (text: string) => (unit && unit !== "%" ? `${text} ${unit}` : text);
+    if (actual === null) return "–";
+    const partText = value(actual);
+    if (target === null) return withUnit(partText);
+    const wholeText = withUnit(value(target));
+    return direction === "lower_is_better"
+      ? t`${partText}, target ${wholeText}`
+      : t`${partText} of ${wholeText}`;
+  };
+}
+
+function KpiState({ kpi }: { kpi: KpiSummary }) {
+  const { t } = useLingui();
+  return (
+    <>
+      {kpi.checkin_overdue ? (
+        <StatusBadge tone="late" icon={ClockIcon}>
+          {t`Actual overdue`}
+        </StatusBadge>
+      ) : kpi.needs_checkin ? (
+        <StatusBadge tone="warning" icon={ClockIcon}>
+          {t`Actual due`}
+        </StatusBadge>
+      ) : null}
+      {isKpiLate(kpi) ? <LateBadge /> : null}
+    </>
+  );
+}
+
+function KpiRow({ kpi, showActions }: { kpi: KpiSummary; showActions: boolean }) {
+  const { t } = useLingui();
+  const format = useFormat();
+  const actualText = useActualText()(kpi);
+  const name = kpi.name;
+  return (
+    <tr data-kpi-row={kpi.id} className="h-10.5 pointer-coarse:h-11">
+      <th scope="row" className="ps-7 text-start align-middle font-normal pointer-coarse:ps-11">
+        <div className={cn("grid gap-0.5 py-1.5", touchName)}>
+          <span className={nameWithBadgeClass}>
+            <KpiLink kpiId={kpi.id} className="line-clamp-2">
+              {name}
+            </KpiLink>
+            <KpiState kpi={kpi} />
+          </span>
+          <span className="text-[0.8125rem] [overflow-wrap:anywhere] text-muted-foreground tabular-nums @xl/goals:hidden">
+            {actualText}
+          </span>
+        </div>
+      </th>
+      <td
+        className={cn(
+          "ps-3 text-end align-middle text-[0.8125rem] [overflow-wrap:anywhere] text-muted-foreground tabular-nums",
+          actualCell,
+        )}
+      >
+        {actualText}
+      </td>
+      <td
+        className={cn(
+          "ps-3 text-end align-middle text-[0.8125rem] text-muted-foreground tabular-nums",
+          actualCell,
+        )}
+      >
+        {kpi.monitoring ? "–" : format.percent(kpi.weight)}
+      </td>
+      <BarCell value={kpi.monitoring ? null : kpi.achievement} label={t`Achievement of ${name}`} />
+      <PercentCell value={kpi.monitoring ? null : kpi.achievement} />
+      {showActions ? <td /> : null}
+    </tr>
   );
 }
 
@@ -63,7 +126,7 @@ function Coverage({ objective }: { objective: Objective }) {
   const wholeText = format.number(scored);
   const measuredText = t`${partText} of ${wholeText}`;
   return (
-    <span className="block font-numeric text-xs text-muted-foreground tabular-nums">
+    <span className="text-xs text-muted-foreground tabular-nums">
       {t`Measured KPIs ${measuredText}`}
     </span>
   );
@@ -90,23 +153,18 @@ function ObjectiveRows({
   const addable = canAddKpi(objective);
   const expandable = count > 0 || addable;
   const kpisId = `objective-${objective.id}-kpis`;
-  const achievementLabel = t`Achievement of ${name}`;
-  const percent = <PercentText value={objective.achievement} label={t`Achievement`} />;
   return (
     <>
       <tbody>
-        <tr
-          data-objective-row={objective.id}
-          className={cn(rowClass, "transition-colors hover:bg-muted/50")}
-        >
-          <th scope="row" className="p-0 text-start align-middle font-normal">
-            <span className="flex items-center gap-1 ps-1.5">
+        <tr data-objective-row={objective.id} className="h-12 border-t">
+          <th scope="row" className="text-start align-middle font-normal">
+            <span className="flex items-center">
               {expandable ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="text-muted-foreground aria-expanded:bg-transparent"
+                  size="icon-sm"
+                  className="-ms-1 shrink-0 text-muted-foreground aria-expanded:bg-transparent pointer-coarse:size-11"
                   aria-expanded={open}
                   aria-controls={kpisId}
                   aria-label={t`KPIs of ${name}, ${count}`}
@@ -115,24 +173,28 @@ function ObjectiveRows({
                   <ChevronRightIcon
                     aria-hidden="true"
                     className={cn(
-                      "transition-transform motion-reduce:transition-none",
+                      "transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100",
                       open && "rotate-90",
                     )}
                   />
                 </Button>
               ) : (
-                <span aria-hidden="true" className="size-9 shrink-0 pointer-coarse:size-11" />
+                <span aria-hidden="true" className="-ms-1 size-7 shrink-0 pointer-coarse:size-11" />
               )}
-              <NameCell value={percent} late={objective.risk_status === "late"}>
-                <ObjectiveLink objective={objective} />
-              </NameCell>
+              <span className={cn("grid min-w-0 flex-1 gap-0.5 ps-1 py-1.5", touchName)}>
+                <span className={nameWithBadgeClass}>
+                  <ObjectiveLink objective={objective} />
+                  {objective.risk_status === "late" ? <LateBadge /> : null}
+                </span>
+                <Coverage objective={objective} />
+              </span>
             </span>
           </th>
-          <td className={cn("px-3 align-middle", wideCell)}>
-            <ProgressBar value={objective.achievement} label={achievementLabel} />
-            <Coverage objective={objective} />
-          </td>
-          {showActions ? <td className="p-0 pe-1.5 text-end align-middle">{actions}</td> : null}
+          <td className={actualCell} />
+          <td className={actualCell} />
+          <BarCell value={objective.achievement} label={t`Achievement of ${name}`} />
+          <PercentCell value={objective.achievement} strong />
+          {showActions ? <td className="text-end align-middle">{actions}</td> : null}
         </tr>
       </tbody>
       <tbody id={kpisId} hidden={!open}>
@@ -142,12 +204,12 @@ function ObjectiveRows({
               <KpiRow key={kpi.id} kpi={kpi} showActions={showActions} />
             ))}
             {addable ? (
-              <tr className={kpiRowClass}>
-                <td className="p-0 align-middle">
+              <tr>
+                <td className="pb-2 ps-4 pointer-coarse:ps-8">
                   <Button
                     type="button"
                     variant="ghost"
-                    className="ms-11 text-muted-foreground pointer-coarse:ms-12.5"
+                    className="text-muted-foreground"
                     aria-label={t`Add KPI to ${name}`}
                     onClick={onAddKpi}
                   >
@@ -155,41 +217,17 @@ function ObjectiveRows({
                     {t`Add KPI`}
                   </Button>
                 </td>
-                <td className={wideCell} />
-                {showActions ? <td className="p-0" /> : null}
+                <td className={actualCell} />
+                <td className={actualCell} />
+                <td className={barCell} />
+                <td />
+                {showActions ? <td /> : null}
               </tr>
             ) : null}
           </>
         ) : null}
       </tbody>
     </>
-  );
-}
-
-function KpiRow({ kpi, showActions }: { kpi: KpiSummary; showActions: boolean }) {
-  const { t } = useLingui();
-  const name = kpi.name;
-  return (
-    <tr data-kpi-row={kpi.id} className={kpiRowClass}>
-      <th scope="row" className={cn("p-0 text-start align-middle font-normal", kpiIndent)}>
-        <NameCell
-          value={
-            kpi.monitoring ? null : <PercentText value={kpi.achievement} label={t`Achievement`} />
-          }
-          late={isKpiLate(kpi)}
-        >
-          <KpiLink kpiId={kpi.id}>{name}</KpiLink>
-        </NameCell>
-      </th>
-      <td className={cn("px-3 align-middle", wideCell)}>
-        {kpi.monitoring ? (
-          <span className="sr-only">{t`Not scored`}</span>
-        ) : (
-          <ProgressBar value={kpi.achievement} label={t`Achievement of ${name}`} />
-        )}
-      </td>
-      {showActions ? <td className="p-0" /> : null}
-    </tr>
   );
 }
 
@@ -210,45 +248,52 @@ export function ObjectiveTable({
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  const headerClass = "h-0 p-0 text-start";
   return (
-    <table className="w-full table-fixed text-sm">
-      <caption className="sr-only">{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col" className={headerClass}>
-            <span className="sr-only">{t`Objective`}</span>
-          </th>
-          <th
-            scope="col"
-            className={cn(headerClass, "w-32 @3xl/missions:w-48 @6xl/missions:w-[28%]", wideCell)}
-          >
-            <span className="sr-only">{t`Achievement`}</span>
-          </th>
-          {actions ? (
-            <th scope="col" className={cn(headerClass, "w-10.5 pointer-coarse:w-12.5")}>
-              <span className="sr-only">{t`Actions`}</span>
+    <div className="@container/goals min-w-0">
+      <table className="w-full table-fixed text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={cn(headClass, "ps-7 text-start pointer-coarse:ps-11")}>
+              {t`Objectives and KPIs`}
             </th>
-          ) : null}
-        </tr>
-      </thead>
-      {objectives.map((objective) => (
-        <ObjectiveRows
-          key={objective.id}
-          objective={objective}
-          open={isOpen(objective.id)}
-          onToggle={() => onToggle(objective.id)}
-          showActions={actions !== undefined}
-          actions={actions?.(objective)}
-          onAddKpi={() =>
-            void navigate({
-              to: "/objectives/$objectiveId/kpis/new",
-              params: { objectiveId: objective.id },
-              state: { divisionListYear: year },
-            })
-          }
-        />
-      ))}
-    </table>
+            <th scope="col" className={cn(headClass, "w-[25%] ps-3 text-end", actualCell)}>
+              {t`Actual`}
+            </th>
+            <th scope="col" className={cn(headClass, "w-17 ps-3 text-end", actualCell)}>
+              {t`Weight`}
+            </th>
+            <th scope="col" className={cn(headClass, "w-20", barCell)}>
+              <span className="sr-only">{t`Achievement`}</span>
+            </th>
+            <th scope="col" className={cn(headClass, "w-19 ps-3 text-end")}>
+              {t`Achievement`}
+            </th>
+            {actions ? (
+              <th scope="col" className={cn(headClass, "w-10 pointer-coarse:w-11")}>
+                <span className="sr-only">{t`Actions`}</span>
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        {objectives.map((objective) => (
+          <ObjectiveRows
+            key={objective.id}
+            objective={objective}
+            open={isOpen(objective.id)}
+            onToggle={() => onToggle(objective.id)}
+            showActions={actions !== undefined}
+            actions={actions?.(objective)}
+            onAddKpi={() =>
+              void navigate({
+                to: "/objectives/$objectiveId/kpis/new",
+                params: { objectiveId: objective.id },
+                state: { divisionListYear: year },
+              })
+            }
+          />
+        ))}
+      </table>
+    </div>
   );
 }

@@ -506,6 +506,7 @@ func dsCases() map[string]dsCase {
 		"getReview":                  get(func(_ *dsWorld, s dsSet) string { return "/api/v1/reviews/" + id(s.review) }),
 		"updateReviewNotes":          idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return "/api/v1/reviews/" + id(s.review) + "/notes" }, func(*dsWorld, dsSet) string { return `{"submit_notes":"n"}` }),
 		"decideReview":               idem(1, http.MethodPost, func(_ *dsWorld, s dsSet) string { return "/api/v1/reviews/" + id(s.review) + "/decision" }, func(*dsWorld, dsSet) string { return `{"decision":"approve"}` }),
+		"undoReviewDecision":         idem(2, http.MethodPost, func(_ *dsWorld, s dsSet) string { return "/api/v1/reviews/" + id(s.review) + "/decision/undo" }, nil),
 		"getDashboardDivision":       get(func(w *dsWorld, _ dsSet) string { return "/api/v1/dashboard/divisions/" + id(w.divA) }),
 		"getDashboardWorkload":       get(func(w *dsWorld, _ dsSet) string { return "/api/v1/dashboard/workload" + q(w) }),
 		"listDivisionPersonalScores": get(func(w *dsWorld, _ dsSet) string { return "/api/v1/dashboard/divisions/" + id(w.divA) + "/people" }),

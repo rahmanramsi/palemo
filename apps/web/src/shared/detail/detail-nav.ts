@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { isApiError } from "@/api/client";
+import { pageScroller } from "@/app/shell/page-scroller";
 import { useDocumentEntityTitle } from "@/app/shell/use-page-title";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,7 +72,7 @@ export function useKeepFocusAboveBar(enabled: boolean) {
           wholeFieldWithHelper.bottom - bar.top + gapAboveDetailBarPx,
           field.top - topBarClearancePx,
         );
-        if (shift > 0) window.scrollBy({ top: shift });
+        if (shift > 0) pageScroller().scrollBy({ top: shift });
       });
     };
     document.addEventListener("focusin", check);

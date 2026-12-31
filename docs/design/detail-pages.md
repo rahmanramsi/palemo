@@ -8,14 +8,14 @@ berlaku, dan disebut di aturannya. Riset pendukung ada di
 Periksa setiap aturan di layar yang berjalan pada 360 px dan 1280 px, mode terang dan gelap, dengan
 keyboard dan sentuhan, dengan role yang relevan. Temuan berikut tergolong tinggi: aksi yang terlihat
 tetapi ditolak backend tanpa alasan, isian yang hilang saat konflik `412`, keberadaan record tanpa
-akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang tidak memakai
-`DetailPage`.
+akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail tanpa
+[kerangka bersama](detail-pages-data-and-navigation.md#kerangka-detail-bersama).
 
 ## Struktur
 
 ### Satu header detail
 
-- **Lakukan**: satu header berisi judul dan status yang perlu ditindak. Satu aksi bisnis utama
+- **Lakukan**: satu header di bar halaman berisi judul dan status yang perlu ditindak. Satu aksi bisnis utama
   berupa tombol teks. Tombol **Aktivitas** (bila record punya aktivitas) di samping aksi utama. Aksi
   sekunder di menu **Lainnya**, diurutkan menurut prioritas. Menu tanpa
   aksi tidak tampil. **Dibuat oleh** dan waktu dibuat atau diubah ada di bawah panel **Properti**, atau
@@ -47,8 +47,9 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 ### Isi utama dan panel metadata
 
-- **Lakukan**: isi utama satu kolom di tengah. Deskripsi objective ada di bawah judul, tanpa judul bagian, lalu daftar KPI
-  (2026-12-26). Di Detail project, deskripsi ada di bawah papan. Panel **Properti** 260 px di
+- **Lakukan**: isi utama satu kolom. Deskripsi objective ada di bawah capaian, tanpa judul bagian, lalu tabel
+  KPI. Objective dan KPI tidak punya panel samping, karena daftarnya sudah ada di kiri
+  ([Daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca)). Di Detail project, deskripsi ada di bawah papan. Panel **Properti** 260 px di
   kanan yang bisa ditutup. Properti kosong tidak tampil. Di Detail task, properti kosong ada di **Tambah
   properti** ([0063](../decisions/0063-susunan-detail-task.md)). Papan project memakai seluruh lebar isi (lihat
   [Papan task](screen-patterns.md#papan-task)).
@@ -97,7 +98,7 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
   mis. `Tasks (12)` / `Task (12)`. Tab tercermin di URL. Di ponsel, tab yang tidak muat mengikuti
   [Tab yang tidak muat menjadi select atau bagian bertumpuk](navigation-pages-and-settings.md#tab-yang-tidak-muat-menjadi-select-atau-bagian-bertumpuk).
 - **Komponen**: kontrol segmen (Daftar/Papan, Daftar/Peta, Menunggu/Diputuskan
-  di Antrean review, tab Kotak masuk) memakai satu komponen `ViewToggle`, dengan ikon dan hitungan
+  di Antrean review, tab Notifikasi) memakai `Tabs` shadcn, dengan ikon dan hitungan
   opsional.
 - **Jangan**: tab terpotong; tab sebagai navigasi ke halaman lain.
 - **Cek**: di 360 px dan 320 px, semua tab terlihat tanpa terpotong. Refresh di tab kedua tetap di

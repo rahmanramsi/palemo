@@ -48,7 +48,7 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
     await expect(main.getByText("Dev Staff").first()).toBeVisible();
     await expect(main.getByText(/^[A-Z][A-Z0-9]*-\d+$/).first()).toBeVisible();
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: To do");
-    await expect(main.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Mark done", exact: true })).toBeVisible();
     await expect(main.getByRole("definition").locator(`time[datetime="${dueIso}"]`).first()).not.toContainText("Today");
     await expect(main.getByRole("definition").locator(`time[datetime="${dueIso}"]`).first()).toBeVisible();
   });
@@ -57,7 +57,7 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: To do");
-    await expect(main.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Mark done", exact: true })).toBeVisible();
     await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
   });
 });

@@ -11,36 +11,50 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { BoardPriority } from "@/features/tasks/board/board-priority";
 import { ReviewStatusBadge } from "@/features/reviews/components/review-meta";
-import { isLongWait, waitingSecondsOf } from "@/features/reviews/format";
-import { formatDuration } from "@/shared/lib/relative-age";
+import { isLongWait, waitingDays } from "@/features/reviews/format";
 import { scopeIcons, scopeLabels } from "@/features/reviews/labels";
+import { rememberOpenedReview } from "@/features/reviews/queue-return";
+import { OverdueMark } from "@/shared/display/due-date";
+import { PersonTime } from "@/shared/display/person-time";
 import { PicCell } from "@/shared/display/pic-avatars";
+import { useNow } from "@/shared/display/relative-time";
 import { StatusBadge } from "@/shared/display/status-badge";
+import { TaskNumber } from "@/shared/display/task-number";
 import { useFormat } from "@/shared/lib/format";
+import { formatDuration } from "@/shared/lib/relative-age";
 import { cn } from "@/shared/lib/utils";
 
-export function ReviewTaskLink({
-  item,
-  stretched = false,
-}: {
-  item: ReviewQueueItem;
-  stretched?: boolean;
-}) {
+export function ReviewTaskLink({ item, card = false }: { item: ReviewQueueItem; card?: boolean }) {
   return (
     <Link
       to="/tasks/$taskId"
       params={{ taskId: item.task_id }}
       dir="auto"
+      data-review-link={item.id}
+      onClick={() => rememberOpenedReview(item.id)}
       className={cn(
-        "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",
-        stretched &&
-          "leading-6 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid",
+        "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:underline focus-visible:after:outline-2 focus-visible:after:outline-ring focus-visible:after:outline-solid",
+        card
+          ? "leading-6 after:rounded-xl focus-visible:after:outline-offset-2"
+          : "focus-visible:after:-outline-offset-2",
       )}
       title={item.task.title}
     >
       {item.task.title}
     </Link>
+  );
+}
+
+export function ReviewTaskFacts({ item }: { item: ReviewQueueItem }) {
+  const { key, priority, due_date } = item.task;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2.5">
+      <TaskNumber value={key} className="shrink-0" />
+      <BoardPriority priority={priority} />
+      {item.status === "pending" ? <OverdueMark dueDate={due_date} className="text-xs" /> : null}
+    </span>
   );
 }
 
@@ -134,33 +148,40 @@ export function ScopeBadge({ item }: { item: ReviewQueueItem }) {
   );
 }
 
-export function WaitingTime({
-  item,
-  labelled = false,
-}: {
-  item: ReviewQueueItem;
-  labelled?: boolean;
-}) {
+const DAY_MS = 86_400_000;
+
+export function WaitingTime({ item }: { item: ReviewQueueItem }) {
   const { t } = useLingui();
-  const { locale } = useFormat();
-  const seconds = waitingSecondsOf(item);
-  const long = item.status === "pending" && isLongWait(seconds);
-  const duration = formatDuration(locale, seconds * 1000);
+  const { locale, timeZone, time } = useFormat();
+  const days = waitingDays(item.submitted_at, useNow(), timeZone);
+  const long = isLongWait(days);
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 font-numeric tabular-nums",
-        long ? "font-medium text-foreground" : null,
-      )}
-    >
-      {labelled ? t`Waiting ${duration}` : duration}
+    <span className="inline-flex items-center gap-1.5 font-numeric whitespace-nowrap tabular-nums">
+      {item.unread ? (
+        <span data-slot="unread-dot" className="size-2 shrink-0 rounded-full bg-mark">
+          <span className="sr-only">{t`Unread`}</span>
+        </span>
+      ) : null}
+      <time
+        dateTime={item.submitted_at}
+        className={long ? "font-medium text-foreground" : undefined}
+      >
+        {days === 0 ? time(item.submitted_at) : formatDuration(locale, days * DAY_MS)}
+      </time>
       {long ? <span className="sr-only">{t`(2 days or longer)`}</span> : null}
     </span>
   );
 }
 
+export function DecidedTime({ item }: { item: ReviewQueueItem }) {
+  return <PersonTime at={item.decided_at} className="text-sm text-muted-foreground" />;
+}
+
 export function ReviewPic({ item, className }: { item: ReviewQueueItem; className?: string }) {
-  return <PicCell people={item.task.assignees} {...(className ? { className } : {})} />;
+  const people = item.task.assignees;
+  return (
+    <PicCell people={people} className={cn(people.length > 1 && "relative z-10", className)} />
+  );
 }
 
 export function ReviewQueueCard({
@@ -175,16 +196,19 @@ export function ReviewQueueCard({
     <div className="relative grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="grid min-w-0 flex-1 gap-1">
-          <ReviewTaskLink item={item} stretched />
+          <ReviewTaskLink item={item} card />
+          <ReviewTaskFacts item={item} />
           <ReviewParent item={item} />
         </div>
-        <ReviewRowMenu item={item} />
+        <div className="-me-2 -mt-2 -mb-2 empty:hidden">
+          <ReviewRowMenu item={item} />
+        </div>
       </div>
-      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <ReviewPic item={item} className="min-w-0" />
-        <span className="flex flex-wrap items-center gap-3">
+      <p className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+        <ReviewPic item={item} className="min-w-0 shrink" />
+        <span className="flex shrink-0 items-center gap-3">
           <ResubmissionNo item={item} />
-          <WaitingTime item={item} labelled />
+          {pending ? <WaitingTime item={item} /> : <DecidedTime item={item} />}
         </span>
       </p>
       {pending ? (

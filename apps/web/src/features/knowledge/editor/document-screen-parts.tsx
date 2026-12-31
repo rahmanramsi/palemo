@@ -15,7 +15,7 @@ import {
 } from "@/features/knowledge/editor/api";
 import type { DocumentSession } from "@/features/knowledge/editor/use-document-session";
 import { forgetKnowledge, knowledgeDocumentRoute } from "@/features/knowledge/queries";
-import { useFormat } from "@/shared/lib/format";
+import { PersonTime } from "@/shared/display/person-time";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 
 export type SessionControls = Pick<
@@ -226,10 +226,7 @@ export function VersionBanner({
   onRestore: (() => void) | undefined;
 }) {
   const { t } = useLingui();
-  const format = useFormat();
   const number = version?.number;
-  const by = version?.created_by.name;
-  const date = version ? format.timestampDate(version.created_at) : undefined;
   return (
     <div
       data-slot="version-banner"
@@ -238,9 +235,11 @@ export function VersionBanner({
       <HistoryIcon aria-hidden="true" className="size-4 shrink-0" />
       <span className="font-medium text-foreground">
         {number === undefined ? t`Older version` : t`Version ${number}`}
-        {version?.name ? ` · ${version.name}` : ""}
       </span>
-      {by !== undefined && date !== undefined ? <span>{t`Saved ${date} by ${by}`}</span> : null}
+      {version?.name ? (
+        <span className="min-w-0 [overflow-wrap:anywhere] text-foreground">{version.name}</span>
+      ) : null}
+      <PersonTime name={version?.created_by.name} at={version?.created_at} />
       <Link
         to="/knowledge/$id"
         params={{ id: item.id }}

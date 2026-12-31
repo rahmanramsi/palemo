@@ -63,7 +63,7 @@ const pageHeadingGuard = {
     "Pages get their title and bar from PageFrame (src/shared/components/page-frame.tsx). See docs/design/navigation-pages-and-settings.md.",
 };
 const PAGE_HEADING_FILES = [
-  "src/shared/components/page-frame.tsx",
+  "src/app/shell/page-top-bar.tsx",
   "src/shared/detail/detail-{page,states}.tsx",
   "src/features/tasks/detail/task-skeleton.tsx",
   "src/features/tasks/inline/task-title-editor.tsx",

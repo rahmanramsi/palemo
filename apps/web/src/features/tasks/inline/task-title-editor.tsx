@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { taskFieldAccess, type TextBase } from "@/features/tasks/edit-model";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { useLockText } from "@/features/tasks/inline/inline-trigger";
 import { TextConflictNotice } from "@/features/tasks/inline/text-conflict-notice";
 import {
@@ -41,6 +42,7 @@ function TitleField({
   const ref = useRef<HTMLTextAreaElement>(null);
   const saveText = useSaveTaskText(opened.id, "title");
   const saving = useTaskSaving(opened.id);
+  const deleted = useTaskDeleted();
   const [base, setBase] = useState<TextBase>(() => textBaseOf(opened, "title"));
   const [conflict, setConflict] = useState<string | null>(null);
   const [text, setText] = useState(base.text);
@@ -57,7 +59,7 @@ function TitleField({
   }, []);
 
   const save = async () => {
-    if (saving) return;
+    if (saving || deleted) return;
     if (!dirty) return onDone(true);
     if (typed === "") return setError(t`Enter a title`);
     setError(null);
@@ -96,6 +98,7 @@ function TitleField({
           autoComplete="off"
           enterKeyHint="done"
           maxLength={TITLE_MAX}
+          readOnly={deleted}
           value={text}
           onChange={(event) => {
             setText(event.target.value.replace(/\s*\n\s*/g, " "));
@@ -119,7 +122,7 @@ function TitleField({
           <TextConflictNotice>{conflict}</TextConflictNotice>
         </span>
       ) : null}
-      {dirty ? (
+      {dirty && !deleted ? (
         <span
           className="mt-3 flex flex-wrap items-center justify-end gap-2 font-sans text-sm font-normal tracking-normal"
           data-task-title-actions=""

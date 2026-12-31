@@ -1,7 +1,7 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link, type LinkOptions } from "@tanstack/react-router";
-import { ArrowLeftIcon, CompassIcon } from "lucide-react";
+import { CompassIcon } from "lucide-react";
 
 import { Centered } from "@/app/error-pages";
 import { useSession } from "@/app/session";
@@ -12,6 +12,7 @@ import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 import { PageFrame } from "@/shared/components/page-frame";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 import {
   DETAIL_PANEL_ID,
   DETAIL_PANEL_STORAGE_KEY,
@@ -40,16 +41,13 @@ export function DetailSkeleton({
 }) {
   const { t } = useLingui();
   const [frameRef, panel] = useSidePanel(DETAIL_PANEL_STORAGE_KEY);
+  const crumbs = useAreaCrumbs();
   return (
     <PageFrame
       title={objectName}
       heading="content"
-      barTitle={
-        <>
-          <span aria-hidden="true" data-slot="detail-breadcrumb" className="size-px" />
-          <SkeletonText width="9rem" className="h-5" />
-        </>
-      }
+      barTitle={<SkeletonText width="9rem" className="h-5" />}
+      crumbs={crumbs}
       frameRef={frameRef}
       width="column"
       bodyClassName={detailBodyClass}
@@ -111,7 +109,7 @@ export function DetailUnavailable({ title, list }: UnavailableCopy) {
   const target = useReachableList(list);
   return (
     <Centered embedded icon={<CompassIcon aria-hidden="true" className="size-6" />}>
-      <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="text-2xl font-bold">
+      <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="text-2xl font-semibold">
         {title}
       </h1>
       <Link {...target.link} className={buttonVariants({ className: "mt-2 w-fit" })}>
@@ -138,23 +136,10 @@ function useReachableList(list: UnavailableCopy["list"]): UnavailableCopy["list"
   return { label: t`Go to ${areaName}`, link: home };
 }
 
-function AreaParentLink() {
+export function useAreaCrumbs(): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
   const area = useCurrentNavItem();
-  if (!area) return null;
-  return (
-    <Link
-      to={area.to}
-      className={buttonVariants({
-        variant: "ghost",
-        size: "sm",
-        className: "min-w-0 text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3",
-      })}
-    >
-      <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" className="rtl:-scale-x-100" />
-      <span className="truncate">{i18n._(area.label)}</span>
-    </Link>
-  );
+  return area ? [{ label: i18n._(area.label), link: { to: area.to } }] : [];
 }
 
 export function DetailFallback({
@@ -174,10 +159,11 @@ export function DetailFallback({
   facts?: number;
   actions?: SkeletonActions;
 }) {
+  const crumbs = useAreaCrumbs();
   if (!validId || isUnavailableError(query.error)) return <DetailUnavailable {...unavailable} />;
   if (query.error) {
     return (
-      <PageFrame title={objectName} back={<AreaParentLink />}>
+      <PageFrame title={objectName} crumbs={crumbs}>
         <ErrorState title={errorTitle} error={query.error} onRetry={() => void query.refetch()} />
       </PageFrame>
     );

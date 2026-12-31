@@ -1,6 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { addUser, divisionTabs, memberRow, newUserIdentity, openMembers, openTeam, openTeams, openUsers, signOut } from "../lib/admin-users";
-import { aboutDivision, openDivision, openMyDivision } from "../lib/division";
+import { aboutDivision, closeAboutDivision, openDivision, openMyDivision } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { boardCard, openTasks } from "../lib/tasks";
 
@@ -71,6 +71,7 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
       await expect(memberRow(page, who)).toContainText(role);
     }
     await expect((await aboutDivision(page)).getByRole("definition").filter({ hasText: sup.name })).toBeVisible();
+    await closeAboutDivision(page);
   });
 
   await j.step(5, `Tim › Buat tim "${team}", tambah calon staff, Simpan tim`, async () => {
@@ -92,6 +93,7 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
     await expect((await aboutDivision(page)).getByRole("definition").filter({ hasText: sup.name })).toBeVisible();
+    await closeAboutDivision(page);
     await expect(await cellUnder(teamTable(), teamRow(), "Anggota")).toHaveText("1");
     await openMembers(page);
     await expect(memberRow(page, sup.name)).toContainText("Supervisor");

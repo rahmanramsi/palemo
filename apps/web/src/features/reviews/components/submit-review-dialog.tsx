@@ -6,7 +6,7 @@ import { isApiError, isConflictError } from "@/api/client";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { TASK_REVIEWS_HEADING_ID } from "@/features/reviews/components/task-review-panel";
+import { CONVERSATION_HEADING_ID } from "@/features/collaboration/conversation";
 import { fetchLatestTask, useSubmitForReview } from "@/features/reviews/mutations";
 import { useReviewerSummary } from "@/features/tasks/components/task-reviewer";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
@@ -17,7 +17,7 @@ const NOTES_MAX = 4000;
 
 const focusAfterSubmit = () => {
   const target =
-    document.getElementById(TASK_REVIEWS_HEADING_ID) ??
+    document.getElementById(CONVERSATION_HEADING_ID) ??
     document.querySelector<HTMLElement>("[data-task-status-control]") ??
     document.getElementById(PAGE_HEADING_ID);
   target?.focus();

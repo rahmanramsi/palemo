@@ -36,11 +36,11 @@ export function ProgressSummary({
   if (total === 0) return <span className="text-sm text-muted-foreground">{t`No tasks`}</span>;
   const progress = completionPercent(done, total);
   return (
-    <div className="grid min-w-0 gap-1">
-      <span className="text-sm text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-3">
+      <ProgressBar className="min-w-10 flex-1" showValue={false} value={progress} label={label} />
+      <span className="min-w-[7ch] shrink-0 whitespace-nowrap text-sm text-muted-foreground">
         <TaskCount compact done={done} total={total} />
       </span>
-      <ProgressBar stacked showValue={false} value={progress} label={label} />
     </div>
   );
 }

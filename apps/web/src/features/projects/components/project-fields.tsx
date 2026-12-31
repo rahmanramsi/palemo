@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DESCRIPTION_MAX, NAME_MAX } from "@/features/projects/schemas";
 import { DateField } from "@/shared/pickers/date-field";
+import { endBeforeStart } from "@/shared/forms/date-order";
 import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
 
@@ -81,6 +82,7 @@ export function ProjectDateField({
           onValueChange={field.handleChange}
           onBlur={field.handleBlur}
           min={min || undefined}
+          minError={endBeforeStart}
           enterKeyHint={enterKeyHint}
         />
       )}

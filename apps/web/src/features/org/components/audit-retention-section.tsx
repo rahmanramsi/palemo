@@ -59,7 +59,7 @@ export function AuditRetentionSection() {
         ) : (
           <SettingsSummary>
             <dt className="sr-only">{t`Retention period`}</dt>
-            <dd className="col-span-full font-numeric font-medium tabular-nums">
+            <dd className="font-numeric tabular-nums">
               <Plural value={days} one="# day" other="# days" />
             </dd>
           </SettingsSummary>
@@ -202,7 +202,7 @@ function AuditRetentionForm({ onDone }: { onDone: () => void }) {
           }}
           onBlur={() => setShowInvalid(true)}
         />
-        {message ? <FieldErrorMessage id={errorId} messages={[message]} /> : null}
+        <FieldErrorMessage id={errorId} messages={message ? [message] : []} reserve />
       </Field>
       <FormActions>
         <Button type="button" variant="outline" onClick={onCancel}>

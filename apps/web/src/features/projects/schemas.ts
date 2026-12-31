@@ -1,6 +1,7 @@
 import { msg } from "@lingui/core/macro";
 import { z } from "zod";
 
+import { endBeforeStart } from "@/shared/forms/date-order";
 import { todayInZone } from "@/shared/lib/org-date";
 
 export const NAME_MAX = 200;
@@ -13,7 +14,7 @@ const dateRange = <T extends { start_date: string; finish_date: string }>(v: T) 
   !v.start_date || !v.finish_date || v.finish_date >= v.start_date;
 const dateRangeMessage = {
   path: ["finish_date"],
-  params: { message: msg`Enter an end date on or after the start date` },
+  params: { message: endBeforeStart },
 };
 
 export const projectFieldsSchema = z

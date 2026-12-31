@@ -80,7 +80,7 @@ export function SidebarTimer() {
             />
           </span>
         </Link>
-        <span data-sidebar-rail-only="" className="hidden md:max-lg:block" aria-hidden="true">
+        <span data-sidebar-icon-only="" className="hidden md:max-lg:block" aria-hidden="true">
           <ElapsedClock
             seconds={seconds}
             className="w-auto text-[0.625rem] font-semibold text-sidebar-active-foreground"

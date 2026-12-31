@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import type { Locator } from "@playwright/test";
+import { definitionOf } from "../lib/facts";
 import { startInDivision } from "../lib/division";
 import { divisionsTable, expectHighestScoreFirst, readDivisionRows, type DivisionRow } from "../lib/overview";
 
@@ -49,7 +49,7 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     await divisionsTable(page, nextYear).getByRole("link", { name: top.name, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: `${top.name} performance` })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
-    if (top.score !== null) await expect(statTile("KPI achievement")).toContainText(top.achievement);
+    if (top.score !== null) await expect(definitionOf(main, "KPI achievement")).toContainText(top.achievement);
   });
 
   await j.step(5, `Kembali ke Performance lewat breadcrumb: tahun ${nextYear} tetap dipilih`, async () => {
@@ -64,8 +64,4 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
   });
-
-  function statTile(label: string): Locator {
-    return main.getByText(label, { exact: true }).first().locator("xpath=../..");
-  }
 });

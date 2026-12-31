@@ -3,6 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { picParam, taskDueValues } from "@/features/tasks/filters/filter-model";
 import { TasksPage } from "@/features/tasks/team/tasks-page";
+import { modeToRestore, taskModeValues } from "@/features/tasks/team/task-view-mode";
 import { taskViewParamValues } from "@/features/tasks/work-views/model";
 import {
   type InferSearch,
@@ -16,6 +17,7 @@ const title = msg`Tasks`;
 
 const searchSchema = searchObject({
   view: optionalEnum(taskViewParamValues),
+  mode: optionalEnum(taskModeValues),
   q: searchQuery,
   due: optionalEnum(taskDueValues),
   pic: picParam,
@@ -30,7 +32,7 @@ export type TasksSearch = InferSearch<typeof searchSchema>;
 
 export const Route = createFileRoute("/_app/tasks/")({
   validateSearch: searchSchema,
-  beforeLoad: ({ search }) => {
+  beforeLoad: ({ search, location }) => {
     if (search.task) {
       throw redirect({
         to: "/tasks/$taskId",
@@ -39,6 +41,8 @@ export const Route = createFileRoute("/_app/tasks/")({
         replace: true,
       });
     }
+    const mode = modeToRestore(search.mode, location.state);
+    if (mode) throw redirect({ to: "/tasks", search: { ...search, mode }, replace: true });
   },
   staticData: { title },
   component: TasksPage,

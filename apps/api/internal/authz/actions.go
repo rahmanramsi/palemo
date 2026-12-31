@@ -17,6 +17,7 @@ const (
 	ActionTimeSelf        Action = "time.self"
 	ActionKnowledgeList   Action = "knowledge.list"
 	ActionShareTargetList Action = "share_target.list"
+	ActionSearch          Action = "search.read"
 	ActionTelemetry       Action = "telemetry.write"
 
 	ActionPublic Action = "public"

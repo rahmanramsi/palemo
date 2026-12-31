@@ -6,7 +6,7 @@ import { EcopaFrame } from "@/features/ecopa/components/ecopa-frame";
 import { ReconcileSection } from "@/features/ecopa/components/reconcile-section";
 import { useCanManagePlatform, useEcopaIntegration } from "@/features/ecopa/queries";
 import { ErrorState } from "@/shared/async/error-state";
-import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
+import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 
 export function EcopaSyncPage() {
   const { t } = useLingui();
@@ -20,6 +20,7 @@ export function EcopaSyncPage() {
   if (integration.data) return <ReconcileSection integration={integration.data} />;
   return (
     <EcopaFrame
+      page="sync"
       actions={
         integration.isPending ? (
           <SkeletonBlock className="h-9 w-9 rounded-lg sm:w-44 pointer-coarse:h-11" />
@@ -28,8 +29,7 @@ export function EcopaSyncPage() {
     >
       {integration.isPending ? (
         <>
-          <SkeletonText width="9rem" className="h-5" />
-          <SkeletonBlock className="h-64 rounded-xl" />
+          <SkeletonBlock className="h-64 rounded-lg" />
           <LoadingStatus />
         </>
       ) : (

@@ -288,7 +288,7 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Satu navigasi utama per breakpoint](../../../docs/design/navigation.md#rail-dan-panel-di-setiap-lebar)
+- **Sudah**: [Satu navigasi utama per breakpoint](../../../docs/design/navigation.md#satu-bilah-samping-di-setiap-lebar)
   dengan `aria-current`, [Sidebar dua level dan breadcrumb di level ketiga](../../../docs/design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga),
   [Lebar navigasi terbatas](../../../docs/design/navigation.md#lebar-navigasi-terbatas) (sidebar sekarang 5–8
   item per role di `src/app/navigation.ts`, dalam batas 10),

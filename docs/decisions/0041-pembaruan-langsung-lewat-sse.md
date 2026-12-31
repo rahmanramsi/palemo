@@ -28,7 +28,8 @@ Syarat yang berlaku:
 - Klien tidak menulis cache dari event. Klien memanggil `invalidateQueries`, sehingga data diambil
   ulang lewat endpoint biasa yang memeriksa izin baca.
 - Setiap event punya `id` `<instance>-<urutan>`. Bila browser tersambung ulang dengan
-  `Last-Event-ID`, server mengirim `resync` karena event yang terlewat tidak disimpan.
+  `Last-Event-ID`, server mengirim `resync` karena event yang terlewat tidak disimpan. Klien juga memuat
+  ulang data setelah setiap gangguan sambungan, termasuk bila belum ada event yang diterima.
 - Server mengirim `retry: 3000` dan komentar `: hb` setiap 15 detik. Batas tulis per event 30 detik
   (`http.ResponseController.SetWriteDeadline`); deadline baca dan tenggat request biasa tidak berlaku
   untuk route ini.
@@ -42,6 +43,11 @@ dari kode service. Alasannya:
   `tasks`, `task_assignees`, `task_reviewers`, `checklist_items`, `task_label_links`,
   `task_comments`, `project_board_columns`, dan `notifications`.
 - `NOTIFY` terkirim saat commit. Transaksi yang di-rollback tidak menghasilkan sinyal.
+- Perubahan sub-task juga mengirim sinyal task induknya, dan induk lamanya bila sub-task dipindah. Dengan
+  begitu jumlah sub-task di induk ikut diperbarui.
+- Menghapus atau memulihkan task mengirim `inbox.changed` ke penerima notifikasi task itu.
+- Dikeluarkan dari divisi mengirim `resync` ke user itu saja, sehingga halaman yang tidak boleh lagi ia baca
+  berganti menjadi keadaan tidak tersedia.
 - Notifikasi identik di satu transaksi dilipat menjadi satu oleh Postgres.
 
 Payload trigger task memuat `tenant_id`, divisi, id task, dan sampai 32 user terlibat (PIC, reviewer,
@@ -73,8 +79,13 @@ pembuat). Payload jauh di bawah batas 8.000 byte. Trigger `sessions` mengirim si
 ### Klien
 
 - Satu `EventSource` per tab (`src/app/realtime`), dibuka di shell aplikasi setelah sesi siap.
-- Event dikumpulkan selama 250 ms lalu diterapkan sebagai satu invalidasi berpredikat. Hanya query
-  yang aktif yang diambil ulang.
+- Event dikumpulkan lalu diterapkan sebagai satu invalidasi berpredikat. Pengambilan ulang pertama terjadi
+  setelah 250 ms. Berikutnya berjarak minimal 3 detik, atau 8 detik selama papan yang sedang dicari terbuka,
+  karena pencarian dibatasi lebih ketat. Hanya query yang aktif yang diambil ulang.
+- Jumlah tugas di proyek diambil ulang paling sering setiap 30 detik. Sematan diambil ulang hanya bila task
+  yang disematkan berubah.
+- KPI, divisi, pengetahuan, dan kinerja tidak mengirim sinyal. Halamannya memuat data saat dibuka dan saat
+  jendela kembali fokus.
 - Selama kartu papan diseret, `holdRealtimeUpdates()` menahan invalidasi sampai kartu dilepas atau
   batal, agar kartu tidak melompat.
 - Cadangan: bila stream gagal tiga kali berturut-turut atau ditutup permanen (mis. `401`, `429`),

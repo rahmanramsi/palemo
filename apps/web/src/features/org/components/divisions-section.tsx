@@ -21,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { divisionRowActions, opensDivisionRecord } from "@/features/org/division-row-actions";
 import { useRestoreDivision } from "@/features/org/use-restore-division";
 import { EmptyState } from "@/shared/async/empty-state";
@@ -28,11 +29,8 @@ import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-acti
 import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
-import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import type { DataTableColumn, ListQueryState } from "@/shared/data-table/types";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { StatusBadge } from "@/shared/display/status-badge";
-import { SelectField } from "@/shared/forms/select-field";
 import { useFormat } from "@/shared/lib/format";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
@@ -56,7 +54,20 @@ export function SupervisorNames({ people }: { people: readonly UserSummary[] }) 
   );
 }
 
-const divisionLinkClass = "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline";
+const divisionLinkClass =
+  "font-medium outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring";
+
+function ArchivedDate({ division }: { division: Division }) {
+  const { t } = useLingui();
+  const format = useFormat();
+  if (division.archived_at === null) return null;
+  const date = format.timestampDate(division.archived_at);
+  return (
+    <span className="text-[0.8125rem] font-normal text-muted-foreground">
+      {t`Archived ${date}`}
+    </span>
+  );
+}
 
 function DivisionLink({ division }: { division: Division }) {
   if (opensDivisionRecord(division)) {
@@ -108,7 +119,7 @@ function DivisionRowActions({
         aria-label={t`Restore ${name}`}
         data-division-action={division.id}
         aria-disabled={restoring || undefined}
-        className="pointer-coarse:h-11"
+        className="relative z-10 pointer-coarse:h-11"
         onClick={() => {
           if (!restoring) onRestore(division);
         }}
@@ -138,7 +149,7 @@ function DivisionRowActions({
             size="icon"
             aria-label={t`Actions for ${name}`}
             data-division-action={division.id}
-            className="pointer-coarse:size-11"
+            className="relative z-10 pointer-coarse:size-11"
           />
         }
       >
@@ -240,7 +251,6 @@ export function DivisionsSection({
   canManage: boolean;
 }) {
   const { t } = useLingui();
-  const format = useFormat();
   const list = useListSearch();
   const overlay = useOverlayParam("new");
   const open = overlay.value === "division";
@@ -295,8 +305,6 @@ export function DivisionsSection({
   );
 
   const status: StatusFilter = archived ? "archived" : "active";
-  const archivedDate = (d: Division) =>
-    d.archived_at === null ? null : format.timestampDate(d.archived_at);
 
   const columns: DataTableColumn<Division>[] = [
     {
@@ -304,13 +312,18 @@ export function DivisionsSection({
       header: t`Name`,
       rowHeader: true,
       minWidth: "12rem",
-      cell: (d) => <DivisionLink division={d} />,
+      cell: (d) => (
+        <span className="grid min-w-0">
+          <DivisionLink division={d} />
+          <ArchivedDate division={d} />
+        </span>
+      ),
     },
     {
       id: "supervisors",
       header: t`Supervisors`,
       width: "13rem",
-      grow: archived ? 28 : 36,
+      grow: 36,
       cell: (d) => <SupervisorNames people={d.supervisors} />,
       skeletonWidth: "16rem",
     },
@@ -323,27 +336,12 @@ export function DivisionsSection({
       skeletonWidth: "2rem",
       cell: (d) => d.team_count,
     },
-    ...(archived
-      ? [
-          {
-            id: "archived_at",
-            header: t`Archived`,
-            width: "8rem",
-            grow: 14,
-            skeletonWidth: "6rem",
-            className: "whitespace-nowrap",
-            cell: (d: Division) => (
-              <span className="font-numeric tabular-nums">{archivedDate(d)}</span>
-            ),
-          } satisfies DataTableColumn<Division>,
-        ]
-      : []),
     {
       id: "actions",
       header: t`Actions`,
       headerHidden: true,
       align: "end",
-      width: archived ? "8.5rem" : "4rem",
+      width: "9rem",
       skeletonWidth: "2rem",
       cell: actions,
     },
@@ -351,72 +349,68 @@ export function DivisionsSection({
 
   return (
     <PageFrame title={t`Divisions`} actions={canManage ? <AddDivisionButton inBar /> : null}>
-      <ListToolbar
-        label={t`Filter divisions`}
-        search={<ListSearchBox q={q} placeholder={t`Division name`} />}
-        filter={{
-          title: t`Filter divisions`,
-          chips: archived ? [{ key: "archived", name: t`Status`, value: t`Archived` }] : [],
-          fields: (
-            <SelectField
-              label={t`Status`}
-              value={status}
-              options={[
-                { value: "active", label: t`Active` },
-                { value: "archived", label: t`Archived` },
-              ]}
-              onChange={(value) =>
-                list.setFilters({ archived: value === "archived" ? true : undefined })
-              }
-            />
-          ),
-        }}
-      />
+      <div
+        role="search"
+        aria-label={t`Filter divisions`}
+        className="flex flex-wrap items-center gap-2"
+      >
+        <ListSearchBox
+          q={q}
+          placeholder={t`Division name`}
+          className="min-w-0 flex-1 basis-48 sm:max-w-64"
+        />
+        <Tabs
+          value={status}
+          onValueChange={(value) =>
+            list.setFilters({ archived: value === "archived" ? true : undefined })
+          }
+          className="max-sm:w-full"
+        >
+          <TabsList aria-label={t`Status`} className="max-sm:w-full">
+            <TabsTrigger value="active" className="px-3">
+              {t`Active`}
+            </TabsTrigger>
+            <TabsTrigger value="archived" className="px-3">
+              {t`Archived`}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
       <div ref={listRef} tabIndex={-1} className="outline-none">
         <DataTable
           cardsBelow="container"
+          narrow="rows"
+          rowClassName="relative h-12 has-aria-expanded:bg-muted/50"
           caption={archived ? t`Archived divisions` : t`Divisions`}
           errorTitle={t`Divisions couldn’t be loaded`}
           query={query}
           getRowKey={(d) => d.id}
           paginationLabel={t`Divisions pages`}
           columns={columns}
-          renderCard={(d) => {
-            const date = archivedDate(d);
-            return (
-              <div className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3">
-                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
-                  <DivisionLink division={d} />
-                  <p className="text-sm">
-                    <SupervisorNames people={d.supervisors} />
-                  </p>
-                  <p className="font-numeric text-sm text-muted-foreground tabular-nums">
+          renderCard={(d) => (
+            <div className="relative flex items-start justify-between gap-2 py-2 ps-4 pe-2">
+              <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 py-1">
+                <DivisionLink division={d} />
+                <p className="text-[0.8125rem] text-muted-foreground">
+                  <SupervisorNames people={d.supervisors} />
+                </p>
+                {d.team_count > 0 ? (
+                  <p className="font-numeric text-[0.8125rem] text-muted-foreground tabular-nums">
                     <Plural value={d.team_count} one="# team" other="# teams" />
                   </p>
-                  {date !== null ? (
-                    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                      <StatusBadge tone="neutral" icon={ArchiveIcon}>
-                        {t`Archived`}
-                      </StatusBadge>
-                      <span className="font-numeric tabular-nums">{date}</span>
-                    </p>
-                  ) : null}
-                </div>
-                {actions(d)}
+                ) : null}
+                <ArchivedDate division={d} />
               </div>
-            );
-          }}
+              {actions(d)}
+            </div>
+          )}
           cardSkeletonClassName={archived ? "h-32" : "h-24"}
           skeletonRows={3}
           empty={
             q ? (
               <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(["q"])} />
             ) : archived ? (
-              <EmptyState
-                kind="no-data"
-                icon={<ArchiveIcon aria-hidden="true" className="size-5" />}
-                title={t`No archived divisions`}
-              />
+              <EmptyState kind="no-data" title={t`No archived divisions`} />
             ) : (
               <EmptyState kind="no-data" title={t`No divisions yet`} action={addButton} />
             )

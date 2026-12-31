@@ -2,11 +2,12 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 
-import { ActiveDivisionLink } from "@/app/active-division";
 import type { PersonalScoreRow } from "@/api/generated/model/personalScoreRow";
 import { SectionHeading } from "@/features/dashboard/components/section-heading";
 import { usePointsText } from "@/features/dashboard/components/score-bar";
-import { NotMeasured } from "@/features/dashboard/components/stat-tile";
+import { PersonName } from "@/features/dashboard/components/person-name";
+import { KpiMenu } from "@/features/dashboard/components/kpi-menu";
+import { NotMeasured } from "@/features/dashboard/components/not-measured";
 import { useDivisionPeopleScores } from "@/features/scores/queries";
 import { cardClass } from "@/shared/components/card";
 import { DataTable } from "@/shared/data-table/data-table";
@@ -17,7 +18,7 @@ import { cn } from "@/shared/lib/utils";
 type Row = { person: PersonalScoreRow } | { withoutPic: number };
 
 const linkClass =
-  "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
+  "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 
 export function PeopleScores({
   divisionId,
@@ -48,9 +49,9 @@ export function PeopleScores({
         to="/scores/$userId"
         params={{ userId: row.person.person.id }}
         search={{ from: "overview", year }}
-        className={linkClass}
+        className={cn(linkClass, "inline-flex max-w-full pointer-coarse:min-h-11")}
       >
-        {row.person.person.name}
+        <PersonName name={row.person.person.name} />
       </Link>
     ) : (
       <span className="text-muted-foreground">{t`No PIC`}</span>
@@ -59,14 +60,14 @@ export function PeopleScores({
     "person" in row ? (
       percent(row.person.kpi_average)
     ) : (
-      <ActiveDivisionLink
+      <KpiMenu
         divisionId={divisionId}
-        to="/division/kpis"
-        search={{ from: "overview", year, without_pic: true }}
-        className={linkClass}
-      >
-        {plural(row.withoutPic, { one: "# KPI", other: "# KPIs" })}
-      </ActiveDivisionLink>
+        year={year}
+        filter={{ without_pic: true }}
+        count={row.withoutPic}
+        heading={t`KPIs without a PIC`}
+        label={plural(row.withoutPic, { one: "# KPI", other: "# KPIs" })}
+      />
     );
   const status = (person: PersonalScoreRow) => {
     if (person.set_at) {
@@ -95,23 +96,32 @@ export function PeopleScores({
     "person" in row ? cell(row.person) : null;
   const columns: DataTableColumn<Row>[] = [
     { id: "name", header: t`Name`, rowHeader: true, minWidth: "12rem", cell: name },
-    { id: "kpis", header: t`KPI`, width: "7rem", grow: 12, cell: kpis },
+    { id: "kpis", header: t`KPI`, width: "7rem", grow: 14, align: "end", cell: kpis },
     {
       id: "projects",
       header: t`Projects`,
       width: "7rem",
       grow: 12,
+      align: "end",
       cell: ofPerson((p) => (
         <span className="font-numeric tabular-nums">{pointsText(p.project_points)}</span>
       )),
     },
-    { id: "score", header: t`Final score`, width: "10rem", grow: 16, cell: ofPerson(score) },
     {
       id: "missing",
       header: t`Periods not filled`,
       width: "9rem",
       grow: 14,
+      align: "end",
       cell: ofPerson(missing),
+    },
+    {
+      id: "score",
+      header: t`Final score`,
+      width: "10rem",
+      grow: 20,
+      align: "end",
+      cell: ofPerson(score),
     },
   ];
   return (

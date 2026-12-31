@@ -117,7 +117,7 @@ export function EcopaLinkDialog({
             setText(e.target.value);
           }}
         />
-        {errorText ? <FieldErrorMessage id={`${id}-error`} messages={[errorText]} /> : null}
+        <FieldErrorMessage id={`${id}-error`} messages={errorText ? [errorText] : []} reserve />
       </div>
       <FormErrorAlert
         error={fieldError ? loadError : (update.error ?? loadError)}

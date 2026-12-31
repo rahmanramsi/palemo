@@ -7,6 +7,7 @@ import { reportError } from "@/app/error-reporter";
 import { readCurrentPageWith } from "@/app/navigation-origin";
 import { meQueryOptions } from "@/app/session";
 import { resetSessionCache } from "@/app/session-cache";
+import { PAGE_SCROLLER_ID } from "@/app/shell/page-scroller";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
 import { noteShownYear } from "@/shared/lib/chosen-year";
 import { routeTree } from "@/routeTree.gen";
@@ -17,6 +18,7 @@ export const router = createRouter({
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,
+  scrollToTopSelectors: [`#${PAGE_SCROLLER_ID}`],
   defaultOnCatch: (error) => reportError(error),
   defaultErrorComponent: DefaultRouteError,
 });

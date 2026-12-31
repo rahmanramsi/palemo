@@ -1,13 +1,11 @@
 import { useLingui } from "@lingui/react";
 import { Plural, Trans } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
+import { MessageSquareIcon, Share2Icon } from "lucide-react";
 
-import type { KnowledgeItem } from "@/api/generated/model/knowledgeItem";
 import type { KnowledgeKind } from "@/api/generated/model/knowledgeKind";
 import { Badge } from "@/components/ui/badge";
 import { knowledgeKindLabels } from "@/features/knowledge/labels";
 import { RelativeTime } from "@/shared/display/relative-time";
-import { cn } from "@/shared/lib/utils";
 
 export function KindBadge({ kind }: { kind: KnowledgeKind }) {
   const { i18n } = useLingui();
@@ -18,47 +16,28 @@ export function UpdatedAt({ value, className }: { value: string; className?: str
   return <RelativeTime timestamp={value} {...(className ? { className } : {})} />;
 }
 
-export function DraftBadge() {
-  return (
-    <Badge variant="outline">
-      <Trans>Draft</Trans>
-    </Badge>
-  );
-}
-
-export function KnowledgeLink({
-  item,
-  stretched = false,
-}: {
-  item: Pick<KnowledgeItem, "id" | "title">;
-  stretched?: boolean;
-}) {
-  return (
-    <Link
-      to="/knowledge/$id"
-      params={{ id: item.id }}
-      title={item.title}
-      className={cn(
-        "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",
-        stretched && "outline-none after:absolute after:inset-0 after:rounded-xl",
-      )}
-    >
-      {item.title}
-    </Link>
-  );
-}
-
-export function SharedCount({ count }: { count: number }) {
-  if (count === 0) {
-    return (
-      <span className="sr-only">
-        <Trans>Division only</Trans>
-      </span>
-    );
-  }
+export function SharedCountMark({ count }: { count: number }) {
+  if (count === 0) return null;
   return (
     <span className="whitespace-nowrap">
-      <Plural value={count} one="Division + # more" other="Division + # more" />
+      <Share2Icon aria-hidden="true" className="me-1 inline size-3.5 align-[-0.1875em]" />
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">
+        <Plural value={count} one="Division + # more" other="Division + # more" />
+      </span>
+    </span>
+  );
+}
+
+export function OpenCommentsMark({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="whitespace-nowrap">
+      <MessageSquareIcon aria-hidden="true" className="me-1 inline size-3.5 align-[-0.1875em]" />
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">
+        <Plural value={count} one="# comment" other="# comments" />
+      </span>
     </span>
   );
 }

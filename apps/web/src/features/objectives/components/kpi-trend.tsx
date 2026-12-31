@@ -66,14 +66,16 @@ export function KpiTrendIndicator({ kpi, className }: { kpi: Kpi; className?: st
       <PopoverTrigger
         aria-label={description}
         className={cn(
-          "font-numeric relative inline-flex h-5 w-fit items-center gap-0.5 rounded-sm text-xs font-medium whitespace-nowrap tabular-nums underline decoration-dotted underline-offset-2 hover:decoration-solid",
+          "font-numeric relative inline-flex min-h-5 w-fit max-w-full items-center gap-0.5 rounded-sm text-xs text-start font-medium tabular-nums underline decoration-dotted underline-offset-2 hover:decoration-solid",
           "after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] pointer-fine:after:-inset-1",
           toneClass[tone],
           className,
         )}
       >
         <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-        <span aria-hidden="true">{deltaShown}</span>
+        <span aria-hidden="true" className="min-w-0 break-words">
+          {deltaShown}
+        </span>
       </PopoverTrigger>
       <PopoverContent side="top" className="w-auto max-w-72">
         <PopoverTitle className="text-sm font-normal text-pretty">{description}</PopoverTitle>

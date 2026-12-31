@@ -1,82 +1,46 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import {
-  CalendarCheckIcon,
-  ClipboardCheckIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { Suspense, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, type LinkOptions } from "@tanstack/react-router";
+import { useState } from "react";
 
+import { getGetKpiQueryOptions } from "@/api/generated/endpoints/kpis/kpis";
 import { useGetObjective } from "@/api/generated/endpoints/objectives/objectives";
-import type { Kpi } from "@/api/generated/model/kpi";
+import type { KpiSummary } from "@/api/generated/model/kpiSummary";
 import type { ObjectiveDetail } from "@/api/generated/model/objectiveDetail";
-import { usePreviousNavArea, useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import { useSession } from "@/app/session";
-import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast-manager";
-import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
-import { useCheckinOverlay } from "@/features/objectives/checkins";
-import {
-  KpiBaselineValue,
-  KpiCheckinState,
-  KpiLastCheckinTrend,
-  KpiPic,
-  isKpiLate,
-  KpiTargetValue,
-  KpiValue,
-  KpiWeight,
-} from "@/features/objectives/components/kpi-cells";
-import { KpiPeriodsTable } from "@/features/objectives/components/kpi-periods-table";
-import { kpiHasTasks, TaskList } from "@/features/objectives/components/kpi-tasks";
-import { ProgressBar } from "@/shared/display/progress-bar";
-import { ReadingGuide } from "@/features/objectives/components/reading-guide";
+import { usePreviousNavArea, useSetOwnedNavArea } from "@/app/shell/use-page-title";
+import { isKpiLate } from "@/features/objectives/components/kpi-cells";
+import { KpiView } from "@/features/objectives/components/kpi-view";
 import { useDivisionArea } from "@/features/objectives/division-area";
-import {
-  actualSourceLabels,
-  aggregationLabels,
-  directionLabels,
-  frequencyLabels,
-} from "@/features/objectives/labels";
-import { useDeleteKpi } from "@/features/objectives/mutations";
+import { useKpiPagePanels } from "@/features/objectives/kpi-panels";
 import { useKpi } from "@/features/objectives/queries";
-import { currentYear } from "@/features/objectives/year";
-import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
-import type { DetailAction } from "@/shared/detail/detail-actions";
-import { DetailBanner } from "@/shared/detail/detail-banner";
+import { PageFrame } from "@/shared/components/page-frame";
+import type { DetailCrumb } from "@/shared/detail/crumb";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
-import { DetailSection } from "@/shared/detail/detail-section";
 import { DetailFallback } from "@/shared/detail/detail-states";
-import { lazyWithRetry } from "@/shared/lib/lazy";
-import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
-
-const KpiChart = lazyWithRetry(() => import("@/features/objectives/components/kpi-chart"));
-const CheckinDialog = lazyWithRetry(
-  () => import("@/features/objectives/components/checkin-dialog"),
-);
-const CreateTaskDialog = lazyWithRetry(() => import("@/shared/tasks/create-task-dialog"));
-const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/components/delete-dialog"));
+import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
+import { useFormat } from "@/shared/lib/format";
+import { ListReader } from "@/shared/list-reader/list-reader";
+import { ListRow } from "@/shared/list-reader/list-row";
+import {
+  ReaderBody,
+  ReaderError,
+  ReaderHeader,
+  ReaderPending,
+} from "@/shared/list-reader/reader-parts";
 
 const routeApi = getRouteApi("/_app/kpis/$kpiId");
 
-const KPI_CHART_RESERVED_HEIGHT = "h-60";
-
-export function kpiActualFacts(kpi: Kpi): { achievement: boolean; actual: boolean } {
-  const measured = kpi.actual !== null;
-  return {
-    achievement: !kpi.monitoring,
-    actual: measured || (kpi.monitoring && kpi.actual_source !== "checkins"),
-  };
-}
-
-function useKpiCrumbs(objective: ObjectiveDetail | undefined): DetailCrumb[] {
+function useKpiCrumbs(objective: ObjectiveDetail | undefined, failed: boolean): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
   const divisionArea = useDivisionArea();
   const area = { label: i18n._(divisionArea.label), link: { to: divisionArea.to } };
-  if (!objective) return [area];
+  if (!objective && failed) return [area];
+  if (!objective) {
+    const waiting = { ...area, pending: true };
+    return divisionArea.parent ? [area, waiting, waiting] : [waiting, waiting];
+  }
   const search = { division: objective.division_id, year: objective.year };
   const crumbs: DetailCrumb[] = [
     { label: objective.division_name, link: { to: "/division", search } },
@@ -88,291 +52,134 @@ function useKpiCrumbs(objective: ObjectiveDetail | undefined): DetailCrumb[] {
   return divisionArea.parent ? [area, ...crumbs] : crumbs;
 }
 
-function KpiView({
-  kpi,
-  objective,
-  navArea,
-}: {
-  kpi: Kpi;
-  objective: ObjectiveDetail | undefined;
-  navArea: string;
-}) {
+function SiblingRow({ kpi }: { kpi: KpiSummary }) {
   const { t } = useLingui();
-  const { i18n } = useLinguiRuntime();
-  const navigate = useNavigate();
-  const crumbs = useKpiCrumbs(objective);
-  const perms = kpi.permissions;
-  const checkins = kpi.actual_source === "checkins";
-  const canCheckin = perms?.can_checkin === true;
-  const canEdit = perms?.can_edit === true;
-  const canDelete = perms?.can_delete === true;
-  const canAddTask = perms?.can_create_tasks === true;
-  const pastYear = objective ? objective.year < currentYear() : false;
-
-  const checkin = useCheckinOverlay();
-  const checkinOpen = checkin.checkin === "new" || checkin.checkin === "edit";
-  const checkinMounted = useMountAfterFirstOpen(checkinOpen && canCheckin);
-  const [checkinMode, setCheckinMode] = useState<"new" | "edit">("new");
-  const mode =
-    checkin.checkin === "edit" ? "edit" : checkin.checkin === "new" ? "new" : checkinMode;
-  if (checkinOpen && mode !== checkinMode) setCheckinMode(mode);
-  const openCheckin = (m: "new" | "edit", period?: string) =>
-    checkin.open({ checkin: m, ...(period ? { period } : {}) });
-
-  const taskOverlay = useOverlayParam("task");
-  const taskOpen = canAddTask && taskOverlay.value === "new";
-  const taskMounted = useMountAfterFirstOpen(taskOpen);
-
-  const del = useDeleteKpi(kpi.objective_id);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const deleteMounted = useMountAfterFirstOpen(deleteOpen);
-  const name = kpi.name;
-
-  const editAction: DetailAction = {
-    id: "edit",
-    label: t`Edit KPI`,
-    icon: PencilIcon,
-    onSelect: () =>
-      void navigate({
-        to: "/objectives/$objectiveId/kpis/$kpiId/edit",
-        params: { objectiveId: kpi.objective_id, kpiId: kpi.id },
-      }),
-  };
-  const primary: "checkin" | "edit" | null = canCheckin ? "checkin" : canEdit ? "edit" : null;
-  const more: DetailAction[] = [
-    ...(canEdit && primary !== "edit" ? [editAction] : []),
-    ...(canDelete
-      ? [
-          {
-            id: "delete",
-            label: t`Delete KPI`,
-            icon: Trash2Icon,
-            destructive: true,
-            disabledReason: (kpi.has_tasks ?? kpi.tasks_total > 0) ? t`Still has tasks` : undefined,
-            onSelect: () => setDeleteOpen(true),
-          } satisfies DetailAction,
-        ]
-      : []),
-  ];
-
-  const primaryAction =
-    primary === "checkin" ? (
-      <Button className={barActionSizeClass} onClick={() => openCheckin("new")}>
-        <BarActionLabel icon={ClipboardCheckIcon} label={t`Record actual`} />
-      </Button>
-    ) : primary === "edit" ? (
-      <Button className={barActionSizeClass} onClick={editAction.onSelect}>
-        <BarActionLabel icon={PencilIcon} label={t`Edit KPI`} />
-      </Button>
-    ) : null;
-
+  const format = useFormat();
+  const unit = kpi.unit.trim();
+  const target =
+    kpi.target_value === null
+      ? null
+      : unit === "%"
+        ? format.percentExact(kpi.target_value)
+        : `${format.number(kpi.target_value)} ${unit}`.trim();
   const late = isKpiLate(kpi);
-  const shownFacts = kpiActualFacts(kpi);
-  const hasCheckins = (kpi.periods ?? []).some((p) => p.checkin !== null);
-  const details: { label: string; value: ReactNode }[] = [
-    { label: t`Starting value`, value: <KpiBaselineValue kpi={kpi} /> },
-    { label: t`Direction`, value: i18n._(directionLabels[kpi.direction]) },
-    { label: t`Actual source`, value: i18n._(actualSourceLabels[kpi.actual_source]) },
-    ...(checkins
-      ? [
-          { label: t`Frequency`, value: i18n._(frequencyLabels[kpi.frequency]) },
-          {
-            label: t`Actual to date calculation`,
-            value: i18n._(aggregationLabels[kpi.aggregation]),
-          },
-        ]
-      : []),
-    ...(checkins && !kpi.monitoring ? [{ label: t`Weight`, value: <KpiWeight kpi={kpi} /> }] : []),
-  ];
-
   return (
-    <DetailPage
-      title={name}
-      module={t`KPIs`}
-      crumbs={crumbs}
-      navArea={navArea}
-      late={late}
-      help={
-        kpi.monitoring ? null : (
-          <ReadingGuide topics={late ? ["achievement", "late"] : ["achievement"]} />
-        )
+    <ListRow
+      title={kpi.name}
+      time={
+        kpi.monitoring
+          ? t`Monitoring only`
+          : kpi.achievement === null
+            ? "–"
+            : format.percent(kpi.achievement)
       }
-      status={kpi.needs_checkin || kpi.checkin_overdue ? <KpiCheckinState kpi={kpi} /> : null}
-      meta={
-        objective && objective.year !== currentYear() ? (
-          <span className="font-numeric tabular-nums">{objective.year}</span>
-        ) : null
-      }
-      info={{
-        createdAt: kpi.created_at,
-        updatedAt: kpi.updated_at,
-        facts: [
-          ...details,
-          objective ? { label: t`Division`, value: objective.division_name } : null,
-        ],
-      }}
-      primaryAction={primaryAction}
-      overflowActions={more}
-      banner={
-        pastYear && !canEdit && !canCheckin ? (
-          <DetailBanner icon={CalendarCheckIcon}>{t`Closed year · View only`}</DetailBanner>
-        ) : null
-      }
-      facts={[
-        {
-          label: t`Achievement`,
-          value: shownFacts.achievement ? (
-            <ProgressBar emptyAtStart value={kpi.achievement} label={t`Achievement of ${name}`} />
-          ) : (
-            t`Monitoring only`
-          ),
-        },
-        shownFacts.actual && {
-          label: checkins ? t`Actual to date` : t`Actual`,
-          value: <KpiValue kpi={kpi} value={kpi.actual} />,
-        },
-        { label: t`Target`, value: <KpiTargetValue kpi={kpi} /> },
-        { label: t`Person in charge`, value: <KpiPic kpi={kpi} /> },
-        checkins
-          ? kpi.last_checkin_period !== null && {
-              label: t`Last actual`,
-              value: <KpiLastCheckinTrend kpi={kpi} empty={t`None`} />,
-            }
-          : !kpi.monitoring && { label: t`Weight`, value: <KpiWeight kpi={kpi} /> },
-      ]}
-      main={
-        <>
-          {kpi.definition ? (
-            <DetailSection id="kpi-definition-heading" title={t`Definition`}>
-              <p className="max-w-[65ch] text-sm [overflow-wrap:anywhere] whitespace-pre-line">
-                {kpi.definition}
-              </p>
-            </DetailSection>
-          ) : null}
-          {checkins ? (
-            <DetailSection id="kpi-periods-heading" title={t`Periods`}>
-              {hasCheckins ? (
-                <div className={`${KPI_CHART_RESERVED_HEIGHT} min-w-0`}>
-                  <Suspense fallback={null}>
-                    <KpiChart kpi={kpi} />
-                  </Suspense>
-                </div>
-              ) : null}
-              <KpiPeriodsTable
-                kpi={kpi}
-                canCheckin={canCheckin}
-                onCheckin={(m, period) => openCheckin(m, period)}
-              />
-            </DetailSection>
-          ) : null}
-          {canAddTask || kpiHasTasks(kpi) ? (
-            <DetailSection
-              id="kpi-tasks-heading"
-              title={t`Tasks`}
-              action={
-                canAddTask ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="pointer-coarse:h-11"
-                    onClick={() => taskOverlay.open("new")}
-                  >
-                    <PlusIcon aria-hidden="true" data-icon="inline-start" />
-                    {t`Create task`}
-                  </Button>
-                ) : null
-              }
-            >
-              <TaskList kpi={kpi} />
-            </DetailSection>
-          ) : null}
-        </>
-      }
-      activity={
-        <RecordActivityButton type="kpi" id={kpi.id} version={kpi.version} recordName={kpi.name} />
-      }
-    >
-      {checkinMounted ? (
-        <Suspense fallback={null}>
-          <CheckinDialog
-            open={checkinOpen && canCheckin}
-            onClose={checkin.close}
-            kpiId={kpi.id}
-            periodStart={checkin.period}
-            mode={checkinMode}
-          />
-        </Suspense>
-      ) : null}
-      {taskMounted ? (
-        <Suspense fallback={null}>
-          <CreateTaskDialog
-            parent={{
-              kind: "kpi",
-              id: kpi.id,
-              name: kpi.name,
-              divisionId: kpi.division_id,
-            }}
-            open={taskOpen}
-            onClose={taskOverlay.close}
-          />
-        </Suspense>
-      ) : null}
-      {deleteMounted ? (
-        <Suspense fallback={null}>
-          <DeleteDialog
-            open={deleteOpen}
-            onOpenChange={setDeleteOpen}
-            title={t`Delete KPI “${name}”?`}
-            description={t`Weights are split evenly across the other KPIs. This can’t be undone.`}
-            confirmLabel={t`Delete KPI`}
-            onConfirm={async () => {
-              await del.remove(kpi);
-              toast.add({ type: "success", title: t`KPI deleted` });
-              void navigate({
-                to: "/objectives/$objectiveId",
-                params: { objectiveId: kpi.objective_id },
-              }).then(() => del.forget(kpi.id));
-            }}
-          />
-        </Suspense>
-      ) : null}
-    </DetailPage>
+      snippet={target === null ? null : t`Target ${target}`}
+      {...(late ? { state: t`Late`, stateTone: "late" as const } : {})}
+    />
   );
 }
+
+const kpiLink = (kpiId: string): LinkOptions => ({ to: "/kpis/$kpiId", params: { kpiId } });
 
 export function KpiDetailPage() {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
+  const queryClient = useQueryClient();
   const area = useDivisionArea();
   const areaName = i18n._(area.label);
   const { kpiId } = routeApi.useParams();
   const query = useKpi(kpiId);
+  const kpi = query.data;
   const { me } = useSession();
   const previousArea = usePreviousNavArea();
   const ownArea = previousArea === "/tasks" || previousArea === "/my-kpis" ? previousArea : null;
   const navArea =
-    ownArea && (!query.data || (me !== null && query.data.pics.some((p) => p.id === me.user.id)))
+    ownArea && (!kpi || (me !== null && kpi.pics.some((p) => p.id === me.user.id)))
       ? ownArea
       : area.to;
   useSetOwnedNavArea(navArea);
-  const objectiveId = query.data?.objective_id;
-  const objective = useGetObjective(objectiveId ?? "", {
-    query: { enabled: Boolean(objectiveId), retry: false },
+
+  const [listedObjectiveId, setListedObjectiveId] = useState(kpi?.objective_id);
+  if (kpi && kpi.objective_id !== listedObjectiveId) setListedObjectiveId(kpi.objective_id);
+  const objectiveQuery = useGetObjective(listedObjectiveId ?? "", {
+    query: { enabled: Boolean(listedObjectiveId), retry: false },
   });
-  const objectiveSettled = !objectiveId || objective.data !== undefined || objective.isError;
-  if (query.data && objectiveSettled)
-    return <KpiView kpi={query.data} objective={objective.data} navArea={navArea} />;
+  const objective = objectiveQuery.data;
+  const objectiveSettled = objective !== undefined || objectiveQuery.isError;
+  const siblings = objective?.kpis ?? [];
+  const listed = siblings.find((sibling) => sibling.id === kpiId);
+  const name = kpi?.name ?? listed?.name;
+  const crumbs = useOriginCrumbs(
+    useKpiCrumbs(objective, objectiveQuery.isError || Boolean(query.error)),
+  );
+  const panels = useKpiPagePanels();
+
+  if (!kpi && !listed && (query.error || !isRecordId(kpiId)))
+    return (
+      <DetailFallback
+        actions={false}
+        query={query}
+        validId={isRecordId(kpiId)}
+        objectName={t`KPI`}
+        errorTitle={t`KPI couldn’t be loaded`}
+        unavailable={{
+          title: t`KPI not available`,
+          list: { label: t`Go to ${areaName}`, link: { to: area.to } },
+        }}
+      />
+    );
+
+  const pending = name === undefined;
   return (
-    <DetailFallback
-      actions="row"
-      query={query}
-      validId={isRecordId(kpiId)}
-      objectName={t`KPI`}
-      errorTitle={t`KPI couldn’t be loaded`}
-      unavailable={{
-        title: t`KPI not available`,
-        list: { label: t`Go to ${areaName}`, link: { to: area.to } },
-      }}
-    />
+    <PageFrame
+      title={name ?? t`KPI`}
+      documentTitle={name ? `${name} – ${t`KPIs`}` : undefined}
+      pending={pending}
+      crumbs={crumbs}
+      body="fill"
+    >
+      <ListReader<KpiSummary>
+        name="objective-kpis"
+        {...(listedObjectiveId ? { scrollKey: listedObjectiveId } : {})}
+        listLabel={objective?.name ?? t`Objective`}
+        readerLabel={t`KPI`}
+        groups={[{ id: "kpis", label: t`KPIs`, count: siblings.length, items: siblings }]}
+        getKey={(sibling) => sibling.id}
+        linkTo={(sibling) => kpiLink(sibling.id)}
+        renderRow={(sibling) => <SiblingRow kpi={sibling} />}
+        selectedKey={kpiId}
+        closeTo={
+          listedObjectiveId
+            ? { to: "/objectives/$objectiveId", params: { objectiveId: listedObjectiveId } }
+            : { to: area.to }
+        }
+        onPrefetch={(id) => queryClient.prefetchQuery(getGetKpiQueryOptions(id))}
+        query={{
+          isPending: objectiveQuery.isPending && !objectiveQuery.isError,
+          error: objectiveQuery.error,
+          refetch: objectiveQuery.refetch,
+        }}
+        errorTitle={t`KPIs couldn’t be loaded`}
+        empty={null}
+      >
+        {kpi && objectiveSettled ? (
+          <>
+            <ReaderHeader />
+            <ReaderBody>
+              <KpiView key={kpi.id} kpi={kpi} panels={panels} />
+            </ReaderBody>
+          </>
+        ) : query.error ? (
+          <ReaderError
+            error={query.error}
+            errorTitle={t`KPI couldn’t be loaded`}
+            unavailableTitle={t`KPI not available`}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <ReaderPending />
+        )}
+      </ListReader>
+    </PageFrame>
   );
 }

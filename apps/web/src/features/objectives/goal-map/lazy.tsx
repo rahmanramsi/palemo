@@ -12,12 +12,8 @@ export type DivisionGoalMapEntryProps = ComponentProps<typeof LazyDivisionGoalMa
 
 export function GoalMapFallback({ className }: { className?: string | undefined }) {
   return (
-    <div className={cn("grid grid-rows-[auto_minmax(0,1fr)] gap-2", className)}>
-      <div aria-hidden="true" className="flex justify-end gap-2">
-        <SkeletonBlock className="size-9 rounded-lg pointer-coarse:size-11" />
-        <SkeletonBlock className="size-9 rounded-lg pointer-coarse:size-11" />
-      </div>
-      <SkeletonBlock className="min-h-0 rounded-xl" />
+    <div className={cn("flex", className)}>
+      <SkeletonBlock className="min-h-0 flex-1 rounded-lg" />
       <LoadingStatus />
     </div>
   );

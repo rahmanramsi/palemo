@@ -3,6 +3,7 @@ import { MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 
 import { useListTaskCommentRevisions } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskComment } from "@/api/generated/model/taskComment";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,18 +14,20 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { bodyToDraft, mentionMarkdown } from "@/features/collaboration/mentions";
 import { LoadingStatus } from "@/shared/async/skeletons";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { initialsOf } from "@/shared/lib/initials";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
 import { cn } from "@/shared/lib/utils";
 
 export function CommentItem({
   comment,
+  locked,
   onEdit,
   onDelete,
   editor,
 }: {
   comment: TaskComment;
+  locked: boolean;
   onEdit: () => void;
   onDelete: () => void;
   editor?: React.ReactNode;
@@ -35,31 +38,33 @@ export function CommentItem({
     <article
       id={`comment-${comment.id}`}
       data-slot="task-comment"
-      aria-label={t`Comment by ${author}`}
+      aria-label={t`Comment: ${author}`}
       className={cn(
         "-mx-2 flex gap-3 rounded-lg p-2 transition-colors duration-700 data-highlighted:bg-primary/10 motion-reduce:transition-none",
       )}
     >
-      <span
-        aria-hidden="true"
-        className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-      >
-        {initialsOf(author)}
-      </span>
+      <Avatar aria-hidden="true">
+        <AvatarFallback className="text-xs font-semibold">{initialsOf(author)}</AvatarFallback>
+      </Avatar>
       <div className="grid min-w-0 flex-1 gap-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
-          <span className="font-medium [overflow-wrap:anywhere]">{author}</span>
-          <RelativeTime timestamp={comment.created_at} className="text-xs text-muted-foreground" />
-          {comment.edited_at && !comment.deleted ? <EditedMarker comment={comment} /> : null}
-          {!comment.deleted && (comment.can_edit || comment.can_delete) && !editor ? (
+        <div className="flex min-w-0 items-center gap-x-2 text-sm">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+            <PersonTime
+              name={author}
+              at={comment.created_at}
+              className="text-muted-foreground [&>bdi]:font-medium [&>bdi]:text-foreground [&>time]:text-xs"
+            />
+            {comment.edited_at && !comment.deleted ? <EditedMarker comment={comment} /> : null}
+          </span>
+          {!locked && !comment.deleted && (comment.can_edit || comment.can_delete) && !editor ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t`Actions for comment by ${author}`}
-                    className="ms-auto pointer-coarse:size-11"
+                    aria-label={t`Actions for comment: ${author}`}
+                    className="shrink-0 pointer-coarse:size-11"
                   />
                 }
               >
@@ -69,13 +74,13 @@ export function CommentItem({
                 {comment.can_edit ? (
                   <DropdownMenuItem onClick={onEdit}>
                     <PencilIcon aria-hidden="true" />
-                    {t`Edit`}
+                    {t`Edit comment`}
                   </DropdownMenuItem>
                 ) : null}
                 {comment.can_delete ? (
                   <DropdownMenuItem variant="destructive" onClick={onDelete}>
                     <Trash2Icon aria-hidden="true" />
-                    {t`Delete`}
+                    {t`Delete comment`}
                   </DropdownMenuItem>
                 ) : null}
               </DropdownMenuContent>
@@ -124,10 +129,7 @@ function Revisions({ comment }: { comment: TaskComment }) {
       <ol className="grid max-h-72 gap-3 overflow-y-auto">
         {query.data.items.map((revision) => (
           <li key={revision.id} className="grid gap-1 border-s-2 ps-3">
-            <RelativeTime
-              timestamp={revision.replaced_at}
-              className="text-xs text-muted-foreground"
-            />
+            <PersonTime at={revision.replaced_at} className="text-xs text-muted-foreground" />
             <p className="text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
               {bodyToDraft(revision.body, comment.mentions, t`Unknown person`).text}
             </p>

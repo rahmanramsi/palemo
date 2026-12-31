@@ -50,7 +50,7 @@ export function SideSheet({
           )}
         >
           <SheetHeader className="shrink-0 pe-14">
-            <SheetTitle className="font-heading text-lg font-semibold">{title}</SheetTitle>
+            <SheetTitle className="font-heading text-base font-semibold">{title}</SheetTitle>
             {description ? <SheetDescription>{description}</SheetDescription> : null}
           </SheetHeader>
           {children}

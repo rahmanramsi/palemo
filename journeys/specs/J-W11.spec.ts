@@ -13,6 +13,8 @@ import {
   shareDocument,
   startEditing,
   typeInDocument,
+  knowledgeRow,
+  openDocument,
 } from "../lib/knowledge";
 
 test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async ({ j, page }) => {
@@ -30,7 +32,7 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
     await typeInDocument(j, page, body);
     await expectSaved(page);
     await closeEditor(j, page);
-    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await openDocument(page, title);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
     await closeEditor(j, page);
@@ -42,7 +44,7 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
   await j.step(2, "Supervisor: Knowledge › cari dokumen › Viewing › Edit, pilih kalimat, tulis komentar", async () => {
     await j.nav("Knowledge");
     await main.getByRole("searchbox").first().fill(title);
-    await main.getByRole("link", { name: title }).first().click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     await startEditing(page, title);
     const canvas = documentCanvas(page);
@@ -60,7 +62,7 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
   });
 
   await j.step(3, "Editor › More › Comments: komentar tampil, klik kutipannya membawa ke teks", async () => {
-    await moreAction(page, "Comments");
+    await moreAction(page, "Open comments");
     const sheet = page.getByRole("dialog", { name: "Comments" });
     await expect(sheet.getByText(note)).toBeVisible();
     await sheet.getByRole("button", { name: `Go to text: ${body}` }).click();
@@ -75,18 +77,18 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
   await j.step(4, "Penulis: Knowledge › filter Comments = Has open comments, badge 1 comment", async () => {
     await j.nav("Knowledge");
     await chooseKnowledgeFilter(page, "Comments", "Has open comments");
-    const row = main.getByRole("row", { name: new RegExp(title) });
+    const row = knowledgeRow(page, title);
     await expect(row).toBeVisible();
     await expect(row.getByText("1 comment", { exact: true })).toBeVisible();
   });
 
   await j.step(5, "Buka dokumen: Info 1 comment, More › Comments berisi komentar reviewer", async () => {
-    await main.getByRole("link", { name: title }).first().click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     const info = await openInfo(page);
     await expect(info.getByText("1 comment", { exact: true })).toBeVisible();
     await closeSheet(page, info);
-    await moreAction(page, "Comments");
+    await moreAction(page, "Open comments");
     const sheet = page.getByRole("dialog", { name: "Comments" });
     await expect(sheet.getByText(note)).toBeVisible();
     await expect(sheet.getByText("Dev Supervisor")).toBeVisible();

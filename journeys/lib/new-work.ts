@@ -1,18 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, type Journey } from "./journey";
 import { escapeRe, toast } from "./division";
-import { workPanel } from "./shell";
+import { shellRoot } from "./shell";
 
 export { closeShellDrawer, toast, toasts } from "./division";
 
 export const TASK_NUMBER = /^[A-Z0-9]{1,10}-\d+$/;
 
-export async function createTaskOnBoard(page: Page, title: string): Promise<void> {
+export async function createTaskOnBoard(page: Page, title: string, opts: { requiresReview?: boolean } = {}): Promise<void> {
   const dialog = page.getByRole("dialog", { name: "Create task" });
   await page.getByRole("main").getByRole("button", { name: "Create task" }).first().click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Title" }).fill(title);
   await expect(dialog.getByRole("button", { name: "Remove Dev Staff" })).toBeVisible();
+  if (opts.requiresReview) await dialog.getByRole("checkbox", { name: "Requires review" }).check();
   await dialog.getByRole("button", { name: "Create task" }).click();
   await expect(dialog).toBeHidden();
   await expect(toast(page, `Task “${title}” created`)).toBeVisible();
@@ -20,7 +21,7 @@ export async function createTaskOnBoard(page: Page, title: string): Promise<void
 
 export async function openMoreMenu(scope: Locator): Promise<Locator> {
   await scope.getByRole("button", { name: "More", exact: true }).first().click();
-  const menu = scope.page().getByRole("menu", { name: "More" });
+  const menu = scope.page().getByRole("menu", { name: /^More\b/ });
   await expect(menu).toBeVisible();
   return menu;
 }
@@ -39,7 +40,7 @@ export async function expectMoreItem(scope: Locator, item: string): Promise<void
 }
 
 export async function pinnedSection(j: Journey): Promise<Locator> {
-  return (await workPanel(j)).getByRole("region", { name: "Pinned" });
+  return (await shellRoot(j)).getByRole("group", { name: "Pinned" });
 }
 
 export function pinnedLink(section: Locator, text: string): Locator {
@@ -58,4 +59,10 @@ export async function pressMapControl(control: Locator): Promise<void> {
   await control.focus();
   await expect(control).toBeInViewport();
   await control.click();
+}
+
+export async function openCreatedTask(page: Page, title: string): Promise<void> {
+  await expect(page.getByRole("dialog", { name: "Create task" })).toBeHidden();
+  await toast(page, `Task “${title}” created`).getByRole("button", { name: "Open task" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
 }

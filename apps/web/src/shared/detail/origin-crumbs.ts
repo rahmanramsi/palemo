@@ -48,7 +48,7 @@ function divisionOverviewLabel(
   i18n: I18n,
 ) {
   const name = (division?.id === id ? division.name : undefined) || nameOf(id);
-  return name ? i18n._(msg`${name} overview`) : i18n._(msg`Division overview`);
+  return name ? i18n._(msg`${name} performance`) : i18n._(msg`Division performance`);
 }
 
 export function useListOriginCrumbs(listArea: string): DetailCrumb[] {
@@ -98,7 +98,7 @@ function crumbsFor(
       },
       {
         label: i18n._(msg`Overdue tasks`),
-        link: { to: "/overview/overdue-tasks" },
+        link: { to: "/overview/overdue-tasks", search: { division: divisionId } },
       },
     ];
   }

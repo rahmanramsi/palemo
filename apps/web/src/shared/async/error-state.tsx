@@ -40,12 +40,12 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        "grid justify-items-center gap-3 rounded-xl border border-dashed border-input px-4 py-10 text-center",
+        "grid justify-items-center gap-3 rounded-lg border bg-card px-4 py-10 text-center",
         className,
       )}
     >
       <CircleAlertIcon aria-hidden="true" className="size-6 text-destructive" />
-      {title ? <p className="font-heading text-base font-semibold">{title}</p> : null}
+      {title ? <p className="font-heading text-sm font-semibold">{title}</p> : null}
       {body ? <p className="max-w-[55ch] text-sm break-words">{i18n._(body)}</p> : null}
       {requestId ? <RequestIdCopy requestId={requestId} /> : null}
       {showRetry ? (

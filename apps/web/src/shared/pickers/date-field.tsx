@@ -1,3 +1,4 @@
+import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { CalendarIcon, LoaderCircleIcon } from "lucide-react";
@@ -39,6 +40,7 @@ export type DateFieldProps = Omit<
   value: string;
   onValueChange: (value: string) => void;
   min?: string | undefined;
+  minError?: MessageDescriptor | undefined;
   max?: string | undefined;
 };
 
@@ -48,6 +50,7 @@ export function DateField({
   onBlur,
   onFocus,
   min,
+  minError,
   max,
   className,
   disabled,
@@ -80,6 +83,7 @@ export function DateField({
 
   function messageFor(kind: TextError): string | null {
     if (kind === "format") return i18n._(msg`Enter the date as ${pattern}`);
+    if (kind === "min" && minError) return i18n._(minError);
     if (kind === "min" && min) return i18n._(msg`Enter a date on or after ${format.date(min)}`);
     if (kind === "max" && max) return i18n._(msg`Enter a date on or before ${format.date(max)}`);
     return null;

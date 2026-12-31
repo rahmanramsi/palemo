@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { BotIcon, ClockIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
 import { KpiTrendIndicator } from "@/features/objectives/components/kpi-trend";
@@ -13,6 +13,19 @@ import { cn } from "@/shared/lib/utils";
 import { PicAvatars } from "@/shared/display/pic-avatars";
 
 const INLINE_UNIT_MAX = 8;
+
+const UNBROKEN_NUMBER_MAX = 12;
+const beforeThousands = /(?<=[.,\u00a0\u202f])(?=\d{3})/;
+
+function LongNumber({ children }: { children: string }) {
+  if (children.length <= UNBROKEN_NUMBER_MAX) return children;
+  return children.split(beforeThousands).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ));
+}
 
 export function KpiValue({ kpi, value }: { kpi: Kpi; value: number | null }) {
   const format = useFormat();
@@ -32,16 +45,18 @@ export function KpiValue({ kpi, value }: { kpi: Kpi; value: number | null }) {
   }
   if (!unit || unit.length <= INLINE_UNIT_MAX) {
     return (
-      <span className="font-numeric whitespace-nowrap tabular-nums">
-        {format.number(value)}
+      <span className="font-numeric break-words tabular-nums">
+        <LongNumber>{format.number(value)}</LongNumber>
         {unit ? <span className="text-muted-foreground"> {unit}</span> : null}
       </span>
     );
   }
   return (
-    <span className="inline-grid max-w-full min-w-0 justify-items-end font-numeric tabular-nums">
-      <span className="whitespace-nowrap">{format.number(value)}</span>
-      <span title={unit} className="max-w-full truncate text-xs text-muted-foreground sm:max-w-32">
+    <span className="inline-grid max-w-full min-w-0 grid-cols-[minmax(0,1fr)] justify-items-end font-numeric tabular-nums">
+      <span className="max-w-full break-words">
+        <LongNumber>{format.number(value)}</LongNumber>
+      </span>
+      <span title={unit} className="max-w-[min(100%,8rem)] truncate text-xs text-muted-foreground">
         {unit}
       </span>
     </span>
@@ -131,7 +146,7 @@ export function KpiBaselineValue({ kpi }: { kpi: Kpi }) {
 export function KpiPic({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
   return kpi.pics.length > 0 ? (
-    <PicAvatars people={kpi.pics} withName />
+    <PicAvatars people={kpi.pics} withName={kpi.pics.length === 1} />
   ) : (
     <span className="text-muted-foreground">{t`None`}</span>
   );

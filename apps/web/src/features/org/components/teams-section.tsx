@@ -92,6 +92,7 @@ export function TeamsSection({
       />
       <DataTable
         caption={t`Teams`}
+        narrow="rows"
         errorTitle={t`Teams couldn’t be loaded`}
         query={query}
         getRowKey={(team) => team.id}
@@ -108,7 +109,7 @@ export function TeamsSection({
           },
         ]}
         renderCard={(team) => (
-          <div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
+          <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2">
             {teamButton(team)}
             <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
               <UsersIcon aria-hidden="true" className="size-4" />
@@ -116,7 +117,7 @@ export function TeamsSection({
             </span>
           </div>
         )}
-        cardSkeletonClassName="h-14"
+        cardSkeletonClassName="h-16"
         empty={
           search.q ? (
             <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(["q"])} />

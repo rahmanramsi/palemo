@@ -1,6 +1,10 @@
 # 0063. Susunan Detail task
 
-Status: Diterima (2026-12-23). Diterapkan di kode.
+Status: Diterima (2026-12-23), diganti sebagian oleh
+[0074](0074-komentar-terpisah-dan-teks-ringkas.md) dan [0081](0081-bilah-samping-daftar-dan-pembaca.md).
+Diterapkan di kode.
+
+Bagian yang diganti 0081: tombol utama **Mulai**.
 
 Mengganti sebagian [0027](0027-konten-user-lewat-safemarkdown.md) (larangan Tiptap),
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md) (cara deskripsi diubah)

@@ -1,9 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
+import { useQueryClient } from "@tanstack/react-query";
 import { BellIcon, BellOffIcon } from "lucide-react";
-import { Suspense, useEffect, useId, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { useGetTaskFollow } from "@/api/generated/endpoints/tasks/tasks";
+import { isApiError } from "@/api/client";
+import { getGetTaskQueryKey, useGetTaskFollow } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskComment } from "@/api/generated/model/taskComment";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { Button } from "@/components/ui/button";
@@ -20,18 +22,29 @@ import {
 } from "@/features/collaboration/components/comment-composer";
 import { CommentItem } from "@/features/collaboration/components/comment-item";
 import { FollowersButton } from "@/features/collaboration/components/task-followers";
+import {
+  CONVERSATION_HEADING_ID,
+  conversationOf,
+  type ConversationEntry,
+} from "@/features/collaboration/conversation";
 import { bodyToDraft } from "@/features/collaboration/mentions";
+import { DecisionEvent, SubmissionEvent } from "@/features/reviews/components/review-event";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus } from "@/shared/async/skeletons";
 import { DetailSection } from "@/shared/detail/detail-section";
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { cn } from "@/shared/lib/utils";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));
 
 const DRAFT_PREFIX = "palemo-comment-draft:";
 const HIGHLIGHT_MS = 2400;
 const MAX_PAGES_TO_FIND_COMMENT = 10;
+const entryListClass = "@container grid grid-cols-[minmax(0,1fr)]";
+const entryClass =
+  "@max-[14rem]:[&_[data-slot=person-time]]:flex-wrap @max-[14rem]:[&_[data-slot=person-time]>span]:sr-only";
 const emptyDraft: ComposerDraft = { text: "", picked: [] };
 const focusedOnce = new Set<string>();
 
@@ -60,6 +73,9 @@ function writeDraft(taskId: string, draft: ComposerDraft) {
   } catch {}
 }
 
+const isGone = (error: unknown) =>
+  isApiError(error) && (error.status === 404 || error.status === 403);
+
 export default function TaskComments({
   task,
   focusCommentId,
@@ -70,8 +86,9 @@ export default function TaskComments({
   composerSlot: HTMLElement | null;
 }) {
   const { t } = useLingui();
-  const headingId = useId();
   const taskId = task.id;
+  const deleted = useTaskDeleted();
+  const queryClient = useQueryClient();
   const query = useTaskComments(taskId, task.version);
   const comments = (query.data?.pages ?? [])
     .flatMap((page) => page.items.flatMap((item) => (item.comment ? [item.comment] : [])))
@@ -87,6 +104,12 @@ export default function TaskComments({
   const loaded = query.data !== undefined;
   const focusFound =
     focusCommentId !== undefined && comments.some((comment) => comment.id === focusCommentId);
+
+  const feedGone = isGone(query.error);
+  const checkTask = () => queryClient.invalidateQueries({ queryKey: getGetTaskQueryKey(taskId) });
+  useEffect(() => {
+    if (feedGone) void queryClient.invalidateQueries({ queryKey: getGetTaskQueryKey(taskId) });
+  }, [feedGone, queryClient, taskId]);
 
   const pagesLoaded = query.data?.pages.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = query;
@@ -128,6 +151,7 @@ export default function TaskComments({
   const commentRow = (comment: TaskComment) => (
     <CommentItem
       comment={comment}
+      locked={deleted}
       onEdit={() =>
         setEditing({
           id: comment.id,
@@ -139,6 +163,7 @@ export default function TaskComments({
         editing?.id === comment.id ? (
           <CommentComposer
             taskId={taskId}
+            locked={deleted}
             label={t`Edit comment`}
             submitLabel={t`Save`}
             autoFocus
@@ -155,26 +180,49 @@ export default function TaskComments({
     />
   );
 
+  const entries = conversationOf({
+    comments,
+    reviews: task.reviews,
+    hasOlderComments: hasNextPage,
+  });
+  const entryRow = (entry: ConversationEntry) =>
+    entry.kind === "comment" ? (
+      <li key={entry.comment.id} className={entryClass}>
+        {commentRow(entry.comment)}
+      </li>
+    ) : (
+      <li key={`${entry.kind}-${entry.review.id}`} className={entryClass}>
+        {entry.kind === "submission" ? (
+          <SubmissionEvent task={task} review={entry.review} />
+        ) : (
+          <DecisionEvent review={entry.review} at={entry.at} />
+        )}
+      </li>
+    );
+
   let list;
   if (query.error && !loaded) {
     list = (
-      <ErrorState
-        title={t`Comments couldn’t be loaded`}
-        error={query.error}
-        onRetry={() => void query.refetch()}
-      />
+      <>
+        <ErrorState
+          title={t`Comments couldn’t be loaded`}
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+        {entries.length > 0 ? <ol className={entryListClass}>{entries.map(entryRow)}</ol> : null}
+      </>
     );
   } else if (!loaded) {
     list = <LoadingStatus />;
   } else {
     list = (
-      <div className="grid gap-1">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
         {hasNextPage ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="w-fit text-muted-foreground pointer-coarse:h-11"
+            className="h-auto min-h-7 w-fit max-w-full py-1 text-start whitespace-normal text-muted-foreground pointer-coarse:min-h-11"
             aria-disabled={isFetchingNextPage || undefined}
             onClick={() => {
               if (!isFetchingNextPage) void fetchNextPage();
@@ -183,10 +231,8 @@ export default function TaskComments({
             {t`Show older comments`}
           </Button>
         ) : null}
-        <ol className="grid" data-slot="task-comment-list">
-          {comments.map((comment) => (
-            <li key={comment.id}>{commentRow(comment)}</li>
-          ))}
+        <ol className={entryListClass} data-slot="task-conversation">
+          {entries.map(entryRow)}
         </ol>
       </div>
     );
@@ -194,13 +240,15 @@ export default function TaskComments({
 
   return (
     <DetailSection
-      id={headingId}
-      title={t`Comments`}
+      id={CONVERSATION_HEADING_ID}
+      title={t`Conversation`}
       action={
-        <span className="inline-flex items-center gap-1">
-          <FollowButton taskId={taskId} />
-          <FollowersButton taskId={taskId} />
-        </span>
+        deleted ? null : (
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
+            <FollowButton taskId={taskId} />
+            <FollowersButton taskId={taskId} />
+          </span>
+        )
       }
     >
       {list}
@@ -208,20 +256,27 @@ export default function TaskComments({
         ? createPortal(
             <CommentComposer
               inline
+              locked={deleted}
               taskId={taskId}
               label={t`Comment`}
               submitLabel={t`Comment`}
               draft={draft}
               onDraftChange={changeDraft}
               onSubmit={async (body) => {
-                await create(body);
+                await create(body).catch((error: unknown) => {
+                  if (isGone(error)) void checkTask();
+                  throw error;
+                });
                 changeDraft(emptyDraft);
               }}
             />,
             composerSlot,
           )
         : null}
-      {deleting ? (
+      {composerSlot && !canComment && (loaded || query.error)
+        ? createPortal(<span hidden />, composerSlot)
+        : null}
+      {deleting && !deleted ? (
         <Suspense fallback={null}>
           <ConfirmDialog
             open
@@ -229,7 +284,7 @@ export default function TaskComments({
               if (!open) setDeleting(null);
             }}
             title={t`Delete this comment?`}
-            confirmLabel={t`Delete`}
+            confirmLabel={t`Delete comment`}
             destructive
             pending={remove.isPending}
             onConfirm={() =>
@@ -253,25 +308,30 @@ function FollowButton({ taskId }: { taskId: string }) {
   const follow = useGetTaskFollow(taskId);
   const toggle = useToggleFollow(taskId);
   const showError = useActionErrorToast();
-  if (!follow.data) return null;
-  const following = follow.data.following;
+  if (follow.error && !follow.data) return null;
+  const following = follow.data?.following ?? false;
   const Icon = following ? BellOffIcon : BellIcon;
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      className="text-muted-foreground pointer-coarse:h-11"
+      className={cn("text-muted-foreground pointer-coarse:h-11", !follow.data && "invisible")}
       aria-disabled={toggle.isPending || undefined}
       onClick={() => {
-        if (toggle.isPending) return;
+        if (toggle.isPending || !follow.data) return;
         toggle.mutate(!following, {
           onError: (error) => showError(error, () => follow.refetch()),
         });
       }}
     >
       <Icon aria-hidden="true" data-icon="inline-start" />
-      {following ? t`Unfollow` : t`Follow`}
+      <span className="grid text-start">
+        <span className="col-start-1 row-start-1">{following ? t`Unfollow` : t`Follow`}</span>
+        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+          {following ? t`Follow` : t`Unfollow`}
+        </span>
+      </span>
     </Button>
   );
 }

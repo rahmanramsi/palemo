@@ -33,6 +33,7 @@ export function PicList({
       title={title}
       divisionId={task.division_id}
       topOption={t`No PIC`}
+      showOpenTasks
       value={primary ?? null}
       onPick={(person) => {
         if (person?.id !== primary?.id) onSave({ assignee_id: person?.id ?? null });

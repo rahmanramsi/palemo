@@ -6,15 +6,15 @@ import { usersRoute } from "@/features/users/queries";
 import { DivisionLookupError } from "@/shared/lookups/division-lookup-error";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { DivisionSelectField } from "@/shared/pickers/division-select";
-import type { FilterChip } from "@/shared/data-table/filter-chips";
+import { FilterBar, type FilterBarField } from "@/shared/data-table/filter-bar";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
-import { ListToolbar } from "@/shared/data-table/list-toolbar";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { SelectField } from "@/shared/forms/select-field";
 
 const tenantRoles = ["manager", "admin"] as const;
 
-export const userFilterKeys = ["q", "role", "status", "division_id", "ecopa_linked"] as const;
+const userFieldKeys = ["role", "status", "division_id", "ecopa_linked"] as const;
+export const userFilterKeys = ["q", ...userFieldKeys] as const;
 
 export function UsersFilters() {
   const { i18n } = useLingui();
@@ -28,78 +28,84 @@ export function UsersFilters() {
     q,
   } = usersRoute.useSearch();
   const divisions = useDivisionLookup();
-  const chips: FilterChip[] = [
-    ...(role ? [{ key: "role", name: t`Role`, value: i18n._(roleLabels[role]) }] : []),
-    ...(status ? [{ key: "status", name: t`Status`, value: i18n._(statusLabels[status]) }] : []),
-    ...(divisionId
-      ? [
-          {
-            key: "division_id",
-            name: t`Division`,
-            value: divisions.data?.byId.get(divisionId)?.name ?? "…",
-          },
-        ]
-      : []),
-    ...(ecopaLinked === undefined
-      ? []
-      : [
-          {
-            key: "ecopa_linked",
-            name: t`Ecopa account`,
-            value: ecopaLinked ? t`Linked to Ecopa` : t`Not linked`,
-          },
-        ]),
+  const roleField = t`Role`;
+  const statusField = t`Status`;
+  const divisionField = t`Division`;
+  const ecopaField = t`Ecopa account`;
+  const inlineLabel = (inline: boolean, label: string) => (inline ? { inlineLabel: label } : {});
+  const fields: FilterBarField[] = [
+    {
+      key: "role",
+      active: role !== undefined,
+      width: "w-40",
+      control: (inline) => (
+        <SelectField
+          label={roleField}
+          {...inlineLabel(inline, roleField)}
+          value={role}
+          allLabel={t`All roles`}
+          options={tenantRoles.map((value) => ({ value, label: i18n._(roleLabels[value]) }))}
+          onChange={(value) => list.setFilters({ role: value })}
+        />
+      ),
+    },
+    {
+      key: "status",
+      active: status !== undefined,
+      width: "w-44",
+      control: (inline) => (
+        <SelectField
+          label={statusField}
+          {...inlineLabel(inline, statusField)}
+          value={status}
+          allLabel={t`All statuses`}
+          options={statusOptions.map((value) => ({ value, label: i18n._(statusLabels[value]) }))}
+          onChange={(value) => list.setFilters({ status: value })}
+        />
+      ),
+    },
+    {
+      key: "division_id",
+      active: divisionId !== undefined,
+      width: "w-48",
+      control: (inline) => (
+        <DivisionSelectField
+          label={divisionField}
+          {...inlineLabel(inline, divisionField)}
+          value={divisionId}
+          allLabel={t`All divisions`}
+          onValueChange={(value) => list.setFilters({ division_id: value })}
+        />
+      ),
+    },
+    {
+      key: "ecopa_linked",
+      active: ecopaLinked !== undefined,
+      width: "w-56",
+      control: (inline) => (
+        <SelectField
+          label={ecopaField}
+          {...inlineLabel(inline, ecopaField)}
+          value={ecopaLinked === undefined ? undefined : ecopaLinked ? "true" : "false"}
+          allLabel={t`All accounts`}
+          options={[
+            { value: "true", label: t`Linked to Ecopa` },
+            { value: "false", label: t`Not linked` },
+          ]}
+          onChange={(value) =>
+            list.setFilters({ ecopa_linked: value === undefined ? undefined : value === "true" })
+          }
+        />
+      ),
+    },
   ];
   return (
     <>
-      <ListToolbar
+      <FilterBar
         label={t`Filter users`}
         search={<ListSearchBox q={q} placeholder={t`Name or email`} />}
-        filter={{
-          title: t`Filter users`,
-          chips,
-          fields: (
-            <>
-              <SelectField
-                label={t`Role`}
-                value={role}
-                allLabel={t`All roles`}
-                options={tenantRoles.map((value) => ({ value, label: i18n._(roleLabels[value]) }))}
-                onChange={(value) => list.setFilters({ role: value })}
-              />
-              <SelectField
-                label={t`Status`}
-                value={status}
-                allLabel={t`All statuses`}
-                options={statusOptions.map((value) => ({
-                  value,
-                  label: i18n._(statusLabels[value]),
-                }))}
-                onChange={(value) => list.setFilters({ status: value })}
-              />
-              <DivisionSelectField
-                label={t`Division`}
-                value={divisionId}
-                allLabel={t`All divisions`}
-                onValueChange={(value) => list.setFilters({ division_id: value })}
-              />
-              <SelectField
-                label={t`Ecopa account`}
-                value={ecopaLinked === undefined ? undefined : ecopaLinked ? "true" : "false"}
-                allLabel={t`All accounts`}
-                options={[
-                  { value: "true", label: t`Linked to Ecopa` },
-                  { value: "false", label: t`Not linked` },
-                ]}
-                onChange={(value) =>
-                  list.setFilters({
-                    ecopa_linked: value === undefined ? undefined : value === "true",
-                  })
-                }
-              />
-            </>
-          ),
-        }}
+        fields={fields}
+        onClear={() => list.clearFilters(userFieldKeys)}
       />
       <DivisionLookupError lookup={divisions} />
     </>

@@ -12,6 +12,7 @@ const searchSchema = searchObject({
   version: uuid,
   template: optionalEnum(["blank", "sop", "guide"]),
   view: optionalEnum(["pages"]),
+  mode: optionalEnum(["edit"]),
 });
 
 export const Route = createFileRoute("/_editor/knowledge/$id/")({

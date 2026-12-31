@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { openTaskActivity } from "../lib/detail";
 import { closeActivity, expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { cellUnder } from "../lib/facts";
+import { openCreatedTask } from "../lib/new-work";
 import { choosePic } from "../lib/task-fields";
 import { shellRoot } from "../lib/shell";
 import { expectTasksPage, findMyTask, laneCard, openTasks } from "../lib/tasks";
@@ -32,10 +34,11 @@ const personDue = async (page: Page, isMobile: boolean, name: string) => {
     const value = card.getByRole("term").filter({ hasText: /^Due this week$/ }).locator("xpath=following-sibling::*[1]");
     return Number((await value.innerText()).replace(/,/g, ""));
   }
-  const row = page.getByRole("table", { name: "Workload per person" }).getByRole("row").filter({
+  const table = page.getByRole("table", { name: "Workload per person" });
+  const row = table.getByRole("row").filter({
     has: page.getByRole("rowheader", { name: new RegExp(`^${name}`) }),
   });
-  return Number((await row.getByRole("cell").nth(1).innerText()).replace(/,/g, ""));
+  return Number((await (await cellUnder(table, row, "Due this week")).innerText()).replace(/,/g, ""));
 };
 
 test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Workload", { tag: "@mobile" }, async ({ j, page }) => {
@@ -80,10 +83,10 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
     await dialog.getByRole("textbox", { name: "Due date" }).press("Tab");
     await expect(dialog.getByRole("textbox", { name: "Due date" })).toHaveValue(due.shown);
     await dialog.getByRole("button", { name: "Create task" }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await openCreatedTask(page, title);
   });
 
-  await j.step(2, "Rail › Workload › Operations, minggu depan: catat angka Dev Staff, penerima, dan total", async () => {
+  await j.step(2, "Workload › Operations, minggu depan: catat angka Dev Staff, penerima, dan total", async () => {
     await openWorkloadNextWeek();
     before = await readCounts();
     expect(before.staff).toBeGreaterThanOrEqual(1);
@@ -91,7 +94,7 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
   });
 
   await j.step(3, `Workload: baris Dev Staff › Open tasks › buka task, klik PIC dan pilih ${RECIPIENT}`, async () => {
-    await main.getByRole("button", { name: /^Dev Staff\b/ }).first().click();
+    await main.getByRole("link", { name: /^Dev Staff\b/ }).first().click();
     const sheet = page.getByRole("dialog", { name: /^Open tasks · Dev Staff/ });
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText("Operations");

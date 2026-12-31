@@ -69,7 +69,7 @@ function Inlines({ inlines }: { inlines: readonly KnowledgeReadingInline[] }) {
                 event.preventDefault();
                 void router.navigate({ href: route });
               }}
-              className="text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
+              className="text-tone-text underline underline-offset-4 [overflow-wrap:anywhere]"
             >
               {content}
             </a>
@@ -82,7 +82,7 @@ function Inlines({ inlines }: { inlines: readonly KnowledgeReadingInline[] }) {
             tabIndex={tabIndex}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
+            className="text-tone-text underline underline-offset-4 [overflow-wrap:anywhere]"
           >
             {content}
           </a>

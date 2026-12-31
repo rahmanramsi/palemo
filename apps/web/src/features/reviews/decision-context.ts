@@ -9,7 +9,11 @@ import {
   type LostDecision,
 } from "@/features/reviews/decision-model";
 
-type BridgeState = { busy: boolean; choose: (decision: ReviewDecision) => void } | null;
+type BridgeState = {
+  busy: boolean;
+  choose: (decision: ReviewDecision) => void;
+  approveNow: () => void;
+} | null;
 
 export interface DecisionBridge {
   set: (state: BridgeState) => void;

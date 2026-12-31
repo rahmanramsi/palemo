@@ -1,6 +1,6 @@
 # 0074. Komentar terpisah dari aktivitas, dan teks aplikasi yang ringkas
 
-Status: Diterima (2026-12-26). Diterapkan di kode.
+Status: Diterima (2026-12-26), diganti sebagian oleh [0082](0082-percakapan-di-detail-task.md). Diterapkan di kode.
 
 ## Konteks
 

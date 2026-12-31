@@ -231,7 +231,7 @@ Aturan `Idempotency-Key`:
 ## Angka
 
 - **Lakukan**: field angka (nilai awal, target, realisasi, persen) memakai `NumberInput` dari
-  `src/shared/forms`: `type="text"`, `inputmode="decimal"`, angka tabular Manrope, dan satuan
+  `src/shared/forms`: `type="text"`, `inputmode="decimal"`, angka tabular, dan satuan
   opsional ("%"). Teks yang diketik disimpan apa adanya, lalu di-parse dengan `parseDecimal` sesuai
   locale saat submit: `id` memakai koma desimal (`1.234,5`), `en` titik (`1,234.5`).
 - **Jangan**: `type="number"`, karena tidak konsisten dengan koma desimal dan membuang input parsial

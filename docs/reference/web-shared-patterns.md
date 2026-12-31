@@ -75,14 +75,54 @@ Aturan lain untuk layar daftar:
 - **Ukuran halaman**: UI menawarkan 10/25/50. `limit` di URL menerima bilangan bulat 1..100
   (rentang kontrak). Nilai 30 yang diketik tangan dipertahankan dan tampil sebagai opsi tambahan.
   Nilai lain kembali ke 25.
+- **Tempat filter**: `FilterBar` untuk beberapa filter yang tampil langsung mulai 1024 px, `FilterButton` untuk
+  popover di semua lebar. Pedoman: [State tabel di URL](../design/data-tables.md#state-tabel-di-url).
 - **Filter divisi**: `division_id: uuid` di skema route, opsi dari `useDivisionLookup()`. Jangan
   satu request per baris; nama di baris diambil dengan `divisionNames(lookup, ids)`.
-- **Angka**: `align: "end"` (rata kanan, Manrope tabular). Tabel perbandingan tanpa kartu memakai
+- **Angka**: `align: "end"` (rata kanan, angka tabular). Tabel perbandingan tanpa kartu memakai
   `stickyFirstColumn`.
 - **Lebar kolom**: set `width` pada kolom untuk layout tetap, agar tidak ada CLS saat baris tiba.
   Tabel di dalam kolom memakai `cardsBelow="container"`.
 - **Load more di ponsel**: `useInfiniteQuery` + `nextCursorParam` + `flattenPages` +
   `LoadMoreButton`. Pedoman: [Pagination cursor](../design/data-tables.md#pagination-cursor).
+
+## Daftar dan bidang baca
+
+Pedoman: [Daftar dan bidang baca](../design/navigation.md#daftar-dan-bidang-baca).
+
+`ListReader` (`shared/list-reader`) menampilkan daftar di kiri dan record terpilih di kanan. Halamannya memakai
+`PageFrame body="fill"`, dan pilihan ada di URL:
+
+```tsx
+<PageFrame title={t`Knowledge`} body="fill">
+  <ListReader
+    name="knowledge"                    // remembers scroll and collapsed groups
+    scrollKey={filterKey}               // a new key starts at the top
+    listLabel={t`Knowledge`}
+    readerLabel={t`Document`}
+    groups={[{ id: "all", items, paging }]}
+    getKey={(item) => item.id}
+    linkTo={(item) => ({ to: "/knowledge", search: { doc: item.id } })}
+    renderRow={(item) => <ListRow title={item.title} … />}
+    selectedKey={search.doc ?? null}
+    closeTo={{ to: "/knowledge", search: {} }}
+    query={query}
+    empty={<EmptyState … />}
+  >
+    <ReaderHeader>{actions}</ReaderHeader>
+    <ReaderBody>…</ReaderBody>
+  </ListReader>
+</PageFrame>
+```
+
+- **Lebar**: dua kolom bila wadahnya minimal 44rem. Di bawahnya daftar atau bidang baca tampil sendiri, dan
+  menutup bidang baca kembali ke baris asalnya.
+- **Keyboard**: `J`/`K` dan panah berpindah baris, Enter masuk ke bidang baca, Esc kembali.
+- **Prop opsional**: `listWidth` (`narrow`, `medium`, `wide`), `listTop`, `listFooter`, `autoSelectFirst`,
+  `onPrefetch` (dibatasi 12 per 10 detik), dan `readerEmpty`.
+- **State**: `ReaderPending` selama memuat dan `ReaderError` untuk gagal atau tidak tersedia; daftar tetap
+  bisa dipakai.
+- **Baris**: `ListRow` (judul, waktu, cuplikan, tanda), atau isi sendiri dengan `ListRowLink`.
 
 ## Form
 
@@ -196,7 +236,9 @@ tidak punya pesan di `src/api/problem-messages.ts`.
 
 Pedoman: [Penempatan form](../design/forms.md#penempatan-form).
 
-State terbuka disimpan di URL, sehingga tombol Back Android menutup overlay. Skema route wajib
+State terbuka disimpan di URL, sehingga tombol Back Android menutup overlay. Bilah samping, **Cari**, dan lonceng
+tidak punya alamat; di ponsel ketiganya memakai `useBackCloses` (`src/app/shell/back-layers.ts`) agar Back
+menutupnya lebih dulu. Skema route wajib
 menerima param itu (`new: optionalEnum(["user"])`, `edit: uuid`).
 
 ```tsx

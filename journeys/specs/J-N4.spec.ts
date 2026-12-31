@@ -1,5 +1,6 @@
 import { expect, test, type Journey } from "../lib/journey";
 import { closeShellDrawer, divisionPicker, expectActiveDivision, switchDivision } from "../lib/division";
+import { kpiRow } from "../lib/my-kpis";
 import { openInbox } from "../lib/shell";
 import { chooseView, openTasks, tasksBoard } from "../lib/tasks";
 
@@ -8,7 +9,7 @@ const OTHER = "Finance";
 const HOME_KEY = /\bOPE-\d+/;
 const HOME_KPI = "Laporan audit internal selesai";
 
-test("J-N4 Berpindah divisi aktif lewat pemilih divisi di rail", { tag: "@mobile" }, async ({ j, page }) => {
+test("J-N4 Berpindah divisi aktif lewat pemilih divisi di bilah samping", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("supervisor");
   const main = page.getByRole("main");
 
@@ -20,8 +21,8 @@ test("J-N4 Berpindah divisi aktif lewat pemilih divisi di rail", { tag: "@mobile
     else await expect(homeCards).toHaveCount(0);
     await j.nav("My KPIs");
     await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
-    const kpi = main.getByRole("link", { name: HOME_KPI, exact: true });
-    if (inHome) await expect(kpi.first()).toBeVisible();
+    const kpi = kpiRow(page, HOME_KPI);
+    if (inHome) await expect(kpi).toBeVisible();
     else await expect(kpi).toHaveCount(0);
     const inbox = await openInbox(j);
     const homeRows = inbox.getByRole("link", { name: HOME_KEY });
@@ -29,7 +30,7 @@ test("J-N4 Berpindah divisi aktif lewat pemilih divisi di rail", { tag: "@mobile
     else await expect(homeRows).toHaveCount(0);
   }
 
-  await j.step(1, "Pemilih divisi di rail: Operations aktif, Finance tersedia", async () => {
+  await j.step(1, "Pemilih divisi di bilah samping: Operations aktif, Finance tersedia", async () => {
     await expectActiveDivision(j, HOME);
     const picker = await divisionPicker(j);
     await picker.click();
@@ -42,7 +43,7 @@ test("J-N4 Berpindah divisi aktif lewat pemilih divisi di rail", { tag: "@mobile
 
   let failure: unknown;
   try {
-    await j.step(2, "Pilih Finance: Tasks, My KPIs, dan Inbox hanya berisi Finance", async () => {
+    await j.step(2, "Pilih Finance: Tasks, My KPIs, dan Notifications hanya berisi Finance", async () => {
       await switchDivision(j, OTHER);
       await expectWork(false);
     });

@@ -188,7 +188,7 @@ export function TaskProperties({ task, layout }: { task: TaskDetail; layout: Lay
       <dl
         className={cn(
           "min-w-0",
-          layout === "panel" ? "grid w-full" : "flex flex-wrap items-start gap-x-4",
+          layout === "panel" ? "grid w-full" : "flex max-w-full flex-wrap items-start gap-x-4",
         )}
       >
         {shown.map((property) => (

@@ -1,5 +1,7 @@
 import { useEffect, type RefObject } from "react";
 
+import { pageScroller } from "@/app/shell/page-scroller";
+
 const gapPx = 12;
 
 export function hiddenBelow(bottom: number, visibleBottom: number): number {
@@ -59,7 +61,7 @@ export function useReachableWithKeyboard(ref: RefObject<HTMLElement | null>) {
           hiddenBelow(target.bottom, limit),
           target.top - viewport.offsetTop - topClearancePx,
         );
-        if (by > 0) (scroller(element) ?? window).scrollBy({ top: by });
+        if (by > 0) (scroller(element) ?? pageScroller()).scrollBy({ top: by });
       });
     };
     update();

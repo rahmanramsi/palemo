@@ -73,6 +73,7 @@ export type RemoteSelectControlProps = Partial<FieldControlProps> & {
   value: string | undefined;
   onValueChange: (value: string | undefined) => void;
   allLabel?: string | undefined;
+  inlineLabel?: string | undefined;
   placeholder?: string | undefined;
   noneText: string;
   triggerLabel: string;
@@ -92,6 +93,7 @@ export function RemoteSelectControl({
   value,
   onValueChange,
   allLabel,
+  inlineLabel,
   placeholder,
   noneText,
   triggerLabel,
@@ -135,7 +137,8 @@ export function RemoteSelectControl({
   };
   const ariaInvalid = aria["aria-invalid"];
   const ariaRequired = required || undefined;
-  const shownPlaceholder = allLabel ?? placeholder ?? t`Search`;
+  const shownPlaceholder = inlineLabel ?? allLabel ?? placeholder ?? t`Search`;
+  const allChoice = allLabel !== undefined && inlineLabel === undefined;
 
   const list = (
     <>
@@ -179,7 +182,7 @@ export function RemoteSelectControl({
         aria-describedby={aria["aria-describedby"]}
         aria-invalid={ariaInvalid}
         aria-required={ariaRequired}
-        className={cn("w-full", allLabel !== undefined && ALL_CHOICE_INPUT_CLASS, className)}
+        className={cn("w-full", allChoice && ALL_CHOICE_INPUT_CLASS, className)}
       />
     );
   }
@@ -214,7 +217,7 @@ export function RemoteSelectControl({
         showClear={selected !== null && !disabled && (allLabel !== undefined || !required)}
         triggerLabel={triggerLabel}
         clearLabel={allLabel ?? t`Clear selection`}
-        className={cn("w-full", allLabel !== undefined && ALL_CHOICE_INPUT_CLASS, className)}
+        className={cn("w-full", allChoice && ALL_CHOICE_INPUT_CLASS, className)}
       />
       <ComboboxContent>{list}</ComboboxContent>
     </Combobox>

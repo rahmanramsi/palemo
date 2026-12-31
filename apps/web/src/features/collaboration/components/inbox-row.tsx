@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 
 import type { Notification } from "@/api/generated/model/notification";
+import type { NotificationDigest } from "@/api/generated/model/notificationDigest";
 import type { NotificationGroup } from "@/api/generated/model/notificationGroup";
 import type { Snooze } from "@/api/generated/model/snooze";
+import type { UserSummary } from "@/api/generated/model/userSummary";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,11 +46,11 @@ import {
 import { notificationIcons, notificationLabels } from "@/features/collaboration/labels";
 import { SnoozeSubmenu } from "@/features/collaboration/snooze/snooze-menu";
 import { useTask } from "@/features/tasks/queries";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { TaskNumber } from "@/shared/display/task-number";
-import { taskStatusIcons, taskStatusLabels } from "@/shared/display/task-status";
+import { taskStatusLabels } from "@/shared/display/task-status";
 import { useFormat } from "@/shared/lib/format";
-import { cn } from "@/shared/lib/utils";
+import { ListRowLines, ListRowLink, RowAvatar, RowIcon } from "@/shared/list-reader/list-row";
 
 const actionIcons: Record<InboxRowAction, ReactNode> = {
   read: <MailCheckIcon aria-hidden="true" />,
@@ -103,13 +105,13 @@ function UnfollowMenuItem({ target, label }: { target: UnfollowTarget; label: st
   );
 }
 
-type SnoozeTarget = {
+export type SnoozeTarget = {
   taskId: string;
   onPickDate: (taskId: string) => void;
   onSnoozed?: (() => void) | undefined;
 };
 
-function MenuItems({
+export function InboxMenuItems({
   actions,
   onAction,
   snooze,
@@ -148,7 +150,7 @@ function MenuItems({
   });
 }
 
-function RowMoreMenu({
+export function RowMoreMenu({
   label,
   actions,
   onAction,
@@ -164,104 +166,102 @@ function RowMoreMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} />}
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground pointer-coarse:size-11"
+            aria-label={label}
+          />
+        }
       >
         <MoreHorizontalIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <MenuItems actions={actions} onAction={onAction} snooze={snooze} unfollow={unfollow} />
+        <InboxMenuItems actions={actions} onAction={onAction} snooze={snooze} unfollow={unfollow} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function LatestSummary({
-  latest,
-  others,
-  showDigest,
-}: {
-  latest: Notification;
-  others: number;
-  showDigest: boolean;
-}) {
+function useSummary() {
+  const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
+  return (latest: Notification): string => {
+    if (latest.task_status) {
+      const status = i18n._(taskStatusLabels[latest.task_status]);
+      return t`New status: ${status}`;
+    }
+    return i18n._(notificationLabels[latest.kind]);
+  };
+}
+
+function DigestCounts({ digest }: { digest: NotificationDigest }) {
+  const overdue = digest.overdue_tasks;
+  const reviews = digest.pending_reviews;
   return (
     <>
-      <span>{i18n._(notificationLabels[latest.kind])}</span>
-      {latest.task_status ? <span>· {i18n._(taskStatusLabels[latest.task_status])}</span> : null}
-      {latest.digest && showDigest ? (
-        <>
-          <span data-slot="digest-overdue">
-            · <Plural value={latest.digest.overdue_tasks} one="# overdue" other="# overdue" />
-          </span>
-          <span data-slot="digest-reviews">
-            ·{" "}
-            <Plural
-              value={latest.digest.pending_reviews}
-              one="# review waiting"
-              other="# reviews waiting"
-            />
-          </span>
-        </>
+      {overdue > 0 ? (
+        <span data-slot="digest-overdue">
+          <Plural value={overdue} one="# overdue" other="# overdue" />
+        </span>
       ) : null}
-      {latest.actor ? <span className="min-w-0 truncate">· {latest.actor.name}</span> : null}
-      {others > 0 ? (
-        <span>
-          · <Plural value={others} one="# more" other="# more" />
+      {overdue > 0 && reviews > 0 ? ", " : null}
+      {reviews > 0 ? (
+        <span data-slot="digest-reviews">
+          <Plural value={reviews} one="# review waiting" other="# reviews waiting" />
         </span>
       ) : null}
     </>
   );
 }
 
-function RowContent({
-  Icon,
+function RowLead({ actor, icon }: { actor: UserSummary | null; icon: LucideIcon }) {
+  if (!actor) return <RowIcon icon={icon} />;
+  return (
+    <span title={actor.name} className="shrink-0">
+      <RowAvatar name={actor.name} />
+    </span>
+  );
+}
+
+function MoreCount({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span data-slot="more-count">
+      <span aria-hidden="true">+{count}</span>
+      <span className="sr-only">
+        <Plural value={count} one="# more" other="# more" />
+      </span>
+    </span>
+  );
+}
+
+function Snippet({
   taskKey,
-  name,
-  named,
-  unread,
-  secondLine,
+  actor,
+  children,
 }: {
-  Icon: LucideIcon;
   taskKey: string | null;
-  name: string;
-  named: boolean;
-  unread: boolean;
-  secondLine: ReactNode;
+  actor: UserSummary | null;
+  children: ReactNode;
 }) {
-  const { t } = useLingui();
   return (
     <>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-0.5 grid size-8 shrink-0 @4xl/inbox:mt-0 place-items-center rounded-full bg-muted text-muted-foreground",
-          unread && "bg-primary/10 text-primary",
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-      <span className="grid min-w-0 flex-1 gap-0.5 @4xl/inbox:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl/inbox:items-center @4xl/inbox:gap-x-6">
-        <span className="flex min-w-0 items-baseline gap-2">
-          {taskKey ? <TaskNumber value={taskKey} className="shrink-0" /> : null}
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-sm",
-              unread ? "font-semibold text-foreground" : "font-medium",
-              !named && "text-muted-foreground italic",
-            )}
-          >
-            {unread ? <span className="sr-only">{t`Unread`}, </span> : null}
-            {name}
-          </span>
-        </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          {secondLine}
-        </span>
-      </span>
+      {taskKey ? (
+        <>
+          <TaskNumber value={taskKey} /> <span aria-hidden="true">· </span>
+        </>
+      ) : null}
+      {children}
+      {actor ? <span className="sr-only">, {actor.name}</span> : null}
     </>
   );
 }
+
+const rowLinkClass =
+  "flex min-h-15 min-w-0 flex-1 items-center gap-[0.6875rem] rounded-lg py-[0.5625rem] ps-2.5 text-start focus-visible:-outline-offset-2 max-md:min-h-16.5 max-md:ps-4 max-md:active:bg-muted";
 
 function RowFrame({
   subjectId,
@@ -270,7 +270,7 @@ function RowFrame({
   name,
   content,
   target,
-  time,
+  inReader = false,
   onOpen,
   onAction,
   snooze,
@@ -282,96 +282,80 @@ function RowFrame({
   name: string;
   content: ReactNode;
   target: RowTarget | null;
-  time: ReactNode;
+  inReader?: boolean;
   onOpen: () => void;
   onAction: (action: InboxRowAction) => void;
   snooze: SnoozeTarget | null;
   unfollow: UnfollowTarget | null;
 }) {
   const { t } = useLingui();
-  const rowFocusClass =
-    "flex min-w-0 flex-1 items-start gap-3 rounded-none py-3 ps-4 @4xl/inbox:items-center focus-visible:-outline-offset-2";
   return (
     <div
-      className="flex items-start gap-1 pe-2 @4xl/inbox:items-center hover:bg-muted/50 focus-within:bg-muted/50"
+      className="flex min-w-0 flex-1 items-center gap-1 rounded-lg pe-1 max-md:pe-0.5 pointer-fine:hover:bg-muted/50"
       data-slot="inbox-row"
       data-subject-id={subjectId}
     >
-      {target ? (
-        <RowLink target={target} onClick={onOpen} className={rowFocusClass}>
+      {inReader ? (
+        <ListRowLink className="pe-0 max-md:pe-0">{content}</ListRowLink>
+      ) : target ? (
+        <RowLink target={target} onClick={onOpen} className={rowLinkClass}>
           {content}
         </RowLink>
       ) : (
-        <div tabIndex={0} className={rowFocusClass}>
+        <div tabIndex={0} className={rowLinkClass}>
           {content}
         </div>
       )}
-      <div className="flex min-h-11 shrink-0 items-center gap-0.5 py-2">
-        <span className="pe-1 text-xs text-muted-foreground @4xl/inbox:min-w-24 @4xl/inbox:text-end">
-          {time}
-        </span>
-        {facts.unread ? (
-          <span
-            aria-hidden="true"
-            data-slot="unread-dot"
-            className="me-1 size-2 shrink-0 rounded-full bg-primary"
-          />
-        ) : (
-          <span aria-hidden="true" className="me-1 hidden size-2 shrink-0 @4xl/inbox:block" />
-        )}
-        <RowMoreMenu
-          label={t`Actions for ${name}`}
-          actions={inboxMenuActions(tab, facts)}
-          onAction={onAction}
-          snooze={snooze}
-          unfollow={unfollow}
-        />
-      </div>
+      <RowMoreMenu
+        label={t`Actions for ${name}`}
+        actions={inboxMenuActions(tab, facts)}
+        onAction={onAction}
+        snooze={snooze}
+        unfollow={unfollow}
+      />
     </div>
   );
 }
 
-export function InboxRow({
-  group,
-  tab,
-  onOpen,
-  onAction,
-  onPickDate,
-  onSnoozed,
-  onUnfollow,
-}: {
+export function groupFacts(group: NotificationGroup): InboxRowFacts {
+  return {
+    unread: group.unread_count > 0,
+    isTask: group.subject_type === "task" && group.task !== null,
+    hasNotifications: true,
+  };
+}
+
+export type InboxRowProps = {
   group: NotificationGroup;
   tab: InboxTab;
+  inReader?: boolean;
   onOpen: () => void;
   onAction: (action: InboxRowAction, group: NotificationGroup) => void;
   onPickDate: (taskId: string) => void;
   onSnoozed?: () => void;
   onUnfollow: (taskId: string, withSubtasks: boolean) => void;
-}) {
+};
+
+export function InboxRow({
+  group,
+  tab,
+  inReader = false,
+  onOpen,
+  onAction,
+  onPickDate,
+  onSnoozed,
+  onUnfollow,
+}: InboxRowProps) {
+  const { t } = useLingui();
   const latest = group.latest;
-  const Icon = group.task ? taskStatusIcons[group.task.status] : notificationIcons[latest.kind];
+  const summary = useSummary();
   const subjectTitle = useSubjectTitle(group);
   const unavailable = useUnavailableSubject(group);
   const target = rowTarget(group);
   const name = subjectTitle ?? unavailable;
-  const facts: InboxRowFacts = {
-    unread: group.unread_count > 0,
-    isTask: group.subject_type === "task" && group.task !== null,
-    hasNotifications: true,
-  };
+  const facts = groupFacts(group);
   const returned = group.returned_from_snooze_at !== null;
   const updates = group.snoozed_updates ?? 0;
-  const secondLine = returned ? (
-    <span data-slot="snooze-ended">
-      <Plural value={updates} one="Snooze ended · # update" other="Snooze ended · # updates" />
-    </span>
-  ) : (
-    <LatestSummary
-      latest={latest}
-      others={group.total_count - 1}
-      showDigest={subjectTitle !== null}
-    />
-  );
   return (
     <RowFrame
       subjectId={group.subject_id}
@@ -379,17 +363,37 @@ export function InboxRow({
       facts={facts}
       name={name}
       target={target && subjectTitle ? target : null}
+      inReader={inReader}
       content={
-        <RowContent
-          Icon={Icon}
-          taskKey={group.task?.key ?? null}
-          name={name}
-          named={subjectTitle !== null}
+        <ListRowLines
+          lead={<RowLead actor={latest.actor} icon={notificationIcons[latest.kind]} />}
+          title={
+            subjectTitle ?? <span className="text-muted-foreground italic">{unavailable}</span>
+          }
+          time={<PersonTime at={inboxRowTime(tab, group)} />}
           unread={facts.unread}
-          secondLine={secondLine}
+          snippet={
+            <Snippet taskKey={group.task?.key ?? null} actor={latest.actor}>
+              {returned ? (
+                <span data-slot="snooze-ended">{t`Snooze ended`}</span>
+              ) : latest.digest ? (
+                <DigestCounts digest={latest.digest} />
+              ) : (
+                summary(latest)
+              )}
+            </Snippet>
+          }
+          state={
+            returned ? (
+              updates > 0 ? (
+                <Plural value={updates} one="# update" other="# updates" />
+              ) : null
+            ) : group.total_count > 1 ? (
+              <MoreCount count={group.total_count - 1} />
+            ) : null
+          }
         />
       }
-      time={<RelativeTime timestamp={inboxRowTime(tab, group)} />}
       onOpen={onOpen}
       onAction={(action) => onAction(action, group)}
       snooze={facts.isTask ? { taskId: group.subject_id, onPickDate, onSnoozed } : null}
@@ -419,28 +423,14 @@ export function SnoozedInboxRow({
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const format = useFormat();
+  const summary = useSummary();
   const latest = snooze.latest;
   const facts: InboxRowFacts = {
     unread: snooze.unread_count > 0,
     isTask: true,
     hasNotifications: latest !== null,
   };
-  const when = format.dateTime(snooze.until);
-  const returnTime = (
-    <time dateTime={snooze.until} className="font-numeric whitespace-nowrap tabular-nums">
-      {t`Returns ${when}`}
-    </time>
-  );
-  const secondLine = (
-    <>
-      {latest ? (
-        <LatestSummary latest={latest} others={snooze.total_count - 1} showDigest={false} />
-      ) : (
-        <span>{i18n._(notificationLabels.snooze_reminder)}</span>
-      )}
-      <span className="w-full md:hidden">{returnTime}</span>
-    </>
-  );
+  const when = format.moment(snooze.until);
   return (
     <RowFrame
       subjectId={snooze.task_id}
@@ -449,16 +439,27 @@ export function SnoozedInboxRow({
       name={snooze.task.title}
       target={{ kind: "task", taskId: snooze.task_id, commentId: latest?.comment_id ?? null }}
       content={
-        <RowContent
-          Icon={taskStatusIcons[snooze.task.status]}
-          taskKey={snooze.task.key}
-          name={snooze.task.title}
-          named
-          unread={facts.unread}
-          secondLine={secondLine}
+        <ListRowLines
+          lead={
+            <RowLead
+              actor={latest?.actor ?? null}
+              icon={latest ? notificationIcons[latest.kind] : AlarmClockIcon}
+            />
+          }
+          title={snooze.task.title}
+          {...(facts.unread ? { unread: true } : {})}
+          snippet={
+            <Snippet taskKey={snooze.task.key} actor={latest?.actor ?? null}>
+              {latest ? summary(latest) : i18n._(notificationLabels.snooze_reminder)}
+            </Snippet>
+          }
+          state={
+            <time dateTime={snooze.until} className="text-foreground">
+              {t`Returns ${when}`}
+            </time>
+          }
         />
       }
-      time={<span className="max-md:hidden">{returnTime}</span>}
       onOpen={() => undefined}
       onAction={(action) => onAction(action, snooze)}
       snooze={{ taskId: snooze.task_id, onPickDate }}

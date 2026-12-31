@@ -572,8 +572,16 @@ func (Unimplemented) DecideReview(context.Context, gen.DecideReviewRequestObject
 	return nil, notImplemented("DecideReview")
 }
 
+func (Unimplemented) UndoReviewDecision(context.Context, gen.UndoReviewDecisionRequestObject) (gen.UndoReviewDecisionResponseObject, error) {
+	return nil, notImplemented("UndoReviewDecision")
+}
+
 func (Unimplemented) UpdateReviewNotes(context.Context, gen.UpdateReviewNotesRequestObject) (gen.UpdateReviewNotesResponseObject, error) {
 	return nil, notImplemented("UpdateReviewNotes")
+}
+
+func (Unimplemented) Search(context.Context, gen.SearchRequestObject) (gen.SearchResponseObject, error) {
+	return nil, notImplemented("Search")
 }
 
 func (Unimplemented) ListShareTargets(context.Context, gen.ListShareTargetsRequestObject) (gen.ListShareTargetsResponseObject, error) {

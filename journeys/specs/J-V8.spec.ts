@@ -1,4 +1,4 @@
-import { missionSection, openMyDivision } from "../lib/division";
+import { goalRow, openDivisionTab, openMission, openMyDivision, toast } from "../lib/division";
 import { expect, test } from "../lib/journey";
 import { goalMap, mapNode, pressMapControl } from "../lib/new-work";
 
@@ -10,15 +10,13 @@ test("J-V8 Membaca peta tujuan divisi dan menambah objective dari peta", async (
   await j.login("supervisor");
   const main = page.getByRole("main");
   const year = String(new Date().getFullYear());
-  const objectives = main.getByRole("region", { name: `Objectives ${year}` });
-  const view = objectives.getByRole("group", { name: "View" });
   const name = `${j.uid("objective peta")} ${j.project}`;
 
-  await j.step(1, "Divisi saya › Objectives: pilih Map", async () => {
+  await j.step(1, "My division › tab Map", async () => {
     await openMyDivision(j);
     await expect(main.getByRole("heading", { level: 1, name: "Operations" })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${year}`));
-    await view.getByRole("link", { name: "Map" }).click();
+    await openDivisionTab(page, "Map");
     await expect(page).toHaveURL(/[?&]view=map\b/);
     await expect(goalMap(page)).toBeVisible();
     await expect(mapNode(page, "Vision")).toBeVisible();
@@ -56,24 +54,23 @@ test("J-V8 Membaca peta tujuan divisi dan menambah objective dari peta", async (
     await dialog.getByRole("textbox", { name: /^Objective name/ }).fill(name);
     await dialog.getByRole("button", { name: "Add objective" }).click();
     await expect(dialog).toBeHidden();
-    await expect(main.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(main.getByRole("definition").filter({ hasText: /^3 · Layanan andal/ })).toBeVisible();
+    await expect(toast(page, "Objective added")).toBeVisible();
+    await expect(page).toHaveURL(/[?&]view=map\b/);
+    await expect(mapNode(page, name)).toHaveCount(1);
   });
 
-  await j.step(4, "Breadcrumb Operations › List: objective baru di bagian Mission 3", async () => {
-    await main.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Operations" }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Operations" })).toBeVisible();
-    await view.getByRole("link", { name: "List" }).click();
+  await j.step(4, "Tab Objectives: objective baru ada di daftar dan di Mission 3", async () => {
+    await openDivisionTab(page, "Objectives");
     await expect(page).not.toHaveURL(/[?&]view=map\b/);
-    const group = missionSection(page, "Layanan andal");
-    await expect(group.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(goalRow(page, name)).toBeVisible();
+    const mission = await openMission(page, "Layanan andal");
+    await expect(mission.getByRole("link", { name, exact: true })).toBeVisible();
   });
 
-  await j.step(5, "Muat ulang: objective tetap di List dan tampil di Map di bawah Mission 3", async () => {
+  await j.step(5, "Muat ulang: objective tetap di daftar dan tampil di Map di bawah Mission 3", async () => {
     await j.reload();
-    const group = missionSection(page, "Layanan andal");
-    await expect(group.getByRole("link", { name, exact: true })).toBeVisible();
-    await view.getByRole("link", { name: "Map" }).click();
+    await expect(goalRow(page, name)).toBeVisible();
+    await openDivisionTab(page, "Map");
     await expect(mapNode(page, name)).toHaveCount(1);
     await expect(mapNode(page, name).getByRole("button", { name, exact: true })).toBeAttached();
   });

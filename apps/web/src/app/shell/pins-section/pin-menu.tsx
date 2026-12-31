@@ -30,27 +30,33 @@ function usePinnable(target: PinTarget): boolean {
   });
 }
 
-export function usePinDetailAction(target: PinTarget): DetailAction | null {
+function usePinLabel(itemType: PinItemType, pinned: boolean): string {
   const { t } = useLingui();
+  if (itemType === "task") return pinned ? t`Unpin task` : t`Pin task`;
+  return pinned ? t`Unpin project` : t`Pin project`;
+}
+
+export function usePinDetailAction(target: PinTarget): DetailAction | null {
   const pinnable = usePinnable(target);
   const toggle = usePinToggle(target.itemType, target.itemId);
+  const label = usePinLabel(target.itemType, toggle.pinned);
   if (!pinnable || !toggle.ready) return null;
   return {
     id: "pin",
-    label: toggle.pinned ? t`Unpin` : t`Pin`,
+    label,
     icon: toggle.pinned ? PinOffIcon : PinIcon,
     onSelect: () => void toggle.toggle(),
   };
 }
 
 function PinMenuItem({ itemType, itemId }: Pick<PinTarget, "itemType" | "itemId">) {
-  const { t } = useLingui();
   const toggle = usePinToggle(itemType, itemId);
+  const label = usePinLabel(itemType, toggle.pinned);
   if (!toggle.ready) return null;
   return (
     <ContextMenuItem onClick={() => void toggle.toggle()}>
       {toggle.pinned ? <PinOffIcon aria-hidden="true" /> : <PinIcon aria-hidden="true" />}
-      {toggle.pinned ? t`Unpin` : t`Pin`}
+      {label}
     </ContextMenuItem>
   );
 }

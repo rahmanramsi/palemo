@@ -1,6 +1,9 @@
 # 0048. Papan task bebas dan review yang tidak menahan pekerjaan
 
-Status: Diterima, diganti sebagian oleh [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md), [0059](0059-anggota-divisi-boleh-mengubah-task.md), dan [0062](0062-perlu-review-hanya-di-task.md)
+Status: Diterima, diganti sebagian oleh [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md), [0059](0059-anggota-divisi-boleh-mengubah-task.md), [0062](0062-perlu-review-hanya-di-task.md), dan [0081](0081-bilah-samping-daftar-dan-pembaca.md)
+
+Bagian yang diganti 0081: keputusan review bisa diurungkan oleh pemutusnya dalam 60 detik, dan menyeret kartu ke
+Selesai oleh reviewer langsung menyetujui.
 
 Keputusan ini mengganti bagian ketat [0037](0037-review-opsional-dan-urutan-papan-task.md): tabel
 transisi status, larangan `done` untuk task yang wajib review, kartu yang terkunci di `review`,

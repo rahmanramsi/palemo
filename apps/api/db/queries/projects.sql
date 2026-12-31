@@ -1019,3 +1019,11 @@ LEFT JOIN users sb ON sb.tenant_id = p.tenant_id AND sb.id = p.status_changed_by
 LEFT JOIN users cb ON cb.tenant_id = p.tenant_id AND cb.id = p.created_by
 WHERE p.tenant_id = @tenant_id
   AND p.id = ANY(@ids::uuid[]);
+
+-- name: ProjectTaskCounts :many
+SELECT t.project_id::uuid AS project_id,
+       count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::integer AS done,
+       count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id))::integer AS total
+FROM tasks t
+WHERE t.tenant_id = @tenant_id AND t.project_id = ANY(@project_ids::uuid[]) AND t.deleted_at IS NULL
+GROUP BY t.project_id;

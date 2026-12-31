@@ -91,7 +91,49 @@ export function slugify(s: string, max = 48): string {
 }
 
 export async function expectDrawerInPlace(drawer: Locator): Promise<void> {
-  await expect.poll(async () => (await drawer.boundingBox())?.x, "laci navigasi selesai bergeser").toBe(0);
+  await expect.poll(async () => (await drawer.boundingBox())?.x, "navigasi ponsel selesai bergeser").toBe(0);
+}
+
+const PHONE_BELOW_WIDTH = 768;
+
+export function isPhone(page: Page): boolean {
+  return (page.viewportSize()?.width ?? PHONE_BELOW_WIDTH) < PHONE_BELOW_WIDTH;
+}
+
+const SIDEBAR = /^(Sidebar|Bilah samping)$/;
+const SUBMENU_TOGGLE = /^(Expand|Buka) (Tasks|Tugas|Organization|Organisasi)$/;
+const PROJECT_GROUP_LINK = /^(Projects|Proyek|Create project|Buat proyek)$/;
+
+export function navDrawer(page: Page): Locator {
+  return page.getByRole("dialog", { name: SIDEBAR });
+}
+
+export async function openNavDrawer(page: Page): Promise<Locator> {
+  const drawer = navDrawer(page);
+  if (await drawer.isVisible().catch(() => false)) return drawer;
+  await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)(,|$)/ }).first().click();
+  await expect(drawer).toBeVisible();
+  await expectDrawerInPlace(drawer);
+  return drawer;
+}
+
+export async function shellRootOf(page: Page): Promise<Locator> {
+  return isPhone(page) ? openNavDrawer(page) : page.getByRole("complementary", { name: SIDEBAR });
+}
+
+export async function clickShellLink(page: Page, name: RegExp): Promise<void> {
+  const root = await shellRootOf(page);
+  const nav = root.getByRole("navigation", { name: /^(Main|Utama)$/ });
+  await expect(nav).toBeVisible();
+  const listed = nav.getByRole("link", { name });
+  const projectHeading = root.getByRole("link", { name: PROJECT_GROUP_LINK }).and(root.getByRole("link", { name }));
+  if (!(await listed.count()) && (await projectHeading.count())) {
+    await projectHeading.first().click();
+    return;
+  }
+  const closed = nav.getByRole("button", { name: SUBMENU_TOGGLE });
+  while (!(await listed.count()) && (await closed.count())) await closed.first().click();
+  await listed.first().click();
 }
 
 function parseTitle(testInfo: TestInfo): { id: string; rest: string } {
@@ -198,36 +240,7 @@ export const test = base.extend<{ j: Journey }>({
       await page.waitForTimeout(ms);
     };
 
-    const sidebar = () => page.getByRole("complementary", { name: /^(Sidebar|Bilah samping)$/ });
-    const drawer = () => page.getByRole("dialog", { name: /^(Navigation|Navigasi)$/ });
-    const HUBS = [/^(Tasks|Tugas)$/, /^(Organization|Organisasi)$/];
-
-    const openDrawer = async () => {
-      if (await drawer().isVisible().catch(() => false)) return drawer();
-      await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)(,|$)/ }).first().click();
-      await expect(drawer()).toBeVisible();
-      await expectDrawerInPlace(drawer());
-      return drawer();
-    };
-
-    const shellRoot = async () => (isMobile ? openDrawer() : sidebar());
-
-    const clickShellLink = async (name: RegExp) => {
-      let root = await shellRoot();
-      let link = root.getByRole("navigation").getByRole("link", { name });
-      if (!(await link.count())) {
-        for (const hub of HUBS) {
-          const hubLink = root.getByRole("navigation", { name: /^(Main|Utama)$/ }).getByRole("link", { name: hub });
-          if (!(await hubLink.count())) continue;
-          await hubLink.first().click();
-          await settle();
-          root = await shellRoot();
-          link = root.getByRole("navigation").getByRole("link", { name });
-          if (await link.count()) break;
-        }
-      }
-      await link.first().click();
-    };
+    const drawer = () => navDrawer(page);
 
     const j: Journey = {
       id,
@@ -271,7 +284,7 @@ export const test = base.extend<{ j: Journey }>({
       step: (n, text, fn) => runStep(n, `langkah ${n}`, text, fn),
       async nav(label) {
         const before = page.url();
-        await clickShellLink(anchored(label));
+        await clickShellLink(page, anchored(label));
         await settle();
         if (isMobile && page.url() === before && (await drawer().isVisible().catch(() => false))) {
           await page.keyboard.press("Escape");
@@ -280,7 +293,7 @@ export const test = base.extend<{ j: Journey }>({
       },
       async account(item) {
         const opt = typeof item === "string" ? { name: item, exact: true } : { name: item };
-        const root = await shellRoot();
+        const root = await shellRootOf(page);
         await root.getByRole("button", { name: /(account menu for|menu akun) / }).click();
         await page.getByRole("menuitem", opt).click();
         await settle();
@@ -388,7 +401,15 @@ export function either(a: Locator, b: Locator): Locator {
 }
 
 export async function openActivity(page: Page): Promise<Locator> {
-  await page.getByRole("main").getByRole("button", { name: /^(Activity|Aktivitas)$/ }).first().click();
+  const main = page.getByRole("main");
+  const button = main.getByRole("button", { name: /^(Activity|Aktivitas)$/ }).first();
+  const more = main.getByRole("button", { name: /^(More|Lainnya)$/ }).first();
+  await expect(button.or(more).first()).toBeVisible();
+  if (await button.isVisible()) await button.click();
+  else {
+    await more.click();
+    await page.getByRole("menuitem", { name: /^(Activity|Open activity|Aktivitas|Buka aktivitas)$/ }).click();
+  }
   const sheet = page.getByRole("dialog", { name: /^(Activity|Aktivitas)$/ });
   await expect(sheet).toBeVisible();
   return sheet;

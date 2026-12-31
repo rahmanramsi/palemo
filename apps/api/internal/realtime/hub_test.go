@@ -64,6 +64,24 @@ func TestHubRoutesSignalsByTenantDivisionAndRecipient(t *testing.T) {
 	}
 }
 
+func TestHubResyncsOnlyTheUserWhoLostAccess(t *testing.T) {
+	hub := realtime.NewHub()
+	tenant, div := uuid.NewV7(), uuid.NewV7()
+	removed, _ := hub.Register(staff(tenant, div), uuid.NewV7())
+	colleague, _ := hub.Register(staff(tenant, div), uuid.NewV7())
+	hub.Dispatch(realtime.Signal{Kind: "access", TenantID: tenant, UserID: removed.UserID})
+	if evs := drain(removed); len(evs) != 1 || evs[0].Name != realtime.EventResync || evs[0].Data != "{}" {
+		t.Fatalf("removed member got %+v", evs)
+	}
+	if evs := drain(colleague); len(evs) != 0 {
+		t.Fatalf("colleague got %+v", evs)
+	}
+	hub.Dispatch(realtime.Signal{Kind: "access", TenantID: uuid.NewV7(), UserID: removed.UserID})
+	if evs := drain(removed); len(evs) != 0 {
+		t.Fatalf("access signal of another tenant delivered: %+v", evs)
+	}
+}
+
 func TestHubBackpressureMarksResyncInsteadOfBlocking(t *testing.T) {
 	hub := realtime.NewHub()
 	tenant, div := uuid.NewV7(), uuid.NewV7()

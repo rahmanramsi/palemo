@@ -1,21 +1,19 @@
 import { expect, type Locator } from "@playwright/test";
 
 export async function openDetailInfo(scope: Locator): Promise<void> {
-  const properties = scope.getByRole("heading", { level: 2, name: "Properties", exact: true });
-  const toggle = scope.getByRole("button", { name: "Info", exact: true });
-  await expect(properties.or(toggle).first()).toBeVisible();
-  if (await properties.isVisible()) return;
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const more = scope.getByRole("button", { name: "Show details", exact: true });
+  const details = scope.getByRole("region", { name: "Details", exact: true }).last();
+  await expect(details.or(more).first()).toBeVisible();
+  if (await more.isVisible()) await more.click();
 }
 
 export function taskComments(scope: Locator): Locator {
-  return scope.getByRole("region", { name: "Comments", exact: true });
+  return scope.getByRole("region", { name: "Conversation", exact: true });
 }
 
 export async function openTaskActivity(scope: Locator): Promise<Locator> {
   await scope.getByRole("button", { name: "More", exact: true }).first().click();
-  await scope.page().getByRole("menuitem", { name: "Activity", exact: true }).click();
+  await scope.page().getByRole("menuitem", { name: "Open activity", exact: true }).click();
   const sheet = scope.page().getByRole("dialog", { name: "Activity", exact: true });
   await expect(sheet).toBeVisible();
   return sheet;

@@ -1,12 +1,14 @@
+import { pageScroller } from "@/app/shell/page-scroller";
 import { edgeScrollDelta } from "@/features/tasks/board/board-model";
 
 export function fillHeight(element: HTMLElement | null) {
   if (!element) return;
-  const main = element.closest("main");
+  const main = pageScroller();
   const padded = element.closest("[data-slot=page-body]") ?? main;
   const update = () => {
-    const top = element.getBoundingClientRect().top + window.scrollY;
-    const below = padded ? parseFloat(getComputedStyle(padded).paddingBottom) || 0 : 0;
+    const top =
+      element.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+    const below = parseFloat(getComputedStyle(padded).paddingBottom) || 0;
     element.style.setProperty("--board-top", `${Math.round(top)}px`);
     element.style.setProperty("--board-below", `${Math.round(below)}px`);
   };
@@ -20,7 +22,7 @@ export function fillHeight(element: HTMLElement | null) {
     )
       observer.observe(sibling);
   }
-  if (padded) observer.observe(padded);
+  observer.observe(padded);
   window.addEventListener("resize", update);
   return () => {
     observer.disconnect();
@@ -28,18 +30,8 @@ export function fillHeight(element: HTMLElement | null) {
   };
 }
 
-export function edgeScroll(
-  element: HTMLElement,
-  axis: "x" | "y",
-  clientX: number,
-  clientY: number,
-) {
+export function edgeScroll(element: HTMLElement, axis: "x" | "y", position: number) {
   const box = element.getBoundingClientRect();
-  const delta =
-    axis === "y"
-      ? edgeScrollDelta(clientY, box.top, box.bottom)
-      : edgeScrollDelta(clientX, box.left, box.right);
-  if (delta === 0) return;
-  if (axis === "y") element.scrollTop += delta;
-  else element.scrollLeft += delta;
+  if (axis === "y") element.scrollTop += edgeScrollDelta(position, box.top, box.bottom);
+  else element.scrollLeft += edgeScrollDelta(position, box.left, box.right);
 }

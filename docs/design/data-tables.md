@@ -20,12 +20,13 @@ pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
   Cursor yang ditolak API (`400 invalid_cursor`) juga mengembalikan ke halaman pertama.
 - Pencarian teks memakai debounce 300 ms (rentang yang diizinkan `specs/05-security-performance-standards.md`: 200–350 ms) dan mengganti entri riwayat (bukan menambah). Request lama
   dibatalkan (`signal`).
-- Kotak pencarian dan satu tombol **Filter** tampil di semua lebar layar (`ListToolbar`). Tombol itu membuka
-  semua pilihan, dan filter aktif tampil sebagai chip yang bisa dihapus.
-- Semua tombol **Filter** menampilkan jumlah filter aktif seperti `TaskFilterButton`: `Badge` secondary
-  dengan angka tabular di samping label, dan nama aksesibel yang menyebut jumlahnya.
-- Di Divisi › Objective, filter **Misi** dan **Terlambat** ada di satu tombol **Filter** (`FilterButton`) di
-  semua lebar layar, dan pilihan **Tahun** ada di bar atas divisi.
+- Filter punya dua bentuk:
+  - **Sedikit pilihan**: tampil langsung di atas daftar. Project memakai baris yang membungkus. Pengguna dan
+    Log audit memakai `FilterBar`, yang menjadi satu tombol **Filter** di bawah 1024 px.
+  - **Banyak pilihan** (Tugas, KPI divisi): satu tombol **Filter** di semua lebar layar.
+- Tombol **Filter** menampilkan jumlah filter aktif dengan angka tabular, dan nama aksesibelnya menyebut
+  jumlah itu. Panelnya punya **Hapus filter**. Filter aktif tidak diulang sebagai chip, kecuali di
+  Pengetahuan.
 - Semua tombol **Filter** memakai satu ikon, `SlidersHorizontalIcon`.
 - Pilihan di dalam tombol **Filter** punya label terlihat. Pemilih **Tahun** di bar halaman tanpa label
   terlihat (`aria-label="Tahun"`), di Kinerja sama dengan di layar divisi.
@@ -40,9 +41,9 @@ pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
   - tanpa nomor halaman dan tanpa "Halaman X dari Y", kecuali endpoint menyediakan `total`.
 - Pagination disembunyikan bila kedua cursor null.
 - **Muat lagi** (`LoadMoreButton` + `useInfiniteQuery`) hanya dipakai untuk feed, bukan tabel:
-  KPI di KPI saya, objective divisi, task KPI, aktivitas, dan log waktu. Cursor
-  terakhir tidak masuk URL, jadi refresh kembali ke awal. Feed tidak memakai scroll tak berujung
-  otomatis.
+  objective divisi, task KPI, aktivitas, dan log waktu. Cursor
+  terakhir tidak masuk URL, jadi refresh kembali ke awal. Papan, daftar
+  task, dan `ListReader` memuat lanjutannya sendiri saat digulir, dan menampilkan **Coba lagi** bila gagal.
 - Virtualisasi tidak diperlukan, karena satu halaman paling banyak 100 baris dari API dan 50 di UI.
   Pertimbangkan virtualisasi hanya bila daftar terlihat patah saat diuji dengan volume realistis.
   — P
@@ -58,7 +59,7 @@ pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
 | Aksi baris: satu `DropdownMenu` di kolom terakhir (`aria-label="Aksi untuk NAMA"`), di luar tautan. Bila aksinya hanya 1–2, boleh berupa tombol langsung. Pemicu ⋯ di header bernama "Lainnya", di baris "Aksi untuk ‹nama›". Dalam satu menu, semua item berikon atau tidak satu pun. | [NN/g data tables](https://www.nngroup.com/articles/data-tables/) | V |
 | Seleksi massal hanya bila ada aksi massal. Saat ini tidak ada; review diputuskan satu per satu. | NN/g data tables | V |
 | Header sticky (`sticky top-0` di dalam kontainer scroll). Kolom pertama sticky bila tabel scroll horizontal (`stickyFirstColumn`). Area yang scroll horizontal bisa difokus (WCAG 2.1.1). `scroll-padding` agar fokus tidak tertutup (WCAG 2.4.11). | NN/g mobile tables, NN/g data tables | V |
-| Angka rata kanan, Manrope `tabular-nums`. Teks rata kiri. Tanggal sesuai locale. | Lihat [Font dan angka](foundations.md#font-dan-angka). | P |
+| Angka rata kanan, `tabular-nums`. Teks rata kiri. Tanggal sesuai locale. | Lihat [Font dan angka](foundations.md#font-dan-angka). | P |
 | Kolom dengan `width` tetap, sehingga baris yang datang tidak menggeser layout. | Lihat [Layout shift](foundations.md#layout-shift). | P |
 
 `NAMA` adalah nama record di baris itu.
@@ -98,11 +99,11 @@ pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
 
 | Layar | Kolom desktop (urutan prioritas untuk ponsel) | Filter di URL | Ponsel |
 |---|---|---|---|
-| KPI saya | Tanpa `DataTable`: KPI dan objective, target, terakhir, isian, catatan dan bukti | `year` | Tetap tabel; di bawah `lg` target dan terakhir berada di kiri isian (lihat [KPI saya](screen-patterns.md#kpi-saya)) |
-| Antrean review | Task (judul membuka Detail task), KPI atau Project, PIC utama, lama menunggu | `status` | Kartu: task, PIC utama, lama menunggu |
+| KPI saya, Pengetahuan, Notifikasi | Tanpa `DataTable`: [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca) | `year`; `q`, `kind`, `status`, `comments`, `source`; `tab`, `filter` | Daftar, lalu isi item di layar yang sama |
+| Antrean review | Task (judul membuka Detail task), KPI atau project, PIC utama, **Menunggu** | `status` | Kartu: task, PIC utama, **Menunggu** |
 | Project | Nama (tautan, dengan **Terlambat** di sampingnya), PIC, status, progres (bar dan jumlah selesai; kolom tidak ada saat filter status Selesai atau Dibatalkan), tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, **Terlambat** atau status, progres, tanggal selesai |
-| Objective (di divisi) | Satu tabel per misi, tanpa `DataTable`: objective (tautan, dengan **Terlambat** di sampingnya) dengan panah untuk membuka KPI-nya sebagai baris, capaian, aksi | `year`, `mission`, `risk`, `view` | Tetap tabel; capaian turun ke bawah nama |
+| Objective (di misi terpilih) | Tabel per misi, tanpa `DataTable`: objective (tautan, dengan **Terlambat** di sampingnya) dengan panah untuk membuka KPI-nya sebagai baris, capaian, aksi | `year`, `mission`, `risk`, `view` | Tetap tabel; capaian turun ke bawah nama |
 | KPI (di objective dan divisi) | KPI (dengan **Terlambat** di sampingnya), target, realisasi, capaian %, bobot %, penanggung jawab, sumber | `year`, `risk`, `view` | Kartu: nama dan **Terlambat**, realisasi dan target, capaian. Bobot hanya di editor bobot. |
 | User | Nama, email (`truncate`), role, divisi, status (terlihat bila bukan Aktif), aksi | `role`, `division_id`, `q` | Kartu: nama, role, divisi |
 | Log audit | Waktu (absolut, sampai detik), aktor, aksi, entitas, request ID (monospace, tombol salin) | `entity_type`, `entity_id`, `actor_id`, `from`, `to` | Kartu. Detail sebelum dan sesudah di `Sheet` (desktop) atau route (ponsel). Rentang tanggal wajib dibatasi. |
-| Kinerja | Divisi, nilai akhir, bar, capaian KPI, proyek, perlu perhatian | `year`, `division` | Kartu, nilai akhir tertinggi di atas |
+| Kinerja | Divisi, nilai akhir, bar, capaian KPI, proyek, terlambat | `year`, `division` | Kartu, nilai akhir tertinggi di atas |

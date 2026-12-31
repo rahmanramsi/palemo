@@ -1,16 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
+import { CircleCheckIcon, CircleXIcon, ClipboardCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useSession } from "@/app/session";
 import { TaskCommentsSection } from "@/features/collaboration";
-import {
-  TaskDecisionSection,
-  TaskReviewPanel,
-  TaskRevisionNotice,
-  useCanDecideTask,
-} from "@/features/reviews";
+import { TaskDecisionSection, TaskRevisionNotice, useCanDecideTask } from "@/features/reviews";
+import { closingDecision } from "@/features/reviews/decision-model";
 import { useStartWorkWithTimer } from "@/features/tasks/components/task-actions";
+import { EventBanner } from "@/features/tasks/components/event-banner";
 import { TaskDetailsSection } from "@/features/tasks/components/task-details-section";
 import { TaskProperties } from "@/features/tasks/detail/task-properties";
 import { taskFieldAccess } from "@/features/tasks/edit-model";
@@ -22,7 +20,7 @@ import { TaskTimerControl, timeTrackingShown } from "@/features/time-tracking";
 import { canStartTimer } from "@/features/time-tracking/lib/trackable";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { DetailSection } from "@/shared/detail/detail-section";
-import { useFormat } from "@/shared/lib/format";
+import { PersonTime } from "@/shared/display/person-time";
 import { cn } from "@/shared/lib/utils";
 
 function useShowsTaskTime(task: TaskDetail): boolean {
@@ -45,27 +43,37 @@ function TaskBanner({ task }: { task: TaskDetail }) {
 
 function TaskStateBanner({ task, lockText }: { task: TaskDetail; lockText: string | null }) {
   const { t } = useLingui();
-  const format = useFormat();
   const lockLine = lockText ? <DetailBanner>{lockText}</DetailBanner> : null;
   const deciding = useCanDecideTask(task);
   if (task.revision_requested) return <TaskRevisionNotice task={task} />;
   const latest = task.reviews[0];
   if (task.status === "review" && latest?.status === "pending") {
     if (deciding) return null;
-    const when = format.dateTime(latest.submitted_at);
-    const who = latest.submitted_by.name;
-    return <DetailBanner>{t`Submitted ${when} by ${who}`}</DetailBanner>;
+    const no = latest.submission_no;
+    return (
+      <EventBanner
+        icon={ClipboardCheckIcon}
+        title={t`Submission #${no}`}
+        name={latest.submitted_by.name}
+        at={latest.submitted_at}
+      />
+    );
   }
   if (!isClosedStatus(task.status)) return lockLine;
-  const decided = task.reviews.find((r) => r.decided_at && r.decided_by);
+  const decided = closingDecision(task);
   const at = decided?.decided_at ?? task.completed_at;
-  const when = at ? format.dateTime(at) : null;
-  const who = decided?.decided_by?.name;
-  if (!when) return lockLine;
-  if (task.status === "rejected") {
-    return <DetailBanner>{who ? t`Rejected ${when} by ${who}` : t`Rejected ${when}`}</DetailBanner>;
-  }
-  return <DetailBanner>{who ? t`Approved ${when} by ${who}` : t`Done ${when}`}</DetailBanner>;
+  if (!at) return lockLine;
+  const rejected = task.status === "rejected";
+  const doneTitle = decided ? t`Approved` : t`Done`;
+  return (
+    <EventBanner
+      icon={rejected ? CircleXIcon : CircleCheckIcon}
+      title={rejected ? t`Rejected` : doneTitle}
+      name={decided?.decided_by?.name}
+      at={at}
+      note={decided?.decision_notes}
+    />
+  );
 }
 
 function TaskTime({ task }: { task: TaskDetail }) {
@@ -111,7 +119,6 @@ export function TaskDetailMain({
         <TaskDecisionSection task={task} />
         <TaskTime task={task} />
         <TaskSubtasks task={task} />
-        <TaskReviewPanel task={task} />
       </div>
       <hr className="mt-6 mb-8" />
       <TaskCommentsSection task={task} composerSlot={composerSlot} />
@@ -121,41 +128,31 @@ export function TaskDetailMain({
 
 export function TaskInfo({ task, layout }: { task: TaskDetail; layout: "panel" | "compact" }) {
   const { t } = useLingui();
-  const format = useFormat();
-  const lines = [
+  const lines: { label: string; value: ReactNode }[] = [
     { label: t`Division`, value: task.context.division_name },
-    ...(task.created_by_user ? [{ label: t`Created by`, value: task.created_by_user.name }] : []),
     {
       label: t`Created`,
-      value:
-        layout === "panel"
-          ? format.dateTime(task.created_at)
-          : format.timestampDate(task.created_at),
+      value: <PersonTime name={task.created_by_user?.name} at={task.created_at} />,
     },
     ...(layout === "compact" || task.updated_at === task.created_at
       ? []
-      : [{ label: t`Updated`, value: format.dateTime(task.updated_at) }]),
+      : [{ label: t`Updated`, value: <PersonTime at={task.updated_at} /> }]),
   ];
   return (
     <dl
       data-slot="task-info"
       className={cn(
         "min-w-0 text-xs/5 text-muted-foreground",
-        layout === "panel" ? "grid gap-0.5" : "mt-1 flex flex-wrap gap-x-3",
+        layout === "panel" ? "grid gap-2" : "mt-1 grid gap-0.5",
       )}
     >
       {lines.map(({ label, value }) => (
         <div
           key={label}
-          className={cn(
-            "min-w-0",
-            layout === "panel"
-              ? "grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-1"
-              : "flex max-w-full gap-x-1",
-          )}
+          className={cn("min-w-0", layout === "panel" ? "grid" : "flex max-w-full gap-x-1.5")}
         >
-          <dt className="[overflow-wrap:anywhere]">{label}</dt>
-          <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+          <dt className="shrink-0">{label}</dt>
+          <dd className="min-w-0 text-foreground [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>

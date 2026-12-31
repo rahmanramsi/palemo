@@ -130,12 +130,27 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 				}
 			}
 		}
+		open := map[uuid.UUID]int32{}
+		if divisionID != nil && len(ids) > 0 {
+			rows, err := qq.OpenTaskCountsByAssignee(ctx, q.OpenTaskCountsByAssigneeParams{
+				TenantID: p.TenantID, UserIds: ids, DivisionID: *divisionID})
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				open[r.UserID] = r.OpenCount
+			}
+		}
 		out = org.MapPage(page, func(r personRow) org.Person {
 			d := divs[r.ID]
 			if d == nil {
 				d = []uuid.UUID{}
 			}
 			per := org.Person{ID: r.ID, Name: r.DisplayName, TenantRole: r.TenantRole.String, DivisionIDs: d}
+			if divisionID != nil {
+				n := open[r.ID]
+				per.OpenTasks = &n
+			}
 			if teams != nil {
 				per.Teams = teams[r.ID]
 				if per.Teams == nil {

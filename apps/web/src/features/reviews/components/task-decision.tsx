@@ -4,6 +4,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useState,
   useSyncExternalStore,
@@ -20,8 +21,9 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   NotDecidingReasonText,
   ReviewerScopeText,
-  When,
+  SubmissionLine,
 } from "@/features/reviews/components/review-meta";
+import { ReviewNote } from "@/features/reviews/components/review-note";
 import {
   createDecisionBridge,
   TaskDecisionContext,
@@ -39,10 +41,13 @@ import {
   type LostDecision,
 } from "@/features/reviews/decision-model";
 import { isEscalatedScope } from "@/features/reviews/labels";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
+import { PrimaryShortcutKey } from "@/features/tasks/detail/shortcut-key";
 import { useSession } from "@/app/session";
 import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 import { DetailSection } from "@/shared/detail/detail-section";
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { keyAreaOf } from "@/shared/list-reader/dom";
 
 const ReviewDecisionForm = lazyWithRetry(
   () => import("@/features/reviews/components/review-decision-form"),
@@ -106,27 +111,12 @@ export function TaskDecisionSection({ task }: { task: TaskDetail }) {
       </DetailSection>
     ) : null;
   }
-  const no = review.submission_no;
-  const submitter = review.submitted_by.name;
   return (
     <DetailSection id={HEADING_ID} title={t`Decision`}>
       {lostNotice}
-      <div className="grid gap-1 text-sm">
-        <p className="[overflow-wrap:anywhere]">
-          {t`Submitted by ${submitter}`}
-          {no > 1 ? (
-            <span className="font-numeric text-muted-foreground tabular-nums">
-              {" · "}
-              {t`Submission #${no}`}
-            </span>
-          ) : null}
-        </p>
-        <When timestamp={review.submitted_at} />
-      </div>
+      <SubmissionLine review={review} />
       {review.submit_notes ? (
-        <p className="rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere] whitespace-pre-line">
-          {review.submit_notes}
-        </p>
+        <ReviewNote text={review.submit_notes} className="rounded-lg bg-muted p-3" />
       ) : null}
       {isEscalatedScope(review.reviewer_scope) ? (
         <ReviewerScopeText scope={review.reviewer_scope} />
@@ -173,6 +163,7 @@ function LostDecisionNotice({
 }) {
   const { t } = useLingui();
   const notesId = useId();
+  const deleted = useTaskDeleted();
   useEffect(() => {
     const focus = () => document.getElementById(headingId)?.focus();
     focus();
@@ -186,9 +177,11 @@ function LostDecisionNotice({
         <AlertTitle>
           {lost.reason === "decided" ? t`Already decided by someone else` : t`Decision not saved`}
         </AlertTitle>
-        <AlertDescription>
-          <LostReasonText task={task} lost={lost} />
-        </AlertDescription>
+        {deleted ? null : (
+          <AlertDescription>
+            <LostReasonText task={task} lost={lost} />
+          </AlertDescription>
+        )}
       </Alert>
       {lost.notes ? (
         <Field>
@@ -206,6 +199,15 @@ export function TaskDecisionBar({ task }: { task: TaskDetail }) {
   return <DecisionButtons review={decision.review} bridge={decision.bridge} />;
 }
 
+function isApproveKey(event: KeyboardEvent): boolean {
+  return (
+    event.key.toLowerCase() === "e" &&
+    !(event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) &&
+    !(event.repeat || event.isComposing || event.defaultPrevented) &&
+    keyAreaOf(event.target, document.body) !== null
+  );
+}
+
 function DecisionButtons({ review, bridge }: { review: Review; bridge: DecisionBridge }) {
   const { t } = useLingui();
   const state = useSyncExternalStore(bridge.subscribe, bridge.get);
@@ -214,6 +216,16 @@ function DecisionButtons({ review, bridge }: { review: Review; bridge: DecisionB
     if (!inert) state.choose(decision);
   };
   const canApprove = review.permissions?.can_approve === true;
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (inert || !canApprove || !isApproveKey(event)) return;
+    event.preventDefault();
+    state.approveNow();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    document.addEventListener("keydown", listener, true);
+    return () => document.removeEventListener("keydown", listener, true);
+  }, []);
   const button =
     "pointer-coarse:h-11 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2 max-sm:pointer-coarse:px-2";
   const icon = "max-sm:hidden";
@@ -251,6 +263,7 @@ function DecisionButtons({ review, bridge }: { review: Review; bridge: DecisionB
           type="button"
           className={button}
           aria-disabled={inert || undefined}
+          aria-keyshortcuts="E"
           onClick={() => choose("approve")}
         >
           <CheckIcon aria-hidden="true" data-icon="inline-start" className={icon} />
@@ -259,6 +272,7 @@ function DecisionButtons({ review, bridge }: { review: Review; bridge: DecisionB
               Approve<span className="max-sm:sr-only"> task</span>
             </Trans>
           </span>
+          <PrimaryShortcutKey />
         </Button>
       ) : null}
     </div>

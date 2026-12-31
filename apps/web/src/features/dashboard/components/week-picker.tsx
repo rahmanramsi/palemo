@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { isoWeekRange, shiftIsoWeek } from "@/features/dashboard/calendar";
 import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import { useFormat } from "@/shared/lib/format";
+import { cn } from "@/shared/lib/utils";
 
 export function WeekPicker({
   week,
@@ -30,47 +31,50 @@ export function WeekPicker({
           {t`Week`}
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+      <div className="flex flex-wrap items-center gap-1">
         <Button
           type="button"
-          variant="outline"
-          size="icon"
-          className="pointer-coarse:size-11"
-          onClick={() => go(shiftIsoWeek(week, -1))}
+          variant="ghost"
+          className={cn(
+            "max-lg:order-last active:scale-[0.97] pointer-coarse:h-11",
+            week === currentWeek && "invisible",
+          )}
+          onClick={() => {
+            nextRef.current?.focus();
+            onChange(undefined);
+          }}
         >
-          <ChevronLeftIcon aria-hidden="true" />
-          <span className="sr-only">{t`Previous week`}</span>
+          {t`This week`}
         </Button>
-        <p
-          aria-live="polite"
-          className="font-numeric order-first basis-full text-sm tabular-nums sm:order-none sm:min-w-[12.5rem] sm:basis-auto sm:text-center"
-        >
-          {dates}
-        </p>
-        <Button
-          ref={nextRef}
-          type="button"
-          variant="outline"
-          size="icon"
-          className="pointer-coarse:size-11"
-          onClick={() => go(shiftIsoWeek(week, 1))}
-        >
-          <ChevronRightIcon aria-hidden="true" />
-          <span className="sr-only">{t`Next week`}</span>
-        </Button>
-        {week === currentWeek ? null : (
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-1 sm:flex-none sm:basis-auto">
           <Button
             type="button"
-            variant="ghost"
-            className="pointer-coarse:h-11"
-            onClick={() => {
-              nextRef.current?.focus();
-              onChange(undefined);
-            }}
+            variant="outline"
+            size="icon"
+            className="active:scale-[0.97] pointer-coarse:size-11"
+            onClick={() => go(shiftIsoWeek(week, -1))}
           >
-            {t`This week`}
+            <ChevronLeftIcon aria-hidden="true" />
+            <span className="sr-only">{t`Previous week`}</span>
           </Button>
-        )}
+          <p
+            aria-live="polite"
+            className="font-numeric min-w-0 flex-1 text-center text-sm text-balance tabular-nums sm:w-58 sm:flex-none"
+          >
+            {dates}
+          </p>
+          <Button
+            ref={nextRef}
+            type="button"
+            variant="outline"
+            size="icon"
+            className="active:scale-[0.97] pointer-coarse:size-11"
+            onClick={() => go(shiftIsoWeek(week, 1))}
+          >
+            <ChevronRightIcon aria-hidden="true" />
+            <span className="sr-only">{t`Next week`}</span>
+          </Button>
+        </div>
       </div>
     </div>
   );

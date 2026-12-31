@@ -2,6 +2,7 @@ import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 
 import type { AuditEntityType } from "@/api/generated/model/auditEntityType";
+import { endBeforeStart } from "@/shared/forms/date-order";
 import { daysBetween } from "@/shared/lib/org-date";
 
 export const MAX_RANGE_DAYS = 366;
@@ -35,7 +36,7 @@ export function validateAuditFilters(v: AuditFilterValues): AuditFilterIssues {
   const to = ISO_DATE_PATTERN.test(v.to) ? v.to : "";
   if (from && to) {
     const span = daysBetween(from, to) + 1;
-    if (span < 1) issues.to = msg`Enter an end date on or after the start date`;
+    if (span < 1) issues.to = endBeforeStart;
     else if (span > MAX_RANGE_DAYS) issues.to = rangeRule;
   }
   return issues;

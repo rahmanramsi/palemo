@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { definitionOf } from "./facts";
 import { expect } from "./journey";
 
 export type ScoreNumbers = { kpi: number; projects: number; final: number };
@@ -9,18 +10,18 @@ const percentIn = (text: string) => {
   return Number(m[1]);
 };
 
-function scoreTile(page: Page, label: string): Locator {
-  return page.getByRole("main").getByText(label, { exact: true }).first().locator("xpath=../..");
+function scoreFact(page: Page, label: string): Locator {
+  return definitionOf(page.getByRole("main"), label);
 }
 
 export async function readScore(page: Page): Promise<ScoreNumbers> {
-  await expect(scoreTile(page, "Final score")).toContainText("%");
-  const text = async (label: string) => (await scoreTile(page, label).textContent()) ?? "";
-  const points = (await text("Projects")).match(/\+?(\d+(?:\.\d+)?)/);
+  const final = page.getByRole("main").getByText("Final score", { exact: true }).first().locator("xpath=..");
+  await expect(final).toContainText("%");
+  const points = ((await scoreFact(page, "Project points").textContent()) ?? "").match(/\+?(\d+(?:\.\d+)?)/);
   return {
-    kpi: percentIn(await text("KPI")),
+    kpi: percentIn((await scoreFact(page, "KPI achievement").textContent()) ?? ""),
     projects: points ? Number(points[1]) : 0,
-    final: percentIn(await text("Final score")),
+    final: percentIn((await final.textContent()) ?? ""),
   };
 }
 

@@ -72,7 +72,7 @@ function CommentText({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={t`Actions for comment by ${author}`}
+                  aria-label={t`Actions for comment: ${author}`}
                   className="-my-1 pointer-coarse:my-0 pointer-coarse:size-11"
                 />
               }
@@ -92,7 +92,7 @@ function CommentText({
                   }}
                 >
                   <PencilIcon aria-hidden="true" />
-                  {t`Edit`}
+                  {t`Edit comment`}
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem
@@ -103,7 +103,7 @@ function CommentText({
                 }}
               >
                 <Trash2Icon aria-hidden="true" />
-                {t`Delete`}
+                {t`Delete comment`}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -147,8 +147,8 @@ export function CommentThreadCard({
       data-slot="document-comment"
       data-highlighted={shown || undefined}
       tabIndex={-1}
-      aria-label={t`Comment by ${author}`}
-      className="grid gap-2 rounded-lg border p-3 outline-none data-highlighted:border-ring data-highlighted:bg-primary/5"
+      aria-label={t`Comment: ${author}`}
+      className="grid gap-2 rounded-lg border p-3 outline-none data-highlighted:border-ring data-highlighted:bg-selected"
     >
       <CommentText comment={comment} manageable={manageable} form={formFor(comment)} {...handlers}>
         {anchor && attached && onGoToText ? (

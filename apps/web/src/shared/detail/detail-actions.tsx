@@ -8,6 +8,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -20,6 +21,7 @@ interface DetailActionBase {
   label: string;
   icon: LucideIcon;
   destructive?: boolean;
+  last?: boolean;
   disabledReason?: string | undefined;
 }
 
@@ -40,6 +42,9 @@ export function DetailOverflowMenu({
 }) {
   const { t } = useLingui();
   if (actions.length === 0) return null;
+  const isLast = (action: DetailAction) => action.destructive === true || action.last === true;
+  const ordered = [...actions.filter((action) => !isLast(action)), ...actions.filter(isLast)];
+  const firstLast = ordered.findIndex(isLast);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -56,7 +61,7 @@ export function DetailOverflowMenu({
         <MoreHorizontalIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        {actions.map((action) => {
+        {ordered.map((action, index) => {
           const Icon = action.icon;
           if (action.submenu !== undefined) {
             return (
@@ -69,6 +74,8 @@ export function DetailOverflowMenu({
               </DropdownMenuSub>
             );
           }
+          const separator =
+            index === firstLast && index > 0 ? <DropdownMenuSeparator key="separator" /> : null;
           const disabled = action.disabledReason !== undefined;
           const className = cn(
             "items-start",
@@ -84,7 +91,8 @@ export function DetailOverflowMenu({
             </>
           );
           if (action.checked !== undefined) {
-            return (
+            return [
+              separator,
               <DropdownMenuCheckboxItem
                 key={action.id}
                 checked={action.checked}
@@ -93,10 +101,11 @@ export function DetailOverflowMenu({
                 className={className}
               >
                 {content}
-              </DropdownMenuCheckboxItem>
-            );
+              </DropdownMenuCheckboxItem>,
+            ];
           }
-          return (
+          return [
+            separator,
             <DropdownMenuItem
               key={action.id}
               variant={action.destructive && !disabled ? "destructive" : "default"}
@@ -105,8 +114,8 @@ export function DetailOverflowMenu({
               className={className}
             >
               {content}
-            </DropdownMenuItem>
-          );
+            </DropdownMenuItem>,
+          ];
         })}
       </DropdownMenuContent>
     </DropdownMenu>

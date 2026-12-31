@@ -1,7 +1,7 @@
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 
-import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
+import { daysBetween, todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 
 const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat>();
 
@@ -162,6 +162,27 @@ export function formatDayLabel(
   return formatDate(locale, day);
 }
 
+export function formatMoment(
+  locale: string,
+  timestamp: string,
+  timeZone: string,
+  now: Date = new Date(),
+) {
+  const date = parseTimestamp(timestamp);
+  if (!date) return timestamp;
+  const day = timestampDay(timestamp, timeZone);
+  const today = todayInZone(timeZone, now);
+  const time = formatTime(locale, timestamp, timeZone);
+  const daysAgo = daysBetween(day, today);
+  if (daysAgo === 0 || daysAgo === 1) {
+    const word = relativeFormat(locale).format(-daysAgo, "day");
+    return `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)} ${time}`;
+  }
+  const dayText =
+    day.slice(0, 4) === today.slice(0, 4) ? formatShortDate(locale, day) : formatDate(locale, day);
+  return `${dayText} ${time}`;
+}
+
 export function useFormat() {
   const { i18n } = useLingui();
   const locale = i18n.locale;
@@ -178,6 +199,7 @@ export function useFormat() {
     dateRange: (start: string, end: string) => formatDateRange(locale, start, end, i18n._(msg`to`)),
     dateTime: (timestamp: string, options?: DateTimeOptions) =>
       formatDateTime(locale, timestamp, timeZone, options),
+    moment: (timestamp: string, now?: Date) => formatMoment(locale, timestamp, timeZone, now),
     time: (timestamp: string) => formatTime(locale, timestamp, timeZone),
     timestampDate: (timestamp: string) => formatTimestampDate(locale, timestamp, timeZone),
     timestampDay: (timestamp: string) => timestampDay(timestamp, timeZone),

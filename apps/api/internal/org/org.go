@@ -36,6 +36,7 @@ type Person struct {
 	TenantRole  string
 	DivisionIDs []uuid.UUID
 	Teams       []TeamRef
+	OpenTasks   *int32
 }
 
 type TeamRef struct {

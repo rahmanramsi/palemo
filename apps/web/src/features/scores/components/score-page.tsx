@@ -12,13 +12,16 @@ import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
 import { useThisYear, YearSelect } from "@/features/dashboard/components/dashboard-controls";
 import { ProjectResult } from "@/features/dashboard/components/project-result";
+import { RecordKpiLink } from "@/features/dashboard/components/record-kpi-link";
+import { SectionHeading } from "@/features/dashboard/components/section-heading";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import {
   CheckScoreDialog,
   SetScoreDialog,
   UnlockScoreDialog,
 } from "@/features/scores/components/score-dialogs";
-import { ScoreTiles } from "@/features/scores/components/score-tiles";
+import { ClampedText } from "@/shared/display/clamped-text";
+import { ScoreSummary } from "@/features/scores/components/score-summary";
 import { usePersonalScore } from "@/features/scores/queries";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus } from "@/shared/async/skeletons";
@@ -30,9 +33,10 @@ import { useListSearch } from "@/shared/data-table/use-list-search";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
 import { isUnavailableError } from "@/shared/detail/detail-nav";
 import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
-import { KpiLink } from "@/shared/display/kpi-link";
+import { PersonTime } from "@/shared/display/person-time";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
+import { useIsMobile } from "@/shared/overlays/use-media-query";
 
 const routeApi = getRouteApi("/_app/scores/$userId");
 
@@ -45,6 +49,7 @@ export function PersonalScorePage() {
 
 function PersonalScoreContent({ userId }: { userId: string }) {
   const { t } = useLingui();
+  const isMobile = useIsMobile();
   const list = useListSearch();
   const thisYear = useThisYear();
   const year = routeApi.useSearch().year ?? thisYear;
@@ -96,6 +101,32 @@ function PersonalScoreContent({ userId }: { userId: string }) {
           : []),
       ]
     : [];
+  const actionClass = "active:scale-[0.97] pointer-coarse:h-11 max-md:flex-1";
+  const showMenu = isMobile && score?.if_set != null;
+  const decisions =
+    more.length > 0 || score?.if_set ? (
+      <span className={cn("flex items-center gap-2", isMobile && "mt-4")}>
+        {showMenu
+          ? null
+          : more.map((action) => (
+              <Button
+                key={action.id}
+                variant="outline"
+                disabled={busy}
+                className={actionClass}
+                onClick={() => action.onSelect?.()}
+              >
+                {action.label}
+              </Button>
+            ))}
+        {score?.if_set ? (
+          <Button disabled={busy} className={actionClass} onClick={() => setDialog("set")}>
+            {t`Set score`}
+          </Button>
+        ) : null}
+        {showMenu ? <DetailOverflowMenu actions={busy ? [] : more} /> : null}
+      </span>
+    ) : null;
   return (
     <PageFrame
       title={title}
@@ -108,43 +139,13 @@ function PersonalScoreContent({ userId }: { userId: string }) {
         </span>
       }
       controls={
-        score || query.error ? (
-          <YearSelect
-            year={year}
-            onChange={(next) => list.setFilters({ year: next })}
-            className="w-20 shrink-0 sm:w-24"
-          />
-        ) : null
+        <YearSelect
+          year={year}
+          onChange={(next) => list.setFilters({ year: next })}
+          className="w-20 shrink-0 sm:w-24"
+        />
       }
-      actions={
-        <>
-          <span className="hidden items-center gap-2 sm:flex">
-            {more.map((action) => (
-              <Button
-                key={action.id}
-                variant="outline"
-                disabled={busy}
-                className="pointer-coarse:h-11"
-                onClick={() => action.onSelect?.()}
-              >
-                {action.label}
-              </Button>
-            ))}
-          </span>
-          {score?.if_set ? (
-            <Button
-              disabled={busy}
-              className="pointer-coarse:h-11"
-              onClick={() => setDialog("set")}
-            >
-              {t`Set score`}
-            </Button>
-          ) : null}
-          <span className="contents sm:hidden">
-            <DetailOverflowMenu variant="ghost" actions={busy ? [] : more} />
-          </span>
-        </>
-      }
+      actions={isMobile ? null : decisions}
     >
       {query.error && !score ? (
         <ErrorState
@@ -153,13 +154,27 @@ function PersonalScoreContent({ userId }: { userId: string }) {
           onRetry={() => void query.refetch()}
         />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+        <div className="@container/score">
           {score ? null : <LoadingStatus />}
-          <ScoreTiles score={score} busy={busy} />
-          {score ? <Decision score={score} /> : null}
-          {score ? <KpiRows query={query} score={score} /> : null}
-          {score ? <ProjectRows query={query} score={score} /> : null}
-          {score && score.checks.length > 0 ? <Checks score={score} /> : null}
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @4xl/score:grid-cols-[minmax(0,1fr)_20rem] @4xl/score:grid-rows-[auto_1fr] @4xl/score:gap-x-4">
+            <div className="min-w-0 @4xl/score:col-start-2 @4xl/score:pt-10">
+              <ScoreSummary
+                score={score}
+                likelySet={year < thisYear}
+                busy={busy}
+                footer={isMobile ? decisions : null}
+              />
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl/score:col-start-1 @4xl/score:row-span-2 @4xl/score:row-start-1">
+              <KpiRows query={query} score={score} />
+              {score ? <ProjectRows query={query} score={score} /> : null}
+            </div>
+            {score && score.checks.length > 0 ? (
+              <div className="min-w-0 @4xl/score:col-start-2">
+                <Checks score={score} />
+              </div>
+            ) : null}
+          </div>
         </div>
       )}
       {score && !busy && dialog === "set" ? (
@@ -181,43 +196,9 @@ function PersonalScoreContent({ userId }: { userId: string }) {
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="grid min-w-0 content-start gap-3">
-      <h2 id={id} className="font-heading text-lg font-semibold">
-        {title}
-      </h2>
+      <SectionHeading id={id} title={title} />
       {children}
     </section>
-  );
-}
-
-function Decision({ score }: { score: PersonalScore }) {
-  const { t } = useLingui();
-  const format = useFormat();
-  if (!score.set_by) return null;
-  const facts = [
-    {
-      label: t`Set by`,
-      value: score.self_set ? `${score.set_by.name} · ${t`Own score`}` : score.set_by.name,
-    },
-    ...(score.adjustment_reason !== null
-      ? [
-          {
-            label: t`Calculated score`,
-            value:
-              score.calculated_score === null ? "–" : format.percentExact(score.calculated_score),
-          },
-          { label: t`Reason for the adjustment`, value: score.adjustment_reason },
-        ]
-      : []),
-  ];
-  return (
-    <dl className={cn(cardClass, "grid gap-x-8 gap-y-3 px-4 py-3 text-sm sm:grid-cols-3")}>
-      {facts.map((fact) => (
-        <div key={fact.label} className="grid content-start gap-0.5">
-          <dt className="text-muted-foreground">{fact.label}</dt>
-          <dd className="[overflow-wrap:anywhere] whitespace-pre-line">{fact.value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -239,16 +220,16 @@ const rowsOf = <T,>(query: QueryState, items: T[] | undefined) => ({
 const phoneCard =
   "grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 text-sm [overflow-wrap:anywhere]";
 
-function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) {
+function KpiRows({ query, score }: { query: QueryState; score: PersonalScore | undefined }) {
   const { t } = useLingui();
   const format = useFormat();
-  const severalDivisions = new Set(score.kpis.map((k) => k.division.id)).size > 1;
+  const severalDivisions = new Set(score?.kpis.map((k) => k.division.id)).size > 1;
   const name = (k: PersonalScoreKpi) => (
     <span className="grid gap-0.5">
       {k.can_open ? (
-        <KpiLink kpiId={k.id} className="font-medium">
+        <RecordKpiLink kpiId={k.id} className="font-medium">
           {k.name}
-        </KpiLink>
+        </RecordKpiLink>
       ) : (
         <span className="font-medium [overflow-wrap:anywhere]">{k.name}</span>
       )}
@@ -290,21 +271,29 @@ function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) 
   };
   const columns: DataTableColumn<PersonalScoreKpi>[] = [
     { id: "name", header: t`KPI`, rowHeader: true, minWidth: "12rem", cell: name },
-    { id: "achievement", header: t`Achievement`, width: "11rem", grow: 20, cell: achievement },
     {
       id: "missing",
       header: t`Periods not filled`,
       width: "9rem",
-      grow: 14,
+      grow: 18,
+      align: "end",
       cell: (k) => (
-        <span className="grid gap-0.5">
+        <span className="grid gap-0.5 justify-items-end">
           {missing(k)}
           {asZero(k)}
         </span>
       ),
     },
+    {
+      id: "achievement",
+      header: t`Achievement`,
+      width: "9rem",
+      grow: 24,
+      align: "end",
+      cell: achievement,
+    },
   ];
-  const other = score.other_divisions;
+  const other = score?.other_divisions;
   const otherAverage = other
     ? other.kpi_average === null
       ? "–"
@@ -315,7 +304,7 @@ function KpiRows({ query, score }: { query: QueryState; score: PersonalScore }) 
       <DataTable<PersonalScoreKpi>
         caption={t`KPIs`}
         errorTitle={t`The final score couldn’t be loaded`}
-        query={rowsOf(query, score.kpis)}
+        query={rowsOf(query, score?.kpis)}
         getRowKey={(k) => k.id}
         skeletonRows={3}
         rowClassName="h-16"
@@ -373,7 +362,7 @@ function ProjectRows({ query, score }: { query: QueryState; score: PersonalScore
       <Link
         to="/projects/$projectId"
         params={{ projectId: p.id }}
-        className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+        className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3"
       >
         {p.name}
       </Link>
@@ -440,23 +429,18 @@ function ProjectRows({ query, score }: { query: QueryState; score: PersonalScore
 
 function Checks({ score }: { score: PersonalScore }) {
   const { t } = useLingui();
-  const format = useFormat();
   return (
     <Section id="score-checks" title={t`Supervisor check`}>
       <ul className={cn(cardClass, "divide-y text-sm")}>
         {score.checks.map((check) => (
-          <li key={check.division.id} className="grid gap-1 px-4 py-3">
-            <span className="text-muted-foreground">
-              {check.division.name} · {check.checked_by.name} ·{" "}
-              <span className="font-numeric tabular-nums">
-                {format.timestampDate(check.checked_at)}
-              </span>
-            </span>
-            {check.note ? (
-              <p className="max-w-[65ch] [overflow-wrap:anywhere] whitespace-pre-line">
-                {check.note}
-              </p>
-            ) : null}
+          <li key={check.division.id} className="grid grid-cols-[minmax(0,1fr)] gap-1 px-4 py-3">
+            <span className="font-medium [overflow-wrap:anywhere]">{check.division.name}</span>
+            <PersonTime
+              name={check.checked_by.name}
+              at={check.checked_at}
+              className="text-muted-foreground"
+            />
+            {check.note ? <ClampedText lines={4}>{check.note}</ClampedText> : null}
           </li>
         ))}
       </ul>

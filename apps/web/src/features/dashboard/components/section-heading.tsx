@@ -11,7 +11,7 @@ export function SectionHeading({
 }) {
   return (
     <div className="flex min-h-7 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 id={id} className="font-heading text-lg font-semibold">
+      <h2 id={id} className="font-heading text-base font-semibold">
         {title}
       </h2>
       {more ? (

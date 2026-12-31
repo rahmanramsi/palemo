@@ -62,6 +62,7 @@ export function TaskParent({
         <GaugeIcon aria-hidden="true" className={iconClass} />
         <span className="sr-only">{t`KPI`}</span>
         <KpiLink
+          inPlace
           kpiId={context.kpi_id}
           title={kpi}
           className={cn(linkClass, "min-w-0", compact && "flex-1")}

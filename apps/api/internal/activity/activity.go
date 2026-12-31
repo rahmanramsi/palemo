@@ -390,7 +390,7 @@ func CheckinOf(currentFreq kpiperiod.Frequency, beforeRaw, afterRaw []byte) *Che
 }
 
 var internalBookkeepingFields = []string{"version", "board_rank", "review_required_by", "review_required_by_parent",
-	"board_column_id"}
+	"board_column_id", "restore"}
 
 var freeTextDigestSuffixes = []string{"_bytes", "_sha256", "_length"}
 

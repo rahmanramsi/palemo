@@ -23,6 +23,8 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 - **Lakukan**: filter daftar memakai `Select`, `Combobox`, atau chip filter yang tersimpan di URL
   (lihat [State tabel di URL](data-tables.md#state-tabel-di-url)).
 - **Jangan**: tab sebagai filter daftar, mis. "Semua / Aktif / Selesai" sebagai `Tabs`.
+- **Pengecualian**: tab yang memisahkan isi menurut arsip atau keputusan, karena aksi barisnya berbeda:
+  **Aktif** / **Diarsipkan** di Divisi, **Menunggu** / **Diputuskan** di Antrean review, dan tab Notifikasi.
 - **Cek**: setiap kontrol berbentuk tab di halaman daftar mengganti tampilan objek, bukan menyaring
   baris yang sama.
 - **Sumber**: [Atlassian tabs](https://atlassian.design/components/tabs/usage) (inferensi).
@@ -82,12 +84,11 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 ### Pengaturan pribadi di menu akun
 
 - **Lakukan**: profil, bahasa, dan tema pribadi berada di route `/settings` (**Pengaturan saya**),
-  yang dibuka dari menu akun di bagian bawah rail; di ponsel, rail ada di laci. Setelah masuk,
-  ini satu-satunya tempat mengubah bahasa dan tema.
+  yang dibuka dari menu akun di bagian bawah bilah samping. Setelah masuk, ini satu-satunya tempat mengubah bahasa dan tema.
 - **Jangan**: pengaturan pribadi di halaman Organisasi atau di halaman kerja; pilihan tema di menu
   akun.
-- **Cek**: sebagai staff dan admin, `/settings` bisa dibuka dari menu akun di rail (1280 px) dan
-  dari menu akun di laci (360 px), dan hanya memuat pengaturan pribadi.
+- **Cek**: sebagai staff dan admin, `/settings` bisa dibuka dari menu akun di 1280 px dan 360 px,
+  dan hanya memuat pengaturan pribadi.
 - **Sumber**: [Linear preferences](https://linear.app/docs/account-preferences),
   [Jira personal settings](https://support.atlassian.com/jira-software-cloud/docs/manage-your-jira-personal-settings/).
 - **Status**: V
@@ -143,6 +144,7 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 
 - **Lakukan**: paling banyak 4 tab, diurutkan menurut kepentingan, dengan label kata benda pendek
   yang paralel. Semua tab memakai ikon dan teks, atau semua tanpa ikon.
+- **Pengecualian**: Divisi punya tab kelima **Tim** bagi user yang boleh mengatur divisi.
 - **Jangan**: tab kelima atau lebih; campuran label kata benda dan kata kerja ("KPI / Tambah
   anggota").
 - **Cek**: hitung tab dan baca labelnya di setiap halaman.
@@ -180,24 +182,27 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 
 ### Satu susunan halaman
 
-Keputusan: [0070](../decisions/0070-satu-susunan-untuk-semua-halaman.md). Dokumen Pengetahuan yang terbuka
+Keputusan: [0070](../decisions/0070-satu-susunan-untuk-semua-halaman.md) dan
+[0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md). Dokumen Pengetahuan yang terbuka
 di editor dan halaman masuk punya susunan sendiri.
 
 - **Lakukan**: setiap halaman memakai `PageFrame` (`src/shared/components/page-frame.tsx`).
-  - **Bar** 48 px yang menempel di atas: tombol navigasi (bila ada), tautan kembali, dan judul di kiri;
-    pilihan (mis. **Tahun**), tombol panel, aksi utama, dan **⋯** di kanan. Di ponsel aksi utama berupa ikon
-    dengan nama aksesibel yang sama.
+  - **Bar** minimal 48 px yang menempel di atas: breadcrumb dengan ikon beranda dan judul di kiri; pilihan
+    (mis. **Tahun**), aksi utama, dan **⋯** di kanan. Di ponsel kirinya berisi **Buka navigasi**, tautan
+    kembali, dan judul. Bila tidak muat, pilihan dan aksi turun ke baris kedua.
+  - **Judul** ditulis sekali. Di detail yang judulnya ada di isi halaman, bar hanya memuat konteksnya
+    (`heading="content"`).
   - **Tab** halaman saudara tepat di bawah bar.
-  - **Isi** selebar layar dengan jarak tepi 16 px. Form dan pengaturan paling lebar 768 px, rata kiri dengan
-    judul. Detail project, objective, dan KPI satu kolom di tengah, paling lebar 1.152 px. Papan memakai
-    seluruh lebar.
-  - **Daftar dan tabel** dalam kartu putih. Papan task langsung di latar halaman.
-  - **Baris alat**: pencarian di kiri dan satu tombol **Filter** di kanan (`ListToolbar`). Filter aktif tampil
-    sebagai chip di bawahnya.
-- **Jangan**: `<h1>` atau jarak tepi buatan sendiri; deretan pilihan filter; tabel dua kolom yang
+  - **Isi** selebar bidang halaman dengan jarak tepi 16 px. Form dan pengaturan paling lebar 768 px (`form`).
+    Detail project paling lebar 1.152 px di tengah (`column`). Detail task paling lebar 768 px di tengah
+    (`task`). Papan memakai seluruh lebar.
+  - **Daftar dan bidang baca** mengisi seluruh tinggi (`body="fill"`), dan tiap kolom bergulir sendiri.
+  - **Filter** yang sedikit tampil langsung (`FilterBar`) dan menjadi tombol **Filter** di layar sempit.
+    Filter yang banyak ada di tombol **Filter** dengan jumlah yang aktif.
+- **Jangan**: `<h1>` atau jarak tepi buatan sendiri; judul yang sama di bar dan di isi; tabel dua kolom yang
   direntangkan sampai nilainya jauh dari namanya; judul halaman di atas pesan **Halaman tidak tersedia**.
-- **Cek**: buka dua halaman bergantian. Judul, tepi isi, dan tombol **Filter** ada di tempat yang sama. ESLint
-  menolak `<h1>` di luar berkas bingkai.
+- **Cek**: buka dua halaman bergantian. Bar, judul, dan tepi isi ada di tempat yang sama. ESLint menolak `<h1>`
+  di luar berkas bingkai.
 - **Status**: Aturan proyek
 
 ### Hal yang sama memakai pola yang sama
@@ -233,7 +238,8 @@ di editor dan halaman masuk punya susunan sendiri.
 
 ### Daftar dan detail bergantian dengan Kembali
 
-- **Lakukan**: di ponsel daftar dan detail tampil bergantian. Kembali dari detail membawa ke daftar
+- **Lakukan**: di ponsel daftar dan detail tampil bergantian (`ListReader` melakukannya sendiri, lihat
+  [Daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca)). Kembali dari detail membawa ke daftar
   dengan posisi dan filter yang sama.
 - **Jangan**: daftar dan detail dipaksa berdampingan di 360 px.
 - **Cek**: di 360 px buka satu item dari daftar, lalu Kembali. Filter dan posisi scroll tetap.

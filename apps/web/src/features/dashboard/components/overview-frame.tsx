@@ -8,18 +8,18 @@ import type { DetailCrumb } from "@/shared/detail/crumb";
 export function OverviewFrame({
   year,
   title,
-  heading = title,
+  pending = false,
   crumbs = [],
   guide,
-  actions,
+  lead,
   children,
 }: {
   year: number;
   title: string;
-  heading?: ReactNode;
+  pending?: boolean;
   crumbs?: readonly DetailCrumb[];
   guide?: ReactNode;
-  actions?: ReactNode;
+  lead?: ReactNode;
   children: ReactNode;
 }) {
   const list = useListSearch();
@@ -27,10 +27,15 @@ export function OverviewFrame({
   return (
     <PageFrame
       title={title}
+      pending={pending}
       crumbs={crumbs}
       help={guide ? <span className="contents max-sm:*:-mx-1">{guide}</span> : undefined}
-      controls={<YearSelect year={year} onChange={setYear} className="w-20 shrink-0 sm:w-24" />}
-      actions={actions}
+      controls={
+        <>
+          {lead}
+          <YearSelect year={year} onChange={setYear} className="w-20 shrink-0 sm:w-24" />
+        </>
+      }
     >
       {children}
     </PageFrame>

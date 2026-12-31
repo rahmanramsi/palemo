@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { openCreatedTask } from "../lib/new-work";
 import { expectTasksPage, findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 
 const daysFromToday = (days: number) => {
@@ -30,7 +31,7 @@ test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di Tasks", { 
     await dialog.getByRole("textbox", { name: "Due date" }).press("Tab");
     await expect(dialog.getByRole("textbox", { name: "Due date" })).toHaveValue(due.shown);
     await dialog.getByRole("button", { name: "Create task" }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await openCreatedTask(page, title);
   });
 
   await j.step(2, "Muat ulang: penerima Dev Staff dan tenggat tersimpan", async () => {
@@ -55,10 +56,10 @@ test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di Tasks", { 
     await expect(card).not.toContainText("Standalone task");
   });
 
-  await j.step(5, "Buka task: penerima Dev Staff dan tenggat yang sama, bisa mulai dikerjakan", async () => {
+  await j.step(5, "Buka task: penerima Dev Staff dan tenggat yang sama, bisa ditandai selesai", async () => {
     await openTaskDetail(page, title);
     await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
     await expect(main.getByText(due.shown).first()).toBeVisible();
-    await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();
+    await expect(main.getByRole("button", { name: "Mark done", exact: true }).first()).toBeVisible();
   });
 });

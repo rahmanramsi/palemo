@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { useId, type FocusEvent } from "react";
 
 import type { KpiPeriod } from "@/api/generated/model/kpiPeriod";
 import {
@@ -16,7 +17,6 @@ export function EntryInput({
   period,
   unit,
   value,
-  allowNegative,
   readOnly,
   invalid,
   describedBy,
@@ -28,31 +28,29 @@ export function EntryInput({
   period: KpiPeriod;
   unit: string;
   value: string;
-  allowNegative: boolean;
   readOnly: boolean;
   invalid: boolean;
   describedBy: string | undefined;
   onValueChange: (text: string) => void;
-  onBlur: () => void;
+  onBlur: (event: FocusEvent<HTMLInputElement>) => void;
 }) {
   const { t } = useLingui();
+  const unitId = useId();
   const periodText = usePeriodText();
   const fullPeriod = periodText(period.label, true);
   return (
-    <InputGroup>
+    <InputGroup className="bg-raised dark:bg-raised">
       <InputGroupAddon align="inline-start" className="shrink-0 font-normal">
         <span aria-hidden="true">{periodText(period.label)}</span>
-        {allowNegative ? (
-          <InputGroupButton
-            size="icon-xs"
-            aria-label={t`Change sign`}
-            disabled={readOnly}
-            className="font-numeric pointer-fine:hidden"
-            onClick={() => onValueChange(toggleSign(value))}
-          >
-            ±
-          </InputGroupButton>
-        ) : null}
+        <InputGroupButton
+          size="icon-xs"
+          aria-label={t`Change sign`}
+          disabled={readOnly}
+          className="relative after:absolute after:-inset-[5px] pointer-fine:hidden"
+          onClick={() => onValueChange(toggleSign(value))}
+        >
+          ±
+        </InputGroupButton>
       </InputGroupAddon>
       <InputGroupInput
         type="text"
@@ -62,21 +60,24 @@ export function EntryInput({
         data-entry-input={entryKey}
         aria-label={t`Actual for ${fullPeriod}, ${kpiName}`}
         aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
+        aria-describedby={
+          [unit ? unitId : null, describedBy].filter(Boolean).join(" ") || undefined
+        }
         readOnly={readOnly}
         value={value}
         onChange={(e) => onValueChange(e.target.value)}
         onBlur={onBlur}
-        className="font-numeric min-w-0 scroll-mt-36 text-right tabular-nums lg:scroll-mt-24"
+        className="min-w-24 text-right tabular-nums"
       />
       {unit ? (
         <InputGroupAddon
           align="inline-end"
-          aria-hidden="true"
           title={unit}
-          className="max-w-24 min-w-0 shrink-0 font-normal"
+          className="max-w-24 min-w-0 shrink font-normal"
         >
-          <span className="truncate">{unit}</span>
+          <span id={unitId} className="truncate">
+            {unit}
+          </span>
         </InputGroupAddon>
       ) : null}
     </InputGroup>

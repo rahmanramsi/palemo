@@ -5,6 +5,7 @@ import {
   openProjectIdOf,
   orderedProjects,
   parseProjectOrder,
+  progressOf,
   PROJECT_ORDER_MAX,
   PROJECT_PANEL_LIMIT,
   projectPanelParams,
@@ -58,6 +59,11 @@ describe("project list", () => {
       sort: "name",
       limit: PROJECT_PANEL_LIMIT,
     });
+  });
+
+  test("progress is the share of finished tasks, and 0 without tasks", () => {
+    expect(progressOf({ tasks_done: 1, tasks_total: 4 })).toBe(25);
+    expect(progressOf({ tasks_done: 0, tasks_total: 0 })).toBe(0);
   });
 
   test("dragged projects first, the others after them by name", () => {

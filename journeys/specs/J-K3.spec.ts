@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
-import { noteAndEvidence, openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
+import { kpiReader, kpiRow, noteAndEvidence, openEntry, openKpi, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { expectActiveNav } from "../lib/shell";
 
 test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }, async ({ j, page }) => {
@@ -13,7 +13,7 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
 
   await j.step(1, `Dari beranda buka My KPIs, temukan "${kpi}"`, async () => {
     await openMyKpis(j);
-    await expect(main.getByRole("link", { name: kpi, exact: true }).first()).toBeVisible();
+    await expect(kpiRow(page, kpi)).toBeVisible();
   });
 
   await j.step(2, `Isi nilai ${valueDifferentEachRun} dan catatan di baris KPI itu, simpan`, async () => {
@@ -27,9 +27,8 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     await saveEntries(page, 1);
   });
 
-  await j.step(3, "Buka nama KPI (Detail KPI)", async () => {
-    await main.getByRole("link", { name: kpi, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+  await j.step(3, "Buka baris KPI: rinciannya tampil di samping daftar, di ponsel menggantikan daftar", async () => {
+    await openKpi(page, kpi);
   });
 
   await j.step(4, "Lihat tabel periode, Last actual, dan Activity", async () => {
@@ -42,9 +41,9 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     await closeActivity(page);
   });
 
-  await j.step(5, "Muat ulang: nilai tetap; nav tetap My KPIs", async () => {
+  await j.step(5, "Muat ulang: nilai tetap; menu tetap My KPIs", async () => {
     await j.reload();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    await expect(kpiReader(page).getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
     await expectSaved();
     await expectActiveNav(j, "My KPIs");
     await expectBackToMyKpis();
@@ -52,9 +51,10 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
 
   async function expectBackToMyKpis() {
     if (j.isMobile) {
-      await expect(main.getByRole("link", { name: "My KPIs", exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(kpiReader(page).getByRole("button", { name: "Back to My KPIs" })).toBeVisible();
     } else {
-      await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first()).toHaveText("My KPIs");
+      await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
+      await expect(kpiRow(page, kpi)).toBeVisible();
     }
   }
 
@@ -70,8 +70,6 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
       const item = periods.getByRole("list", { name: "Periods" }).getByRole("listitem").filter({ hasText: new RegExp(`^${period}`) });
       const checkIn = item.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]");
       await expect(checkIn).toHaveText(`${valueDifferentEachRun}%`);
-      const more = main.getByRole("button", { name: "Show details" });
-      if (await more.isVisible()) await more.click();
     }
     const lastTerm = main.getByRole("term").filter({ hasText: /^Last actual$/ });
     await expect(lastTerm).toBeVisible();

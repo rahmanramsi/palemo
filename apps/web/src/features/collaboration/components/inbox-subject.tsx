@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { useLingui } from "@lingui/react/macro";
-import { Link, linkOptions, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
 import { ActiveDivisionLink } from "@/app/active-division";
 import type { NotificationGroup } from "@/api/generated/model/notificationGroup";
@@ -71,14 +71,14 @@ export function RowLink({
       );
     case "overdue":
       return (
-        <ActiveDivisionLink
-          divisionId={target.divisionId}
+        <Link
           to="/overview/overdue-tasks"
+          search={{ division: target.divisionId }}
           onClick={onClick}
           className={className}
         >
           {children}
-        </ActiveDivisionLink>
+        </Link>
       );
     case "reviews":
       return (
@@ -114,34 +114,4 @@ export function useUnavailableSubject(group: NotificationGroup): string {
   if (group.subject_type === "task") return t`Task unavailable`;
   if (group.subject_type === "kpi") return t`KPI unavailable`;
   return t`Digest unavailable`;
-}
-
-function subjectLinkOptions(target: RowTarget) {
-  switch (target.kind) {
-    case "task":
-      return linkOptions({
-        to: "/tasks/$taskId",
-        params: { taskId: target.taskId },
-        search: target.commentId ? { comment: target.commentId } : {},
-      });
-    case "kpi":
-      return linkOptions({ to: "/kpis/$kpiId", params: { kpiId: target.kpiId } });
-    case "overdue":
-      return linkOptions({ to: "/overview/overdue-tasks" });
-    case "reviews":
-      return linkOptions({ to: "/reviews" });
-    case "overview":
-      return linkOptions({ to: "/overview" });
-  }
-}
-
-export function useSubjectNavigation(target: RowTarget | null) {
-  const router = useRouter();
-  if (!target) return null;
-  const options = subjectLinkOptions(target);
-  return {
-    href: router.buildLocation(options).href,
-    navigate: () => void router.navigate(options),
-    preload: () => void router.preloadRoute(options).catch(() => undefined),
-  };
 }

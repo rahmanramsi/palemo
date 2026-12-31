@@ -18,7 +18,7 @@ test("J-S22 Menemukan task lewat nomornya di Search", { tag: "@mobile" }, async 
     expect(key).toMatch(/^OPE-\d+$/);
   });
 
-  await j.step(2, "View All tasks, Search nomor task: tepat satu kartu", async () => {
+  await j.step(2, "Tasks › All tasks, Search nomor task: tepat satu kartu", async () => {
     await chooseView(page, "All tasks");
     await searchTasks(page, key);
     const cards = tasksBoard(page).getByRole("article");

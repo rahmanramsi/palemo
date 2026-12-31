@@ -37,6 +37,8 @@ const hasArea = (to: string) => (me: Me) =>
 const managesPlatform = (me: Me) => me.permissions.manage_platform;
 
 export const OVERVIEW_ROUTE = "/_app/overview/";
+const OVERDUE_ROUTE = "/_app/overview/overdue-tasks";
+const divisionReportRoutes = new Set([OVERVIEW_ROUTE, OVERDUE_ROUTE]);
 
 const recentRoutes = new Map<string, RecentRoute>(
   Object.entries({
@@ -47,7 +49,7 @@ const recentRoutes = new Map<string, RecentRoute>(
     "/_app/my-kpis": { opensFor: hasArea("/my-kpis") },
     "/_app/workload": { opensFor: canOpenWorkload },
     [OVERVIEW_ROUTE]: { opensFor: (me) => me.permissions.view_dashboard },
-    "/_app/overview/overdue-tasks": { opensFor: hasArea("/overview") },
+    [OVERDUE_ROUTE]: { opensFor: hasArea("/overview") },
     "/_app/division/": { group: "division" },
     "/_app/division/members": { group: "division" },
     "/_app/division/kpis": { group: "division" },
@@ -121,10 +123,32 @@ export function recentPageOf(
     kept[name] = value;
   }
   const divisionId =
-    route === OVERVIEW_ROUTE && typeof division === "string" && UUID.test(division)
+    divisionReportRoutes.has(route) && typeof division === "string" && UUID.test(division)
       ? division
       : null;
   return { route, params: kept, ...(divisionId ? { division: divisionId } : {}), at };
+}
+
+export interface VisitedPage {
+  routeId?: string | undefined;
+  params?: unknown;
+  search?: unknown;
+  autoSelected?: boolean | undefined;
+}
+
+const MY_KPIS_ROUTE = "/_app/my-kpis";
+const KPI_ROUTE = "/_app/kpis/$kpiId";
+
+export function recentPageOfVisit(
+  { routeId, params, search, autoSelected }: VisitedPage,
+  at: number,
+): RecentPage | null {
+  const { division, kpi } = isRecord(search) ? search : {};
+  if (routeId === MY_KPIS_ROUTE && kpi !== undefined && !autoSelected) {
+    const chosen = recentPageOf(KPI_ROUTE, { kpiId: kpi }, undefined, at);
+    if (chosen) return chosen;
+  }
+  return recentPageOf(routeId, params, division, at);
 }
 
 export function recentPageIdentity(

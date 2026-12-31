@@ -18,6 +18,7 @@ import {
   getGetDashboardWorkloadQueryKey,
 } from "../src/api/generated/endpoints/dashboard/dashboard";
 import { getListDivisionsQueryKey } from "../src/api/generated/endpoints/organization/organization";
+import { getListPeopleQueryKey } from "../src/api/generated/endpoints/users/users";
 import type { DashboardDivision } from "../src/api/generated/model/dashboardDivision";
 import type { DashboardDivisionSummary } from "../src/api/generated/model/dashboardDivisionSummary";
 import type { RiskCounts } from "../src/api/generated/model/riskCounts";
@@ -38,6 +39,7 @@ import {
 } from "../src/features/dashboard/division-score";
 import { addDays, todayInZone } from "../src/shared/lib/org-date";
 import { LOOKUP_LIMIT } from "../src/shared/lookups/divisions";
+import { ShellOutlet } from "./components/shell-outlet";
 
 const ZONE = "Pacific/Kiritimati";
 const today = todayInZone(ZONE);
@@ -59,7 +61,7 @@ async function renderPage(node: ReactNode, seed: [readonly unknown[], unknown][]
   queryClient.setQueryData(meQueryKey(), me);
   for (const [key, value] of seed) queryClient.setQueryData(key, value);
   const root = createRootRoute({ component: Outlet });
-  const app = createRoute({ getParentRoute: () => root, id: "_app", component: Outlet });
+  const app = createRoute({ getParentRoute: () => root, id: "_app", component: ShellOutlet });
   const page = (path: string) =>
     createRoute({
       getParentRoute: () => app,
@@ -290,7 +292,7 @@ describe("top lists", () => {
     expect(html).toContain("Show table");
     expect(html).toContain("20%");
     expect(html).toContain("100%");
-    expect(html).toMatch(/needs_checkin=true[^>]*>7</);
+    expect(html).toMatch(/aria-label="KPIs needing actuals, 7"[^>]*>7</);
     const empty = await renderPage(<AchievementByMonth data={division({})} yearEnded />);
     expect(empty).toContain("No actuals yet");
   });
@@ -300,9 +302,9 @@ describe("workload", () => {
   const picker = (value: string) =>
     renderPage(<WeekPicker week={value} currentWeek={week} onChange={() => undefined} />);
 
-  test("the current week has no This week button and no week number", async () => {
+  test("the current week keeps the space of This week without showing it, and has no week number", async () => {
     const html = await picker(week);
-    expect(html).not.toContain("This week");
+    expect(html).toMatch(/<button[^>]*class="[^"]*\binvisible\b[^"]*"[^>]*>This week</);
     expect(html).not.toMatch(/Week \d/);
     expect(html).toContain(String(year));
   });
@@ -310,6 +312,7 @@ describe("workload", () => {
   test("another week offers This week", async () => {
     const html = await picker(shiftIsoWeek(week, 1));
     expect(html).toContain("This week");
+    expect(html).not.toMatch(/\binvisible\b/);
     expect(html).not.toContain('disabled=""');
   });
 
@@ -330,6 +333,10 @@ describe("workload", () => {
         },
       ],
       [getGetDashboardWorkloadQueryKey({ division_id: "d1", week }), workload],
+      [
+        [...getListPeopleQueryKey({ division_id: "d1", limit: 100 }), "every-page"],
+        { divisionId: "d1", members: [] },
+      ],
     ]);
     expect(html).toContain(">6<");
     expect(html).toContain('aria-label="About Overdue"');

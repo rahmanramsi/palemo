@@ -1,4 +1,4 @@
-import { missionSection, openMyDivision } from "../lib/division";
+import { expectObjectiveOpen, goalReader, openMyDivision, openObjective } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 
@@ -6,7 +6,7 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
   await j.login("supervisor");
   const objectiveName = "Menjaga layanan operasional tepat waktu";
   const kpiName = "Skor kepuasan pelanggan";
-  const objectiveBar = page.getByRole("progressbar", { name: "Achievement", exact: true });
+  const objectiveBar = goalReader(page).getByRole("progressbar", { name: "Achievement", exact: true });
   const kpiBar = page.getByRole("progressbar", { name: `Achievement of ${kpiName}` });
   const periods = page.getByRole("table", { name: "Periods" });
   const q3 = periods.getByRole("row", { name: /^Q3 2026/ });
@@ -15,10 +15,9 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
   let actualBefore = "";
   let newValue = "";
 
-  await j.step(1, "Objectives › objective misi 3 › buka KPI Skor kepuasan pelanggan", async () => {
+  await j.step(1, "Objectives › objective › buka KPI Skor kepuasan pelanggan", async () => {
     await openMyDivision(j);
-    await missionSection(page, "Layanan andal").getByRole("link", { name: objectiveName }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objectiveName })).toBeVisible();
+    await openObjective(page, objectiveName);
     await expect(objectiveBar).toHaveAttribute("aria-valuetext", /%/);
     objectiveBefore = (await objectiveBar.getAttribute("aria-valuetext")) ?? "";
     await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: kpiName }).click();
@@ -44,7 +43,7 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
 
   await j.step(3, "Kembali ke objective lewat breadcrumb: capaian objective berubah", async () => {
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: objectiveName }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objectiveName })).toBeVisible();
+    await expectObjectiveOpen(page, objectiveName);
     await expect(objectiveBar).not.toHaveAttribute("aria-valuetext", objectiveBefore);
   });
 

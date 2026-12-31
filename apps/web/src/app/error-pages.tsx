@@ -43,14 +43,19 @@ export function Centered({
 }) {
   "use no memo";
   const content = (
-    <div className="grid max-w-md justify-items-center gap-3 text-center">
-      <span className="grid size-12 place-items-center rounded-xl bg-accent text-accent-foreground">
+    <div className="grid max-w-md justify-items-center gap-4 text-center">
+      <span className="grid size-11 place-items-center rounded-lg bg-muted text-muted-foreground">
         {icon}
       </span>
       {children}
     </div>
   );
-  if (embedded) return <div className="grid place-items-center px-4 py-16">{content}</div>;
+  if (embedded)
+    return (
+      <div className="grid min-h-[calc(var(--page-h)-9rem)] flex-1 place-items-center px-4 pb-[8vh]">
+        {content}
+      </div>
+    );
   return (
     <main
       id="main"
@@ -136,16 +141,15 @@ export function ErrorFallback({
   const { t, i18n } = useLingui();
   const api = isApiError(error);
   return (
-    <Centered embedded={embedded} icon={<CircleAlertIcon aria-hidden="true" className="size-6" />}>
-      <div role="alert" className="grid gap-3">
-        <h1 className="text-2xl font-bold">{title ?? t`Page couldn’t be loaded`}</h1>
+    <Centered embedded={embedded} icon={<CircleAlertIcon aria-hidden="true" className="size-5" />}>
+      <div role="alert" className="grid gap-1">
+        <h1 className="text-base font-semibold">{title ?? t`Page couldn’t be loaded`}</h1>
         <p className="text-sm text-muted-foreground">
           {api ? i18n._(problemMessage(error)) : t`Report sent`}
         </p>
         <RequestId requestId={api ? error.requestId : undefined} />
       </div>
       <Button
-        className="mt-2"
         onClick={() => {
           resetFailedLazyImports();
           onRetry();

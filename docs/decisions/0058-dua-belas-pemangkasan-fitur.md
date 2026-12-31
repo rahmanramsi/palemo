@@ -2,8 +2,10 @@
 
 Status: Diterima (2026-12-23), diganti sebagian oleh
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md),
-[0061](0061-informasi-tampil-hanya-bila-berguna.md), [0062](0062-perlu-review-hanya-di-task.md), dan
-[0065](0065-halaman-divisi-berpusat-pada-misi.md)
+[0061](0061-informasi-tampil-hanya-bila-berguna.md), [0062](0062-perlu-review-hanya-di-task.md),
+[0065](0065-halaman-divisi-berpusat-pada-misi.md), dan [0081](0081-bilah-samping-daftar-dan-pembaca.md)
+
+Bagian yang diganti 0081: palet `forest` (C2) dan panel Work tetap (C4).
 
 Bagian yang diganti 0060: dialog **Ubah** task, dan halaman review sebagai tempat memutuskan. Keduanya
 dihapus; task diubah di tempatnya dan review diputuskan di Detail task.

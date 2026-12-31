@@ -5,16 +5,16 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
   const main = page.getByRole("main");
   const statusCard = main.getByRole("region", { name: "Status" });
   const tokenCard = main.getByRole("region", { name: "API token" });
-  const ecopaNav = () => page.getByRole("navigation", { name: "Ecopa integration" });
+  const ecopaTab = (name: string) => main.getByRole("navigation", { name: "Ecopa integration" }).getByRole("tab", { name, exact: true });
   const tokenFlag = () => tokenCard.getByRole("definition").first();
   let tokenSaved = false;
 
   await j.login("platform");
 
-  await j.step(1, "Organization › Installation › Ecopa integration: status integrasi tampil", async () => {
+  await j.step(1, "Installation › Ecopa integration: status integrasi tampil", async () => {
     await j.nav("Ecopa integration");
     await expect(main.getByRole("heading", { level: 1, name: "Ecopa integration" })).toBeVisible();
-    await expect(ecopaNav().getByRole("link", { name: "Configuration" })).toHaveAttribute("aria-current", "page");
+    await expect(ecopaTab("Configuration")).toHaveAttribute("aria-selected", "true");
     await expect(statusCard).toContainText(/Integration\s*(On|Off)/);
     await expect(statusCard).toContainText(/Registration/);
     await expect(statusCard).toContainText(/Webhook URL/);
@@ -46,8 +46,8 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
       await j.reload();
       await expect(tokenFlag()).toHaveText("Set");
       await expect(main).not.toContainText(fakeToken);
-      await ecopaNav().getByRole("link", { name: "Account sync" }).click();
-      await expect(ecopaNav().getByRole("link", { name: "Account sync" })).toHaveAttribute("aria-current", "page");
+      await ecopaTab("Account sync").click();
+      await expect(ecopaTab("Account sync")).toHaveAttribute("aria-selected", "true");
       await expect(main.getByRole("button", { name: "Sync accounts now" })).toBeVisible();
       await expect(main.getByRole("button", { name: "Sync accounts now" })).not.toHaveAttribute("aria-disabled", "true");
       await expect(main.getByText("Daily")).toBeVisible();
@@ -56,7 +56,7 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
   } finally {
     if (tokenSaved) {
       await j.step(5, "Configuration › Delete API token: kembalikan ke Not set; muat ulang", async () => {
-        await ecopaNav().getByRole("link", { name: "Configuration" }).click();
+        await ecopaTab("Configuration").click();
         await main.getByRole("button", { name: "Delete API token" }).click();
         const dlg = page.getByRole("alertdialog", { name: "Delete the Ecopa API token?" });
         await expect(dlg.getByText("Account sync stops until a new token is saved · Sign-in with Ecopa keeps working")).toBeVisible();

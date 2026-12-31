@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { taskFilterParams } from "../src/features/tasks/filters/filter-model";
 import {
   lockedFilterKeys,
+  switchedViewSearch,
   workViewFilters,
   workViewOf,
   workViewSearch,
@@ -10,6 +11,36 @@ import {
 
 const me = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
+
+describe("switchedViewSearch", () => {
+  const current = {
+    view: "followed",
+    mode: "list",
+    q: "a",
+    due: "overdue",
+    pic: other,
+    new: "task",
+  };
+
+  test("switching the view keeps the search and the filters", () => {
+    expect(switchedViewSearch("all", current)).toEqual({
+      mode: "list",
+      q: "a",
+      due: "overdue",
+      pic: other,
+    });
+    expect(switchedViewSearch("followed", {})).toEqual({ view: "followed" });
+  });
+
+  test("the assigned view drops the PIC filter", () => {
+    expect(switchedViewSearch("assigned", current)).toEqual({
+      view: "assigned",
+      mode: "list",
+      q: "a",
+      due: "overdue",
+    });
+  });
+});
 
 describe("workViewOf", () => {
   test("assigned and followed are the built-in view parameters", () => {

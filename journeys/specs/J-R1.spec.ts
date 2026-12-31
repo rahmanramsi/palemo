@@ -2,7 +2,7 @@ import { openTaskActivity } from "../lib/detail";
 import { closeActivity, expect, test } from "../lib/journey";
 import { picSummary } from "../lib/people";
 import { chooseDueDate, choosePic, clearDueDate } from "../lib/task-fields";
-import { chooseDue, expectBoardLoaded, expectTasksPage, findMyTask, laneCard, openTasks, tasksBoard } from "../lib/tasks";
+import { backLink, chooseDue, expectTasksPage, findMyTask, laneCard, loadWholeBoard, openTasks, tasksBoard } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
 import { switchDivision, startInDivision } from "../lib/division";
 import { divisionsTable } from "../lib/overview";
@@ -44,11 +44,7 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
   await j.step(1, `Staff membuat task "${title}" dengan tenggat sebelum semua task terlambat timnya`, async () => {
     await expectTasksPage(page);
     await chooseDue(page, "Overdue");
-    const more = tasksBoard(page).getByRole("button", { name: "Load more" });
-    while (await more.count()) {
-      await more.first().click();
-      await expectBoardLoaded(page);
-    }
+    await loadWholeBoard(page);
     const times = tasksBoard(page).getByRole("article").locator("time[datetime]");
     await expect(times.first()).toBeVisible();
     for (const time of await times.all()) {
@@ -133,18 +129,14 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
   });
 
   await j.step(8, "Kembali ke Overdue tasks: task tidak ada lagi", async () => {
-    await main.getByRole("link", { name: "Overdue tasks", exact: true }).filter({ visible: true }).click();
+    await backLink(page).click();
     await expect(main.getByRole("heading", { level: 1, name: "Overdue tasks" })).toBeVisible();
     await expect(overdueList().getByRole("time").first()).toBeVisible();
     await expect(overdueList().getByRole("link", { name: title, exact: true })).toHaveCount(0);
   });
 
-  await j.step(9, "Operations overview: jumlah Overdue tasks berkurang 1", async () => {
-    if (!j.isMobile) {
-      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Operations performance", exact: true }).click();
-    } else {
-      await main.getByRole("link", { name: "Operations performance", exact: true }).filter({ visible: true }).click();
-    }
+  await j.step(9, "Operations performance: jumlah Overdue tasks berkurang 1", async () => {
+    await backLink(page).click();
     await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
     await expect(overdueCount()).toHaveText(String(overdueBefore - 1));
   });

@@ -5,7 +5,7 @@ import {
   chooseInboxTab,
   expectBoardHasOnly,
   inboxRow,
-  openInboxFromPanel,
+  openNotificationsPage,
   rowLink,
   rowMenu,
   supervisorComments,
@@ -18,7 +18,7 @@ import { backToBoard, expectView, openTaskDetail, openTasks, openWorkView, searc
 
 const LIVE_UPDATE_TIMEOUT_MS = 10_000;
 
-test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk", async ({ j, page, browser, baseURL }) => {
+test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Notifications", async ({ j, page, browser, baseURL }) => {
   const title = `${j.uid("diikuti")} ${j.project}`;
   let second: SecondUser | undefined;
   let sup: Page;
@@ -52,7 +52,7 @@ test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk",
       await backToBoard(page, title);
     });
 
-    await j.step(3, "Panel Work › Followed: kartu task ada; muat ulang", async () => {
+    await j.step(3, "Tasks › Followed: kartu task ada; muat ulang", async () => {
       await openWorkView(j, "Followed");
       await searchTasks(page, title);
       await expectBoardHasOnly(page, title, 1);
@@ -66,12 +66,12 @@ test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk",
       await supervisorComments(sup, title, "JRN pembaruan", false);
     });
 
-    await j.step(5, "Staff: panel Inbox › View all: baris task berlabel New comment, belum dibaca", async () => {
-      await openInboxFromPanel(j);
+    await j.step(5, "Staff: lonceng › View all: baris task berlabel New comment, belum dibaca", async () => {
+      await openNotificationsPage(j);
       await chooseInboxTab(page, "Inbox");
       const row = inboxRow(page, title);
       await expect(row).toHaveCount(1, { timeout: LIVE_UPDATE_TIMEOUT_MS });
-      await expect(rowLink(row)).toHaveAccessibleName(/Unread, .*New comment · Dev Supervisor/);
+      await expect(rowLink(row)).toHaveAccessibleName(/\bUnread\b.*New comment.*Dev Supervisor/);
     });
 
     await j.step(6, "Menu ⋯ baris › Unfollow & archive, lalu Undo di toast", async () => {
@@ -86,15 +86,15 @@ test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk",
       await expect(inboxRow(page, title)).toHaveCount(1);
     });
 
-    await j.step(7, "Panel Work › Followed: task masih diikuti (tombol Unfollow)", async () => {
+    await j.step(7, "Tasks › Followed: task masih diikuti (tombol Unfollow)", async () => {
       await openWorkView(j, "Followed");
       await searchTasks(page, title);
       await expectBoardHasOnly(page, title, 1);
       await expectFollowState("Unfollow");
     });
 
-    await j.step(8, "Panel Inbox › View all › menu ⋯ baris › Unfollow & archive tanpa Undo", async () => {
-      await openInboxFromPanel(j);
+    await j.step(8, "Lonceng › View all › menu ⋯ baris › Unfollow & archive tanpa Undo", async () => {
+      await openNotificationsPage(j);
       await chooseInboxTab(page, "Inbox");
       const menu = await rowMenu(inboxRow(page, title), title);
       await menu.getByRole("menuitem", { name: "Unfollow & archive", exact: true }).click();
@@ -104,7 +104,7 @@ test("J-S19 Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk",
       await expect(inboxRow(page, title)).toHaveCount(1);
     });
 
-    await j.step(9, "Muat ulang; panel Work › Followed: task tidak ada lagi, tombol Follow tampil", async () => {
+    await j.step(9, "Muat ulang; Tasks › Followed: task tidak ada lagi, tombol Follow tampil", async () => {
       await j.reload();
       await expect(inboxRow(page, title)).toHaveCount(1);
       await openWorkView(j, "Followed");

@@ -294,6 +294,48 @@ func (q *Queries) KpiPicsFor(ctx context.Context, arg KpiPicsForParams) ([]KpiPi
 	return items, nil
 }
 
+const openTaskCountsByAssignee = `-- name: OpenTaskCountsByAssignee :many
+SELECT ta.user_id, count(*)::integer AS open_count
+FROM task_assignees ta
+JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+WHERE ta.tenant_id = $1 AND ta.user_id = ANY($2::uuid[])
+  AND t.division_id = $3 AND t.deleted_at IS NULL
+  AND task_counts_open(t.status, t.parent_task_id)
+  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
+GROUP BY ta.user_id
+`
+
+type OpenTaskCountsByAssigneeParams struct {
+	TenantID   uuid.UUID
+	UserIds    []uuid.UUID
+	DivisionID uuid.UUID
+}
+
+type OpenTaskCountsByAssigneeRow struct {
+	UserID    uuid.UUID
+	OpenCount int32
+}
+
+func (q *Queries) OpenTaskCountsByAssignee(ctx context.Context, arg OpenTaskCountsByAssigneeParams) ([]OpenTaskCountsByAssigneeRow, error) {
+	rows, err := q.db.Query(ctx, openTaskCountsByAssignee, arg.TenantID, arg.UserIds, arg.DivisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OpenTaskCountsByAssigneeRow{}
+	for rows.Next() {
+		var i OpenTaskCountsByAssigneeRow
+		if err := rows.Scan(&i.UserID, &i.OpenCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingReviewForTask = `-- name: PendingReviewForTask :one
 SELECT r.id, r.reviewer_pool, r.submitted_by
 FROM reviews r

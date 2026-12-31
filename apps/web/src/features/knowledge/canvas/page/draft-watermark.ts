@@ -5,13 +5,13 @@ import type { CanvasEditorInstance } from "@/features/knowledge/canvas/editor-li
 import { pageCommands } from "@/features/knowledge/canvas/page/editor-commands";
 import { DRAFT_WATERMARK } from "@/features/knowledge/labels";
 
-const WATERMARK_FONT = "Manrope Variable";
 const WATERMARK_SIZE_PX = 160;
+const ALWAYS_LOADED_APP_FONT = "Inter Variable";
 
 function showDraftWatermark(editor: CanvasEditorInstance, text: string | null) {
   const caret = { ...editor.command.getRange() };
   editor.command.executeUpdateOptions({
-    watermark: { data: text ?? "", size: WATERMARK_SIZE_PX, font: WATERMARK_FONT },
+    watermark: { data: text ?? "", size: WATERMARK_SIZE_PX, font: ALWAYS_LOADED_APP_FONT },
   });
   if (caret.startIndex >= 0) pageCommands(editor).executeReplaceRange(caret);
 }

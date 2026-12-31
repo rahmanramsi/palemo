@@ -32,7 +32,7 @@ export function UserAvatar({ text }: { text: string }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent font-heading text-xs font-bold text-accent-foreground"
+      className="grid size-7 shrink-0 place-items-center rounded-full bg-shade text-[0.6875rem] font-semibold text-foreground"
     >
       {text}
     </span>

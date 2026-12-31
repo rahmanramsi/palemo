@@ -11,10 +11,6 @@ import type { Mission } from "@/api/generated/model/mission";
 export const MISSIONS_MAX = 20;
 export const MISSION_TEXT_MAX = 1000;
 
-export function isArchivedMission(mission: Pick<Mission, "archived_at">): boolean {
-  return mission.archived_at !== null;
-}
-
 export function missionLabel(i18n: I18n, mission: Mission): string {
   const text = mission.text;
   if (mission.number === null) return i18n._(msg`Archived · ${text}`);

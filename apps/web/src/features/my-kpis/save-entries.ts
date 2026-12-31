@@ -1,4 +1,5 @@
 import { createIdempotencyKey, isProblem } from "@/api/client";
+import type { KpiCheckin } from "@/api/generated/model/kpiCheckin";
 import type { KpiCheckinUpsert } from "@/api/generated/model/kpiCheckinUpsert";
 import type { KpiEvidenceDraft } from "@/api/generated/model/kpiEvidenceDraft";
 import type { EntryProblem, EntryTarget } from "@/features/my-kpis/entry-state";
@@ -16,7 +17,11 @@ export type SendEntry = (
   target: EntryTarget,
   body: KpiCheckinUpsert,
   idempotencyKey: string,
-) => Promise<unknown>;
+) => Promise<KpiCheckin>;
+
+export type SavedEntry = { target: EntryTarget; checkin: KpiCheckin };
+
+type EntryResult = { checkin: KpiCheckin } | { problem: EntryProblem };
 
 export type EntryKeys = { keyFor: (entry: string, body: KpiCheckinUpsert) => string };
 
@@ -51,11 +56,11 @@ async function saveEntry(
   evidence: EntryEvidence | undefined,
   keys: EntryKeys,
   send: SendEntry,
-): Promise<EntryProblem | null> {
+): Promise<EntryResult> {
   const { target, value, note } = entry;
   try {
     const staged = evidence && evidence.count > 0 ? await evidence.stage() : null;
-    if (staged && staged.failed > 0) return { kind: "evidence_failed" };
+    if (staged && staged.failed > 0) return { problem: { kind: "evidence_failed" } };
     const body: KpiCheckinUpsert = {
       period_start: target.period.start,
       value,
@@ -63,12 +68,11 @@ async function saveEntry(
       create_only: true,
       ...(staged ? { evidence: staged.evidence } : {}),
     };
-    await send(target, body, keys.keyFor(target.key, body));
-    return null;
+    return { checkin: await send(target, body, keys.keyFor(target.key, body)) };
   } catch (error) {
-    if (isProblem(error, "checkin_exists")) return { kind: "taken" };
-    if (isProblem(error, "evidence_required")) return { kind: "evidence_missing" };
-    return { kind: "request", error };
+    if (isProblem(error, "checkin_exists")) return { problem: { kind: "taken" } };
+    if (isProblem(error, "evidence_required")) return { problem: { kind: "evidence_missing" } };
+    return { problem: { kind: "request", error } };
   }
 }
 
@@ -84,16 +88,34 @@ export async function saveEntries({
   keys: EntryKeys;
   send: SendEntry;
   onSettled: (target: EntryTarget, problem: EntryProblem | null) => void;
-}): Promise<{ saved: EntryTarget[]; failed: EntryTarget[] }> {
-  const failed = new Set<string>();
+}): Promise<{ saved: SavedEntry[]; failed: EntryTarget[] }> {
+  const results = new Map<string, EntryResult>();
   await eachAtMost(entries, SAVES_AT_ONCE, async (entry) => {
-    const problem = await saveEntry(entry, evidenceOf(entry.target.key), keys, send);
-    if (problem) failed.add(entry.target.key);
-    onSettled(entry.target, problem);
+    const result = await saveEntry(entry, evidenceOf(entry.target.key), keys, send);
+    results.set(entry.target.key, result);
+    onSettled(entry.target, "problem" in result ? result.problem : null);
   });
-  const targets = entries.map((entry) => entry.target);
-  return {
-    saved: targets.filter((target) => !failed.has(target.key)),
-    failed: targets.filter((target) => failed.has(target.key)),
-  };
+  const saved: SavedEntry[] = [];
+  const failed: EntryTarget[] = [];
+  for (const { target } of entries) {
+    const result = results.get(target.key);
+    if (result && "checkin" in result) saved.push({ target, checkin: result.checkin });
+    else failed.push(target);
+  }
+  return { saved, failed };
+}
+
+export async function undoEntries(
+  saved: readonly SavedEntry[],
+  remove: (checkin: KpiCheckin) => Promise<unknown>,
+): Promise<{ error: unknown } | null> {
+  let failure: { error: unknown } | null = null;
+  await eachAtMost(saved, SAVES_AT_ONCE, async ({ checkin }) => {
+    try {
+      await remove(checkin);
+    } catch (error) {
+      failure ??= { error };
+    }
+  });
+  return failure;
 }

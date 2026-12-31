@@ -924,3 +924,25 @@ SELECT (SELECT count(pg_advisory_xact_lock(hashtextextended('inbox_bulk:' || k.u
         FROM (SELECT @user_id::uuid AS user_id, @division_id::uuid AS division_id) k)
 FROM tenants
 WHERE id = @tenant_id;
+
+-- name: HoldTaskForDecisionNotice :exec
+SELECT t.id
+FROM tasks t
+WHERE t.tenant_id = @tenant_id AND t.id = @id
+FOR KEY SHARE;
+
+-- name: ReviewStatusForNotice :one
+SELECT r.status
+FROM reviews r
+WHERE r.tenant_id = @tenant_id AND r.id = @id;
+
+-- name: DeleteReviewDecisionNotifications :execrows
+DELETE FROM notifications
+WHERE tenant_id = @tenant_id AND task_id = @task_id::uuid AND source_id = @review_id::uuid
+  AND kind IN ('review_approved', 'review_revision_requested', 'review_rejected', 'task_status_changed');
+
+-- name: UnreadReviewRequestIDs :many
+SELECT n.source_id
+FROM notifications n
+WHERE n.tenant_id = @tenant_id AND n.recipient_id = @viewer_id::uuid AND n.kind = 'review_requested'
+  AND n.source_id = ANY(@review_ids::uuid[]) AND n.read_at IS NULL AND NOT n.archived AND n.snoozed_until IS NULL;

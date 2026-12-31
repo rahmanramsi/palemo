@@ -50,12 +50,12 @@ export function DateRangeField({
         type="button"
         variant="outline"
         aria-haspopup="dialog"
-        aria-label={`${title}: ${shown}`}
+        aria-label={`${title}: ${text ?? t`Any time`}`}
         aria-expanded={open}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         onClick={() => setOpen((v) => !v)}
-        className="w-full justify-start font-normal pointer-coarse:h-11"
+        className="w-full justify-start bg-transparent font-normal pointer-coarse:h-11 dark:bg-input/30"
       >
         <CalendarIcon aria-hidden="true" data-icon="inline-start" />
         <span className={cn("truncate", !text && "text-muted-foreground")}>{shown}</span>

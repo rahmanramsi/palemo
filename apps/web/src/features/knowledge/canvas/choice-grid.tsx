@@ -154,7 +154,7 @@ export function TableSizeGrid({
               className={cn(
                 "block size-full rounded-xs border group-focus-visible/cell:ring-2 group-focus-visible/cell:ring-ring",
                 row <= rows && column <= columns
-                  ? "border-primary bg-accent"
+                  ? "border-mark bg-selected"
                   : "border-input/60 bg-card",
               )}
             />

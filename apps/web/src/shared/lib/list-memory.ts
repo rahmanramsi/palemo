@@ -1,5 +1,5 @@
 import { useLocation } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { navigationOrigins } from "@/app/navigation-origin";
 import { LIST_SEARCH_PREFIX as PREFIX } from "@/shared/lib/list-memory-store";
@@ -10,6 +10,8 @@ const OVERLAY_PARAMS = new Set([
   "about",
   "actual",
   "event",
+  "member",
+  "peek",
   "people",
   "task",
   "team",
@@ -37,11 +39,13 @@ export function useRememberListSearch(listOwnParams?: readonly string[]) {
   const { pathname, search } = useLocation({
     select: (l) => ({ pathname: l.pathname, search: l.searchStr }),
   });
+  const [ownPathname] = useState(pathname);
   useEffect(() => {
+    if (pathname !== ownPathname) return;
     try {
       sessionStorage.setItem(PREFIX + pathname, withoutOverlays(search, listOwnParams));
     } catch {}
-  }, [pathname, search, listOwnParams]);
+  }, [ownPathname, pathname, search, listOwnParams]);
 }
 
 export function recallListSearch<T extends object>(pathname: string, fallback: T): T {

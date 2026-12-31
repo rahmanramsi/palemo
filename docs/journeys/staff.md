@@ -9,17 +9,17 @@
 - **Langkah:**
   1. Navigasi › Tasks; "Create task" tiga kali: "JRN prioritas ‹waktu› kemarin", "… hari ini", dan "… lusa",
      dengan tenggat dipilih di date picker.
-  2. Panel Work › "Assigned to me" (di ponsel lewat "Open navigation"); "Filter" › Due "Overdue"; cari
+  2. Tasks › "Assigned to me" di bilah samping (di ponsel lewat "Open navigation"); "Filter" › Due "Overdue"; cari
      "JRN prioritas ‹waktu›".
   3. "Filter" › Due "Due today".
   4. "Filter" › Due "Due this week".
   5. "Filter" › Due "Overdue", buka kartu task kemarin.
-- **Kriteria berhasil:** view picker menampilkan "View: Assigned to me" dan URL memuat `view=assigned`;
+- **Kriteria berhasil:** halaman berjudul "Assigned to me" dan URL memuat `view=assigned`;
   dengan Overdue papan hanya berisi kartu task kemarin di kolom To do dengan label "Overdue by 1 day"; Due today hanya berisi kartu task hari ini (label "Today"); Due this week berisi task
   yang tenggatnya jatuh pada Senin–Minggu pekan berjalan (ketiganya bila hari ini Selasa–Jumat); setiap
   kartu menampilkan tenggat yang dipilih tanpa label "Standalone task"; detail task terlambat menampilkan
-  tenggat yang sama dan "Overdue by 1 day", dan item nav "Tasks" tetap aktif di rail (di ponsel di laci
-  "Open navigation").
+  tenggat yang sama dan "Overdue by 1 day", dan item nav "Tasks" tetap aktif di bilah samping (di ponsel
+  lewat "Open navigation").
 - **Data:** tiga task JRN baru milik staff; tanggal dihitung dalam zona waktu organisasi (Asia/Jakarta).
 - **Ponsel (360×780):** ya
 
@@ -33,11 +33,11 @@
   1. "Create task".
   2. Isi judul "JRN task lepas ‹waktu›" dan tenggat hari ini (date picker, bukan input bawaan
      browser).
-  3. Simpan; "Filter" › Due "Due today", pemilih view › "Assigned to me", cari judul.
+  3. Simpan; "Filter" › Due "Due today", Tasks › "Assigned to me", cari judul.
   4. Buka task dari toast "Open task" atau kartunya.
 - **Kriteria berhasil:** kartu task baru tampil di kolom To do dengan tenggat hari ini (label "Today"); detail task
   menampilkan judul, nomor task (`PREFIX-n`), kontrol "Status: To do", PIC "Dev Staff", tenggat absolut tanpa
-  label "Today", dan aksi "Submit for review"; setelah muat ulang task tetap ada dengan status dan PIC yang sama.
+  label "Today", dan aksi "Mark done"; setelah muat ulang task tetap ada dengan status dan PIC yang sama.
 - **Data:** task baru berawalan JRN di Operations.
 - **Ponsel (360×780):** tidak
 
@@ -55,13 +55,13 @@
 - **Langkah:**
   1. Buat atau buka task JRN.
   2. "Start timer".
-  3. Pindah ke halaman lain (Projects) dan lihat timer aktif "Running timer" di rail (di ponsel di laci
-     "Navigation" yang dibuka dengan "Open navigation").
-  4. Kembali ke task lewat tautan judul task di timer rail.
+  3. Pindah ke halaman lain (Projects) dan lihat timer aktif "Running timer" di bilah samping (di ponsel
+     lewat "Open navigation").
+  4. Kembali ke task lewat tautan judul task di timer itu.
   5. "Stop timer".
-- **Kriteria berhasil:** timer aktif dengan judul task terlihat di rail saat berpindah halaman; tautannya
-  membuka task itu (laci ponsel tertutup); setelah Stop, "Time logged"
-  berisi satu entri dengan durasi > 0; setelah muat ulang entri tetap ada dan rail tidak lagi menampilkan
+- **Kriteria berhasil:** timer aktif dengan judul task terlihat di bilah samping saat berpindah halaman; tautannya
+  membuka task itu (di ponsel bilah samping tertutup); setelah Stop, "Time logged"
+  berisi satu entri dengan durasi > 0; setelah muat ulang entri tetap ada dan bilah samping tidak lagi menampilkan
   timer berjalan.
 - **Data:** task JRN milik staff.
 - **Ponsel (360×780):** ya
@@ -91,22 +91,22 @@
   dari reviewer supaya saya tahu apa yang harus diperbaiki sebelum mengajukan lagi.
 - **Titik awal:** Beranda staff; pergantian akun hanya lewat Sign out + "Sign in as…".
 - **Langkah:**
-  1. Staff membuat task JRN (tenggat hari ini).
+  1. Staff membuat task JRN (tenggat hari ini, "Requires review").
   2. "Submit for review" dengan catatan "JRN mohon review", lalu keluar.
-  3. Supervisor masuk, membuka Review queue dari rail (badge jumlah menunggu), dan membuka task
+  3. Supervisor masuk, membuka Review queue dari bilah samping (dengan jumlah yang menunggu), dan membuka task
      itu.
   4. "Request revision" dengan catatan "JRN perbaiki lampiran".
   5. Supervisor membuka Review queue lagi, lalu keluar.
-  6. Staff masuk; Tasks › pemilih view "Assigned to me", "Filter" › Due "Due today", cari judul, lalu buka
+  6. Staff masuk; Tasks › "Assigned to me", "Filter" › Due "Due today", cari judul, lalu buka
      kartunya.
-  7. Membaca alasan revisi dan riwayat review.
+  7. Membaca alasan revisi dan "Conversation".
 - **Kriteria berhasil:** Review queue memuat task itu, dan bagian "Decision" di Detail task menampilkan
-  "Submitted by Dev Staff" dan catatan staff ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)); setelah
-  keputusan task hilang dari antrean dan badge Review queue berkurang satu; di Tasks kartu task tepat sekali ada di kolom "In progress" (penanda "Revision
+  pengaju Dev Staff, waktunya, dan catatan staff ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)); setelah
+  keputusan task hilang dari antrean dan angka Review queue berkurang satu; di Tasks kartu task tepat sekali ada di kolom "In progress" (penanda "Revision
   requested" hanya di Detail task, [ADR 0056](../decisions/0056-papan-dan-kartu.md)); detail task
   menampilkan "Status: In progress" dan peringatan
-  "Revision requested" dengan "JRN perbaiki lampiran", riwayat review "Submission · Revision requested"
-  dengan catatan pengajuan dan catatan revisi, serta tombol "Resubmit for review".
+  "Revision requested" dengan "JRN perbaiki lampiran", "Conversation" berisi "Submission #1" dan "Revision requested"
+  dengan catatannya masing-masing, serta tombol "Resubmit for review".
 - **Data:** task JRN baru.
 - **Ponsel (360×780):** tidak
 
@@ -118,23 +118,23 @@
   pekerjaan saya tercatat selesai.
 - **Titik awal:** Beranda staff; pergantian akun hanya lewat Sign out + "Sign in as…".
 - **Langkah:**
-  1. Staff membuat task JRN (tenggat hari ini), "Submit for review" dengan catatan, lalu keluar.
+  1. Staff membuat task JRN (tenggat hari ini, "Requires review"), "Submit for review" dengan catatan, lalu keluar.
   2. Supervisor membuka task dari Review queue, "Request revision" dengan catatan "JRN lengkapi angka",
      lalu keluar.
-  3. Staff membuka Tasks › pemilih view "Assigned to me", mencari judul, membuka kartu di kolom "In
+  3. Staff membuka Tasks › "Assigned to me", mencari judul, membuka kartu di kolom "In
      progress", membaca alasan revisi, lalu "Resubmit for review"
      dengan catatan "JRN angka sudah dilengkapi"; keluar.
   4. Supervisor membuka pengajuan ke-2 dari Review queue dan "Approve task".
   5. Supervisor membuka Review queue lagi, lalu keluar.
-  6. Staff masuk; Tasks › pemilih view "Assigned to me", cari judul task.
+  6. Staff masuk; Tasks › "Assigned to me", cari judul task.
   7. Buka task dari kartunya di kolom Done.
   8. Muat ulang.
 - **Kriteria berhasil:** setelah pengajuan ulang detail task menampilkan "Status: In review",
-  "Submitted ‹waktu› by Dev Staff", dan riwayat review "Submission #2" dengan catatan pengajuan ulang;
+  "Submission #2" oleh Dev Staff, dan "Conversation" berisi "Submission #2" dengan catatan pengajuan ulang;
   supervisor melihat "Submission #2" dan catatan itu di bagian "Decision", dan setelah disetujui task tidak lagi
   ada di Review queue; di Tasks kartu task itu tepat sekali ada di kolom Done dan tidak ada di kolom To do, In
   progress, atau In review; detail task
-  menampilkan "Status: Done" dan "Approved … by Dev Supervisor" tanpa tombol "Resubmit for review", dengan
+  menampilkan "Status: Done" dan "Approved" oleh Dev Supervisor tanpa tombol "Resubmit for review", dengan
   riwayat "Submission #1 · Revision requested" (catatan
   revisi) dan "Submission #2 · Approved" (catatan pengajuan ulang); status dan riwayat tetap setelah muat
   ulang.
@@ -148,15 +148,15 @@
   kontribusi KPI saya terhadap target divisi.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Rail › My division; bila halaman membuka divisi lain (staff anggota lebih dari satu divisi), pilih
+  1. My division; bila halaman membuka divisi lain (staff anggota lebih dari satu divisi), pilih
      Operations lewat "Switch division".
-  2. Di misi "Layanan andal", temukan objective "Menjaga layanan operasional tepat waktu", buka KPI-nya
-     lewat panah di barisnya, lalu buka objective itu.
+  2. Di misi "Layanan andal", temukan objective "Menjaga layanan operasional tepat waktu", buka
+     KPI-nya lewat panah di barisnya, lalu buka objective itu.
   3. Lihat KPI "Tiket selesai tepat waktu" di daftar KPI objective.
   4. Buka menu aksi KPI itu, lalu tutup.
   5. Buka KPI itu, lalu kembali ke objective lewat breadcrumb.
   6. Buka KPI milik orang lain ("Skor kepuasan pelanggan"), lalu kembali ke objective.
-- **Kriteria berhasil:** menu "More" di bar atas divisi hanya berisi "Activity" dan "Export Excel"; baris
+- **Kriteria berhasil:** menu "More" di bar atas divisi hanya berisi "About division", "Open activity", dan "Export Excel"; baris
   objective menampilkan capaian (%), dan panahnya menampilkan KPI saya; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
   orang lain; Detail KPI saya menampilkan Person in charge "Dev Staff" dan bobot (%), Detail KPI orang lain
   tidak menyebut "Dev Staff" sebagai PIC; tidak ada kontrol "Add objective", "Edit objective",
@@ -174,7 +174,7 @@
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. "Create task"; isi judul "JRN kartu S10 ‹waktu›"; biarkan "Requires review" tidak dicentang; simpan.
-  2. Pemilih view › "Assigned to me"; cari judul.
+  2. Tasks › "Assigned to me"; cari judul.
   3. Di kolom In progress tekan "+" ("Add card to In progress"), ketik "‹judul› pembanding", Enter, lalu
      Esc.
   4. Seret kartu ke kolom In progress.
@@ -202,7 +202,7 @@
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. "Create task"; isi judul "JRN kartu S16 ‹waktu›"; hapus PIC "Dev Staff"; centang "Requires review";
-     simpan. Detail task terbuka.
+     simpan; buka task dari toast "Open task".
   2. Navigasi › Tasks; cari judul.
   3. Seret kartu ke kolom In review.
   4. Seret kartu ke kolom In progress.
@@ -213,8 +213,8 @@
   hanya di Detail task, [ADR 0056](../decisions/0056-papan-dan-kartu.md)); pindah ke In review tanpa PIC
   menampilkan toast "Submitted for review"; pindah ke In progress menampilkan "Moved to In progress" dan
   kartu tidak lagi di In review; pindah ke Done tidak membuka dialog, menampilkan "Moved to Done", dan
-  kartu tidak menampilkan penanda persetujuan; Detail task menampilkan "Status: Done" dan riwayat review berisi
-  pengajuan "Withdrawn" dan pengajuan "In review"; pindah ke To do membuka kembali task tanpa dialog,
+  kartu tidak menampilkan penanda persetujuan; Detail task menampilkan "Status: Done" dan "Conversation" berisi
+  "Submission #1" dan "Submission withdrawn"; pindah ke To do membuka kembali task tanpa dialog,
   menampilkan "Moved to To do", dan kartu tidak lagi di Done.
 - **Data:** task lepas JRN baru di Operations tanpa PIC.
 - **Ponsel (360×780):** tidak
@@ -227,7 +227,7 @@
   papan hanya berisi pekerjaan yang masih relevan.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Supervisor: navigasi › Tasks; "More" › "Labels"; isi Name "JRN label S11 ‹waktu›"; "Add label";
+  1. Supervisor: navigasi › Tasks; "More" › "Manage labels"; isi Name "JRN label S11 ‹waktu›"; "Add label";
      tutup; keluar.
   2. Staff: navigasi › Tasks; cari "JRN kartu S11 ‹waktu›"; di kolom In review tekan "+" ("Add card to
      In review"); ketik judul itu; Enter; lalu Esc.
@@ -236,16 +236,16 @@
      tutup popover, lalu kembali lewat tautan "Tasks" di bar atas
      ([0063](../decisions/0063-susunan-detail-task.md)).
   5. Buka kartu lagi; "Status" › "Done"; kembali ke papan.
-  6. Buka kartu lagi; "More" › "Archive"; kembali ke papan.
-  7. Muat ulang; "More" › "Archive" di bar papan.
+  6. Buka kartu lagi; "More" › "Archive task"; kembali ke papan.
+  7. Muat ulang; "More" › "Open archive" di bar papan.
 - **Kriteria berhasil:** label baru tampil di dialog Labels; setelah Enter kartu tampil di urutan terakhir
   In review dan kolom isian kosong kembali, Esc menutup isian; membuka kartu menampilkan halaman
-  Detail task dengan tautan kembali "Tasks"; Detail task menampilkan "Status: In review" dan "Submitted ‹waktu› by Dev Staff" (kartu
+  Detail task dengan "Tasks" di jejak navigasi; Detail task menampilkan "Status: In review" dan "Submission #1" oleh Dev Staff (kartu
   cepat di In review langsung diajukan,
   [ADR 0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)); label tampil di Detail task,
   juga setelah dibuka ulang, dan setelah kembali fokus ada di kartu itu (chip label tidak tampil di kartu,
   [ADR 0056](../decisions/0056-papan-dan-kartu.md)); "Done" tidak membuka dialog, menampilkan toast
-  "Moved to Done", Detail task menampilkan "Status: Done", dan kartu ada di kolom Done; "Archive" menampilkan
+  "Moved to Done", Detail task menampilkan "Status: Done", dan kartu ada di kolom Done; "Archive task" menampilkan
   toast "Archived" dan kartu hilang dari kolom Done, juga setelah muat ulang; dialog "Archived cards"
   memuat kartu itu dengan tombol "Restore ‹judul›".
 - **Data:** label JRN baru di divisi Operations; task lepas JRN baru.
@@ -254,7 +254,7 @@
 ## J-S12 — Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman
 
 - **Role:** Staff (`staff@palemo.test`)
-- **Tujuan:** Sebagai staff saya ingin mempersempit papan Tasks menurut judul, tenggat, view, dan project
+- **Tujuan:** Sebagai staff saya ingin mempersempit papan Tasks menurut judul, tenggat, lingkup, dan project
   supaya saya cepat menemukan pekerjaan yang saya cari, dan filter tetap terpasang saat halaman dimuat
   ulang.
 - **Titik awal:** Beranda (Tasks).
@@ -262,21 +262,18 @@
   1. Navigasi › Tasks; "Create task"; isi judul "JRN filter S12 ‹waktu›" tanpa tenggat; "Create task".
   2. Ketik judul di "Search".
   3. "Filter" › Due "Due today", lalu "Filter" › Due "No due date".
-  4. View picker › "Assigned to me"; buka "Filter"; tutup; view picker › "All tasks".
-  5. "Filter" › Project › pilih project pertama; tutup panel; hapus chip "Project: ‹nama›".
+  4. Bilah samping › Tasks › "Assigned to me"; Tasks › "All tasks".
+  5. "Filter" › Project › pilih project pertama; lalu pilih "All projects".
   6. Muat ulang.
-  7. "Clear all".
+  7. "Filter" › "Clear filters".
 - **Kriteria berhasil:** item nav "Tasks" aktif; setelah pencarian kolom To do hanya berisi kartu itu dan
   URL memuat `q`; dengan "Due today" kartu hilang (`due=today`), dengan "No due date" kartu tampil lagi
-  (`due=none`), chip "Due: No due date" dan tombol "Filter, 1 active" tampil, dan pencarian tetap;
-  dengan view "Assigned to me" URL memuat `view=assigned`, `due=none` dan pencarian tetap, kartu tetap
-  tampil, dan membuka lalu menutup panel Filter tidak menghapus kondisi tetap view (view picker tetap
-  "View: Assigned to me", `view=assigned`, hanya chip "Due: No due date"; ADR 0051); kembali ke "All tasks"
-  `view` hilang dari URL; memilih project menampilkan chip "Project: ‹nama›", tombol "Filter, 2 active",
-  URL memuat `project` dan tetap `due=none`, dan kartu task lepas hilang; menghapus chip Project
-  menghapus `project`, chip Due tetap, tombol "Filter, 1 active", dan kartu tampil lagi; setelah muat
-  ulang "Search" masih berisi judul, Due tetap "No due date", dan kolom To do hanya berisi kartu itu;
-  "Clear all" menghapus semua chip dan `due`, pencarian tetap, kartu tetap tampil.
+  (`due=none`), tombol "Filter, 1 active" tampil, dan pencarian tetap; "Assigned to me" dan "All tasks" di
+  bilah samping mengganti lingkup dengan filter yang sama: URL memuat `view=assigned` lalu tidak lagi memuat
+  `view`, `q` dan `due=none` tetap, dan kartu tetap tampil; memilih project bersama "No due date" menampilkan "Filter, 2
+  active", URL memuat `project` dan `due=none`, dan kartu task lepas hilang; "All projects" menghapus
+  `project` dan kartu tampil lagi; setelah muat ulang "Search" masih berisi judul, Due tetap "No due date",
+  dan kolom To do hanya berisi kartu itu; "Clear filters" menghapus `due`, pencarian dan kartu tetap.
 - **Data:** task lepas JRN baru.
 - **Ponsel (360×780):** tidak
 
@@ -287,14 +284,14 @@
   supaya capaian KPI divisi terbarui.
 - **Titik awal:** Beranda (Tasks), lalu navigasi › My KPIs.
 - **Langkah:**
-  1. Dari beranda buka My KPIs lewat rail (di ponsel lewat laci "Navigation" dari "Open navigation"); temukan "Tiket
+  1. Dari beranda buka My KPIs (di ponsel lewat "Open navigation"); temukan "Tiket
      selesai tepat waktu".
   2. Isi nilai periode terbuka (mis. 91) di barisnya, tambah catatan lewat ikon klip
      (kolomnya langsung terlihat di atas bar "Save"), lalu "Save 1 actual".
-  3. Buka nama KPI (Detail KPI).
+  3. Buka baris KPI; rinciannya tampil di samping daftar (di ponsel menggantikan daftar).
   4. Lihat tabel periode/grafik dan Activity.
-- **Kriteria berhasil:** toast sukses; Detail KPI menampilkan nilai baru di periode itu dan "Last actual"
-  sesuai periode; Activity mencatat realisasi ("Actual saved"); setelah muat ulang nilai tetap; item rail aktif (di ponsel di laci) dan breadcrumb (tautan kembali di ponsel) tetap "My KPIs".
+- **Kriteria berhasil:** toast sukses; rincian KPI menampilkan nilai baru di periode itu dan "Last actual"
+  sesuai periode; Activity mencatat realisasi ("Actual saved"); setelah muat ulang nilai tetap; item bilah samping yang aktif tetap "My KPIs", dan di ponsel "Back to My KPIs" kembali ke daftar.
 - **Data:** KPI seed Operations dengan penanggung jawab staff.
 - **Ponsel (360×780):** ya
 
@@ -309,7 +306,7 @@
   1. Supervisor membuat objective "JRN objective K8 ‹waktu›" di misi "Layanan andal" dan menambah KPI
      bulanan (unit %, baseline 0, target 100) dengan Person in charge "Dev Staff"; keluar.
   2. Staff: navigasi › My KPIs › isi periode berjalan KPI itu dengan nilai salah 60, simpan.
-  3. Buka KPI dari My KPIs (Detail KPI).
+  3. Buka KPI itu dari daftar My KPIs.
   4. Tabel Periods › "Edit actual" periode itu, ganti menjadi 85 dengan catatan "JRN koreksi salah
      ketik", simpan.
   5. Muat ulang, lihat Activity.
@@ -332,9 +329,9 @@
   3. "Add file" dan pilih "Berita acara inspeksi.pdf".
   4. "Add file" dan pilih "Foto inspeksi lapangan.jpg" (foto kamera 4032×3024, sekitar 5 MB).
   5. "Save 1 actual".
-  6. Buka nama KPI; di riwayat periode tekan "3 evidence items".
+  6. Buka baris KPI; di riwayat periode tekan "3 evidence items".
   7. Muat ulang.
-- **Kriteria berhasil:** ketiga bukti tampil di bawah barisnya sebelum disimpan; toast "1 actual saved"; di Detail KPI periode itu menampilkan "3 evidence items", dan daftarnya memuat tautan
+- **Kriteria berhasil:** ketiga bukti tampil di bawah barisnya sebelum disimpan; toast "1 actual saved"; di rincian KPI periode itu menampilkan "3 evidence items", dan daftarnya memuat tautan
   "Laporan inspeksi" ke alamat yang diisi serta tombol unduh berkas PDF dan foto; setelah muat ulang
   penanda bukti tetap ada.
 - **Data:** KPI seed Operations dengan penanggung jawab staff; bukti dibuat oleh journey (foto 5 MB
@@ -381,7 +378,7 @@
      "JRN versi ‹waktu›"; tutup editor.
   2. Buka draf dari daftar (terbuka dalam Editing; di ponsel: "Edit"); ganti isi menjadi "JRN teks dua"; tutup editor;
      buka lagi.
-  3. "More" › "Version history": buka "Version 1".
+  3. "More" › "Open version history": buka "Version 1".
   4. Baca tampilan versi 1.
   5. "Restore version 1" dan konfirmasi.
   6. Muat ulang; buka "Version history".
@@ -406,7 +403,7 @@
 - **Langkah:**
   1. Siapkan SOP JRN: "New document" › SOP, tulis isi, tutup editor, buka lagi
      dari "Recently opened", "Share" › "Publish", lalu tutup editor ("Back").
-  2. Knowledge di rail: ketik kata kunci di Search, filter Kind = SOP.
+  2. Knowledge: ketik kata kunci di Search, filter Kind = SOP.
   3. Buka hasil.
   4. "More" › "Download DOCX".
 - **Kriteria berhasil:** hasil tersaring sesuai kata kunci dan jenis; dokumen terbit terbuka dalam
@@ -425,12 +422,12 @@
   1. "New document" › "Blank document"; tanpa klik, ketik "JRN
      catatan serah terima shift"; ubah judul.
   2. Tutup editor; filter Show = "My drafts".
-  3. Buka draf (terbuka dalam Editing; di ponsel: "Edit"); "More" › "Info"; tutup editor; keluar.
+  3. Buka draf (terbuka dalam Editing; di ponsel: "Edit"); "More" › "Open info"; tutup editor; keluar.
   4. Supervisor: Knowledge › cari judul draf; keluar.
-  5. Staff: Knowledge › Show = "My drafts" › buka draf › "Share" › "Publish"; "More" › "Info";
+  5. Staff: Knowledge › Show = "My drafts" › buka draf › "Share" › "Publish"; "More" › "Open info";
      tutup editor.
   6. Knowledge › Show = "My drafts" › cari judulnya; keluar.
-  7. Supervisor: Knowledge › cari judulnya › buka; "More" › "Info".
+  7. Supervisor: Knowledge › cari judulnya › buka; "More" › "Open info".
 - **Kriteria berhasil:** editor terbuka layar penuh dengan "Share" dan "More" terlihat (di ponsel
   "Share" ada di "More"); teks yang diketik tanpa klik tersimpan; setelah ditutup, dokumen tampil
   di "Recently opened" dan di filter My drafts dengan badge "Draft"; draf terbuka dalam Editing dengan
@@ -453,10 +450,10 @@
      tutup editor; keluar.
   2. Supervisor: Knowledge › cari judul › buka (Viewing) › "Edit"; pilih baris pertama; `Ctrl+Alt+M`; ketik
      komentar di sheet Comments; "Comment".
-  3. "More" › "Comments" › klik kutipan komentar; tutup editor; keluar.
+  3. "More" › "Open comments" › klik kutipan komentar; tutup editor; keluar.
   4. Staff: Knowledge › filter Comments = "Has open comments".
-  5. Buka dokumen › "More" › "Info"; "More" › "Comments".
-  6. Muat ulang; "More" › "Info".
+  5. Buka dokumen › "More" › "Open info"; "More" › "Open comments".
+  6. Muat ulang; "More" › "Open info".
 - **Kriteria berhasil:** sheet Comments di editor memuat komentar dan klik menutup sheet; daftar dengan
   filter memuat dokumen dengan badge "1 comment"; dokumen terbuka dalam Viewing dan "Info" menampilkan
   "1 comment"; sheet Comments
@@ -494,20 +491,20 @@
      sendiri; cari judulnya di papan.
   2. Supervisor (jendela kedua): navigasi › Tasks; cari judul; buka kartunya; di "Comment" ketik
      "JRN mohon cek @Dev St", pilih "Dev Staff" dari daftar, lanjutkan teks; tekan "Comment".
-  3. Staff, tanpa muat ulang: lihat bagian "Inbox" di panel Work.
+  3. Staff, tanpa muat ulang: lihat angka di lonceng "Notifications", lalu buka lonceng.
   4. Supervisor: kembali ke papan; seret kartu ke kolom In progress.
   5. Staff, tanpa muat ulang: lihat papan.
-  6. Staff: panel Work › "Inbox" › buka baris task itu di halaman Inbox.
-  7. Staff: tulis balasan "JRN sudah saya cek" › "Comment"; Supervisor membuka "Inbox" dari panel Work.
+  6. Staff: lonceng › "View all" › buka baris task itu.
+  7. Staff: tulis balasan "JRN sudah saya cek" › "Comment"; Supervisor membuka lonceng.
   8. Staff: muat ulang halaman task.
 - **Kriteria berhasil:** komentar Supervisor tampil dengan "@Dev Staff" dan kolom input kosong kembali;
-  dalam 5 detik angka belum dibaca di tautan "Inbox" panel Work Staff bertambah satu tanpa muat ulang dan
-  panel memuat baris task itu sebagai belum dibaca (pengganti lonceng,
-  [ADR 0051](../decisions/0051-blok-work-dan-kotak-masuk.md)); dalam 5 detik kartu Staff pindah ke In
-  progress dan tidak lagi di To do; di halaman Inbox baris task memuat "Unread", judul task, "Mentioned",
+  dalam 5 detik angka belum dibaca di nama lonceng Staff bertambah satu tanpa muat ulang dan
+  lonceng memuat baris task itu sebagai belum dibaca
+  ([ADR 0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)); dalam 5 detik kartu Staff pindah ke In
+  progress dan tidak lagi di To do; di halaman Notifications baris task memuat "Unread", judul task, "Mentioned",
   dan "Dev Supervisor"; membuka baris membuka halaman task dengan `comment` di URL dan komentar
-  Supervisor terlihat di layar; balasan Staff menaikkan angka "Inbox" Supervisor (pengikut task) dalam 5
-  detik dan barisnya di halaman Inbox berlabel "New comment"; setelah muat ulang kedua komentar tetap ada
+  Supervisor terlihat di layar; balasan Staff menaikkan angka lonceng Supervisor (pengikut task) dalam 5
+  detik dan barisnya di lonceng berlabel "New comment"; setelah muat ulang kedua komentar tetap ada
   dan tombol "Unfollow" tampil.
 - **Data:** task lepas JRN baru di Operations milik Staff.
 - **Ponsel (360×780):** tidak
@@ -551,47 +548,47 @@
   1. "Create task".
   2. Isi judul "JRN laporan harian ‹waktu›", lalu pilih "Repeat" › "Daily" (field "Due date" berganti
      menjadi "Starts", "Ends", dan "Due").
-  3. Simpan; pemilih view › "Assigned to me", cari judul.
+  3. Simpan; Tasks › "Assigned to me", cari judul.
   4. Buka kartunya.
-  5. Kembali ke Tasks, "More" › "Recurring" di bar papan, lalu buka seri dari daftar.
+  5. Kembali ke Tasks, "More" › "Open recurring series" di bar papan, lalu buka seri dari daftar.
   6. "Stop series" dan konfirmasi; tutup dialog seri.
   7. Muat ulang, cari judul, dan buka task lagi.
 - **Kriteria berhasil:** toast "Recurring task created"; task hari ini tampil tepat sekali di kolom
-  To do; halaman task menampilkan teks "Repeats daily" (bukan badge); daftar "Recurring series" memuat
-  seri itu, dan dialog seri menampilkan "Repeats daily"; setelah dihentikan dialog menampilkan
-  "Repeats daily · Ended", seri hilang dari daftar, dan setelah muat ulang task tetap ada dengan teks
-  "Repeats daily · Ended".
+  To do; halaman task menampilkan properti "Repeats" berisi "Daily"; daftar "Recurring series" memuat
+  seri itu, dan dialog seri menampilkan "Repeat" "Daily"; setelah dihentikan dialog menampilkan
+  "Ended", seri hilang dari daftar, dan setelah muat ulang task tetap ada dengan
+  "Daily · Ended".
 - **Data:** seri dan task lepas JRN baru di Operations milik Staff, mulai hari ini.
 - **Ponsel (360×780):** tidak
 
-## J-S17 — Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan notifikasi di Kotak masuk
+## J-S17 — Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan notifikasi
 
 - **Role:** Staff (`staff@palemo.test`, direkam) dan Supervisor (`supervisor@palemo.test`, jendela
   browser kedua yang terbuka bersamaan)
-- **Tujuan:** Sebagai staff saya ingin membaca notifikasi dari panel Work, menandainya belum dibaca bila
-  perlu ditindaklanjuti, dan mengarsipkannya tanpa kehilangan notifikasi itu, supaya Kotak masuk saya
+- **Tujuan:** Sebagai staff saya ingin membaca notifikasi dari lonceng, menandainya belum dibaca bila
+  perlu ditindaklanjuti, dan mengarsipkannya tanpa kehilangan notifikasi itu, supaya notifikasi saya
   hanya berisi hal yang masih perlu saya kerjakan.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Staff: "Create task" dengan judul "JRN kotak masuk ‹waktu›" untuk diri sendiri.
   2. Supervisor (jendela kedua): navigasi › Tasks; cari judul; buka kartunya; di "Comment" ketik
      "JRN kotak masuk @Dev St", pilih "Dev Staff", lanjutkan teks; tekan "Comment".
-  3. Staff: lihat bagian "Inbox" di panel Work (di ponsel lewat "Open navigation").
-  4. Klik baris task itu di panel "Inbox".
-  5. Panel "Inbox" › "View all"; tab "Inbox".
+  3. Staff: buka lonceng "Notifications" (di ponsel lewat "Open navigation").
+  4. Klik baris task itu di lonceng.
+  5. Lonceng › "View all"; tab "Inbox".
   6. Menu "Actions for ‹judul›" › "Mark as unread"; muat ulang.
   7. Menu "Actions for ‹judul›" › "Archive".
   8. Tab "Archived"; muat ulang.
   9. Menu "Actions for ‹judul›" › "Unarchive"; tab "Inbox"; muat ulang.
-- **Kriteria berhasil:** bagian "Inbox" panel menampilkan judul dengan angka belum dibaca, paling banyak 5
-  baris, dan tautan "View all"; baris task teratas berlabel "Unread" dengan nomor `PREFIX-n` dan judul;
-  klik baris membuka Detail task dengan `comment` di URL dan komentar Supervisor terlihat, lalu baris
-  panel tidak lagi "Unread"; di `/inbox` baris task memuat "Mentioned · Dev Supervisor" dan angka
-  tab "Inbox" sama dengan angka di panel; "Mark as unread" menambah angka satu dan tetap setelah muat
+- **Kriteria berhasil:** lonceng memuat baris task di urutan teratas berlabel "Unread" dan tautan "View all", dan
+  namanya menyebut jumlah yang belum dibaca;
+  klik baris membuka Detail task dengan `comment` di URL dan komentar Supervisor terlihat, lalu baris di
+  lonceng tidak lagi "Unread"; di `/inbox` baris task memuat "Mentioned" dan "Dev Supervisor", dan angka
+  tab "Inbox" sama dengan angka di lonceng; "Mark as unread" menambah angka satu dan tetap setelah muat
   ulang; "Archive" menampilkan toast "Archived" dengan "Undo", baris keluar dari tab "Inbox", dan angka
   berkurang satu; di tab "Archived" baris tetap "Unread" dan tab "Archived" tetap terbuka setelah muat
   ulang; "Unarchive" mengembalikan baris ke atas tab "Inbox" sebagai "Unread", dan setelah muat ulang
-  angka tab "Inbox" sama dengan angka di panel.
+  angka tab "Inbox" sama dengan angka di lonceng.
 - **Data:** task lepas JRN baru di Operations milik Staff; komentar mention dari Supervisor.
 - **Ponsel (360×780):** ya
 
@@ -599,73 +596,73 @@
 
 - **Role:** Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai staff saya ingin menyematkan task dan project yang sering saya buka supaya bisa
-  membukanya langsung dari panel Work ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#sematkan)).
+  membukanya langsung dari bilah samping ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#sematkan)).
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. "Create task" "JRN pin task ‹waktu›"; "Assigned to me", cari judul, buka kartunya, lalu
-     "More" › "Pin" dan kembali ke papan.
-  2. Panel Work › Projects › "Create project" "JRN pin project ‹waktu›" (di ponsel lewat "Open
-     navigation"); di halaman project "More" › "Pin".
-  3. Muat ulang dan lihat bagian "Pinned" di panel Work.
-  4. Buka task dari "Pinned"; di Detail task "More" › "Unpin".
-  5. Buka project dari "Pinned"; di menu project "More" › "Unpin".
+     "More" › "Pin task" dan kembali ke papan.
+  2. Bilah samping › Projects › "Create project" "JRN pin project ‹waktu›" (di ponsel lewat "Open
+     navigation"); di halaman project "More" › "Pin project".
+  3. Muat ulang dan lihat kelompok "Pinned" di bilah samping.
+  4. Buka task dari "Pinned"; di Detail task "More" › "Unpin task".
+  5. Buka project dari "Pinned"; di menu project "More" › "Unpin project".
   6. Navigasi › Tasks, lalu muat ulang.
-- **Kriteria berhasil:** setelah "Pin" menu "More" berisi "Unpin"; "Pinned" menampilkan task dengan
+- **Kriteria berhasil:** setelah disematkan menu "More" berisi "Unpin task" atau "Unpin project"; "Pinned" menampilkan task dengan
   status dan nomor ("To do, OPE-n ‹judul›") dan project, dengan project di bawah task (pin baru di
   bawah), juga setelah muat ulang; item "Pinned" membuka Detail task (h1 judul dan nomor `OPE-n`) dan
-  halaman project (h1 nama); setelah "Unpin" menu berisi "Pin" lagi, task hilang dari "Pinned", dan
+  halaman project (h1 nama); setelah dilepas menu berisi "Pin task" atau "Pin project" lagi, task hilang dari "Pinned", dan
   setelah muat ulang task maupun project tidak ada di "Pinned".
 - **Data:** task dan project JRN baru milik staff di Operations.
 - **Ponsel (360×780):** ya
 
-## J-S19 — Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk
+## J-S19 — Mengikuti task orang lain lalu berhenti mengikuti dari Notifications
 
 - **Role:** Staff (`staff@palemo.test`, direkam) dan Supervisor (`supervisor@palemo.test`, jendela
   browser kedua yang terbuka bersamaan)
 - **Tujuan:** Sebagai staff saya ingin mengikuti task rekan yang memengaruhi pekerjaan saya dan berhenti
-  mengikutinya langsung dari Kotak masuk saat tidak lagi relevan, supaya saya tidak perlu membuka task
+  mengikutinya langsung dari Notifications saat tidak lagi relevan, supaya saya tidak perlu membuka task
   itu hanya untuk berhenti menerima pembaruannya.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Supervisor (jendela kedua): navigasi › Tasks; "Create task" dengan judul "JRN diikuti ‹waktu›" dan
      PIC Dev Supervisor.
-  2. Staff: navigasi › Tasks; cari judul; buka kartunya; di bagian "Comments" tekan "Follow".
-  3. Staff: panel Work › "Followed"; cari judul; muat ulang.
+  2. Staff: navigasi › Tasks; cari judul; buka kartunya; di bagian "Conversation" tekan "Follow".
+  3. Staff: Tasks › "Followed"; cari judul; muat ulang.
   4. Supervisor: buka task itu dari kartunya; komentar "JRN pembaruan" › "Comment".
-  5. Staff: panel "Inbox" › "View all"; tab "Inbox".
+  5. Staff: lonceng › "View all"; tab "Inbox".
   6. Menu "Actions for ‹judul›" › "Unfollow & archive"; tekan "Undo" di toast; muat ulang.
-  7. Panel Work › "Followed"; cari judul; buka kartu.
-  8. Panel "Inbox" › "View all"; menu "Actions for ‹judul›" › "Unfollow & archive" tanpa "Undo"; tab
+  7. Tasks › "Followed"; cari judul; buka kartu.
+  8. Lonceng › "View all"; menu "Actions for ‹judul›" › "Unfollow & archive" tanpa "Undo"; tab
      "Archived".
-  9. Muat ulang; panel Work › "Followed"; cari judul; lalu "All tasks" dan buka kartu.
+  9. Muat ulang; Tasks › "Followed"; cari judul; lalu "All tasks" dan buka kartu.
 - **Kriteria berhasil:** Detail task menampilkan "PIC: Dev Supervisor" dan tombol berubah dari "Follow"
-  menjadi "Unfollow"; view picker "View: Followed" dengan `view=followed` di URL memuat kartu task,
-  juga setelah muat ulang; baris Inbox task berlabel "Unread" dan "New comment · Dev Supervisor"; menu
+  menjadi "Unfollow"; halaman "Followed" dengan `view=followed` di URL memuat kartu task,
+  juga setelah muat ulang; baris task berlabel "Unread", "New comment", dan "Dev Supervisor"; menu
   baris memuat "Unfollow & archive" karena PIC task bukan Staff; aksi itu mengeluarkan baris dari tab
   "Inbox" dan menampilkan toast "Unfollowed and archived" dengan "Undo"; "Undo" mengembalikan baris ke
-  tab "Inbox" (tetap setelah muat ulang) dan task tetap di view "Followed" dengan tombol "Unfollow";
-  tanpa "Undo" baris pindah ke tab "Archived", dan setelah muat ulang task tidak lagi ada di view
+  tab "Inbox" (tetap setelah muat ulang) dan task tetap di "Followed" dengan tombol "Unfollow";
+  tanpa "Undo" baris pindah ke tab "Archived", dan setelah muat ulang task tidak lagi ada di
   "Followed" dan Detail task menampilkan tombol "Follow".
 - **Data:** task lepas JRN baru di Operations milik Supervisor; komentar Supervisor tanpa mention.
 - **Ponsel (360×780):** tidak
 
-## J-S20 — Menunda task dari Kotak masuk dan dari Detail task
+## J-S20 — Menunda task dari Notifications dan dari Detail task
 
 - **Role:** Staff (`staff@palemo.test`, direkam) dan Supervisor (`supervisor@palemo.test`, jendela
   browser kedua yang terbuka bersamaan)
 - **Tujuan:** Sebagai staff saya ingin menunda task yang belum bisa saya kerjakan sampai waktu tertentu,
-  supaya task itu keluar dari Kotak masuk dan kembali saat saya siap menanganinya.
+  supaya task itu keluar dari tab Inbox dan kembali saat saya siap menanganinya.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Staff: "Create task" dengan judul "JRN tunda ‹waktu›" untuk diri sendiri.
   2. Supervisor (jendela kedua): navigasi › Tasks; cari judul; buka kartunya; komentar "JRN tunda
      @Dev St", pilih "Dev Staff" › "Comment".
-  3. Staff: panel "Inbox" › "View all"; tab "Inbox"; menu "Actions for ‹judul›" ›
+  3. Staff: lonceng › "View all"; tab "Inbox"; menu "Actions for ‹judul›" ›
      "Snooze" › "1 hour".
   4. Tab "Snoozed"; muat ulang.
   5. Menu "Actions for ‹judul›" › "Return now"; tab "Inbox".
-  6. Buka baris task; di Detail task "More" › "Snooze" › "3 hours"; muat ulang.
-  7. Panel "Inbox" › "View all"; tab "Snoozed"; menu "Actions for ‹judul›" ›
+  6. Buka baris task; di Detail task "More" › "Snooze task" › "3 hours"; muat ulang.
+  7. Lonceng › "View all"; tab "Snoozed"; menu "Actions for ‹judul›" ›
      "Return now"; tab "Inbox".
   8. Menu "Actions for ‹judul›" › "Snooze" › "1 day"; tekan "Undo" di toast dalam 10 detik; muat
      ulang; tab "Snoozed".
@@ -675,7 +672,7 @@
   task menampilkan "Returns ‹tanggal dan jam›" sama dengan pilihan, dan tab "Snoozed" tetap terbuka
   setelah muat ulang; "Return now" mengeluarkan baris dari tab "Snoozed" dan menaruhnya di atas tab
   "Inbox" sebagai "Unread" dengan "Snooze ended · n updates", dan angka belum dibaca kembali seperti
-  semula; Detail task menampilkan "Snoozed · returns ‹tanggal dan jam›" sesuai pilihan, juga setelah
+  semula; Detail task menampilkan "Snoozed until ‹tanggal dan jam›" sesuai pilihan, juga setelah
   muat ulang, dan tab "Snoozed" menampilkan waktu "Returns" yang sama; "Snooze" dari baris menampilkan
   toast "Snoozed" dengan "Undo" selama 10 detik; "Undo" mengembalikan baris ke tab "Inbox" dengan status
   baca seperti sebelum ditunda, dan setelah muat ulang baris tidak ada di tab "Snoozed".
@@ -714,7 +711,7 @@
 - **Langkah:**
   1. "Create task" "JRN nomor ‹waktu›"; "Assigned to me", cari judul, dan catat nomor `OPE-n` di
      kartunya.
-  2. View picker › "All tasks"; isi "Search" dengan nomor itu.
+  2. Tasks › "All tasks"; isi "Search" dengan nomor itu.
   3. Buka kartu.
   4. Muat ulang.
 - **Kriteria berhasil:** kartu menampilkan nomor `OPE-n`; pencarian nomor di "All tasks" menghasilkan

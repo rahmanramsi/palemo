@@ -13,7 +13,7 @@ export function ToolTab({ value, label }: { value: string; label: string }) {
       className={cn(
         "relative flex items-center rounded-lg px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none select-none hover:text-foreground",
         "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring",
-        "data-active:text-foreground data-active:after:absolute data-active:after:inset-x-3 data-active:after:bottom-0 data-active:after:h-0.5 data-active:after:rounded-full data-active:after:bg-primary",
+        "data-active:text-foreground data-active:after:absolute data-active:after:inset-x-3 data-active:after:bottom-0 data-active:after:h-0.5 data-active:after:rounded-full data-active:after:bg-mark",
         value === "table" && "text-tone-text data-active:text-tone-text",
       )}
     >

@@ -1,14 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 import { setStatusInDetail } from "./detail";
-import { expect, type Journey } from "./journey";
+import { clickShellLink, expect, isPhone, type Journey } from "./journey";
+import { closeNav } from "./shell";
 
 export const BOARD_LANES = ["Backlog", "To do", "In progress", "In review", "Blocked", "Done"] as const;
 export const OPEN_LANES = ["Backlog", "To do", "In progress", "In review", "Blocked"] as const;
 export const TASK_VIEWS = { "All tasks": null, "Assigned to me": "assigned", Followed: "followed" } as const;
 export type TaskView = keyof typeof TASK_VIEWS;
+const TASK_VIEW_NAME = /^(All tasks|Assigned to me|Followed|Semua tugas|Ditugaskan ke saya|Diikuti)$/;
 
 export function tasksBoard(page: Page): Locator {
-  return page.getByRole("main").getByRole("list", { name: "Tasks", exact: true });
+  return page.getByRole("main").getByRole("list", { name: TASK_VIEW_NAME });
 }
 
 export function taskFilters(page: Page): Locator {
@@ -19,25 +21,12 @@ export function taskSearch(page: Page): Locator {
   return taskFilters(page).getByRole("searchbox", { name: "Search" });
 }
 
-export function viewPicker(page: Page): Locator {
-  return taskFilters(page).getByRole("button", { name: /^View: / });
-}
-
 export function filterButton(page: Page): Locator {
   return taskFilters(page).getByRole("button", { name: /^Filter(, \d+ active)?$/ });
 }
 
 export function filterPanel(page: Page): Locator {
   return page.getByRole("dialog", { name: "Filter tasks" });
-}
-
-export function filterChip(page: Page, text: string | RegExp): Locator {
-  const name = typeof text === "string" ? `Remove filter ${text}` : new RegExp(`^Remove filter ${text.source}`);
-  return page.getByRole("main").getByRole("button", typeof name === "string" ? { name, exact: true } : { name });
-}
-
-export function filterChips(page: Page): Locator {
-  return page.getByRole("main").getByRole("button", { name: /^Remove filter / });
 }
 
 export function taskDue(page: Page): Locator {
@@ -63,7 +52,7 @@ export function boardCard(page: Page, title: string): Locator {
 }
 
 export async function expectTasksPage(page: Page): Promise<void> {
-  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: TASK_VIEW_NAME })).toBeVisible();
   await expect(tasksBoard(page)).toBeVisible();
 }
 
@@ -80,22 +69,7 @@ export async function expectBoardLoaded(page: Page): Promise<void> {
   for (const heading of await headings.all()) await expect(heading).toHaveText(/\d+\+?$/, { timeout: SEARCH_LIMIT_WINDOW_MS });
 }
 
-async function openTaskSearch(page: Page): Promise<void> {
-  const open = taskFilters(page).getByRole("button", { name: "Search", exact: true });
-  await expect(taskSearch(page).or(open).first()).toBeVisible();
-  if (await open.isVisible()) await open.click();
-}
-
-async function closeTaskSearch(page: Page): Promise<void> {
-  const close = taskFilters(page).getByRole("button", { name: "Close search" });
-  await expect(viewPicker(page).or(close).first()).toBeVisible();
-  if (!(await close.isVisible())) return;
-  await close.click();
-  await expect(viewPicker(page)).toBeVisible();
-}
-
 export async function searchTasks(page: Page, text: string): Promise<void> {
-  await openTaskSearch(page);
   await taskSearch(page).fill(text);
   await expect.poll(() => [text, JSON.stringify(text)].includes(new URL(page.url()).searchParams.get("q") ?? "")).toBe(true);
   await expectBoardLoaded(page);
@@ -104,8 +78,8 @@ export async function searchTasks(page: Page, text: string): Promise<void> {
 export async function openFilterPanel(page: Page): Promise<Locator> {
   const panel = filterPanel(page);
   if (!(await panel.isVisible().catch(() => false))) {
-    if (await filterButton(page).isVisible()) await filterButton(page).click();
-    else await (await openBoardMenu(page)).getByRole("menuitem", { name: /^Filter( \d+)?$/ }).click();
+    if (isPhone(page)) await (await openBoardMenu(page)).getByRole("menuitem", { name: /^Filter\b/ }).click();
+    else await filterButton(page).click();
   }
   await expect(panel).toBeVisible();
   return panel;
@@ -127,8 +101,14 @@ export async function chooseFilter(page: Page, field: string, option: string): P
 
 export async function chooseDue(page: Page, option: string): Promise<void> {
   await chooseFilter(page, "Due", option);
-  if (option === "Any due date") await expect(filterChip(page, /Due: /)).toHaveCount(0);
-  else await expect(filterChip(page, `Due: ${option}`)).toBeVisible();
+}
+
+export async function clearFilters(page: Page): Promise<void> {
+  const panel = await openFilterPanel(page);
+  await panel.getByRole("button", { name: "Clear filters" }).click();
+  await expect(panel.getByRole("button", { name: "Clear filters" })).toBeDisabled();
+  await closeFilterPanel(page);
+  await expectBoardLoaded(page);
 }
 
 export async function expectDue(page: Page, option: string): Promise<void> {
@@ -138,14 +118,13 @@ export async function expectDue(page: Page, option: string): Promise<void> {
 }
 
 export async function chooseView(page: Page, view: TaskView): Promise<void> {
-  await closeTaskSearch(page);
-  await viewPicker(page).click();
-  await page.getByRole("menu", { name: /^View: / }).getByRole("menuitemradio", { name: view, exact: true }).click();
+  await clickShellLink(page, new RegExp(`^${view}$`));
+  await closeNav(page);
   await expectView(page, view);
 }
 
 export async function expectView(page: Page, view: TaskView): Promise<void> {
-  await expect(viewPicker(page)).toHaveAccessibleName(`View: ${view}`);
+  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: view, exact: true })).toBeVisible();
   const param = TASK_VIEWS[view];
   await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe(param);
   await expectBoardLoaded(page);
@@ -158,19 +137,19 @@ export async function openWorkView(j: Journey, view: TaskView): Promise<void> {
 }
 
 export async function showAssignedToMe(page: Page): Promise<void> {
-  await closeTaskSearch(page);
-  if ((await viewPicker(page).getAttribute("aria-label")) === "View: Assigned to me") return expectView(page, "Assigned to me");
+  const heading = page.getByRole("main").getByRole("heading", { level: 1, name: "Assigned to me", exact: true });
+  if (await heading.isVisible()) return expectView(page, "Assigned to me");
   await chooseView(page, "Assigned to me");
 }
 
 export async function openBoardMenu(page: Page): Promise<Locator> {
-  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "More" });
+  await page.getByRole("main").getByRole("button", { name: /^More(, \d+ filters? active)?$/ }).click();
+  const menu = page.getByRole("menu", { name: /^More\b/ });
   await expect(menu).toBeVisible();
   return menu;
 }
 
-export async function chooseBoardMenu(page: Page, item: "Archive" | "Labels" | "Recurring"): Promise<void> {
+export async function chooseBoardMenu(page: Page, item: "Open archive" | "Manage labels" | "Open recurring series"): Promise<void> {
   const menu = await openBoardMenu(page);
   await menu.getByRole("menuitem", { name: item, exact: true }).click();
   await expect(menu).toBeHidden();
@@ -209,7 +188,9 @@ export function taskDetail(page: Page, title: string): Locator {
 }
 
 export function backLink(page: Page): Locator {
-  return page.getByRole("main").locator('[data-slot="detail-breadcrumb"]');
+  const main = page.getByRole("main");
+  const parents = main.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").filter({ hasNotText: /^Home$/ });
+  return isPhone(page) ? main.locator('[data-slot="page-top-bar"]').getByRole("link").first() : parents.last();
 }
 
 export async function openTaskDetail(page: Page, title: string): Promise<Locator> {
@@ -223,11 +204,20 @@ export async function openTaskDetail(page: Page, title: string): Promise<Locator
 export async function backToBoard(page: Page, title: string): Promise<void> {
   await backLink(page).click();
   await expect(taskDetail(page, title)).toBeHidden();
-  await expect(page.getByRole("main").getByRole("list", { name: /^Tasks( of this project)?$/ }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("list", { name: /^(All tasks|Assigned to me|Followed|Tasks of this project)$/ }).first()).toBeVisible();
 }
 
 export async function moveTaskViaDetail(page: Page, title: string, status: string): Promise<void> {
   const detail = await openTaskDetail(page, title);
   await setStatusInDetail(detail, status);
   await backToBoard(page, title);
+}
+
+export async function loadWholeBoard(page: Page): Promise<void> {
+  const mark = tasksBoard(page).locator("[data-load-more]");
+  for (let i = 0; i < 200 && (await mark.count()) > 0; i++) {
+    await mark.first().scrollIntoViewIfNeeded({ timeout: 2_000 }).catch(() => undefined);
+    await page.waitForTimeout(250);
+  }
+  await expect(mark).toHaveCount(0);
 }

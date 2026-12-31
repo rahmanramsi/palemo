@@ -18,7 +18,7 @@ import { useKnowledgeVersions, VERSION_PAGE_SIZE } from "@/features/knowledge/ve
 import { ErrorState } from "@/shared/async/error-state";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { DetailSection } from "@/shared/detail/detail-section";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -105,13 +105,8 @@ function VersionRow({
             {version.name}
           </span>
         ) : null}
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
-          <span className="max-w-[20ch] min-w-0 truncate" title={version.created_by.name}>
-            {version.created_by.name}
-          </span>
-          <span aria-hidden="true">·</span>
-          <RelativeTime timestamp={version.created_at} />
-          <span aria-hidden="true">·</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-muted-foreground">
+          <PersonTime name={version.created_by.name} at={version.created_at} />
           <span className="font-numeric whitespace-nowrap tabular-nums">{t`${sizeText} KB`}</span>
         </span>
         {restoredFrom !== null ? (

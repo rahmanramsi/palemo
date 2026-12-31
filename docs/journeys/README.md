@@ -45,14 +45,13 @@ tebal di atas. Pertahankan format ini saat menambah journey.
 ## Aturan journey
 
 - **Titik awal selalu beranda setelah login.** Login memakai tombol dev **Sign in as…** di halaman
-  masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff → Tasks (dengan panel
-  **Work**), Supervisor → Tasks, Manager → Performance di ruang **Organization**,
-  Admin → Divisi di ruang **Organisasi**.
-- **Tanpa mengetik URL.** Navigasi hanya lewat rail (pemilih divisi **Switch division**, nav
-  **Main**, menu akun), panel **Work** (Inbox, Tasks, Projects), nav ruang **Organization** atau
-  **Organisasi**, laci **Navigation** di ponsel (tombol **Open navigation** di bar halaman),
-  **Recently opened** di menu akun, tautan, tombol, pencarian, dan keyboard. Sidebar lama, bottom nav, dan sheet
-  **More** sudah tidak ada. Bila tujuan hanya tercapai dengan mengetik URL, lewat kontrol
+  masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff dan Supervisor → Tasks,
+  Manager → Performance di submenu **Organization**, Admin → Divisi di submenu **Organisasi**.
+- **Tanpa mengetik URL.** Navigasi hanya lewat bilah samping (pemilih divisi **Switch division**, menu dengan
+  submenu **Tasks** dan **Organization**/**Organisasi**, **Pinned**, **Projects**, menu akun dengan
+  **Recently opened**, dan lonceng **Notifications**), yang di ponsel dibuka dengan **Open navigation** di bar
+  halaman, serta tautan, tombol, pencarian, dan keyboard.
+  Bila tujuan hanya tercapai dengan mengetik URL, lewat kontrol
   tersembunyi, atau melewati teks yang menyesatkan, itu cacat aplikasi bertingkat high. Jangan
   mengakalinya di skrip uji.
 - **Kriteria berhasil** adalah hal yang harus terlihat atau tersimpan. Hal yang tersimpan dicek lagi
@@ -152,7 +151,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-N1](shell.md#j-n1--kembali-ke-kpi-yang-sedang-diisi-lewat-recently-opened-setelah-memeriksa-antrean-review) | Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeriksa antrean review | Shell dan navigasi |
 | [J-N2](shell.md#j-n2--keluar-dari-aplikasi-di-perangkat-bersama) | Keluar dari aplikasi di perangkat bersama | Shell dan navigasi |
 | [J-N3](shell.md#j-n3--mengubah-bahasa-dan-tema-di-pengaturan-saya) | Mengubah bahasa dan tema di Pengaturan saya | Shell dan navigasi |
-| [J-N4](shell.md#j-n4--berpindah-divisi-aktif-lewat-pemilih-divisi-di-rail) | Berpindah divisi aktif lewat pemilih divisi di rail | Shell dan navigasi |
+| [J-N4](shell.md#j-n4--berpindah-divisi-aktif-lewat-pemilih-divisi-di-bilah-samping) | Berpindah divisi aktif lewat pemilih divisi di bilah samping | Shell dan navigasi |
 | [J-R1](manager.md#j-r1--menindaklanjuti-task-terlambat-sebuah-divisi) | Menindaklanjuti task terlambat sebuah divisi | Manager |
 | [J-R2](manager.md#j-r2--membuat-task-tindak-lanjut-untuk-kpi-yang-belum-diisi) | Membuat task tindak lanjut untuk KPI yang belum diisi | Manager |
 | [J-S1](staff.md#j-s1--melihat-pekerjaan-terlambat-hari-ini-dan-minggu-ini) | Melihat pekerjaan terlambat, hari ini, dan minggu ini | Staff |
@@ -169,10 +168,10 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-S14](staff.md#j-s14--melampirkan-berkas-ke-task-melihat-pratinjau-lalu-menghapus-lampiran-yang-salah) | Melampirkan berkas ke task, melihat pratinjau, lalu menghapus lampiran yang salah | Staff |
 | [J-S15](staff.md#j-s15--membuat-task-harian-berulang-lalu-menghentikan-serinya) | Membuat task harian berulang lalu menghentikan serinya | Staff |
 | [J-S16](staff.md#j-s16--memindahkan-task-tanpa-pic-yang-wajib-review-ke-kolom-mana-pun-tanpa-tertahan) | Memindahkan task tanpa PIC yang wajib review ke kolom mana pun tanpa tertahan | Staff |
-| [J-S17](staff.md#j-s17--membaca-menandai-belum-dibaca-mengarsipkan-dan-mengembalikan-notifikasi-di-kotak-masuk) | Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan notifikasi di Kotak masuk | Staff |
+| [J-S17](staff.md#j-s17--membaca-menandai-belum-dibaca-mengarsipkan-dan-mengembalikan-notifikasi) | Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan notifikasi | Staff |
 | [J-S18](staff.md#j-s18--menyematkan-task-dan-project-lalu-membukanya-dari-pinned) | Menyematkan task dan project lalu membukanya dari Pinned | Staff |
-| [J-S19](staff.md#j-s19--mengikuti-task-orang-lain-lalu-berhenti-mengikuti-dari-kotak-masuk) | Mengikuti task orang lain lalu berhenti mengikuti dari Kotak masuk | Staff |
-| [J-S20](staff.md#j-s20--menunda-task-dari-kotak-masuk-dan-dari-detail-task) | Menunda task dari Kotak masuk dan dari Detail task | Staff |
+| [J-S19](staff.md#j-s19--mengikuti-task-orang-lain-lalu-berhenti-mengikuti-dari-notifications) | Mengikuti task orang lain lalu berhenti mengikuti dari Notifications | Staff |
+| [J-S20](staff.md#j-s20--menunda-task-dari-notifications-dan-dari-detail-task) | Menunda task dari Notifications dan dari Detail task | Staff |
 | [J-S21](staff.md#j-s21--mengurungkan-pindah-status-dan-ganti-pic-lewat-toast-undo) | Mengurungkan pindah status dan ganti PIC lewat toast Undo | Staff |
 | [J-S22](staff.md#j-s22--menemukan-task-lewat-nomornya-di-search) | Menemukan task lewat nomornya di Search | Staff |
 | [J-T1](supervisor.md#j-t1--menugaskan-task-ke-dua-pic-dengan-reviewer-khusus-sampai-disetujui) | Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui | Supervisor |

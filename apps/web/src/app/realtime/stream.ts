@@ -5,48 +5,94 @@ import {
   addSignal,
   batchMatcher,
   emptyBatch,
+  flushDelay,
   isEmptyBatch,
-  mayChangeScores,
+  mayChangeTaskTotals,
   parseSignal,
+  pinsAnyOf,
+  searchesTasks,
+  showsOpenTaskCounts,
+  showsPins,
+  showsProjectCounts,
   streamEvents,
   type Signal,
 } from "@/app/realtime/signals";
 import { markScoresStale } from "@/shared/lib/score-cache";
 
 const STREAM_URL = "/api/v1/stream";
-const FLUSH_MS = 250;
 const FAILURES_BEFORE_FALLBACK = 3;
 const FALLBACK_POLL_MS = 60_000;
 const FALLBACK_RETRY_MS = 120_000;
+const PROJECT_COUNTS_INTERVAL_MS = 30_000;
 
 let client: QueryClient | null = null;
 let users = 0;
 let source: EventSource | null = null;
 let inFallback = false;
 let failures = 0;
+let interrupted = false;
 let holds = 0;
 let pending = emptyBatch();
+let flushedAt = Number.NEGATIVE_INFINITY;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let projectCountsTimer: ReturnType<typeof setTimeout> | undefined;
+let projectCountsAt = Number.NEGATIVE_INFINITY;
+
+function refreshProjectCounts() {
+  projectCountsTimer = undefined;
+  projectCountsAt = performance.now();
+  void client?.refetchQueries({
+    predicate: (query) => showsProjectCounts(query.queryKey) && query.isStale(),
+    type: "active",
+  });
+}
+
+function scheduleProjectCounts() {
+  if (projectCountsTimer !== undefined) return;
+  const wait = projectCountsAt + PROJECT_COUNTS_INTERVAL_MS - performance.now();
+  projectCountsTimer = setTimeout(refreshProjectCounts, Math.max(0, wait));
+}
 
 function flush() {
   flushTimer = undefined;
   if (holds > 0 || !client || isEmptyBatch(pending)) return;
+  flushedAt = performance.now();
   const batch = pending;
   pending = emptyBatch();
   if (batch.all) {
     void client.invalidateQueries();
     return;
   }
-  if (mayChangeScores(batch)) markScoresStale(client);
+  if (mayChangeTaskTotals(batch)) {
+    markScoresStale(client);
+    void client.invalidateQueries({
+      predicate: (query) =>
+        showsOpenTaskCounts(query.queryKey) ||
+        showsProjectCounts(query.queryKey) ||
+        showsPins(query.queryKey),
+      refetchType: "none",
+    });
+    scheduleProjectCounts();
+  }
   const matches = batchMatcher(batch);
-  void client.invalidateQueries({ predicate: (query) => matches(query.queryKey) });
+  void client.invalidateQueries({
+    predicate: (query) =>
+      matches(query.queryKey) ||
+      (showsPins(query.queryKey) && pinsAnyOf(query.state.data, batch.tasks)),
+  });
 }
 
 function scheduleFlush() {
   if (holds > 0 || flushTimer !== undefined) return;
-  flushTimer = setTimeout(flush, FLUSH_MS);
+  const searching =
+    client !== null &&
+    client
+      .getQueryCache()
+      .findAll({ type: "active" })
+      .some((query) => searchesTasks(query.queryKey));
+  flushTimer = setTimeout(flush, flushDelay(performance.now() - flushedAt, searching));
 }
 
 function receive(signal: Signal | null) {
@@ -107,12 +153,12 @@ function open() {
   source = stream;
   stream.onopen = () => {
     failures = 0;
-    if (inFallback) {
-      stopFallback();
-      receive({ kind: "resync" });
-    }
+    if (inFallback) stopFallback();
+    if (interrupted) receive({ kind: "resync" });
+    interrupted = false;
   };
   stream.onerror = () => {
+    interrupted = true;
     const closed = stream.readyState === EventSource.CLOSED;
     if (closed) void client?.refetchQueries({ queryKey: meQueryKey(), exact: true });
     failures = closed ? FAILURES_BEFORE_FALLBACK : failures + 1;
@@ -129,9 +175,14 @@ function stop() {
   closeSource();
   stopFallback();
   clearTimeout(flushTimer);
+  clearTimeout(projectCountsTimer);
+  projectCountsTimer = undefined;
+  projectCountsAt = Number.NEGATIVE_INFINITY;
   flushTimer = undefined;
+  flushedAt = Number.NEGATIVE_INFINITY;
   pending = emptyBatch();
   failures = 0;
+  interrupted = false;
   client = null;
 }
 

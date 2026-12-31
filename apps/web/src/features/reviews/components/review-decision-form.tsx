@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { isApiError, isProblem } from "@/api/client";
@@ -18,10 +18,14 @@ import {
   announceDecisionOnNextPage,
   useDecisionDoneText,
 } from "@/features/reviews/components/decision-announcement";
-import { TASK_REVIEWS_HEADING_ID } from "@/features/reviews/components/task-review-panel";
+import { CONVERSATION_HEADING_ID } from "@/features/collaboration/conversation";
 import type { TaskDecision } from "@/features/reviews/decision-context";
 import { nextInQueue } from "@/features/reviews/decision-model";
-import { useDecide, type DecisionPayload } from "@/features/reviews/mutations";
+import {
+  useDecide,
+  useOfferDecisionUndo,
+  type DecisionPayload,
+} from "@/features/reviews/mutations";
 import { decisionFormSchema, NOTES_MAX, type DecisionFormValues } from "@/features/reviews/schemas";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
@@ -52,8 +56,8 @@ async function nextPending(queryClient: QueryClient, decidedId: string) {
 const afterDialogReturnsFocus = (focus: () => void) =>
   requestAnimationFrame(() => requestAnimationFrame(focus));
 
-const focusReviewHistory = () =>
-  afterDialogReturnsFocus(() => document.getElementById(TASK_REVIEWS_HEADING_ID)?.focus());
+const focusConversation = () =>
+  afterDialogReturnsFocus(() => document.getElementById(CONVERSATION_HEADING_ID)?.focus());
 
 export default function ReviewDecisionForm({
   task,
@@ -67,9 +71,10 @@ export default function ReviewDecisionForm({
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const staysOnTask = useLocation({ select: (l) => l.state.palemoOpenedFrom !== undefined });
+  const staysOnTask = useSearch({ strict: false, select: (search) => search.from !== "reviews" });
   const errors = useApiFormErrors();
   const { decide, refresh } = useDecide(task, review.id);
+  const offerUndo = useOfferDecisionUndo();
   const [confirming, setConfirming] = useState<DecisionPayload | null>(null);
   const [deciding, setDeciding] = useState(false);
   const leaving = useRef(false);
@@ -79,7 +84,7 @@ export default function ReviewDecisionForm({
 
   const doneText = useDecisionDoneText();
 
-  const run = async (payload: DecisionPayload) => {
+  const run = async (payload: DecisionPayload, undoable = false) => {
     errors.clear();
     hold(review);
     try {
@@ -96,7 +101,7 @@ export default function ReviewDecisionForm({
       errors.handleError(form, e);
       return;
     }
-    await (staysOnTask ? stay(payload.decision) : moveOn(payload.decision));
+    await (staysOnTask ? stay(payload.decision, undoable) : moveOn(payload.decision, undoable));
   };
 
   const closeForm = () => {
@@ -107,23 +112,38 @@ export default function ReviewDecisionForm({
     });
   };
 
-  const stay = (decision: ReviewDecision) => {
-    toast.add({ type: "success", title: doneText(decision, taskTitle) });
-    closeForm();
-    focusReviewHistory();
+  const reportDone = (decision: ReviewDecision, undoable: boolean, remaining = 0) => {
+    const title = doneText(decision, taskTitle);
+    if (!undoable) {
+      toast.add({ type: "success", title });
+      return;
+    }
+    offerUndo({
+      task,
+      reviewId: review.id,
+      title,
+      description: remaining > 0 ? t`${remaining} remaining` : undefined,
+    });
   };
 
-  const moveOn = async (decision: ReviewDecision) => {
+  const stay = (decision: ReviewDecision, undoable: boolean) => {
+    reportDone(decision, undoable);
+    closeForm();
+    focusConversation();
+  };
+
+  const moveOn = async (decision: ReviewDecision, undoable: boolean) => {
     let target: Awaited<ReturnType<typeof nextPending>>;
     try {
       target = await nextPending(queryClient, review.id);
     } catch {
-      stay(decision);
+      stay(decision, undoable);
       return;
     }
     const { nextTaskId, remaining } = target;
     closeForm();
-    announceDecisionOnNextPage({ taskId: task.id, taskTitle, decision, remaining });
+    if (undoable) reportDone(decision, true, remaining);
+    else announceDecisionOnNextPage({ taskId: task.id, taskTitle, decision, remaining });
     await (nextTaskId
       ? navigate({
           to: "/tasks/$taskId",
@@ -151,7 +171,7 @@ export default function ReviewDecisionForm({
         setConfirming(payload);
         return;
       }
-      await run(payload);
+      await run(payload, true);
     },
   });
   const notes = useStore(form.store, (s) => s.values.notes);
@@ -163,10 +183,19 @@ export default function ReviewDecisionForm({
   useReportUnsavedText(dirty);
   const submitting = useStore(form.store, (s) => s.isSubmitting);
   const busy = submitting || deciding;
+  const approveNow = useEffectEvent(() => {
+    if (busy) return;
+    const typed = notes.trim();
+    setDeciding(true);
+    void run({ decision: "approve", notes: typed === "" ? null : typed }, true).finally(() =>
+      setDeciding(false),
+    );
+  });
 
   useEffect(() => {
     bridge.set({
       busy,
+      approveNow: () => approveNow(),
       choose: (decision) => {
         if (busy) return;
         form.setFieldValue("decision", decision);

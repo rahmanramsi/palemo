@@ -14,17 +14,18 @@ tampilan nilai, Markdown, izin, dan zona waktu. Pola daftar, form, overlay, dan 
 | `lib/lazy.ts` | `lazyWithRetry` (satu-satunya loader lazy tingkat komponen) dengan `.preload()` |
 | `lib/permissions.ts` | Hanya untuk tampilan: `usePermissions`, `canEdit(resource)` (tanpa helper Role; pakai flag kontrak) |
 | `lib/org-date.ts` | Kalender Organisasi: `useOrgTimeZone` (`/me.tenant.timezone`), `todayInZone`, `daysBetween`, `dayStartInZone`, `addDays` |
-| `lib/format.ts` | `useFormat()` → `number`, `percent`, `date`, `dateTime`, `time`, `timestampDate`, `timestampDay`, `weekday`, `dayLabel`, `relative` |
-| `data-table/` | `DataTable`, `ListSearchBox` (`hint` untuk sintaks query), `CursorPagination`, `SortableHeader`, `useListSearch`, `useInvalidCursorReset`, `LoadMoreButton` + `nextCursorParam`/`flattenPages`, `ListToolbar` (pencarian, satu tombol **Filter**, chip aktif), `FilterButton` (popover filter dengan jumlah aktif) |
+| `lib/format.ts` | `useFormat()` → `number`, `percent`, `date`, `dateTime`, `time`, `timestampDate`, `timestampDay`, `weekday`, `dayLabel`, `relative`, `moment` (waktu ringkas untuk baris) |
+| `data-table/` | `DataTable`, `ListSearchBox` (`hint` untuk sintaks query), `CursorPagination`, `SortableHeader`, `useListSearch`, `useInvalidCursorReset`, `LoadMoreButton` + `nextCursorParam`/`flattenPages`, `ListToolbar` (pencarian, satu tombol **Filter**, chip aktif), `FilterButton` (popover filter dengan jumlah aktif), `FilterBar` (filter sebaris mulai 1024 px, tombol **Filter** dengan dialog di bawahnya) |
+| `list-reader/` | `ListReader`, `ListRow`, `ListRowLink`, `RowAvatar`, `RowIcon`, `ReaderHeader`, `ReaderBody`, `ReaderTitle`, `ReaderPending`, `ReaderError`: [Daftar dan bidang baca](web-shared-patterns.md#daftar-dan-bidang-baca) |
 | `forms/` | `FormField`, `FieldErrorMessage`, `namedFieldErrorText`, `Textarea size="sm"\|"md"`, `RequiredMark`, `RequiredNote`, `ApiForm`, `SubmitButton`, `FormActions` + `CancelLink`, `FormErrorAlert`, `useApiFormErrors`, `apiFormOptions`, `useIdempotentAction`, `useIdempotencyKey`, `useReportControlError`, `NumberInput` + `parseDecimal`/`decimalToText`, `SelectField`, `SelectControl` / `SearchableSelectControl` |
 | `pickers/` | `DateField`, `PeoplePicker`, `LazyPeoplePicker`, `DivisionSelectControl`/`DivisionSelectField` (pencarian server, flag `permission` opsional), `RemoteSelectControl` + `useRemoteSearch`, `ComboboxDrawer`, `OptionLabel`, `ChipsDrawer`, `OptionMultiPicker`, `sameIds`. Daftar pilihan langsung tersimpan: `ListPopup`/`ListPopupStatus` (`list-popup`), `PeopleListPopup` (`people-list-popup`), `DateFieldPopup` (`date-field-popup`) |
 | `lookups/` | `useDivisionLookup` (+ `divisionNames`, `divisionsWhere`), `DivisionLookupError`, `useTeamLookup`: masing-masing satu request di cache untuk LABEL. `useDivisionSearch`/`useTeamSearch`: pencarian picker (`q` + `limit`) |
-| `display/` | `StatusBadge` (tone + ikon + teks), `LateBadge`, `ProgressBar` (bar + % yang terlihat), `TaskParent` (`task-parent`: ikon + nama KPI atau project; tidak merender apa pun tanpa induk) |
+| `display/` | `StatusBadge` (tone + ikon + teks), `LateBadge`, `ProgressBar` (bar + % yang terlihat), `TaskParent` (`task-parent`: ikon + nama KPI atau project; tidak merender apa pun tanpa induk), `PersonTime` (orang dan waktu dalam satu baris; `avatar` untuk avatar saja) |
 | `overlays/` | Ringan: `useOverlayParam`, `useMountAfterFirstOpen`, `useOpening`, `useMediaQuery`/`MD_QUERY`, `useIsMobile`. Dimuat lazy: `ResponsiveDialog`, `SideSheet`, `ConfirmDialog`, `DiscardChangesGuard`, `UnsavedTextGuard` (satu konfirmasi untuk semua teks yang belum disimpan di satu halaman), `OverlayBody`/`OverlayFooter` |
 | `tasks/` | Satu dialog "New task" (`create-task-dialog`, dimuat lazy) untuk induk mandiri, Project, dan KPI (tipe `TaskParent` ringan), skemanya, dan `useCreateTask`; `task-parent-popup` memilih **Bagian dari** (tanpa induk, project, atau KPI) |
 | `async/` | `EmptyState`, `ErrorState`, `RequestIdCopy`, `SkeletonText`/`SkeletonBlock`/`SkeletonCards`, `LoadingStatus`, `useActionErrorToast` (`action-error-toast`) |
-| `components/` | `PageFrame` (bar, tab, isi, panel; `width`: `full`, `form`, `column`, `task`), `barActionClass` + `BarActionLabel`, `cardClass`, `ListCard`, `SectionNav`, `SettingsCard`, `ViewToggle` |
-| `detail/` | `DetailPage`, `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailRecordId` (+ `shortRecordId`), `DetailOwner`, `DetailFallback`/`DetailSkeleton`/`DetailUnavailable`, `DetailSummary`, `DetailOverflowMenu`, `SidePanel`/`SidePanelToggle` + `useSidePanel`, `isRecordId`, `isUnavailableError` |
+| `components/` | `PageFrame` (bar, tab, isi, panel; `width`: `full`, `form`, `column`, `task`), `barActionClass` + `BarActionLabel`, `cardClass`, `SettingsCard`, `ViewToggle`, `PageHeaderLead` (tempat kontrol shell di awal bar halaman) |
+| `detail/` | `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailFallback`/`DetailSkeleton`/`DetailUnavailable`, `DetailSummary`, `DetailOverflowMenu`, `SidePanel`/`SidePanelToggle` + `useSidePanel`, `isRecordId`, `isUnavailableError` |
 
 Rincian komponen picker:
 
@@ -231,10 +232,10 @@ format.date(task.due_date);            // "Dec 11, 2026" — deadlines are alway
 
 - `useFormat()` menyediakan `number`, `percent` (API 0..100), `date` (`YYYY-MM-DD`, tanpa geser
   zona), timestamp di zona Organisasi (`dateTime` dengan `{ seconds, zoneName }`, `time`,
-  `timestampDate`, `timestampDay`, `weekday`, `dayLabel`), dan `relative`. Objek Intl di-cache per
+  `timestampDate`, `timestampDay`, `weekday`, `dayLabel`), `relative`, dan `moment`. Objek Intl di-cache per
   locale dan zona. Pedoman:
   [Bahasa, tanggal, dan angka](../design/ui-writing.md#bahasa-tanggal-dan-angka).
-- Angka di tabel: kolom `align: "end"` (Manrope tabular). Di tempat lain, tambahkan
+- Angka di tabel: kolom `align: "end"` (angka tabular). Di tempat lain, tambahkan
   `font-numeric tabular-nums` pada angka yang berubah atau sejajar. Pedoman:
   [Font dan angka](../design/foundations.md#font-dan-angka).
 
@@ -300,7 +301,7 @@ Kedua slot time-tracking disembunyikan selama `timeTrackingShown` di
 
 | Tempat | Komponen | Fitur |
 |---|---|---|
-| Bagian bawah rail, di atas menu akun (di ponsel: di laci) | `SidebarTimer` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
+| Bagian bawah bilah samping, di atas menu akun | `SidebarTimer` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
 | Bagian **Waktu** di kolom isi Detail task | `TaskTimerControl({task})` dari `@/features/time-tracking` | time-tracking |
 | Bar atas Detail task (aksi utama) | `TaskReviewAction({task})` (kirim untuk review) dari `@/features/reviews` | reviews |
 | Kolom utama Task / slot banner | `TaskReviewPanel({task})` (tersembunyi tanpa review), `TaskRevisionNotice({task})` dari `@/features/reviews` | reviews |

@@ -1,10 +1,11 @@
 :root {
-  --shell-header-bar-h: 3rem;
   --shell-bottom-h: env(safe-area-inset-bottom, 0px);
+  --page-h: calc(100dvh - env(safe-area-inset-top, 0px));
 }
 @media (width >= 48rem) {
   :root {
     --shell-bottom-h: 0px;
+    --page-h: calc(100dvh - 1rem);
   }
 }
 :root:has([data-sticky-footer]) {
@@ -20,20 +21,20 @@
   --sticky-footer-h: calc(var(--detail-bar-h, 4.5rem) + 1.5rem);
 }
 
-[data-shell-rail] [data-sidebar-timer] {
+[data-collapsible="icon"] [data-sidebar-timer] {
   flex-direction: column;
   gap: calc(var(--spacing) * 0.5);
   margin-bottom: 0;
 }
-[data-shell-rail] [data-sidebar-timer] > a {
+[data-collapsible="icon"] [data-sidebar-timer] > a {
   flex: none;
   justify-content: center;
   min-height: calc(var(--spacing) * 8);
 }
-[data-shell-rail] [data-sidebar-rail-only] {
+[data-collapsible="icon"] [data-sidebar-icon-only] {
   display: block;
 }
-[data-shell-rail] [data-sidebar-wide-only] {
+[data-collapsible="icon"] [data-sidebar-wide-only] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -56,8 +57,21 @@
     scrollbar-gutter: stable;
     scroll-padding-block-end: calc(var(--shell-bottom-h, 0px) + var(--sticky-footer-h, 0px));
   }
-  html:has([data-slot="knowledge-editor"], [data-slot="knowledge-editor-frame"]) {
+  html:has(
+    [data-slot="knowledge-editor"],
+    [data-slot="knowledge-editor-frame"],
+    [data-slot="sidebar-wrapper"]
+  ),
+  html[data-boot="app"]:has(#root:empty) {
     scrollbar-gutter: auto;
+  }
+  #main {
+    scrollbar-gutter: stable;
+    scroll-padding-block-end: calc(var(--shell-bottom-h, 0px) + var(--sticky-footer-h, 0px));
+  }
+  #main:has([data-slot="page-top-bar"]) {
+    background: linear-gradient(var(--border), var(--border)) 0
+      calc(var(--page-bar-h, 3.0625rem) - 1px) / 100% 1px no-repeat;
   }
   body {
     @apply min-h-dvh bg-background text-sm/normal text-foreground;
@@ -162,6 +176,9 @@
     display: none;
   }
 }
+[data-slot="dialog-overlay"]:has(~ [data-search-dialog]) {
+  transition: none;
+}
 @utility font-numeric {
   font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
@@ -198,84 +215,65 @@
   border-radius: 0.375rem;
   background: var(--muted);
 }
-#boot-shell .boot-side,
-#boot-shell .boot-panel {
+#boot-shell .boot-side {
   display: none;
 }
-#boot-shell .boot-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  width: 5.25rem;
-  padding: 1rem 0.25rem 0.75rem;
-  background: var(--sidebar);
-}
-#boot-shell .boot-side i,
-#boot-shell .boot-side b {
-  display: block;
-  border-radius: 0.5rem;
+#boot-shell .boot-side i {
   background: var(--sidebar-accent);
 }
+#boot-shell .boot-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding-inline-start: 0.125rem;
+}
 #boot-shell .boot-tile {
-  width: 2.75rem;
-  height: 2.75rem;
-}
-#boot-shell .boot-nav {
-  display: grid;
-  gap: 0.125rem;
-  width: 100%;
-}
-#boot-shell .boot-nav span {
-  display: grid;
-  justify-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.125rem;
-}
-#boot-shell .boot-nav i {
-  width: 2.75rem;
+  width: 1.75rem;
   height: 1.75rem;
+  background: var(--primary) !important;
 }
-#boot-shell .boot-nav b {
-  width: 2.75rem;
-  height: 0.625rem;
-  border-radius: 0.375rem;
+#boot-shell .boot-name {
+  width: 7rem;
+  height: 1rem;
+}
+#boot-shell .boot-find {
+  height: 2rem;
+  margin-top: 0.5rem;
+}
+#boot-shell .boot-menu {
+  height: calc(var(--boot-rows, 5) * var(--boot-row-h));
+  margin-top: 1rem;
+  border-radius: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 25%,
+    var(--sidebar-accent) 25% 75%,
+    transparent 75% 100%
+  ) !important;
+  background-size: 100% var(--boot-row-h) !important;
 }
 #boot-shell .boot-account {
-  display: grid;
-  justify-items: center;
-  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.5rem;
   margin-top: auto;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--sidebar-border);
+  padding-inline-start: 0.375rem;
 }
-#boot-shell .boot-account i {
-  width: 2.25rem;
-  height: 2.25rem;
-  margin: 0.25rem;
-}
-#boot-shell .boot-panel {
-  flex-direction: column;
-  gap: 0.25rem;
-  width: 16rem;
-  padding: 1rem 0.75rem;
-  border-inline-start: 1px solid var(--sidebar-border);
-  background: var(--sidebar);
-}
-#boot-shell .boot-panel i {
-  height: 2rem;
-  border-radius: 0.375rem;
-}
-#boot-shell .boot-panel b {
-  width: 4rem;
-  height: 0.75rem;
-  margin: 0.75rem 0.5rem 0.375rem;
-  border-radius: 0.375rem;
+#boot-shell .boot-account i:first-child {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
 }
 #boot-shell .boot-main {
   position: absolute;
   top: env(safe-area-inset-top, 0px);
   inset-inline: 0;
+  bottom: 0;
+  overflow: hidden;
+  background: var(--background);
 }
 #boot-shell .b-bar {
   display: flex;
@@ -356,38 +354,86 @@
   }
 }
 @media (width >= 48rem) {
+  :root[data-boot="app"] #root:empty + #boot-shell {
+    background: var(--sidebar);
+  }
   #boot-shell {
-    --boot-aside-w: 5.25rem;
-  }
-  :root[data-boot-panel][data-boot-tablet-panel] #boot-shell {
-    --boot-aside-w: 21.25rem;
-  }
-  :root[data-boot-panel="work"][data-boot-tablet-panel] #boot-shell .boot-work,
-  :root[data-boot-panel="org"][data-boot-tablet-panel] #boot-shell .boot-org {
-    display: flex;
+    --boot-side-w: 16rem;
+    --boot-row-h: 2rem;
   }
   #boot-shell .boot-side {
     position: absolute;
     inset-block: 0;
-    inset-inline-start: 0;
+    inset-inline-start: env(safe-area-inset-left, 0px);
     display: flex;
+    flex-direction: column;
+    width: var(--boot-side-w);
+    padding: 1rem;
   }
   #boot-shell .boot-main {
-    inset-inline: var(--boot-aside-w) 0;
+    inset-block: 0.5rem;
+    inset-inline: calc(var(--boot-side-w) + env(safe-area-inset-left, 0px)) 0.5rem;
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-sm);
+  }
+  :root[data-boot-sidebar="closed"] #boot-shell {
+    --boot-side-w: 4rem;
+    --boot-rows: var(--boot-menu-rows, 5);
+  }
+  :root[data-boot-sidebar="closed"] #boot-shell .boot-name,
+  :root[data-boot-sidebar="closed"] #boot-shell .boot-account i:not(:first-child) {
+    display: none;
+  }
+  :root[data-boot-sidebar="closed"] #boot-shell .boot-top {
+    height: 4.5rem;
+    align-items: start;
+    padding-top: 0.25rem;
+    padding-inline-start: 3px;
+  }
+  :root[data-boot-sidebar="closed"] #boot-shell .boot-account {
+    align-items: end;
+    padding-inline-start: 3px;
   }
 }
-@media (width >= 64rem) {
-  :root[data-boot-panel] #boot-shell {
-    --boot-aside-w: 21.25rem;
+@media (width >= 48rem) and (pointer: coarse) {
+  #boot-shell {
+    --boot-row-h: 2.75rem;
   }
-  :root[data-boot-panel="work"] #boot-shell .boot-work,
-  :root[data-boot-panel="org"] #boot-shell .boot-org {
-    display: flex;
+  :root[data-boot-sidebar="closed"] #boot-shell {
+    --boot-side-w: 4.75rem;
+  }
+  #boot-shell .boot-top {
+    height: 2.75rem;
+  }
+  :root[data-boot-sidebar="closed"] #boot-shell .boot-top {
+    height: 5.75rem;
+    padding-top: 0.5rem;
+    padding-inline-start: 0.5rem;
+  }
+  #boot-shell .boot-find {
+    height: 2.75rem;
+  }
+}
+@media print {
+  html,
+  body,
+  [data-slot="sidebar-wrapper"],
+  [data-slot="sidebar-inset"],
+  #main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  [data-slot="sidebar"] {
+    display: none !important;
+  }
+  [data-slot="sidebar-inset"] {
+    margin: 0 !important;
+    box-shadow: none !important;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #boot-shell i,
-  #boot-shell .boot-side b {
+  #boot-shell i {
     animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   }
 }

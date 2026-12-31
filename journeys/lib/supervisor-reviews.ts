@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, type Journey } from "./journey";
-import { navDrawer, shellRoot } from "./shell";
+import { closeNav, mainNav, shellRoot } from "./shell";
 
 export function waitingReviews(page: Page): Locator {
   const main = page.getByRole("main");
@@ -47,7 +47,7 @@ export async function openReviewQueue(j: Journey): Promise<void> {
 }
 
 export async function showDecided(page: Page): Promise<void> {
-  await page.getByRole("main").getByRole("group", { name: "Show" }).getByRole("link", { name: "Decided", exact: true }).click();
+  await page.getByRole("main").getByRole("tablist", { name: "Review queue" }).getByRole("tab", { name: "Decided", exact: true }).click();
   await expect(decidedRows(page).first()).toBeVisible({ timeout: 20_000 });
 }
 
@@ -91,19 +91,22 @@ export function decisionSection(page: Page): Locator {
   return page.getByRole("main").getByRole("region", { name: "Decision", exact: true });
 }
 
+export function submittedBy(scope: Locator, name: string): Locator {
+  return scope.getByText(new RegExp(`^${name}\\b`)).first();
+}
+
+export function reviewEntry(page: Page, text: string): Locator {
+  return page.getByRole("main").getByRole("region", { name: "Conversation" }).getByRole("listitem").filter({ hasText: text });
+}
+
 export function decisionAnnouncement(page: Page, text: string): Locator {
   return page.getByRole("status").filter({ hasText: text }).first();
 }
 
 export async function reviewBadge(j: Journey): Promise<number> {
   const root = await shellRoot(j);
-  const link = root.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Review queue/ }).first();
+  const link = mainNav(root).getByRole("link", { name: /Review queue/ }).first();
   const name = (await link.getAttribute("aria-label")) ?? (await link.ariaSnapshot());
-  if (j.isMobile) {
-    await expect(async () => {
-      if (await navDrawer(j.page).isVisible()) await j.page.keyboard.press("Escape");
-      await expect(navDrawer(j.page)).toBeHidden({ timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
-  }
-  return Number(/(\d+) waiting\b/.exec(name)?.[1] ?? NaN);
+  await closeNav(j.page);
+  return Number(/(\d+) waiting\b/.exec(name)?.[1] ?? 0);
 }

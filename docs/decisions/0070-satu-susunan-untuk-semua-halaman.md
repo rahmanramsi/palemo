@@ -1,6 +1,10 @@
 # 0070. Satu susunan untuk semua halaman
 
-Status: Diterima (2026-12-24). Diterapkan 2026-12-26.
+Status: Diterima (2026-12-24), diganti sebagian oleh
+[0081](0081-bilah-samping-daftar-dan-pembaca.md). Diterapkan 2026-12-26.
+
+Bagian yang diganti 0081: isi bar, lebar halaman, panel kanan objective dan KPI, dan tombol **Filter** di semua
+halaman. Satu komponen susunan tetap wajib.
 
 Mengganti sebagian [0065](0065-halaman-divisi-berpusat-pada-misi.md) dan
 [0066](0066-kpi-saya-sebagai-lembar-isian.md): daftar bergaris tanpa kartu.

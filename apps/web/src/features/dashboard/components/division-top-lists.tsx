@@ -6,12 +6,13 @@ import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
 import type { DashboardProjectItem } from "@/api/generated/model/dashboardProjectItem";
 import type { DashboardTaskItem } from "@/api/generated/model/dashboardTaskItem";
+import { OverdueDate } from "@/features/dashboard/components/overdue-date";
+import { PersonName } from "@/features/dashboard/components/person-name";
 import { asListQuery } from "@/features/dashboard/list-adapter";
 import { SectionHeading } from "@/features/dashboard/components/section-heading";
 import { cardClass } from "@/shared/components/card";
 import { DataTable } from "@/shared/data-table/data-table";
 import type { DataTableColumn } from "@/shared/data-table/types";
-import { DueDate } from "@/shared/display/due-date";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { TaskStatusMark } from "@/shared/display/task-status";
 import { completionPercent, useFormat } from "@/shared/lib/format";
@@ -25,7 +26,7 @@ export type QueryState = {
 };
 
 const linkClass =
-  "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
+  "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 
 export function Section<T>({
   id,
@@ -112,7 +113,11 @@ export function DivisionTopLists({
     );
   };
   const assignee = (task: DashboardTaskItem) =>
-    task.assignee ? task.assignee.name : <span className="text-muted-foreground">{t`No PIC`}</span>;
+    task.assignee ? (
+      <PersonName name={task.assignee.name} />
+    ) : (
+      <span className="text-muted-foreground">{t`No PIC`}</span>
+    );
 
   let projectsMore: ReactNode = null;
   let tasksMore: ReactNode = null;
@@ -134,20 +139,64 @@ export function DivisionTopLists({
     if (data.overdue_task_count > data.top_overdue_tasks.length) {
       const all = format.number(data.overdue_task_count);
       tasksMore = (
-        <ActiveDivisionLink
-          divisionId={divisionId}
+        <Link
           to="/overview/overdue-tasks"
-          search={{}}
+          search={{ division: divisionId }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {t`All overdue tasks (${all})`}
-        </ActiveDivisionLink>
+        </Link>
       );
     }
   }
 
   return (
     <div className="grid gap-6">
+      <Section<DashboardTaskItem>
+        id="top-overdue"
+        title={t`Most overdue tasks`}
+        query={query}
+        data={data}
+        pick={(d) => d.top_overdue_tasks}
+        getRowKey={(task) => task.id}
+        empty={t`No open task is overdue`}
+        more={tasksMore}
+        columns={[
+          { id: "title", header: t`Task`, rowHeader: true, minWidth: "12rem", cell: taskLink },
+          {
+            id: "assignee",
+            header: t`PIC`,
+            width: "10rem",
+            grow: 24,
+            cell: assignee,
+          },
+          {
+            id: "due",
+            header: t`Due`,
+            width: "9.5rem",
+            grow: 14,
+            cell: (task) => <OverdueDate dueDate={task.due_date} />,
+          },
+          {
+            id: "status",
+            header: t`Status`,
+            width: "10.5rem",
+            grow: 14,
+            skeletonWidth: "5rem",
+            cell: (task) => <TaskStatusMark status={task.status} showTodo />,
+          },
+        ]}
+        card={(task) => (
+          <>
+            {taskLink(task)}
+            <span className="text-sm">{assignee(task)}</span>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+              <OverdueDate dueDate={task.due_date} inline />
+              <TaskStatusMark status={task.status} showTodo />
+            </div>
+          </>
+        )}
+      />
       <Section<DashboardProjectItem>
         id="top-projects"
         title={t`Late projects`}
@@ -210,49 +259,6 @@ export function DivisionTopLists({
                 </span>
               </span>
             </span>
-          </>
-        )}
-      />
-      <Section<DashboardTaskItem>
-        id="top-overdue"
-        title={t`Most overdue tasks`}
-        query={query}
-        data={data}
-        pick={(d) => d.top_overdue_tasks}
-        getRowKey={(task) => task.id}
-        empty={t`No open task is overdue`}
-        more={tasksMore}
-        columns={[
-          { id: "title", header: t`Task`, rowHeader: true, minWidth: "12rem", cell: taskLink },
-          {
-            id: "assignee",
-            header: t`PIC`,
-            width: "9rem",
-            grow: 18,
-            cell: assignee,
-          },
-          {
-            id: "due",
-            header: t`Due`,
-            width: "9.5rem",
-            grow: 14,
-            cell: (task) => <DueDate dueDate={task.due_date} label={false} overdueAs="text" />,
-          },
-          {
-            id: "status",
-            header: t`Status`,
-            width: "8rem",
-            grow: 12,
-            skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusMark status={task.status} showTodo />,
-          },
-        ]}
-        card={(task) => (
-          <>
-            {taskLink(task)}
-            <span className="text-sm text-muted-foreground">{assignee(task)}</span>
-            <DueDate dueDate={task.due_date} overdueAs="text" className="text-sm" />
-            <TaskStatusMark status={task.status} showTodo />
           </>
         )}
       />

@@ -1,7 +1,12 @@
 # 0050. Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel
 
 Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md),
-[0069](0069-halaman-awal-tanpa-dashboard.md), dan [0076](0076-organisasi-di-urutan-pertama.md)
+[0069](0069-halaman-awal-tanpa-dashboard.md), [0076](0076-organisasi-di-urutan-pertama.md), dan
+[0081](0081-bilah-samping-daftar-dan-pembaca.md)
+
+Bagian yang diganti 0081: seluruh bentuk shell. Satu bilah samping menggantikan rail, panel Work, panel
+Organisasi, dan laci; lonceng dan **Ctrl+B** / **⌘B** kembali ada. Bagian **Divisi aktif** dan **Hak akses** tetap
+berlaku.
 
 Bagian yang diganti: strip **Halaman terbuka**; grup **Tema** di menu akun; syarat tampil **Terakhir
 dibuka**, yang kini selalu ada di menu akun; `GET /dashboard/durations` serta `GET /project-types`,
@@ -166,7 +171,7 @@ di ponsel. Tidak ada tombol **Halaman terbuka** terpisah.
   [Daftar periksa review](../design/review-checklist.md) (baris Shell dan navigasi, ring fokus),
   [Fondasi](../design/foundations.md) (breakpoint, label bottom nav, bar timer di atas bottom nav),
   [Pola layar](../design/screen-patterns.md) (letak timer di ponsel dan di kaki sidebar, dan letak
-  lonceng di [Lonceng dan Inbox](../design/screen-patterns.md#lonceng-dan-inbox)),
+  lonceng di [Lonceng dan Inbox](../design/screen-patterns.md#notifikasi)),
   [Interaksi dan gerak](../design/interaction-and-motion.md) (target 44 px untuk item bottom nav),
   dan [Navigasi halaman dan pengaturan](../design/navigation-pages-and-settings.md) (sheet
   **Lainnya**).

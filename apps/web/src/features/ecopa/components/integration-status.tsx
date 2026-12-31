@@ -1,11 +1,10 @@
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { CheckIcon, MinusIcon, PowerIcon, PowerOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { EcopaIntegration } from "@/api/generated/model/ecopaIntegration";
-import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
+import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
 import {
   codeLabel,
   registrationLabels,
@@ -17,7 +16,7 @@ import { StatusBadge } from "@/shared/display/status-badge";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-9 gap-1 py-2 sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-center sm:gap-x-6">
+    <div className="grid min-h-11 gap-x-4 py-2 sm:grid-cols-[min(15rem,40%)_minmax(0,1fr)] sm:items-center">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-sm">{children}</dd>
     </div>
@@ -37,10 +36,8 @@ function Value({ value, copyLabel }: { value: string | null; copyLabel?: string 
 
 export function SecretFlag({ set }: { set: boolean }) {
   const { t } = useLingui();
-  return set ? (
-    <StatusBadge tone="success" icon={CheckIcon}>{t`Set`}</StatusBadge>
-  ) : (
-    <StatusBadge tone="neutral" icon={MinusIcon}>{t`Not set`}</StatusBadge>
+  return (
+    <span className={set ? undefined : "text-muted-foreground"}>{set ? t`Set` : t`Not set`}</span>
   );
 }
 
@@ -51,10 +48,10 @@ export function IntegrationStatusSkeleton() {
         {Array.from({ length: 12 }, (_, i) => (
           <div
             key={i}
-            className="grid min-h-9 gap-1 py-2 sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-center sm:gap-x-6"
+            className="grid min-h-11 gap-x-4 py-2 sm:grid-cols-[min(15rem,40%)_minmax(0,1fr)] sm:items-center"
           >
             <SkeletonText width="8rem" className="text-sm" />
-            <SkeletonBlock className="h-6 w-28" />
+            <SkeletonText width="7rem" className="text-sm" />
           </div>
         ))}
       </div>
@@ -75,16 +72,16 @@ export function IntegrationStatus({ integration }: { integration: EcopaIntegrati
   const reg = integration.registration_status;
   return (
     <dl className="divide-y">
-      <Row label={t`Integration`}>
-        {on ? (
-          <StatusBadge tone="success" icon={PowerIcon}>{t`On`}</StatusBadge>
-        ) : (
-          <StatusBadge tone="neutral" icon={PowerOffIcon}>{t`Off`}</StatusBadge>
-        )}
-      </Row>
+      <Row label={t`Integration`}>{on ? t`On` : t`Off`}</Row>
       <Row label={t`Registration`}>
         <span className="grid gap-1">
-          <StatusBadge tone={registrationTones[reg]}>{i18n._(registrationLabels[reg])}</StatusBadge>
+          {reg === "active" ? (
+            <span>{i18n._(registrationLabels[reg])}</span>
+          ) : (
+            <StatusBadge tone={registrationTones[reg]}>
+              {i18n._(registrationLabels[reg])}
+            </StatusBadge>
+          )}
           {integration.registration_message_code ? (
             <span className="text-muted-foreground [overflow-wrap:anywhere]">
               <RegistrationMessage code={integration.registration_message_code} />

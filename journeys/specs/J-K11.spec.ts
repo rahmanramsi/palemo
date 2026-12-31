@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createObjective, openMyDivision } from "../lib/division";
+import { createObjective, expectObjectiveOpen, openMyDivision } from "../lib/division";
 import { expect, test } from "../lib/journey";
 import { pickPeople } from "../lib/people";
 import { openInbox } from "../lib/shell";
@@ -35,7 +35,7 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
     await pickPeople(j, main, "Person in charge", ["Dev Staff"]);
     await page.getByRole("checkbox", { name: "Evidence required" }).check();
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await expectObjectiveOpen(page, objective);
   });
 
   await j.step(3, "Record actual tanpa bukti: dialog menolak dengan \"At least 1 evidence item\"", async () => {
@@ -82,13 +82,13 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
 
   await j.login("staff", { as: "PIC KPI (Staff)" });
 
-  await j.step(7, "Staff: panel Work › Inbox › baris KPI feedback dari Dev Supervisor", async () => {
+  await j.step(7, "Staff: lonceng › View all › baris KPI feedback dari Dev Supervisor", async () => {
     await openInbox(j);
     const row = main.getByRole("link", { name: new RegExp(objective) });
     await expect(row).toContainText("KPI feedback");
     await expect(row).toContainText("Dev Supervisor");
     await row.click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
   });
 
   await j.step(8, "Detail KPI › 1 feedback note: \"Evidence missing\" dan catatannya", async () => {

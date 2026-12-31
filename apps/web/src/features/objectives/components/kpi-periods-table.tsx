@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, ChevronUpIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
 import type { KpiCheckin } from "@/api/generated/model/kpiCheckin";
@@ -14,10 +14,10 @@ import {
 } from "@/features/objectives/components/period-feedback";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { EmptyState } from "@/shared/async/empty-state";
-import { DataTable } from "@/shared/data-table/data-table";
-import type { DataTableColumn } from "@/shared/data-table/types";
+import { PersonTime } from "@/shared/display/person-time";
 import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
+import { cn } from "@/shared/lib/utils";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 
 const PHONE_PERIODS = 3;
@@ -53,6 +53,10 @@ export function recorderName(kpi: Kpi, checkin: KpiCheckin): string | undefined 
   return correctedByOther ? undefined : checkin.created_by_user?.name;
 }
 
+const headClass =
+  "h-9 px-3 text-end align-bottom text-[0.8125rem] font-normal text-muted-foreground";
+const cellClass = "px-3 py-2.5 text-end align-top";
+
 export function KpiPeriodsTable({
   kpi,
   canCheckin,
@@ -76,50 +80,24 @@ export function KpiPeriodsTable({
   const collapsible = collapsed.length < allPeriods.length;
   const periods = showAll ? allPeriods : collapsed;
   const showExpected = !expectedMatchesTarget(kpi);
-  const query = {
-    data: { items: periods, next_cursor: null, prev_cursor: null },
-    error: null,
-    isPending: false,
-    isPlaceholderData: false,
-    refetch: () => undefined,
-  };
+  const hasActions = canCheckin || canGiveFeedback;
+  if (allPeriods.length === 0) return <EmptyState kind="no-data" title={t`No periods`} />;
 
   const value = (v: number | null) => <KpiValue kpi={kpi} value={v} />;
-  const by = (p: KpiPeriodValue) => {
-    const c = p.checkin;
-    if (!c || recordedByPic(kpi, c)) return null;
-    const name = recorderName(kpi, c);
-    const date = format.timestampDate(c.updated_at);
-    return (
-      <span className="[overflow-wrap:anywhere]">
-        {name ? `${name} · ` : null}
-        <span className="font-numeric tabular-nums">{date}</span>
+  const recordedBy = ({ checkin }: KpiPeriodValue) =>
+    !checkin || recordedByPic(kpi, checkin) ? null : (
+      <span className="flex max-w-full justify-end text-xs text-muted-foreground">
+        <span className="sr-only">{t`Recorded`} </span>
+        <PersonTime name={recorderName(kpi, checkin)} at={checkin.updated_at} />
       </span>
     );
-  };
-  const action = (p: KpiPeriodValue) => {
-    const label = periodText(p.period.label, true);
-    const feedback =
-      canGiveFeedback && p.checkin ? (
-        <GiveFeedbackButton kpiId={kpi.id} checkin={p.checkin} periodLabel={label} />
-      ) : null;
-    const record = recordAction(p, label);
-    if (!feedback) return record;
-    if (!record) return feedback;
-    return (
-      <span className="inline-flex flex-wrap justify-end gap-1">
-        {feedback}
-        {record}
-      </span>
-    );
-  };
   const recordAction = (p: KpiPeriodValue, label: string) => {
     if (!canCheckin || !p.can_checkin || p.period.start > today) return null;
     return p.checkin ? (
       <Button
         variant="ghost"
         size="sm"
-        className="pointer-coarse:h-11"
+        className="text-muted-foreground pointer-coarse:h-11"
         aria-label={t`Edit actual for ${label}`}
         onClick={() => onCheckin("edit", p.period.start)}
       >
@@ -139,125 +117,121 @@ export function KpiPeriodsTable({
       </Button>
     );
   };
-
-  const columns: DataTableColumn<KpiPeriodValue>[] = [
-    {
-      id: "period",
-      header: t`Period`,
-      rowHeader: true,
-      minWidth: "6.5rem",
-      cell: (p) => (
-        <span className="grid gap-0.5">
-          <span className="font-medium">{periodText(p.period.label, true)}</span>
-          {p.checkin?.note ? (
-            <span className="text-xs font-normal [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
-              {p.checkin.note}
-            </span>
-          ) : null}
-          {p.checkin ? <PeriodEvidence kpiId={kpi.id} checkin={p.checkin} /> : null}
-          {p.checkin ? <PeriodFeedback kpiId={kpi.id} checkin={p.checkin} /> : null}
-        </span>
-      ),
-    },
-    ...(showExpected
-      ? [
-          {
-            id: "expected",
-            header: t`Expected`,
-            align: "end" as const,
-            width: "6rem",
-            cell: (p: KpiPeriodValue) => value(p.expected),
-          },
-        ]
-      : []),
-    {
-      id: "value",
-      header: t`Actual`,
-      align: "end",
-      width: "8rem",
-      cell: (p) => {
-        const recordedBy = by(p);
-        return (
-          <span className="grid justify-items-end gap-0.5">
-            {value(p.checkin?.value ?? null)}
-            {recordedBy ? (
-              <span className="text-xs text-muted-foreground">{recordedBy}</span>
-            ) : null}
-          </span>
-        );
-      },
-    },
-    {
-      id: "actual",
-      header: t`Actual to date`,
-      align: "end",
-      width: "6.5rem",
-      cell: (p) => value(p.actual_to_date),
-    },
-    ...(canCheckin || canGiveFeedback
-      ? [
-          {
-            id: "actions",
-            header: t`Actions`,
-            headerHidden: true,
-            align: "end" as const,
-            width: canCheckin && canGiveFeedback ? "12rem" : "6.5rem",
-            cell: action,
-          },
-        ]
-      : []),
-  ];
+  const action = (p: KpiPeriodValue) => {
+    const label = periodText(p.period.label, true);
+    return (
+      <span className="inline-flex flex-wrap justify-end gap-1">
+        {canGiveFeedback && p.checkin ? (
+          <GiveFeedbackButton kpiId={kpi.id} checkin={p.checkin} periodLabel={label} />
+        ) : null}
+        {recordAction(p, label)}
+      </span>
+    );
+  };
+  const extras = ({ checkin }: KpiPeriodValue): ReactNode => {
+    if (!checkin) return null;
+    if (!checkin.note && checkin.evidence_count === 0 && checkin.feedback_count === 0) return null;
+    return (
+      <div className="grid max-w-[66ch] min-w-0 grid-cols-1 gap-1">
+        {checkin.note ? (
+          <p className="text-[0.8125rem] [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
+            {checkin.note}
+          </p>
+        ) : null}
+        <PeriodEvidence kpiId={kpi.id} checkin={checkin} />
+        <PeriodFeedback kpiId={kpi.id} checkin={checkin} />
+      </div>
+    );
+  };
 
   const count = allPeriods.length;
+  const columns = 3 + Number(showExpected) + Number(hasActions);
   return (
     <>
-      <DataTable<KpiPeriodValue>
-        cardsBelow="md"
-        caption={t`Periods`}
-        errorTitle={t`Periods couldn’t be loaded`}
-        query={query}
-        getRowKey={(p) => p.period.start}
-        columns={columns}
-        renderCard={(p) => (
-          <div className="grid gap-2 rounded-xl border bg-card p-3">
-            <div className="flex items-center justify-between gap-2">
+      <table className="hidden w-full text-sm tabular-nums @xl/reader:table [&_tr>*:first-child]:ps-0 [&_tr>*:last-child]:pe-0">
+        <caption className="sr-only">{t`Periods`}</caption>
+        <thead>
+          <tr className="border-b">
+            <th scope="col" className={cn(headClass, "text-start")}>{t`Period`}</th>
+            {showExpected ? <th scope="col" className={headClass}>{t`Expected`}</th> : null}
+            <th scope="col" className={headClass}>{t`Actual`}</th>
+            <th scope="col" className={headClass}>{t`Actual to date`}</th>
+            {hasActions ? (
+              <th
+                scope="col"
+                className={cn(headClass, canCheckin && canGiveFeedback ? "w-54" : "w-30")}
+              >
+                <span className="sr-only">{t`Actions`}</span>
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {periods.map((p) => {
+            const more = extras(p);
+            return (
+              <Fragment key={p.period.start}>
+                <tr className={more ? undefined : "border-b"}>
+                  <th
+                    scope="row"
+                    className="py-2.5 pe-3 text-start align-top font-medium whitespace-nowrap"
+                  >
+                    {periodText(p.period.label, true)}
+                  </th>
+                  {showExpected ? <td className={cellClass}>{value(p.expected)}</td> : null}
+                  <td className={cn(cellClass, "max-w-44")}>
+                    {value(p.checkin?.value ?? null)}
+                    {recordedBy(p)}
+                  </td>
+                  <td className={cellClass}>{value(p.actual_to_date)}</td>
+                  {hasActions ? <td className={cn(cellClass, "py-1.5")}>{action(p)}</td> : null}
+                </tr>
+                {more ? (
+                  <tr className="border-b">
+                    <td colSpan={columns} className="pb-2.5">
+                      {more}
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+      <ul
+        aria-label={t`Periods`}
+        className="divide-y border-y text-sm tabular-nums @xl/reader:hidden"
+      >
+        {periods.map((p) => (
+          <li key={p.period.start} className="grid grid-cols-1 gap-1 py-2">
+            <div className="flex min-h-9 items-center justify-between gap-2 pointer-coarse:min-h-11">
               <span className="font-medium">{periodText(p.period.label, true)}</span>
-              {action(p)}
+              {hasActions ? action(p) : null}
             </div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 [&_dd]:min-w-0 [&_dd]:text-end [&_dt]:text-muted-foreground">
               {showExpected ? (
                 <>
-                  <dt className="text-muted-foreground">{t`Expected`}</dt>
-                  <dd className="min-w-0 text-right">{value(p.expected)}</dd>
+                  <dt>{t`Expected`}</dt>
+                  <dd>{value(p.expected)}</dd>
                 </>
               ) : null}
-              <dt className="text-muted-foreground">{t`Actual`}</dt>
-              <dd className="min-w-0 text-right">{value(p.checkin?.value ?? null)}</dd>
-              <dt className="text-muted-foreground">{t`Actual to date`}</dt>
-              <dd className="min-w-0 text-right">{value(p.actual_to_date)}</dd>
-              {by(p) ? (
-                <>
-                  <dt className="text-muted-foreground">{t`Recorded by`}</dt>
-                  <dd className="min-w-0 text-right text-sm">{by(p)}</dd>
-                </>
-              ) : null}
+              <dt>{t`Actual`}</dt>
+              <dd>
+                {value(p.checkin?.value ?? null)}
+                {recordedBy(p)}
+              </dd>
+              <dt>{t`Actual to date`}</dt>
+              <dd>{value(p.actual_to_date)}</dd>
             </dl>
-            {p.checkin?.note ? (
-              <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
-                {p.checkin.note}
-              </p>
-            ) : null}
-            {p.checkin ? <PeriodEvidence kpiId={kpi.id} checkin={p.checkin} /> : null}
-            {p.checkin ? <PeriodFeedback kpiId={kpi.id} checkin={p.checkin} /> : null}
-          </div>
-        )}
-        empty={<EmptyState kind="no-data" title={t`No periods`} />}
-      />
+            {extras(p)}
+          </li>
+        ))}
+      </ul>
       {collapsible ? (
         <Button
           type="button"
-          variant="outline"
-          className="h-11 w-full"
+          variant="ghost"
+          className="w-full text-muted-foreground"
           aria-expanded={showAll}
           onClick={() => setShowAll((v) => !v)}
         >

@@ -49,7 +49,6 @@ function useStickyBarClearance(viewport: React.RefObject<HTMLDivElement | null>,
     };
     const restsInCorner = window.matchMedia("(min-width: 40rem)");
     const measure = (reobserve: boolean) => {
-      if (restsInCorner.matches) return;
       const bars = [...document.querySelectorAll<HTMLElement>(stickyBarSelector)];
       const overlayBars = [...document.querySelectorAll<HTMLElement>(overlayBarSelector)];
       if (reobserve) observeBars([...bars, ...overlayBars]);
@@ -57,13 +56,15 @@ function useStickyBarClearance(viewport: React.RefObject<HTMLDivElement | null>,
       const rectsOf = (elements: HTMLElement[]) =>
         elements.map((bar) => bar.getBoundingClientRect());
       const setClearance = (px: number) => el.style.setProperty("--toast-bar-clearance", `${px}px`);
-      setClearance(toastBarClearance(rectsOf(bars), viewportHeight));
-      if (overlayBars.length === 0) return;
+      const inCorner = restsInCorner.matches;
+      const raising = inCorner ? [...bars, ...overlayBars] : overlayBars;
+      setClearance(inCorner ? 0 : toastBarClearance(rectsOf(bars), viewportHeight));
+      if (raising.length === 0) return;
       const { left, right, bottom } = el.getBoundingClientRect();
       const height = el.querySelector<HTMLElement>("[data-slot=toast]")?.offsetHeight ?? 0;
       const resting = viewportHeight - bottom;
       const raised = overlayBarClearance(
-        rectsOf(overlayBars),
+        rectsOf(raising),
         { left, right, height, clearance: resting },
         viewportHeight,
       );
@@ -108,7 +109,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
       data-slot="toast-viewport"
       aria-label={t`Notifications`}
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[max(calc(var(--shell-bottom-h,0px)+1rem),var(--toast-bar-clearance,0px))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:bottom-4 sm:left-auto sm:mx-0 sm:w-full",
+        "pointer-events-none fixed inset-x-4 bottom-[max(calc(var(--shell-bottom-h,0px)+1rem),var(--toast-bar-clearance,0px))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:bottom-[max(1rem,var(--toast-bar-clearance,0px))] sm:left-auto sm:mx-0 sm:w-full",
         className,
       )}
       {...props}

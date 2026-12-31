@@ -1,14 +1,13 @@
+import { auditDialog, auditRows } from "../lib/admin-users";
 import { expect, test } from "../lib/journey";
 
 test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("admin");
   const toolbar = page.getByRole("search", { name: "Filter peristiwa audit" });
   const filters = page.getByRole("dialog", { name: "Filter peristiwa audit" });
-  const events = () => page.getByRole("table", { name: /^Peristiwa audit/ }).or(page.getByRole("list", { name: /^Peristiwa audit/ })).first();
-  const eventBtn = () => page.locator("button[aria-haspopup=dialog]:not([data-base-ui-click-trigger]):not([aria-label])");
-  const items = () => events().getByRole("row").filter({ has: eventBtn() })
-    .or(events().getByRole("listitem").filter({ has: eventBtn() }));
-  const dlg = page.getByRole("dialog", { name: "Peristiwa audit", exact: true });
+  const fields = j.isMobile ? filters : toolbar;
+  const items = () => auditRows(page);
+  const dlg = auditDialog(page);
   const panelEntityId = async () =>
     ((await dlg.getByRole("term").filter({ hasText: "ID entitas" }).locator("xpath=following-sibling::*[1]").getByRole("code").textContent()) ?? "").trim();
   const closePanel = async () => {
@@ -23,11 +22,11 @@ test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async (
     await expect(items().first()).toBeVisible();
   });
 
-  await j.step(2, "Filter Tipe entitas Divisi dan Oleh Dev Admin (langsung tersaring)", async () => {
-    await toolbar.getByRole("button", { name: /^Filter(,|$)/ }).click();
-    await filters.getByRole("combobox", { name: "Tipe entitas" }).click();
+  await j.step(2, "Filter Tipe entitas Divisi dan Orang Dev Admin (langsung tersaring)", async () => {
+    if (j.isMobile) await toolbar.getByRole("button", { name: /^Filter(,|$)/ }).click();
+    await fields.getByRole("combobox", { name: "Tipe entitas" }).click();
     await page.getByRole("option", { name: "Divisi", exact: true }).click();
-    const who = filters.getByRole("combobox", { name: "Oleh" });
+    const who = fields.getByRole("combobox", { name: "Orang" });
     if (await who.isEditable()) {
       await who.fill("Dev Admin");
     } else {
@@ -35,8 +34,10 @@ test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async (
       await page.getByRole("dialog").last().getByRole("combobox").or(page.getByRole("dialog").last().getByRole("searchbox")).first().fill("Dev Admin");
     }
     await page.getByRole("option", { name: /^Dev Admin\b/ }).click();
-    await page.keyboard.press("Escape");
-    await expect(filters).toBeHidden();
+    if (j.isMobile) {
+      await page.keyboard.press("Escape");
+      await expect(filters).toBeHidden();
+    }
     await expect(page.getByRole("button", { name: /^Terapkan/ })).toHaveCount(0);
     await j.settle();
     await expect(items().first()).toBeVisible();
@@ -48,7 +49,7 @@ test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async (
     }
   });
 
-  await j.step(3, "Klik baris: panel perubahan berisi pelaku, waktu, entitas, sebelum/sesudah", async () => {
+  await j.step(3, "Klik baris: dialog perubahan berisi orang, waktu, entitas, sebelum/sesudah", async () => {
     const changed = items().filter({ hasNotText: /ditambahkan|dibuat/ }).first();
     await expect(changed.getByText(/^…[0-9a-f]{8}$/)).toHaveCount(0);
     await changed.click();
@@ -66,11 +67,11 @@ test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async (
     await expect(dlg).not.toContainText(/password|kata sandi|token|secret|rahasia|cookie/i);
   });
 
-  await j.step(4, "Semua event entitas ini (dari panel): hanya event entitas yang sama", async () => {
+  await j.step(4, "Semua peristiwa entitas ini (dari dialog): hanya peristiwa entitas yang sama", async () => {
     await dlg.getByRole("button", { name: "Semua peristiwa entitas ini" }).click();
     await expect(dlg).toBeHidden();
     await j.settle();
-    await expect(toolbar.getByRole("button", { name: /^Hapus filter Entitas: / })).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "Hapus filter entitas" })).toBeVisible();
     await expect(items().first()).toBeVisible();
     const n = await items().count();
     for (let i = 0; i < Math.min(n, 3); i++) {

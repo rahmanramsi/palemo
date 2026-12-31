@@ -1,7 +1,11 @@
 # 0051. Blok Work dan Kotak masuk
 
-Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md) dan
-[0061](0061-informasi-tampil-hanya-bila-berguna.md)
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md),
+[0061](0061-informasi-tampil-hanya-bila-berguna.md), dan [0081](0081-bilah-samping-daftar-dan-pembaca.md)
+
+Bagian yang diganti 0081: panel Work. **Disematkan** dan **Proyek** menjadi grup di bilah samping, ketiga view menjadi
+submenu **Tugas**, dan **Kotak masuk** menjadi lonceng dan halaman **Notifikasi**. Aturan view, status notifikasi, tunda,
+dan arsip tetap berlaku.
 
 Bagian yang diganti oleh 0058:
 

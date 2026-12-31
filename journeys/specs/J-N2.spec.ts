@@ -7,7 +7,7 @@ test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async
   const main = page.getByRole("main");
   let taskTitle = "";
 
-  await j.step(1, "Beranda Tasks: view Assigned to me, buka task saya dari kartunya", async () => {
+  await j.step(1, "Beranda Tasks: Tasks › Assigned to me, buka task saya dari kartunya", async () => {
     await expectTasksPage(page);
     await showAssignedToMe(page);
     const firstTitle = tasksBoard(page).getByRole("article").first().getByRole("heading", { level: 4 });
@@ -17,7 +17,7 @@ test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async
     await expect(main.getByRole("heading", { level: 1, name: taskTitle })).toBeVisible();
   });
 
-  await j.step(2, "Menu akun di rail (ponsel: di laci navigasi) › Sign out", async () => {
+  await j.step(2, "Menu akun di bilah samping › Sign out", async () => {
     await j.account("Sign out");
     await expectSignedOutPage(page, taskTitle);
     await expect(page.getByText("Signed out", { exact: true })).toBeVisible();
@@ -42,9 +42,9 @@ async function expectSignedOutPage(page: Page, taskTitle: string) {
   await expect(page.getByRole("button", { name: "Sign in as…" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Sidebar" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Open navigation/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /account menu for / })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Tasks" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "All tasks" })).toHaveCount(0);
   await expect(page.getByText(taskTitle)).toHaveCount(0);
 }
 

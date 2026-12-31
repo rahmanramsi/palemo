@@ -30,28 +30,32 @@ export function EntrySaveBar({ sheet }: { sheet: EntrySheet }) {
   const { t } = useLingui();
   const ref = useStayAboveKeyboard();
   const { typedCount, failedCount, unplaced, saving } = sheet;
+  const problem = failedCount > 0 || unplaced > 0;
   return (
     <div
       ref={ref}
       data-sticky-footer=""
-      className="sticky bottom-[calc(var(--shell-bottom-h)+var(--keyboard-inset,0px))] z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-background px-4 py-3"
+      className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-t bg-background px-2.5 pt-3 pb-3 max-md:px-4 max-md:pb-[calc(max(0.75rem,env(safe-area-inset-bottom,0px))+var(--keyboard-inset,0px))]"
     >
       <Button
         type="button"
         data-entry-save=""
-        className="scroll-mb-[calc(-1*(var(--shell-bottom-h,0px)+var(--sticky-footer-h,0px)))] max-md:w-full"
+        className="max-md:w-full"
         aria-disabled={saving || undefined}
         onClick={sheet.save}
       >
         <PendingLabel pending={saving} pendingLabel={t`Saving…`}>
-          {typedCount === 0 ? (
-            t`Save`
-          ) : (
-            <Plural value={typedCount} one="Save # actual" other="Save # actuals" />
-          )}
+          {t`Save`}
         </PendingLabel>
       </Button>
-      <p role="status" className="text-sm text-destructive empty:hidden">
+      <p
+        role="status"
+        className={
+          problem
+            ? "min-h-5 text-[0.8125rem]/5 text-destructive tabular-nums max-md:order-first max-md:w-full"
+            : "min-h-5 text-[0.8125rem]/5 text-muted-foreground tabular-nums max-md:order-first max-md:w-full"
+        }
+      >
         {failedCount > 0 ? (
           <Plural value={failedCount} one="# actual not saved" other="# actuals not saved" />
         ) : unplaced > 0 ? (
@@ -60,6 +64,8 @@ export function EntrySaveBar({ sheet }: { sheet: EntrySheet }) {
             one="# pasted value has no row"
             other="# pasted values have no row"
           />
+        ) : typedCount > 0 ? (
+          <Plural value={typedCount} one="# actual filled in" other="# actuals filled in" />
         ) : null}
       </p>
     </div>

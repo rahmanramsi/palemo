@@ -5,8 +5,8 @@ import { HUNDRED_PERCENT_MARK, scoreBarShares } from "@/features/dashboard/divis
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-const kpiColor = "bg-primary";
-const projectsColor = "bg-primary/45 dark:bg-primary/60";
+const kpiColor = "bg-mark";
+const projectsColor = "bg-mark/45";
 
 export function usePointsText() {
   const format = useFormat();
@@ -33,7 +33,7 @@ export function ScoreBar({
     <div
       role="img"
       aria-label={t`Final score ${total}: KPI achievement ${kpiText}, project points ${points}`}
-      className={cn("relative h-2.5", className)}
+      className={cn("pointer-events-none relative h-2", className)}
     >
       <div className="flex h-full overflow-hidden rounded-full bg-muted forced-colors:border">
         <span

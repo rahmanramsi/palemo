@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { addUser, openUsers } from "../lib/admin-users";
+import { addUser, auditDialog, auditRows, openUsers } from "../lib/admin-users";
 
 test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) => {
   const stamp = j.uid("user").replace(/^JRN user /, "");
@@ -18,10 +18,8 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
     await expect(userRow()).toHaveCount(1);
     await j.settle();
   };
-  const events = () => page.getByRole("table", { name: /^Peristiwa audit/ });
-  const auditDialog = page.getByRole("dialog", { name: "Peristiwa audit", exact: true });
   const changedField = (label: string) =>
-    auditDialog.getByRole("region", { name: "Perubahan" }).getByRole("term").filter({ hasText: label }).locator("xpath=following-sibling::*[1]");
+    auditDialog(page).getByRole("region", { name: "Perubahan" }).getByRole("term").filter({ hasText: label }).locator("xpath=following-sibling::*[1]");
 
   await j.login("admin");
 
@@ -38,7 +36,7 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
 
   await j.step(2, "User JRN masuk sekali (punya sesi), lalu keluar", async () => {
     await expect(signInHeading).toBeHidden({ timeout: 45_000 });
-    await expect(main.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "All tasks" })).toBeVisible();
     await j.account("Sign out");
     await expect(signInHeading).toBeVisible();
   });
@@ -74,18 +72,18 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
     await page.keyboard.press("Escape");
   });
 
-  await j.step(6, "Menu baris › Aktivitas: status aktif → nonaktif dan sesi diakhiri tercatat untuk user itu", async () => {
-    await rowAction("Aktivitas");
+  await j.step(6, "Menu baris › Buka aktivitas: status aktif → nonaktif dan sesi diakhiri tercatat untuk user itu", async () => {
+    await rowAction("Buka aktivitas");
     await expect(main.getByRole("heading", { level: 1, name: "Log audit" })).toBeVisible();
-    await expect(main.getByRole("button", { name: `Hapus filter Pengguna: ${name}` })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Hapus filter pengguna" })).toBeVisible();
     await j.settle();
-    const deactivation = events().getByRole("row").filter({ has: page.getByRole("button", { name: "Pengguna diubah", exact: true }) }).first();
+    const deactivation = auditRows(page).filter({ has: page.getByRole("link", { name: "Pengguna diubah", exact: true }) }).first();
     await expect(deactivation).toContainText("Dev Admin");
     await deactivation.click();
     await expect(changedField("Status")).toHaveText(/Sebelum\s*Aktif\s*Sesudah\s*Nonaktif/);
-    await auditDialog.getByRole("button", { name: "Tutup" }).last().click();
-    await expect(auditDialog).toBeHidden();
-    await expect(events().getByRole("row").filter({ has: page.getByRole("button", { name: "Sesi diakhiri", exact: true }) }).first()).toContainText("Dev Admin");
+    await auditDialog(page).getByRole("button", { name: "Tutup" }).last().click();
+    await expect(auditDialog(page)).toBeHidden();
+    await expect(auditRows(page).filter({ has: page.getByRole("link", { name: "Sesi diakhiri", exact: true }) }).first()).toContainText("Dev Admin");
   });
 
   await j.step(7, "Admin keluar; user JRN mencoba masuk dan ditolak", async () => {

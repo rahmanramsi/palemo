@@ -66,6 +66,9 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000091_personal_scores` | Nilai akhir per orang: `personal_scores` (nilai yang ditetapkan, paling banyak satu yang terkunci per orang per tahun), `personal_score_kpis` dan `personal_score_projects` (salinan rinciannya), dan `personal_score_checks` (pemeriksaan supervisor), semuanya RLS. Nilai yang ditetapkan tidak bisa diubah, hanya dibuka kuncinya. Rollback menghapus semua nilai yang sudah ditetapkan ([0075](../decisions/0075-nilai-akhir-per-orang.md)). |
 | `000092_personal_score_rules` | `kpi_former_pics` (RLS): PIC KPI saat ia dikeluarkan dari divisi, hanya dibaca oleh nilai per orang. Trigger `kpi_pics_end_former` menghapus barisnya bila orang itu menjadi PIC lagi. `personal_scores.self_set` menggantikan larangan `set_by <> user_id`; trigger `personal_scores_guard_self_set` hanya menerima nilai sendiri dari satu-satunya admin atau manager aktif (`is_only_score_setter`), dan trigger `users_lock_score_setters_*` membuat perubahan peran atau akses menunggu penetapan itu. `personal_score_kpis.zero_periods`: periode kosong yang dihitung 0. PIC yang dikeluarkan sebelum migrasi ini tidak diketahui. Rollback menghapus catatan PIC lama dan tanda `self_set`, bukan nilainya ([0075](../decisions/0075-nilai-akhir-per-orang.md)). |
 | `000093_former_task_assignees` | `task_former_assignees` (RLS): task proyek yang sudah selesai saat PIC-nya dikeluarkan dari divisi, hanya dibaca oleh nilai per orang. Trigger `task_assignees_end_former` menghapus barisnya bila orang itu menjadi PIC task itu lagi. Fungsi `task_earns_project_points` memuat syarat task atau sub-task yang memberi poin proyek. Orang yang dikeluarkan sebelum migrasi ini tidak diketahui. Rollback menghapus catatannya ([0075](../decisions/0075-nilai-akhir-per-orang.md)). |
+| `000094_undo_review_decision` | `reviews_guard_update` mengizinkan keputusan kembali ke `pending` dalam 2 menit, dengan `decided_by`, `decided_at`, dan `notes` dikosongkan dan kolom pengajuan tetap. API membatasi 60 detik ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
+| `000095_signal_inbox_of_deleted_task` | Trigger `tasks_signal_inbox`: menghapus atau memulihkan task mengirim sinyal notifikasi ke setiap penerima notifikasi task itu ([0041](../decisions/0041-pembaruan-langsung-lewat-sse.md)). |
+| `000096_signal_parent_task_and_lost_access` | `palemo_signal_task` juga mengirim sinyal task induk, dan `tasks_signal_former_parent` mengirim sinyal induk lama saat sub-task dipindah. Trigger `division_members_signal_lost_access` mengirim sinyal `access` ke user yang dikeluarkan dari divisi ([0041](../decisions/0041-pembaruan-langsung-lewat-sse.md)). |
 
 Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai `000077` belum dicatat di tabel ini; isinya ada di file migrasinya.
 
@@ -251,8 +254,9 @@ Aturan yang perlu dijaga:
   Organisasi dengan memasang flag lokal transaksi `palemo.audit_purge`. `platform_audit_events`
   tidak pernah dihapus lewat fungsi itu.
 - `reviews`: tanpa grant DELETE, dengan trigger DELETE/TRUNCATE.
-  - Baris `pending` hanya bisa diputuskan sekali; baris yang sudah diputuskan dan kolom pengajuan
-    tidak bisa diubah (`reviews_guard_update`).
+  - Baris `pending` bisa diputuskan, dan baris yang sudah diputuskan hanya bisa kembali ke `pending` dalam
+    2 menit. Selain itu baris yang sudah diputuskan dan kolom pengajuan tidak bisa diubah
+    (`reviews_guard_update`).
   - Satu review `pending` per Task (indeks unik parsial).
   - Catatan wajib untuk `revision_requested` dan `rejected`.
   - `decided_by` tidak pernah sama dengan `assignee_id` atau `submitted_by` (CHECK).

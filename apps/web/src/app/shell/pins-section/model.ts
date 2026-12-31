@@ -3,8 +3,6 @@ import type { PinItemType } from "@/api/generated/model/pinItemType";
 
 const PINS_SHOWN = 5;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function visiblePins<T>(
   pins: readonly T[],
   expanded: boolean,
@@ -13,11 +11,9 @@ export function visiblePins<T>(
   return { shown: expanded ? pins : pins.slice(0, PINS_SHOWN), hidden };
 }
 
-export function openTaskRefOf(pathname: string, search: Record<string, unknown>): string | null {
+export function openTaskRefOf(pathname: string): string | null {
   const page = /^\/tasks\/([^/]+)\/?$/.exec(pathname)?.[1];
-  if (page) return decodeURIComponent(page);
-  const sheet = search["task"];
-  return typeof sheet === "string" && UUID.test(sheet) ? sheet.toLowerCase() : null;
+  return page ? decodeURIComponent(page) : null;
 }
 
 export interface OpenPin {

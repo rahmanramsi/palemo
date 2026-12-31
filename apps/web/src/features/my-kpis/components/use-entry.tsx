@@ -20,11 +20,11 @@ import type { EntrySheet } from "@/features/my-kpis/use-entry-sheet";
 import { CheckinEvidence } from "@/features/objectives/components/checkin-evidence";
 import { useEvidenceDraft } from "@/features/objectives/evidence-draft";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
-import { kpiTakesNegativeValues } from "@/features/objectives/schemas";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
 const NOTE_MAX = 1000;
+const UNDER_INPUT_MAX = 30;
 
 function useProblemText() {
   const { t } = useLingui();
@@ -83,6 +83,12 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
   });
 
   const [panelToggled, setPanelToggled] = useState(false);
+  const { fillRequest } = sheet;
+  const [seenFill, setSeenFill] = useState(fillRequest);
+  if (fillRequest !== seenFill) {
+    setSeenFill(fillRequest);
+    if (fillRequest?.key === key) setPanelToggled(true);
+  }
   const needsPanel =
     draft?.problem?.kind === "evidence_missing" || draft?.problem?.kind === "evidence_failed";
   if (needsPanel && !panelToggled) setPanelToggled(true);
@@ -99,7 +105,9 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
   const unreadable = number.kind === "problem" && draft?.left === true;
   const problem = draft?.problem ? problemText(draft.problem) : null;
   const aboutInput =
-    draft?.problem?.kind === "value_missing" || draft?.problem?.kind === "several_columns";
+    draft?.problem?.kind === "value_missing" ||
+    draft?.problem?.kind === "several_columns" ||
+    (draft?.problem?.kind === "request" && (problem?.length ?? 0) <= UNDER_INPUT_MAX);
   const example = new Intl.NumberFormat(locale).format(1234.5);
   const readValue =
     number.kind === "number" && number.ambiguous
@@ -135,20 +143,20 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
   ].filter(Boolean);
 
   const input = (
-    <div className="relative pb-4">
+    <div className="relative pb-4.5">
       <EntryInput
         entryKey={key}
         kpiName={name}
         period={period}
         unit={unit}
         value={text}
-        allowNegative={kpiTakesNegativeValues(kpi)}
         readOnly={phase !== "editing"}
         invalid={inputError !== null || problem !== null || taken}
         describedBy={describedBy.length > 0 ? describedBy.join(" ") : undefined}
         onValueChange={(next) => act({ type: "text", target, text: next })}
-        onBlur={() => {
-          if (text.trim() !== "") act({ type: "left", key });
+        onBlur={(event) => {
+          if (text.trim() === "" || sheet.leavesForReader(key, event.relatedTarget)) return;
+          act({ type: "left", key });
         }}
       />
       {!inputError && lacksEvidence ? (
@@ -197,7 +205,7 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
                 lacksEvidence
                   ? "bg-status-warning-bg text-status-warning hover:bg-status-warning-bg hover:text-status-warning aria-expanded:bg-status-warning-bg aria-expanded:text-status-warning"
                   : extras > 0
-                    ? "text-tone-text"
+                    ? "text-foreground"
                     : "text-muted-foreground",
               )}
               onClick={() => {
@@ -212,7 +220,7 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
             <Badge
               aria-hidden="true"
               variant="secondary"
-              className="font-numeric absolute -top-1 -right-1 h-4 min-w-4 px-1 tabular-nums"
+              className="absolute -top-1 -right-1 h-4 min-w-4 px-1 tabular-nums"
             >
               {extras}
             </Badge>
@@ -231,7 +239,7 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
             className="size-4 animate-spin motion-reduce:animate-none"
           />
         ) : (
-          <CheckIcon aria-hidden="true" className="size-4 text-tone-text" />
+          <CheckIcon aria-hidden="true" className="size-4 text-mark" />
         )}
       </span>
     );
@@ -268,7 +276,10 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
 
   const noteId = `${id}-note`;
   const panel = panelOpen ? (
-    <div ref={panelRef} className="grid scroll-my-4 gap-4 md:grid-cols-2 md:gap-6">
+    <div
+      ref={panelRef}
+      className="grid scroll-my-4 grid-cols-1 gap-4 @2xl/entry:grid-cols-2 @2xl/entry:gap-6"
+    >
       <div className="grid content-start gap-1.5">
         <Label htmlFor={noteId}>{t`Note`}</Label>
         <Textarea

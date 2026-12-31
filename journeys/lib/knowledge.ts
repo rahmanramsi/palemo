@@ -189,7 +189,7 @@ export async function clickOnlyLinkInDocument(page: Page) {
 }
 
 export async function openInfo(page: Page): Promise<Locator> {
-  await moreAction(page, "Info");
+  await moreAction(page, "Open info");
   const sheet = page.getByRole("dialog", { name: "Info" });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -215,7 +215,7 @@ export async function moreAction(page: Page, item: string) {
 }
 
 export async function openVersionHistory(page: Page): Promise<Locator> {
-  await moreAction(page, "Version history");
+  await moreAction(page, "Open version history");
   const sheet = page.getByRole("dialog", { name: "Version history" });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -254,4 +254,21 @@ export async function chooseKnowledgeFilter(page: Page, name: string, option: st
   await expect(box).toHaveText(new RegExp(option));
   await page.keyboard.press("Escape");
   await expect(box).toBeHidden();
+}
+
+export function knowledgeRow(page: Page, title: string): Locator {
+  const name = new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`);
+  return page.getByRole("main").getByRole("region", { name: "Knowledge", exact: true }).getByRole("link", { name }).first();
+}
+
+export async function openDocument(page: Page, title: string): Promise<void> {
+  await knowledgeRow(page, title).click();
+  if (isPhone(page)) return;
+  const reader = page.getByRole("main").getByRole("region", { name: "Document", exact: true });
+  await expect(reader.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
+  await reader.getByRole("link", { name: "Open", exact: true }).click();
+}
+
+export function knowledgeChip(page: Page, text: string): Locator {
+  return page.getByRole("main").getByRole("button", { name: `Remove filter ${text}`, exact: true });
 }

@@ -52,6 +52,8 @@ tags:
     description: Tasks and sub-tasks.
   - name: Reviews
     description: Review gate.
+  - name: Search
+    description: Search across divisions the caller may read.
   - name: TimeTracking
     description: Task timers (one running timer per user, server clock only).
   - name: Knowledge
@@ -5590,6 +5592,47 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /reviews/{review_id}/decision/undo:
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      operationId: undoReviewDecision
+      tags:
+        - Reviews
+      summary: Undo the caller's own review decision
+      description: "Requires `Idempotency-Key`; no body. Puts the review back to `pending` and the task back to the status, completion time, revision marker, board column, card position and archived state it had before the decision, together with the sub-tasks the decision took out of the archive; the task version goes up by one. A card another person has placed since keeps its new position, and a sub-task changed since stays out of the archive. Only the person who decided, while they may still decide this review (otherwise 403 with the codes of `decideReview`, or `forbidden` for another reviewer), and at most 60 seconds after the decision (later: 422 `undo_expired`). Any change that raised the task version since the decision answers 412 `version_mismatch`; placing the card with `moveTask` inside the same status does not raise it. A review without a decision, for example because it was already undone, answers 409 `invalid_status_transition`. The closed project, archived division and past objective year rules of `decideReview` apply. The decision note is removed, and the notifications of this decision are deleted for everyone; no new notification is sent. Timers the decision stopped are not started again. Audited as `review.undo_decision` and `task.undo_review_decision`."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /time-entries/start:
     post:
       operationId: startTimer
@@ -7059,6 +7102,44 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /search:
+    get:
+      operationId: search
+      tags:
+        - Search
+      summary: Search tasks, projects, KPIs, people and knowledge
+      description: "At most 5 results per kind, limited to what the caller may already open. Covers every division the caller may read; archived divisions are left out. No cursor and no totals. A caller without a division gets the kinds that need none (shared knowledge). Tasks match on words of the title (each word by prefix), or on a full number such as `PMS-12`; sub-tasks are left out; open tasks first, then last changed. When more than 5000 tasks match, the order is taken from 5000 of them for callers who read all divisions. Projects and KPIs match on part of the name: active projects first, newest KPI year first, then by name. People match like `q` of `GET /people`, by name. Knowledge matches on part of the title, then on whole words of the text; title matches first, then last changed; drafts only for their author; published items shared with the caller are included. When more than 5000 items match a word of the text, callers who read all divisions get matches from 5000 of them. Always uses the search rate-limit class. The text is never logged."
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Text to find, 2 to 100 characters after trimming (otherwise 400 `invalid_parameter`).
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -9534,6 +9615,12 @@ components:
             $ref: "#/components/schemas/TeamSummary"
           maxItems: 20
           description: "Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user's teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint."
+        open_task_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC."
     TeamSummary:
       type: object
       required:
@@ -12586,6 +12673,158 @@ components:
           description: "The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts."
         subtask_progress:
           $ref: "#/components/schemas/TaskSubtaskProgress"
+    SearchResults:
+      type: object
+      additionalProperties: false
+      description: "Up to 5 results per kind; every list is always present."
+      required:
+        - tasks
+        - projects
+        - kpis
+        - people
+        - knowledge
+      properties:
+        tasks:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchTask"
+        projects:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchProject"
+        kpis:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchKpi"
+        people:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchPerson"
+        knowledge:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SearchKnowledge"
+    SearchTask:
+      type: object
+      additionalProperties: false
+      description: "A task found by `GET /search`."
+      required:
+        - id
+        - key
+        - title
+        - status
+        - division
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          maxLength: 27
+          description: "Division prefix and number, e.g. `PMS-12`."
+        title:
+          type: string
+          maxLength: 200
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+    SearchProject:
+      type: object
+      additionalProperties: false
+      description: "A project found by `GET /search`."
+      required:
+        - id
+        - name
+        - status
+        - division
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        status:
+          $ref: "#/components/schemas/ProjectStatus"
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+    SearchKpi:
+      type: object
+      additionalProperties: false
+      description: "A KPI found by `GET /search`."
+      required:
+        - id
+        - name
+        - objective_id
+        - year
+        - division
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        objective_id:
+          type: string
+          format: uuid
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+          description: Year of the objective.
+        division:
+          $ref: "#/components/schemas/DivisionRef"
+    SearchPerson:
+      type: object
+      additionalProperties: false
+      description: "A person found by `GET /search`."
+      required:
+        - id
+        - name
+        - division
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        division:
+          oneOf:
+            - $ref: "#/components/schemas/DivisionRef"
+            - type: "null"
+          description: "First division by name that the person belongs to and the caller may read; null when there is none."
+    SearchKnowledge:
+      type: object
+      additionalProperties: false
+      description: "A knowledge item found by `GET /search`."
+      required:
+        - id
+        - title
+        - kind
+        - status
+        - division
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        kind:
+          $ref: "#/components/schemas/KnowledgeKind"
+        status:
+          $ref: "#/components/schemas/KnowledgeStatus"
+        division:
+          $ref: "#/components/schemas/DivisionRef"
     TaskAssignee:
       type: object
       description: One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.
@@ -13427,11 +13666,16 @@ components:
         permissions:
           $ref: "#/components/schemas/ReviewPermissions"
           description: Display hints for the caller, computed from the row (no extra query).
+        unread:
+          type: boolean
+          description: "Only in `GET /me/reviews`: the caller has an unread review request notification for this review in the inbox (not archived, not snoozed). Always false for decided reviews."
     ReviewTask:
       type: object
       required:
         - id
+        - key
         - title
+        - priority
         - due_date
         - assignee
         - assignees
@@ -13441,9 +13685,13 @@ components:
         id:
           type: string
           format: uuid
+        key:
+          $ref: "#/components/schemas/TaskKey"
         title:
           type: string
           maxLength: 200
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
         due_date:
           type:
             - string
@@ -16542,6 +16790,8 @@ components:
         - division_id
         - name
         - status
+        - tasks_total
+        - tasks_done
         - created_at
         - updated_at
       properties:
@@ -16556,6 +16806,18 @@ components:
           maxLength: 200
         status:
           $ref: "#/components/schemas/ProjectStatus"
+        tasks_total:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000
+          description: Same count as `tasks_total` of the full project.
+        tasks_done:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000
+          description: Same count as `tasks_done` of the full project.
         created_at:
           type: string
           format: date-time

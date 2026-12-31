@@ -10,7 +10,7 @@ import {
   canOpenRecentPage,
   isRecentRedirectRoute,
   recentPageIdentity,
-  recentPageOf,
+  recentPageOfVisit,
   shownRecentPages,
   type RecentPage,
 } from "@/app/shell/recent-pages/model";
@@ -47,10 +47,10 @@ function RecentPages({ me, scope }: { me: Me; scope: RecentPagesScope }) {
   const router = useRouter();
   const { divisionId } = scope;
   const current = useRouterState({
-    select: ({ matches }) => {
+    select: ({ location, matches }) => {
       const leaf = matches.at(-1);
-      const search = leaf?.search as { division?: unknown } | undefined;
-      const page = recentPageOf(leaf?.routeId, leaf?.params, search?.division, 0);
+      const autoSelected = location.state.palemoAutoSelected;
+      const page = recentPageOfVisit({ ...leaf, autoSelected }, 0);
       return page ? recentPageIdentity(page, divisionId) : null;
     },
   });

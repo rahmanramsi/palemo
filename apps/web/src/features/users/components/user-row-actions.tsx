@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   CopyIcon,
   HistoryIcon,
@@ -37,7 +37,6 @@ export function UserRowActions({
   onAction: (kind: UserActionKind, user: User) => void;
 }) {
   const { t } = useLingui();
-  const navigate = useNavigate();
   const name = user.name;
   const active = user.status === "active";
   const copyEmail = () => {
@@ -75,14 +74,6 @@ export function UserRowActions({
             <ShieldIcon aria-hidden="true" />
             {t`Edit role`}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={isSelf}
-            variant={active ? "destructive" : "default"}
-            onClick={() => onAction("status", user)}
-          >
-            {active ? <UserXIcon aria-hidden="true" /> : <UserCheckIcon aria-hidden="true" />}
-            {active ? t`Deactivate user` : t`Activate user`}
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => onAction("ecopa", user)}>
             <LinkIcon aria-hidden="true" />
             {isEcopaLinked(user) ? t`Edit Ecopa link` : t`Link Ecopa account`}
@@ -91,17 +82,23 @@ export function UserRowActions({
             <CopyIcon aria-hidden="true" />
             {t`Copy email`}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => void navigate({ to: "/audit", search: { user_id: user.id } })}
-          >
+          <DropdownMenuItem render={<Link to="/audit" search={{ user_id: user.id }} />}>
             <HistoryIcon aria-hidden="true" />
-            {t`Activity`}
+            {t`Open activity`}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => onAction("sessions", user)}>
           <LogOutIcon aria-hidden="true" />
           {t`Sign user out of all devices`}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={isSelf}
+          variant={active ? "destructive" : "default"}
+          onClick={() => onAction("status", user)}
+        >
+          {active ? <UserXIcon aria-hidden="true" /> : <UserCheckIcon aria-hidden="true" />}
+          {active ? t`Deactivate user` : t`Activate user`}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

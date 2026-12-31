@@ -139,7 +139,7 @@ Kebijakan ketat ini bekerja karena hal berikut:
 - `index.html` tidak berisi script atau style inline. Script tema dimuat dari
   `public/theme-init.js`.
 - `build.assetsInlineLimit: 0` mencegah aset menjadi URI `data:`.
-- Font di-self-host (`@fontsource-variable/dm-sans`, `@fontsource-variable/manrope`), tanpa CDN font.
+- Font di-self-host (`@fontsource-variable/inter`), tanpa CDN font. Font dokumen Knowledge dimuat hanya di editor.
 - `style-src 'unsafe-inline'` tidak diperlukan. Base UI hanya menyisipkan satu elemen `<style>`
   (`.base-ui-disable-scrollbar`). `src/app/App.tsx` membungkus aplikasi dengan
   `<CSPProvider disableStyleElements>`, dan aturan itu didefinisikan di `src/styles/globals.css`.
@@ -163,9 +163,8 @@ di luar entry chunk:
   `task-parent.ts`, `page-heading-id.ts`, dan `toast-manager.ts`.
 - `list-memory-store.ts` dan `legacy-search.ts` adalah modul terpisah, agar entry chunk tidak ikut
   menarik kode baca dan tulis pencarian tersimpan.
-- Komponen shell kecil yang hanya render ulang bersama shell (`BottomNavItem`, `NavBadge`,
-  `Sidebar`, `SidebarLink`, `SidebarNavLists`, dan UI error) memakai direktif `"use no memo"`.
-  Memoisasi compiler di sana hanya menambah byte entry chunk.
+- UI error di luar aplikasi (`src/app/error-pages.tsx`) memakai direktif `"use no memo"`. Memoisasi compiler
+  di sana hanya menambah byte entry chunk.
 - UI khusus dev (`dev-login-form.tsx`, `dev-preview.tsx`) memakai label bahasa Inggris biasa, bukan
   pesan Lingui, agar teks dev tidak masuk katalog produksi. UI ini hanya diimpor di balik
   `import.meta.env.DEV`.
@@ -200,9 +199,8 @@ di luar entry chunk:
 - Urutan impor `src/styles/globals.css` penting: `theme`, `tokens`, lalu `base`. File yang lebih belakang menimpa file yang lebih awal pada spesifisitas yang sama.
 - Varian kustom `pointer-coarse` juga berlaku di bawah `48rem` dan menggantikan varian bawaan
   Tailwind.
-- Nilai `size-adjust` pada `@font-face` fallback di `theme.css` berasal dari rata-rata lebar advance
-  sampel campuran teks Inggris dan Indonesia: DM Sans 0,4527em, Manrope 0,4290em, dan Arial
-  0,4382em.
+- `Inter Fallback` di `theme.css` menyesuaikan Arial agar selebar Inter, terpisah per ketebalan:
+  `size-adjust` 105,6% (400), 106,8% (500), dan 100,81% (600–700). Teks tidak bergeser saat font tiba.
 
 ## TypeScript 7 dan parser ESLint
 

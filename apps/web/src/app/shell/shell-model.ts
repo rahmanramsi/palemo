@@ -7,7 +7,6 @@ import {
   ChartColumnIcon,
   ClipboardCheckIcon,
   GaugeIcon,
-  InboxIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
   NetworkIcon,
@@ -23,19 +22,6 @@ import type { Me } from "@/api/generated/model/me";
 import type { MePermissions } from "@/api/generated/model/mePermissions";
 import type { TenantRole } from "@/api/generated/model/tenantRole";
 import { activeDivisionRole, type Role } from "@/app/session";
-
-export const PHONE_MAX_WIDTH = 767;
-export const DESKTOP_MIN_WIDTH = 1024;
-export const TABLET_QUERY = "(min-width: 48rem)";
-export const DESKTOP_QUERY = "(min-width: 64rem)";
-
-export type ShellWidth = "phone" | "tablet" | "desktop";
-
-export function widthOf(px: number): ShellWidth {
-  if (px <= PHONE_MAX_WIDTH) return "phone";
-  if (px < DESKTOP_MIN_WIDTH) return "tablet";
-  return "desktop";
-}
 
 export interface ShellViewer {
   tenantRole: TenantRole | null;
@@ -88,22 +74,6 @@ export function hasOrgSpace(viewer: ShellViewer): boolean {
   return viewer.tenantRole === "admin" || viewer.tenantRole === "manager";
 }
 
-export type BootRole = "admin" | "manager" | "staff";
-
-export function bootRoleOf(viewer: ShellViewer): BootRole {
-  if (viewer.tenantRole === "admin") return "admin";
-  if (viewer.tenantRole === "manager") return "manager";
-  const permissions = viewer.permissions;
-  return permissions?.manage_organization === true || permissions?.manage_objectives === true
-    ? "manager"
-    : "staff";
-}
-
-export function bootHintOf(viewer: ShellViewer): string {
-  const flag = (on: boolean) => (on ? "1" : "0");
-  return `${bootRoleOf(viewer)}:${flag(hasOrgSpace(viewer))}${flag(hasWork(viewer))}`;
-}
-
 export type ShellItemId =
   | "tasks"
   | "my-kpis"
@@ -113,7 +83,6 @@ export type ShellItemId =
   | "overview"
   | "workload"
   | "org-space"
-  | "inbox"
   | "platform-ecopa"
   | "org-divisions"
   | "org-settings"
@@ -160,7 +129,6 @@ const item = {
     label: msg`Workload`,
     icon: ChartColumnIcon,
   },
-  inbox: { id: "inbox", to: "/inbox", label: msg`Inbox`, icon: InboxIcon },
   platform: {
     id: "platform-ecopa",
     to: "/platform/ecopa",
@@ -283,13 +251,13 @@ export function areasFor(role: Role | null, me: Me | null): Area[] {
   );
 }
 
-export interface RailGroups {
+export interface MenuGroups {
   main: ShellItem[];
   more: ShellItem[];
   installation: ShellItem[];
 }
 
-function railGroupsByPersona(persona: ShellPersona): Omit<RailGroups, "installation"> {
+function menuGroupsByPersona(persona: ShellPersona): Omit<MenuGroups, "installation"> {
   switch (persona) {
     case "staff":
       return {
@@ -312,7 +280,7 @@ function railGroupsByPersona(persona: ShellPersona): Omit<RailGroups, "installat
         more: [item.knowledge],
       };
     case "admin":
-      return { main: [orgSpaceItem("/org"), item.inbox, item.reviews], more: [item.knowledge] };
+      return { main: [orgSpaceItem("/org"), item.reviews], more: [item.knowledge] };
     case "no-division":
       return { main: [item.knowledge], more: [] };
   }
@@ -327,14 +295,12 @@ const workItemIds: ReadonlySet<ShellItemId> = new Set(["tasks", "my-kpis"]);
 
 function availableIn(viewer: ShellViewer) {
   const work = hasWork(viewer);
-  return (entry: ShellItem) =>
-    (work || !workItemIds.has(entry.id)) &&
-    (entry.id !== "inbox" || viewer.activeDivisionId !== null);
+  return (entry: ShellItem) => work || !workItemIds.has(entry.id);
 }
 
-export function railGroupsOf(viewer: ShellViewer): RailGroups {
+export function menuGroupsOf(viewer: ShellViewer): MenuGroups {
   const persona = personaOf(viewer);
-  const groups = railGroupsByPersona(persona);
+  const groups = menuGroupsByPersona(persona);
   const permitted = displayed(viewer.permissions);
   const available = availableIn(viewer);
   const keep = (entry: ShellItem) => permitted(entry) && available(entry);
@@ -346,15 +312,15 @@ export function railGroupsOf(viewer: ShellViewer): RailGroups {
   };
 }
 
-export interface OrgPanelGroup {
+export interface OrgMenuGroup {
   key: "admin" | "dashboards" | "installation";
   label?: MessageDescriptor;
   items: ShellItem[];
 }
 
-export function orgPanelOf(viewer: ShellViewer): OrgPanelGroup[] {
+export function orgMenuOf(viewer: ShellViewer): OrgMenuGroup[] {
   const keep = displayed(viewer.permissions);
-  const groups: OrgPanelGroup[] =
+  const groups: OrgMenuGroup[] =
     viewer.tenantRole === "admin"
       ? [
           {
@@ -379,7 +345,7 @@ export function orgPanelOf(viewer: ShellViewer): OrgPanelGroup[] {
 
 export type ShellSpace = "work" | "org" | "other";
 
-const workPaths = ["/tasks", "/inbox", "/projects"] as const;
+const workPaths = ["/tasks", "/projects"] as const;
 const orgPaths = ["/org", "/users", "/audit", "/overview", "/workload"] as const;
 const adminOrgPaths = ["/platform"] as const;
 const divisionAreaPaths = ["/division", "/objectives", "/kpis"] as const;
@@ -411,7 +377,7 @@ export function spaceOf(viewer: ShellViewer, pathname: string): ShellSpace {
   return "other";
 }
 
-const railAliases: readonly [prefix: string, id: ShellItemId][] = [
+const menuAliases: readonly [prefix: string, id: ShellItemId][] = [
   ["/objectives/", "division"],
   ["/kpis/", "division"],
 ];
@@ -422,21 +388,22 @@ function longestMatch(items: readonly ShellItem[], pathname: string): ShellItem 
     .sort((left, right) => right.to.length - left.to.length)[0];
 }
 
-export type WorkPanelItemId = "inbox" | "tasks" | "projects";
+export type WorkItemId = "tasks" | "projects";
 
 export interface ActiveItems {
-  rail: ShellItemId | null;
-  orgPanel: ShellItemId | null;
-  workPanel: WorkPanelItemId | null;
+  item: ShellItemId | null;
+  org: ShellItemId | null;
+  work: WorkItemId | null;
 }
 
-export function workPanelActiveOf(pathname: string): WorkPanelItemId | null {
-  if (within(pathname, "/inbox")) return "inbox";
+export function workActiveOf(pathname: string): WorkItemId | null {
   if (within(pathname, "/projects")) return "projects";
   return pathname === "/tasks" ? "tasks" : null;
 }
 
 const pagesThatFollowTheirOrigin = ["/kpis/", "/scores/"] as const;
+
+const reviewQueuePath = "/reviews";
 
 const listsThatFollowTheirLinkOrigin: ReadonlySet<string> = new Set([
   "/division",
@@ -452,6 +419,7 @@ export function shellPathOf(
   linkOriginArea?: string | null,
 ): string {
   if (linkOriginArea && listsThatFollowTheirLinkOrigin.has(pathname)) return linkOriginArea;
+  if (linkOriginArea === reviewQueuePath && pathname.startsWith("/tasks/")) return linkOriginArea;
   return originArea && pagesThatFollowTheirOrigin.some((prefix) => pathname.startsWith(prefix))
     ? originArea
     : pathname;
@@ -465,74 +433,40 @@ export function activeItemsOf(
 ): ActiveItems {
   const pathname = shellPathOf(realPathname, originArea, linkOriginArea);
   const space = spaceOf(viewer, pathname);
-  const groups = railGroupsOf(viewer);
-  const rail = [...groups.main, ...groups.more, ...groups.installation];
-  const inRail = (id: ShellItemId) => rail.some((entry) => entry.id === id);
+  const groups = menuGroupsOf(viewer);
+  const menu = [...groups.main, ...groups.more, ...groups.installation];
+  const inMenu = (id: ShellItemId) => menu.some((entry) => entry.id === id);
   if (space === "work") {
     return {
-      rail: inRail("tasks") ? "tasks" : null,
-      orgPanel: null,
-      workPanel: workPanelActiveOf(realPathname),
+      item: within(pathname, "/tasks") && inMenu("tasks") ? "tasks" : null,
+      org: null,
+      work: workActiveOf(realPathname),
     };
   }
   if (space === "org") {
-    const orgItems = orgPanelOf(viewer).flatMap((group) => group.items);
+    const orgItems = orgMenuOf(viewer).flatMap((group) => group.items);
     const divisions = orgItems.some((entry) => entry.id === "org-divisions");
-    const orgPanel =
+    const org =
       longestMatch(orgItems, pathname)?.id ??
       (divisions && isDivisionAreaPath(pathname) ? "org-divisions" : null);
-    return { rail: inRail("org-space") ? "org-space" : null, orgPanel, workPanel: null };
+    return { item: inMenu("org-space") ? "org-space" : null, org, work: null };
   }
   const direct = longestMatch(
-    rail.filter((entry) => entry.id !== "org-space"),
+    menu.filter((entry) => entry.id !== "org-space"),
     pathname,
   )?.id;
-  const alias = railAliases.find(([prefix]) => pathname.startsWith(prefix))?.[1];
+  const alias = menuAliases.find(([prefix]) => pathname.startsWith(prefix))?.[1];
   return {
-    rail: direct ?? (alias && inRail(alias) ? alias : null),
-    orgPanel: null,
-    workPanel: null,
+    item: direct ?? (alias && inMenu(alias) ? alias : null),
+    org: null,
+    work: null,
   };
 }
 
-export type InlinePanel = "work" | "org" | null;
-
 export type RailCurrent = "page" | "true";
 
-export function railCurrentOf(
-  active: ActiveItems,
-  panel: InlinePanel,
-  pinIsActive: boolean,
-): RailCurrent {
-  if (panel === "org" && active.orgPanel) return "true";
-  if (panel === "work" && (active.workPanel || pinIsActive)) return "true";
-  return "page";
-}
-
-export function inlinePanelOf(
-  width: ShellWidth,
-  space: ShellSpace,
-  tabletPanelOpen: boolean,
-): InlinePanel {
-  if (width === "phone" || space === "other") return null;
-  if (width === "tablet" && !tabletPanelOpen) return null;
-  return space;
-}
-
-export function drawerPanelOf(viewer: ShellViewer, space: ShellSpace): InlinePanel {
-  if (space === "org") return "org";
-  return hasWork(viewer) ? "work" : null;
-}
-
-export function showsTabletPanelToggle(width: ShellWidth, space: ShellSpace): boolean {
-  return width === "tablet" && space !== "other";
-}
-
-export type RailTop = "division-picker" | "division-tile" | "logo";
-
-export function railTopOf(viewer: ShellViewer, space: ShellSpace): RailTop {
-  if (space === "org") return hasWork(viewer) ? "division-tile" : "logo";
-  return viewer.activeDivisionId ? "division-picker" : "logo";
+export function hasInbox(viewer: ShellViewer): boolean {
+  return viewer.activeDivisionId !== null;
 }
 
 export interface BadgeCounts {
@@ -543,7 +477,6 @@ export interface BadgeCounts {
 
 export function badgeCountOf(id: ShellItemId, counts: BadgeCounts): number {
   if (id === "reviews") return counts.pendingReviews;
-  if (id === "inbox") return counts.inboxUnread;
   if (id === "my-kpis") return counts.actualsToFill;
   return 0;
 }
@@ -552,9 +485,27 @@ export function anythingWaiting(counts: BadgeCounts): boolean {
   return counts.pendingReviews > 0 || counts.inboxUnread > 0 || counts.actualsToFill > 0;
 }
 
-export function hasRailItem(viewer: ShellViewer, id: ShellItemId): boolean {
-  const { main, more, installation } = railGroupsOf(viewer);
+export function menuItemStaysAfterSwitch(
+  viewer: ShellViewer,
+  active: ShellItemId | null,
+  next: Pick<ShellViewer, "activeDivisionId" | "activeDivisionRole">,
+): boolean {
+  if (active === null || !hasMenuItem(viewer, active)) return true;
+  return hasMenuItem({ ...viewer, ...next }, active);
+}
+
+export function hasMenuItem(viewer: ShellViewer, id: ShellItemId): boolean {
+  const { main, more, installation } = menuGroupsOf(viewer);
   return [...main, ...more, ...installation].some((entry) => entry.id === id);
+}
+
+const TASK_VIEW_ROWS = 3;
+
+export function bootHintOf(viewer: ShellViewer): string {
+  const { main, more, installation } = menuGroupsOf(viewer);
+  const orgRows = orgMenuOf(viewer).reduce((sum, group) => sum + group.items.length, 0);
+  const rows = main.length + more.length + installation.length;
+  return [rows, orgRows, hasWork(viewer) ? TASK_VIEW_ROWS : 0].join(":");
 }
 
 const MAX_EXACT_BADGE = 99;

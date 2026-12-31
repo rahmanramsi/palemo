@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { toast } from "@/components/ui/toast-manager";
+import { useOpenedFromBack } from "@/features/tasks/opened-from";
 import { useDeleteTask } from "@/features/tasks/mutations";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
@@ -20,6 +21,7 @@ export default function DeleteTaskDialog({
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
+  const openedFrom = useOpenedFromBack();
   const { remove, isPending, error, reset } = useDeleteTask();
   const title = task.title;
   return (
@@ -40,7 +42,9 @@ export default function DeleteTaskDialog({
             onOpenChange(false);
             toast.add({ type: "success", title: t`Task “${title}” deleted` });
             const { project_id: projectId, objective_id: objectiveId } = task.context;
-            if (projectId) {
+            if (openedFrom) {
+              void navigate({ ...openedFrom.link, replace: true });
+            } else if (projectId) {
               void navigate({ to: "/projects/$projectId", params: { projectId }, replace: true });
             } else if (objectiveId) {
               void navigate({

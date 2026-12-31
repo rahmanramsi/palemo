@@ -13,6 +13,7 @@ import { describe, expect, test } from "bun:test";
 import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { meQueryKey } from "../src/api/me-session";
 import { getGetProjectQueryKey } from "../src/api/generated/endpoints/projects/projects";
 import type { Project } from "../src/api/generated/model/project";
 import type { ProjectDetail } from "../src/api/generated/model/projectDetail";
@@ -20,10 +21,20 @@ import type { Task } from "../src/api/generated/model/task";
 import { SessionProvider } from "../src/app/session";
 import { ProjectDetailPage } from "../src/features/projects/components/project-detail-page";
 import { ProjectsPage } from "../src/features/projects/components/projects-page";
+import { ShellOutlet } from "./components/shell-outlet";
 
 const projectId = "01900000-0000-7000-8000-000000000001";
 const divisionId = "01900000-0000-7000-8000-000000000002";
 const rina = { id: "01900000-0000-7000-8000-000000000003", name: "Rina" };
+
+const viewer = {
+  user: rina,
+  tenant: { id: "t1", name: "Palemo", timezone: "Asia/Jakarta" },
+  tenant_role: null,
+  active_division_id: divisionId,
+  memberships: [{ division_id: divisionId, division_name: "Operations", role: "staff" }],
+  permissions: {},
+};
 
 const base: ProjectDetail = {
   id: projectId,
@@ -95,9 +106,10 @@ async function render(
 ): Promise<string> {
   i18n.loadAndActivate({ locale: "en", messages: {} });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(meQueryKey(), viewer);
   seed(client);
   const root = createRootRoute({ component: Outlet });
-  const app = createRoute({ getParentRoute: () => root, id: "_app", component: Outlet });
+  const app = createRoute({ getParentRoute: () => root, id: "_app", component: ShellOutlet });
   const page = (to: string, component: ComponentType) =>
     createRoute({
       getParentRoute: () => app,
@@ -136,6 +148,8 @@ function between(html: string, start: string, end: string): string {
   return html.slice(from, to);
 }
 
+const pageBody = (html: string) => html.slice(html.indexOf('data-slot="page-body"'));
+
 async function list(patch: Partial<Project>, search: { status?: Project["status"] } = {}) {
   const html = await render(
     "/projects",
@@ -153,7 +167,7 @@ async function list(patch: Partial<Project>, search: { status?: Project["status"
   return {
     head: between(html, "<thead", "</thead>"),
     row: between(html, "<tbody", "</tbody>"),
-    card: between(html, "<li", "</li>"),
+    card: between(pageBody(html), "<li", "</li>"),
   };
 }
 
@@ -166,7 +180,7 @@ async function detail(patch: Partial<ProjectDetail>, task: Partial<Task> = {}) {
   });
   return {
     html,
-    header: between(html, "<header", "</header>"),
+    properties: between(html, 'data-slot="project-properties"', "</dl>"),
     row: between(html, "<tbody", "</tbody>"),
     card: between(html.slice(html.indexOf("</table>")), "<li", "</li>"),
   };
@@ -181,28 +195,28 @@ describe("P-01 Active next to Late", () => {
     const { card } = await list({ risk: "late" });
     expect(card).toContain("Late<");
     expect(card).not.toContain("Active<");
-    const { header } = await detail({ risk: "late" });
-    expect(header).toContain("Late<");
-    expect(header).not.toContain("Active<");
+    const { properties } = await detail({ risk: "late" });
+    expect(properties).toContain("Late<");
+    expect(properties).not.toContain("Active<");
   });
 
   test("shown when not late, and closed statuses always show", async () => {
     expect((await list({})).card).toContain("Active<");
     expect((await list({})).card).not.toContain("On track");
-    expect((await detail({})).header).toContain("Active<");
+    expect((await detail({})).properties).toContain("Active<");
     const closed = { status: "cancelled", risk: "late" } as const;
     expect((await list(closed)).card).toContain("Cancelled<");
-    expect((await detail(closed)).header).toContain("Cancelled<");
+    expect((await detail(closed)).properties).toContain("Cancelled<");
   });
 });
 
 test("P-02 progress keeps the bar and the count without a visible percent", async () => {
   const { row, card } = await list({});
-  const { header } = await detail({});
+  const { properties } = await detail({});
   for (const [html, count] of [
     [row, "2 of 8"],
     [card, "2 of 8 tasks done"],
-    [header, "2 of 8 done"],
+    [properties, "2 of 8 done"],
   ] as const) {
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-valuetext="25%"');

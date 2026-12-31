@@ -12,7 +12,7 @@ test("J-S16 Memindahkan task tanpa PIC yang wajib review ke kolom mana pun tanpa
   const notifications = page.getByRole("region", { name: "Notifications" });
   const dragTo = async (status: string) => dragCard(page, boardCard(page, title), lane(page, status).getByRole("heading", { level: 3 }), "bottom");
 
-  await j.step(1, "Tasks › Create task tanpa PIC dengan Requires review: Detail task menandai Review Required", async () => {
+  await j.step(1, "Tasks › Create task tanpa PIC dengan Requires review, lalu Open task di toast: Detail task menandai Review Required", async () => {
     await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).click();
     await expect(dialog).toBeVisible();
@@ -21,6 +21,7 @@ test("J-S16 Memindahkan task tanpa PIC yang wajib review ke kolom mana pun tanpa
     await dialog.getByRole("checkbox", { name: "Requires review" }).check();
     await dialog.getByRole("button", { name: "Create task" }).click();
     await expect(dialog).toBeHidden();
+    await page.getByRole("dialog", { name: `Task “${title}” created` }).getByRole("button", { name: "Open task" }).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(main.getByText("No PIC", { exact: true })).toBeVisible();
     await expect(definitionOf(main, "Review")).toHaveText("Required");
@@ -54,12 +55,12 @@ test("J-S16 Memindahkan task tanpa PIC yang wajib review ke kolom mana pun tanpa
     await expect(card(page, "Done", title)).not.toContainText("Not yet approved");
   });
 
-  await j.step(6, "Buka kartu: status Done, riwayat review berisi Withdrawn dan In review", async () => {
+  await j.step(6, "Buka kartu: status Done, percakapan berisi Submission #1 dan Submission withdrawn", async () => {
     const detail = await openTaskDetail(page, title);
     await expect(taskStatusControl(detail)).toHaveAccessibleName("Status: Done");
-    const history = detail.getByRole("region", { name: "Review history" });
-    await expect(history.getByText(/Withdrawn/).first()).toBeVisible();
-    await expect(history.getByText(/In review/).first()).toBeVisible();
+    const history = detail.getByRole("region", { name: "Conversation" });
+    await expect(history.getByText(/Submission withdrawn/).first()).toBeVisible();
+    await expect(history.getByText(/Submission #1/).first()).toBeVisible();
     await backToBoard(page, title);
   });
 

@@ -14,6 +14,8 @@ import {
   storedText,
   titleBox,
   typeInDocument,
+  knowledgeRow,
+  openDocument,
 } from "../lib/knowledge";
 
 const firstText = "JRN teks satu";
@@ -33,20 +35,19 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
     await renameDocument(page, title);
     await closeEditor(j, page);
     await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
-    await expect(main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title })).toBeVisible();
+    await expect(knowledgeRow(page, title)).toBeVisible();
   });
 
-  const knowledgeList = main.getByRole("table", { name: "Knowledge" }).or(main.getByRole("list", { name: "Knowledge" })).first();
   const banner = page.locator('[data-slot="version-banner"]');
 
   await j.step(2, `Buka draf: langsung Editing; ganti isi menjadi "${secondText}", tutup, buka lagi`, async () => {
-    await knowledgeList.getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await openedForEditing(page, title);
     expect(await storedText(page)).toContain(firstText);
     await typeInDocument(j, page, secondText, { replace: true });
     await expectSaved(page);
     await closeEditor(j, page);
-    await knowledgeList.getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await openedForEditing(page, title);
     const text = await storedText(page);
     expect(text).toContain(secondText);
@@ -109,6 +110,6 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
     await dialog.getByRole("button", { name: "Delete document" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+    await expect(knowledgeRow(page, title)).toHaveCount(0);
   });
 });

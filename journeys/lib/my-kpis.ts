@@ -8,18 +8,37 @@ export async function openMyKpis(j: Journey) {
   await expect(j.page.getByRole("main").getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
 }
 
+function kpiRowName(kpi: string): RegExp {
+  return new RegExp(`^${escaped(kpi)}(\\s|$)`);
+}
+
+export function kpiRow(page: Page, kpi: string): Locator {
+  return page.getByRole("main").getByRole("region", { name: "My KPIs", exact: true }).getByRole("link", { name: kpiRowName(kpi) }).first();
+}
+
+export function kpiReader(page: Page): Locator {
+  return page.getByRole("main").getByRole("region", { name: "KPI", exact: true });
+}
+
+export async function openKpi(page: Page, kpi: string): Promise<Locator> {
+  await kpiRow(page, kpi).click();
+  const reader = kpiReader(page);
+  await expect(reader.getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
+  return reader;
+}
+
 export function toFillIn(page: Page): Locator {
-  return page.getByRole("main").getByRole("region", { name: /^To fill in \d+$/ });
+  return page.getByRole("main").getByRole("region", { name: /^To fill in\b/ });
 }
 
 export function otherKpis(page: Page): Locator {
-  return page.getByRole("main").getByRole("region", { name: "Other KPIs" });
+  return page.getByRole("main").getByRole("region", { name: /^Other KPIs\b/ });
 }
 
 export function otherKpi(page: Page, kpi: string): Locator {
   return otherKpis(page)
     .getByRole("listitem")
-    .filter({ has: page.getByRole("link", { name: kpi, exact: true }) });
+    .filter({ has: page.getByRole("link", { name: kpiRowName(kpi) }) });
 }
 
 export function entryInput(page: Page, kpi: string, period: string): Locator {
@@ -47,7 +66,7 @@ export async function openEntry(page: Page, kpi: string): Promise<{ input: Locat
 
 export async function saveEntries(page: Page, count: number) {
   const actuals = count === 1 ? "1 actual" : `${count} actuals`;
-  await page.getByRole("main").getByRole("button", { name: `Save ${actuals}`, exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Notifications" }).getByText(`${actuals} saved`, { exact: true }).first(),
   ).toBeVisible({ timeout: 20_000 });

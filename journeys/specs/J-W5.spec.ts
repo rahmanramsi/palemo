@@ -13,6 +13,8 @@ import {
   shareDocument,
   titleBox,
   typeInDocument,
+  knowledgeRow,
+  openDocument,
 } from "../lib/knowledge";
 
 test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
@@ -29,7 +31,7 @@ test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
     await typeInDocument(j, page, text, { append: true });
     await expectSaved(page);
     await closeEditor(j, page);
-    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: keyword }).click();
+    await openDocument(page, keyword);
     await expect(titleBox(page)).toHaveValue(keyword, { timeout: 30_000 });
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
@@ -40,15 +42,15 @@ test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
     await j.nav("Knowledge");
     await main.getByRole("searchbox", { name: "Search" }).fill(distinctiveSearchWord);
     await chooseKnowledgeFilter(page, "Kind", "SOP");
-    const rows = main.getByRole("table", { name: "Knowledge" }).getByRole("rowgroup").nth(1).getByRole("row");
-    await expect(rows.first()).toBeVisible();
+    await expect(knowledgeRow(page, keyword)).toBeVisible();
+    const rows = main.getByRole("region", { name: "Knowledge", exact: true }).getByRole("listitem");
     await expect(rows.filter({ hasNotText: distinctiveSearchWord })).toHaveCount(0);
-    await expect(rows.filter({ hasNot: page.getByRole("cell", { name: "SOP", exact: true }) })).toHaveCount(0);
+    await expect(rows.filter({ hasNotText: /SOP · / })).toHaveCount(0);
     await expect(rows.filter({ hasText: distinctiveSearchWord })).toHaveCount(1);
   });
 
   await j.step(3, "Buka hasil: dokumen terbit terbuka di Viewing dengan isinya", async () => {
-    await main.getByRole("table", { name: "Knowledge" }).getByRole("link", { name: keyword, exact: true }).click();
+    await openDocument(page, keyword);
     await expectViewing(page, keyword);
     await expect(documentText(page)).toContainText(text);
   });

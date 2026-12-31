@@ -26,10 +26,10 @@ Recommendation). Tabel berikut menunjukkan cara setiap kriteria diterapkan di Pa
 | 2.4.11 Focus Not Obscured (Minimum) | AA | Elemen yang fokus tidak tertutup penuh oleh header, footer sticky, atau banner. | `scroll-padding-bottom` setinggi footer sticky. |
 | 2.4.13 Focus Appearance | AAA | Luas dan kontras indikator fokus. | Tidak wajib. Ring 2 px solid `--tone-text` kemungkinan sudah memenuhi. |
 | 2.5.5 Target Size (Enhanced) | AAA | 44×44 CSS px. | Target utama di ponsel (lihat [Target sentuh](interaction-and-motion.md#target-sentuh)). |
-| 2.5.7 Dragging Movements | AA | Fungsi yang memakai drag punya alternatif tanpa drag. | Urutan item punya tombol naik/turun atau menu **Pindahkan**. |
+| 2.5.7 Dragging Movements | AA | Fungsi yang memakai drag punya alternatif tanpa drag. | Urutan item punya tombol naik/turun. Kartu papan punya menu **Pindahkan ke** untuk semua kolom. |
 | 2.5.8 Target Size (Minimum) | AA | 24×24 CSS px, dengan pengecualian spacing, ekuivalen, inline, dan user agent. | Batas bawah semua target. |
 | 3.2.2 On Input | A | Mengubah nilai tidak langsung mengubah konteks tanpa pemberitahuan. | Filter mengubah URL dan isi daftar, tetapi tidak berpindah halaman. |
-| 3.2.6 Consistent Help | A | Bantuan selalu di tempat yang sama. | Belum diterapkan: shell belum punya tautan bantuan atau kontak. Bila ditambahkan, letakkan di tempat yang sama di semua halaman (bagian bawah rail). |
+| 3.2.6 Consistent Help | A | Bantuan selalu di tempat yang sama. | Belum diterapkan: shell belum punya tautan bantuan atau kontak. Bila ditambahkan, letakkan di tempat yang sama di semua halaman (bagian bawah bilah samping). |
 | 3.3.1 Error Identification | A | Field yang salah disebut dan errornya dijelaskan dengan teks. | Lihat [Error dari API](forms.md#error-dari-api). |
 | 3.3.2 Labels or Instructions | A | Ada label atau instruksi. | Label selalu terlihat. Placeholder tidak menggantikan label. |
 | 3.3.3 Error Suggestion | AA | Beri saran perbaikan bila diketahui. | Contoh: "Total bobot 90%. Tambahkan 10% lagi." |
@@ -81,92 +81,59 @@ Rasio dihitung dengan rumus luminans relatif WCAG (lihat
 
 Palet dan mode tema:
 
-- Aplikasi memakai satu palet, `forest`, dengan nilai terang di `:root` dan nilai gelap di `.dark`
-  (`src/styles/tokens.css`). Organisasi tidak bisa memilih warna
-  ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
-- Mode tema (terang, gelap, sistem) adalah preferensi user yang disimpan di server (`/me`). Nilainya
+- Aplikasi memakai satu palet: aksen **Nila** `#524fdd` di atas warna netral, dengan nilai terang di `:root` dan
+  nilai gelap di `.dark` (`src/styles/tokens.css`). Organisasi tidak bisa memilih warna
+  ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md), [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)).
+- Aksen dipakai untuk aksi utama, tautan, fokus, dan pilihan. Hijau hanya berarti berhasil, dan merah hanya
+  berarti terlambat, gagal, atau menghapus.
+- Tema awal mengikuti perangkat. Mode tema (terang, gelap, sistem) adalah preferensi user yang disimpan di server (`/me`). Nilainya
   juga disimpan di `localStorage` hanya sebagai cache untuk render pertama; kunci dan daftar nilainya
   sama di `src/app/preferences-storage.ts` dan `public/theme-init.js`.
-- `--tone-text` adalah warna teks tautan.
+- `--tone-text` adalah warna teks tautan. Di mode gelap warnanya lebih terang dari `--primary`, karena
+  `#524fdd` sebagai teks tidak lolos di atas latar gelap.
 
-### Kontras di mode terang
+### Rasio kontras
 
-Warna pembanding:
+Rasio token saat ini. Semuanya lolos ambangnya, kecuali yang diberi catatan.
 
-- Latar halaman `#f3f5f1`, panel `#fff`.
-- Teks nav sidebar `#8fa99a`.
-- Label `em` nav `#527160` (0.59rem); submenu `#779181` (0.67rem); footer sidebar `#799887`; ikon
-  nav `#789486`.
-- Item aktif `#effbf3` di atas sidebar ditambah overlay putih 7%.
+| Pasangan | Terang | Gelap | Ambang |
+|---|---|---|---|
+| `--foreground` di atas `--background` | 19.80 | 18.97 | 4.5 |
+| `--foreground` di atas `--card` | 18.48 | 17.50 | 4.5 |
+| `--muted-foreground` di atas `--background` | 6.01 | 7.66 | 4.5 |
+| `--muted-foreground` di atas `--card` | 5.61 | 7.07 | 4.5 |
+| `--muted-foreground` di atas `--muted` | 5.27 | 5.86 | 4.5 |
+| `--placeholder` di atas `--background` | 6.01 | 7.66 | 4.5 |
+| `--tone-text` di atas `--background` | 5.96 | 8.42 | 4.5 |
+| `--tone-text` di atas `--accent` | 5.23 | 6.44 | 4.5 |
+| `--tone-text` di atas `--selected` | 4.94 | 6.82 | 4.5 |
+| `--primary-foreground` di atas `--primary` | 5.96 | 5.96 | 4.5 |
+| `--primary-foreground` di atas `--primary-hover` | 7.71 | 4.76 | 4.5 |
+| `--sidebar-foreground` di atas `--sidebar` | 12.24 | 11.39 | 4.5 |
+| `--sidebar-foreground` di atas `--sidebar-accent` | 10.88 | 9.62 | 4.5 |
+| `--sidebar-active-foreground` di atas `--sidebar-active` | 19.80 | 18.97 | 4.5 |
+| `--destructive` di atas `--background` | 6.57 | 7.27 | 4.5 |
+| `--destructive-foreground` di atas `--destructive` | 6.57 | 7.27 | 4.5 |
+| `--status-success` di atas `--status-success-bg` | 6.14 | 7.79 | 4.5 |
+| `--status-warning` di atas `--status-warning-bg` | 5.72 | 7.27 | 4.5 |
+| `--status-late` di atas `--status-late-bg` | 5.63 | 7.08 | 4.5 |
+| `--info` di atas `--info-bg` | 5.58 | 7.67 | 4.5 |
+| `--input` (border field) di atas `--background` | 3.36 | 4.00 | 3 |
+| `--input` di atas `--card` | 3.14 | 3.69 | 3 |
+| `--ring` di atas `--background` | 5.96 | 8.42 | 3 |
+| `--ring` di atas `--sidebar` | 5.37 | 7.63 | 3 |
+| `--chart-1` sampai `--chart-5` di atas `--card` | 3.10–5.57 | 6.47–8.03 | 3 |
+| `--border` di atas `--background` | 1.28 | 1.42 | Tidak ada: dekoratif, bukan satu-satunya penanda field |
 
-Rasio token saat ini:
-
-| Pasangan | Rasio |
-|---|---|
-| `--tone-text` di atas putih | 7.38 |
-| `--tone-text` di atas latar halaman | 6.73 |
-| `--tone-text` di atas `--accent` | 6.33 |
-| `--primary-foreground` di atas `--primary` | 8.97 |
-| `--sidebar-foreground` di atas `--sidebar` | 6.95 |
-
-Pasangan yang gagal dan tidak boleh dipakai: nav `em` di atas sidebar (2.77), submenu (4.38),
-dan focus ring 38% (1.86).
-
-Warna dasar mode terang:
-
-| Pasangan | Rasio | Hasil |
-|---|---|---|
-| Teks utama `#18211c` di atas latar halaman | 15.04 | lolos |
-| Judul panel `#1c2921` di atas putih | 15.12 | lolos |
-| Error `#a13b3b` di atas putih | 6.55 | lolos |
-| Abu-abu sekunder `#58665d`, `#526159` | 5.51–6.54 | lolos |
-| Abu-abu sekunder `#718078`, `#7b8880`, `#7d8b82`, `#829087`, `#849087`, `#87938b`, `#89958d`, `#8b968f` di atas putih atau latar halaman | 2.79–4.15 | ✗ gagal (dipakai puluhan kali) |
-| Eyebrow default `#40805f` di atas latar halaman | 4.28 | ✗ (di atas putih 4.70) |
-| Placeholder `#9aa59e` di atas putih | 2.55 | ✗ |
-| Border input `#d7e0d9` di atas putih | 1.35 | ✗ bila border satu-satunya penanda field |
-| Border panel `#dfe5df` | 1.28 | boleh, karena dekoratif dan bukan komponen UI |
-
-### Kontras di mode gelap
-
-Tabel ini mengukur palet abu-abu yang menjadi pembanding. Nilai yang dipakai ada di
-[Perbaikan kontras](#perbaikan-kontras).
-
-| Pasangan | Rasio | Hasil |
-|---|---|---|
-| Teks `#e5ebe7` di atas `#111713` | 15.03 | lolos |
-| Teks panel di atas `#1b221d` | 13.40 | lolos |
-| tone-text `#c3cbc6` di atas panel | 9.80 | lolos |
-| on-primary di atas primary `#343a36` | 10.51 | lolos |
-| tone-text di atas soft `#292f2b` | 8.26 | lolos |
-| Nav di atas sidebar `#0d110f` | 7.53 | lolos |
-| Empty state `#89968e` di atas panel | 5.27 | lolos |
-| Nav `em` `#527160` di atas sidebar | 3.52 | ✗ |
-| Placeholder `#748178` di atas input `#252e28` | 3.44 | ✗ |
-| Border input `#383e3a` di atas input/panel | 1.28 / 1.48 | ✗ |
-| Border fokus `#59635d` di atas panel | 2.60 | ✗ |
-| Tombol primary `#343a36` di atas panel | 1.40 | Lolos WCAG karena tombol berteks, tetapi penekanan tombol primary dan warna palet hilang. |
+`--primary` tidak dipakai sebagai warna teks di mode gelap (3.32 di atas `--background`); pakai `--tone-text`.
 
 ### Perbaikan kontras
 
-Setiap nilai pengganti dihitung dengan menggeser lightness HSL; hue dan saturasi tidak diubah.
-Perubahan dihentikan tepat ketika ambang tercapai. Kode di kolom pertama (F untuk mode terang, D
-untuk mode gelap) dipakai di stylesheet untuk menandai nilai hasil perbaikan.
-
-| Kode | Masalah | Ganti dengan | Hasil |
-|---|---|---|---|
-| F1 | Keluarga abu-abu sekunder (8 nilai) | Satu token `--muted-foreground: #5f6b63` | ≥ 4.55 di atas putih, latar halaman, dan `--accent` (5.57 di atas putih) |
-| F2 | Eyebrow default `#40805f` | `--tone-text` (utilitas `eyebrow` di `src/styles/base.css`) | 4.51 di atas latar halaman |
-| F3 | Placeholder terang | `#6c7a71` | 4.51 |
-| F4 | Border input terang | Border keliling `--input: #76957d` (`src/styles/tokens.css`) | 3.0 di atas putih dan latar halaman |
-| F5 | Nav `em` | `#7a9f8b` | ≥ 4.53 di sidebar |
-| F6 | Submenu sidebar | `#859c8e` | ≥ 4.52 |
-| F7 | Footer sidebar | `#7f9d8d` | ≥ 4.50 |
-| F8 | Focus ring 38% | `--ring` senilai `--tone-text`, 2 px solid, `outline-offset: 2px` | ≥ 6.3 di atas putih, latar halaman, dan `--accent` |
-| D1 | Placeholder gelap | `#8a968e` | ≥ 4.55 |
-| D2 | Border input gelap | `#6c7770` | ≥ 3.0 di atas `#252e28`, `#1b221d`, `#111713` |
-| D3 | Nav `em` gelap | `#608470` | 4.56 |
-| D4 | Fokus gelap | `--ring`: `#44a472`, senilai `--tone-text` gelap | ≥ 4.5 |
-| D5 | Warna palet hilang di mode gelap | Varian gelap dengan hue yang sama: `--primary: #3b8e63` dengan `--primary-foreground: #111713` | 4.53 |
+- Border field memakai `--input`, bukan `--border`, karena border itu satu-satunya penanda field.
+- Focus ring memakai `--ring`, 2 px solid dengan `outline-offset: 2px`, tanpa transparansi.
+- Placeholder memakai `--placeholder`, senilai `--muted-foreground`.
+- Setiap kali token berubah, hitung ulang tabel di atas dengan
+  [rumus di lampiran](review-checklist.md#lampiran-menghitung-ulang-kontras).
 
 ### Token shadcn
 
@@ -177,25 +144,30 @@ dengan `@theme inline`.
 
 | Token shadcn | Nilai (terang / gelap) |
 |---|---|
-| `--background` | `#f3f5f1` / `#111713` |
-| `--card` | `#fff` / `#1b221d` |
-| `--foreground` | `#18211c` / `#e5ebe7` |
-| `--primary` | `#1b5338` / `#3b8e63` |
-| `--primary-foreground` | `#fff` / `#111713` |
-| `--accent` | `#dff2e7` / `#203328` |
-| `--accent-foreground` | `#286043` / `#eef3ef` |
-| `--muted-foreground` | F1 / `#89968e` |
-| `--border` | `#dfe5df` / `#383e3a` (dekoratif) |
-| `--input` | F4 / D2 |
-| `--ring` | F8 / D4 |
-| `--sidebar` | `#102c20` / `#0e1d17` |
-| `--sidebar-foreground` | `#a9b3af` / `#9fa7a3` |
-| `--destructive` | `#a13b3b` |
+| `--background` | `#ffffff` / `#0a0a0a` |
+| `--foreground` | `#0a0a0a` / `#fafafa` |
+| `--card` | `#f7f7f7` / `#151515` |
+| `--popover` | `#ffffff` / `#191919` |
+| `--primary` | `#524fdd` / `#524fdd` |
+| `--primary-hover` | `#443ec3` / `#5f62e9` |
+| `--primary-foreground` | `#ffffff` / `#ffffff` |
+| `--secondary`, `--muted`, `--accent` | `#f0f0f0` / `#262626` |
+| `--muted-foreground`, `--placeholder` | `#636363` / `#a1a1a1` |
+| `--border` | `#e3e3e3` / `#2c2c2c` (dekoratif) |
+| `--input` | `#8c8c8c` / `#707070` |
+| `--tone-text`, `--ring`, `--mark` | `#524fdd` / `#97a3fa` |
+| `--selected` (baris terpilih) | `#e9e8fb` / `#1f2031` |
+| `--raised` (kartu di atas `--card`) | `#ffffff` / `#1f1f1f` |
+| `--sidebar` | `#f3f3f3` / `#171717` |
+| `--sidebar-foreground` | `#2e2e2e` / `#cecece` |
+| `--sidebar-active` | `#ffffff` / `#0a0a0a` |
+| `--destructive` | `#be000d` / `#ff6e70` |
+| `--radius` | `0.625rem` |
 
 Aturan token tambahan:
 
-- **Token status**: `--status-success`, `--status-warning`, dan `--status-late`, masing-masing
-  dengan pasangan `-foreground`, ditambahkan dengan pola `--warning` di dokumentasi shadcn theming.
+- **Token status**: `--status-success`, `--status-warning`, `--status-late`, dan `--info`, masing-masing
+  dengan pasangan `-bg`, ditambahkan dengan pola `--warning` di dokumentasi shadcn theming.
   Teks badge di atasnya wajib ≥ 4.5:1.
 - **Mode**: mode gelap memakai kelas `.dark`. Tailwind 4 membutuhkan
   `@custom-variant dark (&:where(.dark, .dark *));`.
@@ -206,8 +178,8 @@ Aturan token tambahan:
 
 | Aturan | Penerapan | Sumber | Status |
 |---|---|---|---|
-| Breakpoint default Tailwind: `sm` 640, `md` 768, `lg` 1024, `xl` 1280. | Di bawah `md`: ponsel (laci dari kiri, kartu). `md`–`lg`: rail, lalu panel yang bisa disembunyikan. Mulai `lg`: rail, lalu panel yang selalu tampil di halaman yang punya panel ([Navigasi](navigation.md#shell-dan-navigasi-utama)). | [Tailwind responsive design](https://tailwindcss.com/docs/responsive-design) | V |
-| Container query bawaan Tailwind 4 (`@container`, `@md:`). | Kartu KPI dan panel dashboard menyesuaikan diri dengan lebar wadahnya, bukan layar. | idem | V |
+| Breakpoint default Tailwind: `sm` 640, `md` 768, `lg` 1024, `xl` 1280. | Di bawah `md`: ponsel (bilah samping terbuka di atas halaman, kartu). `md`–`lg`: bilah samping berupa ikon pada awalnya. Mulai `lg`: bilah samping terbuka pada awalnya ([Navigasi](navigation.md#shell-dan-navigasi-utama)). | [Tailwind responsive design](https://tailwindcss.com/docs/responsive-design) | V |
+| Container query bawaan Tailwind 4 (`@container`, `@md:`). | Kartu KPI, panel dashboard, bar halaman, dan `ListReader` menyesuaikan diri dengan lebar wadahnya, bukan layar, karena bilah samping bisa dibuka dan diciutkan. | idem | V |
 | Tidak ada scroll dua arah pada lebar 320 px, kecuali di dalam tabel dan papan task (kolom papan bergeser horizontal dengan scroll snap). | Uji di lebar 320 px. | WCAG 1.4.10 | V |
 | `min-width: 0` pada anak flex atau grid yang berisi teks panjang. | Nama task, email, dan nama KPI memakai `min-w-0` + `truncate` atau `break-words`. | — | P |
 | Panjang baris teks bacaan ±65 karakter (`max-w-[65ch]`). | Knowledge, deskripsi objective, visi dan misi. | — | P |
@@ -231,7 +203,7 @@ Satu peran memakai satu nilai.
 | Inset teks horizontal dalam bingkai | 16 | `framedTableClass` (`ps-4` / `pe-4`) | Sel pertama dan terakhir `DataTable` dan tabel berbingkai lain. |
 | Toolbar atau filter ke isi | 16 | `gap-4` | Halaman daftar, tab divisi, papan task. |
 | Jarak antar field form | 20 | `gap-5` | `OverlayBody`, `formColumnClass`. |
-| Jarak antar section halaman | 24 | `gap-6` | `DetailPage`, dashboard, objective divisi, KPI saya. |
+| Jarak antar section halaman | 24 | `gap-6` | Halaman detail, dashboard, isi bidang baca. |
 | Bar halaman ke isi, dan tepi halaman | 16 di semua lebar layar | `px-4 pt-4` | `PageFrame`; lihat [Satu susunan halaman](navigation-pages-and-settings.md#satu-susunan-halaman). |
 
 Aturan:
@@ -267,7 +239,8 @@ dan "Assigned to me" (14), atau "Antrean review" (14) dan "Review queue" (12). A
 - Label pendek (tombol, tab, item navigasi, header kolom) diberi ruang +50% dari panjang bahasa
   Inggris.
 - Tombol dan tab tidak berlebar tetap. Teks boleh membungkus ke baris kedua.
-- Label item rail tampil di bawah ikon, boleh dua baris kecil, dan tidak disingkat ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
+- Label item bilah samping satu baris dan tidak disingkat. Nama record yang panjang dipotong, dengan nama
+  lengkap di `title`.
 - Setiap layar diperiksa dalam dua bahasa.
 
 Dasar: W3C mengutip pedoman IBM bahwa string Inggris sampai 10 karakter memanjang 200–300% saat
@@ -278,14 +251,12 @@ bukan untuk bahasa Indonesia; satu sumber non-formal menyebut teks Indonesia ±2
 
 ## Font dan angka
 
-Isi teks memakai **DM Sans**, dan judul memakai **Manrope** 600/700. DM Sans
-versi Google Fonts tidak punya fitur OpenType `tnum` dan angkanya proporsional (lebar "1" 312 unit,
-"0" 684 unit). Akibatnya `tabular-nums` tidak berpengaruh pada DM Sans: timer bergetar dan kolom
-angka tidak rata. Manrope (variable, wght 200–800) punya `tnum` dan `pnum`.
+Teks, judul, dan angka memakai **Inter** (variable, wght 100–900). Inter punya `tnum`, jadi `tabular-nums`
+berlaku untuk semua angka.
 
 Aturan:
 
-- Semua angka yang berubah atau disejajarkan memakai Manrope + `tabular-nums`: timer, persen,
+- Semua angka yang berubah atau disejajarkan memakai `tabular-nums` (utilitas `font-numeric`): timer, persen,
   target dan realisasi KPI, bobot, kolom angka, dan durasi.
 - Font di-self-host dalam WOFF2 variable dari paket `@fontsource-variable` (subset latin dan
   latin-ext), tanpa `@import` Google Fonts. Alasannya: CSP ketat, satu origin, dan WOFF2 sekitar
@@ -319,7 +290,7 @@ persentil 75, diukur terpisah untuk ponsel dan desktop.
 | CLS baik ≤ 0.1, buruk > 0.25. Nilai yang dipakai adalah session window terbesar (jeda < 1 detik, maks 5 detik). Halaman yang lama terbuka terus terakumulasi. | SPA Palemo termasuk halaman yang lama terbuka, sehingga shift saat pindah route ikut dihitung. | [web.dev CLS](https://web.dev/articles/cls), [Web Vitals](https://web.dev/articles/vitals) | V |
 | INP baik ≤ 200 ms, perlu perbaikan 200–500 ms, buruk > 500 ms. Hanya klik, tap, dan tombol keyboard yang dihitung. | Interaksi berat dipecah atau ditunda. | idem | V |
 | Shift dalam 500 ms setelah input pengguna tidak dihitung, kecuali shift itu terjadi tanpa input (data datang sendiri). | Contoh saat timer ditampilkan: timer yang muncul karena user menekan Start aman. Timer yang muncul karena `GET /me/time-entries/active` selesai tidak aman. | [web.dev optimize CLS](https://web.dev/articles/optimize-cls) | V |
-| Cadangkan ruang untuk konten yang datang belakangan (`min-height`, `aspect-ratio`). | Badge jumlah review punya `min-w`. Panel Work tampil sekaligus setelah sematan, pratinjau Kotak masuk, dan jumlah belum dibaca terjawab atau salah satunya gagal; sebelum itu kosong. Bagian Lampiran di Detail task mencadangkan ruang menurut jumlah lampiran. Bila timer ditampilkan lagi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)), tempatnya di bagian bawah rail agar tidak menggeser area konten. | idem | V |
+| Cadangkan ruang untuk konten yang datang belakangan (`min-height`, `aspect-ratio`). | Badge jumlah review punya `min-w`. Kelompok **Disematkan** dan **Proyek** di bilah samping tampil sekaligus setelah datanya terjawab atau gagal. Bagian Lampiran di Detail task mencadangkan ruang menurut jumlah lampiran. Bila timer ditampilkan lagi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)), tempatnya di bagian bawah bilah samping agar tidak menggeser area konten. | idem | V |
 | Skeleton berukuran sama dengan konten akhir. | Baris skeleton tabel setinggi baris asli, sebanyak ukuran halaman (maks 10 yang terlihat). Skeleton kartu setinggi kartu. | — | P |
 | Gambar dan avatar diberi `width` dan `height`. | Avatar user. | idem | V |
 | Animasi memakai `transform`/`opacity`, bukan `top`/`left`/`height`. | Lihat [Gerak dan animasi](interaction-and-motion.md#gerak-dan-animasi). | idem | V |

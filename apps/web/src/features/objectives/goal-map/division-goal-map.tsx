@@ -19,6 +19,7 @@ export type DivisionGoalMapProps = {
   canAddObjective: boolean;
   onAddMission: () => void;
   onAddObjective: (missionId: string) => void;
+  zoomSlot: HTMLElement | null;
   className?: string | undefined;
 };
 
@@ -30,6 +31,7 @@ export default function DivisionGoalMap({
   canAddObjective,
   onAddMission,
   onAddObjective,
+  zoomSlot,
   className,
 }: DivisionGoalMapProps) {
   const { t } = useLingui();
@@ -82,9 +84,7 @@ export default function DivisionGoalMap({
           state: { goalMapYear: year },
         })
       }
-      onObjectiveClick={(objectiveId) =>
-        void navigate({ to: "/objectives/$objectiveId", params: { objectiveId } })
-      }
+      zoomSlot={zoomSlot}
       className={className}
     />
   );

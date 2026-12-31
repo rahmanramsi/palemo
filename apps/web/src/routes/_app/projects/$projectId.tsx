@@ -5,6 +5,7 @@ import { TaskStatus } from "@/api/generated/model/taskStatus";
 import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { ProjectDetailPage } from "@/features/projects/components/project-detail-page";
 import { picParam, taskDueValues, taskSortValues } from "@/features/tasks/filters/filter-model";
+import { safeMarkdownReady } from "@/shared/lib/lazy-safe-markdown";
 import {
   type InferSearch,
   listSearchMiddlewares,
@@ -50,6 +51,7 @@ export const Route = createFileRoute("/_app/projects/$projectId")({
       });
     }
   },
+  loader: () => safeMarkdownReady(),
   staticData: { title },
   component: ProjectDetailPage,
 });

@@ -19,7 +19,7 @@ export function headingClass(level: number, offset: number): string {
 
 export const markdownClass = {
   root: "max-w-[65ch] text-sm/6 [overflow-wrap:anywhere] text-foreground md:text-base/7 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
-  link: "font-medium text-primary underline underline-offset-4 hover:no-underline",
+  link: "font-medium text-mark underline underline-offset-4 hover:no-underline",
   paragraph: "my-3",
   bulletList: "my-3 grid list-disc gap-1 ps-6",
   taskList: "list-none ps-1",

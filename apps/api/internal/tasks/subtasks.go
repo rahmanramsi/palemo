@@ -288,6 +288,19 @@ func RestoreSubtasksWithParent(ctx context.Context, tx pgx.Tx, tenantID, parentI
 	return nil
 }
 
+func RearchiveSubtasksWithParent(ctx context.Context, tx pgx.Tx, in q.RearchiveSubtasksOfParentParams) error {
+	rows, err := q.New(tx).RearchiveSubtasksOfParent(ctx, in)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := auditSubtaskArchive(ctx, tx, r.ID, true, r.Version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) listChildren(ctx context.Context, p authz.Principal, divisionID, parentID uuid.UUID, statuses []string, lq org.ListQuery) (pagination.Page[Task], error) {
 	var out pagination.Page[Task]
 	err := s.InTx(ctx, func(tx pgx.Tx) error {

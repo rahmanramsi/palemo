@@ -17,6 +17,7 @@ import {
   useSnoozeDialog,
   useTaskSnooze,
 } from "@/features/collaboration/snooze";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { markerUntil, readsTaskSnooze } from "@/features/tasks/snooze/snooze-marker-model";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { DetailBanner } from "@/shared/detail/detail-banner";
@@ -26,7 +27,7 @@ export function TaskSnoozeMarker({ task }: { task: TaskDetail }) {
   const activeDivisionId = useActiveDivisionId();
   const query = useTaskSnooze(task.id, readsTaskSnooze(task.division_id, activeDivisionId));
   const until = markerUntil(query.data);
-  if (!until) return null;
+  if (useTaskDeleted() || !until) return null;
   return <SnoozeMarkerBanner taskId={task.id} until={until} />;
 }
 
@@ -84,7 +85,7 @@ function SnoozeMarkerBanner({ taskId, until }: { taskId: string; until: string }
           </DropdownMenu>
         }
       >
-        <span className="font-numeric tabular-nums">{t`Snoozed · returns ${when}`}</span>
+        <span className="font-numeric tabular-nums">{t`Snoozed until ${when}`}</span>
       </DetailBanner>
       {dialog.node}
     </>

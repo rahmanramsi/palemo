@@ -10,16 +10,18 @@ export const BOARD_PAGE_SIZE = 50;
 export const BOARD_KEPT_MS = 30 * 60_000;
 export const BOARD_SUFFIX = "board";
 export const ARCHIVE_SUFFIX = "board-archive";
-export const BOARD_COLUMN_W = "w-72 shrink-0";
+export const BOARD_COLUMN_W = "flex-[1_0_14.75rem] max-w-80 max-md:flex-[0_0_min(82vw,20rem)]";
 export const BOARD_FILL_H =
-  "h-[max(calc(100dvh_-_var(--board-top,0px)_-_var(--board-below,0px)),min(28rem,60dvh))]";
+  "h-[max(calc(var(--page-h)_-_var(--board-top,0px)_-_var(--board-below,0px)),min(28rem,calc(var(--page-h)_*_0.6)))]";
 
 const EDGE = 48;
-const EDGE_STEP = 18;
+const EDGE_STEP = 14;
+
+const edgePull = (gap: number) => Math.ceil(Math.min(1 - gap / EDGE, 1) * EDGE_STEP);
 
 export function edgeScrollDelta(position: number, start: number, end: number): number {
-  if (position < start + EDGE) return -EDGE_STEP;
-  if (position > end - EDGE) return EDGE_STEP;
+  if (position < start + EDGE) return -edgePull(position - start);
+  if (position > end - EDGE) return edgePull(end - position);
   return 0;
 }
 
@@ -78,6 +80,24 @@ export function planMove(task: MovableTask, target: TaskStatus): MovePlan {
   return { kind: "refuse", reason: "no_permission" };
 }
 
+export type ReviewRights = { can_decide: boolean; can_approve: boolean };
+
+export function reviewerDecision(
+  from: TaskStatus,
+  to: TaskStatus,
+  rights: ReviewRights | null | undefined,
+): Decision | null {
+  if (from !== "review" || !rights) return null;
+  if (to === "done") return rights.can_approve ? "approve" : null;
+  if (!rights.can_decide) return null;
+  if (to === "rejected") return "reject";
+  return to === "in_progress" ? "request_revision" : null;
+}
+
+export function mayBeReviewerMove(from: TaskStatus, to: TaskStatus): boolean {
+  return reviewerDecision(from, to, { can_decide: true, can_approve: true }) !== null;
+}
+
 export function canReorder(task: Pick<Task, "permissions">): boolean {
   return task.permissions?.can_move === true;
 }
@@ -91,14 +111,6 @@ export function placementAt(ids: readonly string[], movingId: string, index: num
   if (above) placement.after_id = above;
   if (below) placement.before_id = below;
   return placement;
-}
-
-export function samePlace(ids: readonly string[], movingId: string, placement: Placement): boolean {
-  const at = ids.indexOf(movingId);
-  if (at < 0) return false;
-  const above = ids[at - 1];
-  const below = ids[at + 1];
-  return above === placement.after_id && below === placement.before_id;
 }
 
 export function insertAt<T extends { id: string }>(
@@ -182,6 +194,12 @@ export function moveBody(from: BoardLane, to: BoardLane, placement: Placement): 
   return { before_id: placement.before_id ?? null, ...placement };
 }
 
+export function placeInLane(lane: BoardLane, placement: Placement): TaskMove | null {
+  if (lane.columnId) return { column_id: lane.columnId, ...placement };
+  if (placement.after_id) return { after_id: placement.after_id, ...placement };
+  return placement.before_id ? { before_id: placement.before_id } : null;
+}
+
 const archivableStatuses: readonly TaskStatus[] = ["done", "rejected"];
 
 export function hidesArchived(status: TaskStatus): boolean {
@@ -244,6 +262,12 @@ export function appendToPages<T extends { id: string }, D extends Paged<T>>(
       return i === last ? { ...p, items: [...items, item] } : { ...p, items };
     }),
   };
+}
+
+export function uniqueCards<T extends { id: string }>(cards: readonly T[]): readonly T[] {
+  const seen = new Set<string>();
+  const unique = cards.filter((card) => !seen.has(card.id) && seen.add(card.id));
+  return unique.length === cards.length ? cards : unique;
 }
 
 export function withSessionCards<T extends { id: string }>(

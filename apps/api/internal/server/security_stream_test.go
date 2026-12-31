@@ -61,6 +61,7 @@ func waitFor(t *testing.T, ok func() bool) {
 type sseClient struct {
 	resp   *http.Response
 	events chan string
+	tasks  chan string
 	done   chan struct{}
 }
 
@@ -85,16 +86,23 @@ func (e *streamEnv) open(t *testing.T, cookie string, lastEventID string) (*sseC
 		_ = resp.Body.Close()
 		return nil, resp.StatusCode
 	}
-	c := &sseClient{resp: resp, events: make(chan string, 64), done: make(chan struct{})}
+	c := &sseClient{resp: resp, events: make(chan string, 64), tasks: make(chan string, 64), done: make(chan struct{})}
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	go func() {
 		defer close(c.done)
 		sc := bufio.NewScanner(resp.Body)
+		event := ""
 		for sc.Scan() {
 			line := sc.Text()
 			switch {
 			case strings.HasPrefix(line, "event: "):
-				c.events <- strings.TrimPrefix(line, "event: ")
+				event = strings.TrimPrefix(line, "event: ")
+				c.events <- event
+			case event == realtime.EventTaskChanged && strings.HasPrefix(line, "data: "):
+				select {
+				case c.tasks <- strings.TrimPrefix(line, "data: "):
+				default:
+				}
 			case strings.HasPrefix(line, ": hb"):
 				c.events <- "heartbeat"
 			}
@@ -118,6 +126,26 @@ func (c *sseClient) expect(t *testing.T, want string) {
 		case <-timeout:
 			t.Fatalf("event %q not received", want)
 		}
+	}
+}
+
+func (c *sseClient) expectTasks(t *testing.T, want ...uuid.UUID) {
+	t.Helper()
+	missing := map[string]bool{}
+	for _, id := range want {
+		missing[`{"id":"`+id.String()+`"}`] = true
+	}
+	timeout := time.After(3 * time.Second)
+	for len(missing) > 0 {
+		select {
+		case data := <-c.tasks:
+			delete(missing, data)
+		case <-timeout:
+			t.Fatalf("no task signal for %v", missing)
+		}
+	}
+	for len(c.tasks) > 0 {
+		<-c.tasks
 	}
 }
 
@@ -192,6 +220,61 @@ func (e *streamEnv) otherLogin(t *testing.T, tenant, user uuid.UUID) string {
 		t.Fatal(err)
 	}
 	return ck.Name + "=" + ck.Value
+}
+
+func TestStreamTellsRecipientsWhenATaskIsDeleted(t *testing.T) {
+	t.Parallel()
+	e := newStreamEnv(t)
+	mustComment(t, postComment(e.h, e.task, e.aCookie, "hi "+mention(e.staffC)))
+	time.Sleep(300 * time.Millisecond)
+	recipient, _ := e.open(t, e.cCookie, "")
+	bystander, _ := e.open(t, e.bCookie, "")
+	recipient.expect(t, "heartbeat")
+	bystander.expect(t, "heartbeat")
+	recipient.expectNone(t, realtime.EventInboxChanged, 200*time.Millisecond)
+
+	e.f.exec(t, e.f.tenant, `UPDATE tasks SET title = 'Renamed' WHERE id = $1`, e.task)
+	recipient.expectNone(t, realtime.EventInboxChanged, 200*time.Millisecond)
+	e.f.exec(t, e.f.tenant, `UPDATE tasks SET deleted_at = now() WHERE id = $1`, e.task)
+	recipient.expect(t, realtime.EventInboxChanged)
+	bystander.expectNone(t, realtime.EventInboxChanged, 200*time.Millisecond)
+	e.f.exec(t, e.f.tenant, `UPDATE tasks SET deleted_at = NULL WHERE id = $1`, e.task)
+	recipient.expect(t, realtime.EventInboxChanged)
+}
+
+func TestStreamSignalsTheParentOfAChangedSubtask(t *testing.T) {
+	t.Parallel()
+	e := newStreamEnv(t)
+	child, next := uuid.NewV7(), uuid.NewV7()
+	add := func(id uuid.UUID, parent *uuid.UUID, number int) {
+		e.f.exec(t, e.f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, title, created_by, number, parent_task_id) VALUES ($1, $2, $3, 'T', $4, $5, $6)`,
+			id, e.f.tenant, e.divA, e.staffA, number, parent)
+	}
+	add(next, nil, 9001)
+	a, _ := e.open(t, e.aCookie, "")
+	b, _ := e.open(t, e.bCookie, "")
+	a.expect(t, "heartbeat")
+	b.expect(t, "heartbeat")
+
+	add(child, &e.task, 9002)
+	a.expectTasks(t, child, e.task)
+	e.f.exec(t, e.f.tenant, `UPDATE tasks SET title = 'Renamed' WHERE id = $1`, child)
+	a.expectTasks(t, child, e.task)
+	e.f.exec(t, e.f.tenant, `UPDATE tasks SET parent_task_id = $2 WHERE id = $1`, child, next)
+	a.expectTasks(t, child, next, e.task)
+	b.expectNone(t, realtime.EventTaskChanged, 300*time.Millisecond)
+}
+
+func TestStreamResyncsAMemberRemovedFromADivision(t *testing.T) {
+	t.Parallel()
+	e := newStreamEnv(t)
+	removed, _ := e.open(t, e.aCookie, "")
+	colleague, _ := e.open(t, e.cCookie, "")
+	removed.expect(t, "heartbeat")
+	colleague.expect(t, "heartbeat")
+	e.f.exec(t, e.f.tenant, `DELETE FROM division_members WHERE division_id = $1 AND user_id = $2`, e.divA, e.staffA)
+	removed.expect(t, realtime.EventResync)
+	colleague.expectNone(t, realtime.EventResync, 300*time.Millisecond)
 }
 
 func TestStreamResyncAndClose(t *testing.T) {

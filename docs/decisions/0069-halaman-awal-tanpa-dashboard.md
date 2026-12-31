@@ -1,6 +1,9 @@
 # 0069. Halaman awal tanpa dashboard
 
-Status: Diterima (2026-12-24). Diterapkan di kode 2026-12-24.
+Status: Diterima (2026-12-24), diganti sebagian oleh
+[0081](0081-bilah-samping-daftar-dan-pembaca.md). Diterapkan di kode 2026-12-24.
+
+Bagian yang diganti 0081: bar papan di ponsel dan kelompok menu supervisor. Halaman pertama tiap role tetap.
 
 Mengganti sebagian [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) (halaman pertama
 supervisor dan urutan menunya), [0056](0056-papan-dan-kartu.md) (tombol **KPI** di bar papan), dan

@@ -17,10 +17,8 @@ import type { KpiCheckin } from "../src/api/generated/model/kpiCheckin";
 import type { KpiPeriodValue } from "../src/api/generated/model/kpiPeriodValue";
 import { SessionProvider } from "../src/app/session";
 import { KpiCard } from "../src/features/objectives/components/kpi-cells";
-import {
-  KpiDetailPage,
-  kpiActualFacts,
-} from "../src/features/objectives/components/kpi-detail-page";
+import { KpiDetailPage } from "../src/features/objectives/components/kpi-detail-page";
+import { countsUpToTarget, kpiActualFacts } from "../src/features/objectives/components/kpi-view";
 import {
   expectedMatchesTarget,
   KpiPeriodsTable,
@@ -30,6 +28,7 @@ import {
 } from "../src/features/objectives/components/kpi-periods-table";
 import { currentYear } from "../src/features/objectives/year";
 import { renderHtml } from "./components/render";
+import { ShellOutlet } from "./components/shell-outlet";
 
 const KPI_ID = "01900000-0000-7000-8000-000000000001";
 const OBJECTIVE_ID = "01900000-0000-7000-8000-000000000002";
@@ -118,7 +117,7 @@ async function renderPage(
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   seed(client);
   const root = createRootRoute();
-  const app = createRoute({ getParentRoute: () => root, id: "_app" });
+  const app = createRoute({ getParentRoute: () => root, id: "_app", component: ShellOutlet });
   const page = createRoute({ getParentRoute: () => app, path: "/kpis/$kpiId", component });
   const router = createRouter({
     routeTree: root.addChildren([app.addChildren([page])]),
@@ -156,15 +155,33 @@ const detail = (kpi: Kpi, { year = currentYear(), tasks }: DetailOptions = {}) =
   });
 type DetailOptions = { year?: number; tasks?: never[] };
 
-const yearInHeader = (html: string, year: number) =>
-  html.includes(`<span class="font-numeric tabular-nums">${year}</span>`);
-
 describe("KPI detail", () => {
-  test("K-01: the year shows only when it is not the current year", async () => {
-    const year = currentYear();
-    expect(yearInHeader(await detail(kpiOf()), year)).toBe(false);
-    expect(yearInHeader(await detail(kpiOf(), { year: year + 1 }), year + 1)).toBe(true);
-    expect(yearInHeader(await detail(kpiOf(), { year: year - 1 }), year - 1)).toBe(true);
+  test("K-01: the target names the year of the objective", async () => {
+    const lastYear = currentYear() - 1;
+    expect(await detail(kpiOf())).toContain(`>Target ${currentYear()}</dt>`);
+    expect(await detail(kpiOf(), { year: lastYear })).toContain(`>Target ${lastYear}</dt>`);
+  });
+
+  test("a closed year is marked only when nothing can be changed", async () => {
+    const lastYear = { year: currentYear() - 1 };
+    expect(await detail(kpiOf(), lastYear)).toContain("Closed year · View only");
+    const editable = kpiOf({ permissions: { can_edit: true } as Kpi["permissions"] });
+    expect(await detail(editable, lastYear)).not.toContain("Closed year");
+    expect(await detail(kpiOf())).not.toContain("Closed year");
+  });
+
+  test("the list beside it holds the KPIs of the objective", async () => {
+    const html = await detail(kpiOf());
+    expect(html).toContain('aria-label="Reliable service"');
+    expect(html).toContain("data-list-reader");
+  });
+
+  test("of the target only when the actuals add up to it", () => {
+    const sum = { aggregation: "sum", direction: "higher_is_better" } as const;
+    expect(countsUpToTarget(kpiOf(sum))).toBe(true);
+    expect(countsUpToTarget(kpiOf({ ...sum, baseline_value: 10 }))).toBe(false);
+    expect(countsUpToTarget(kpiOf({ ...sum, direction: "lower_is_better" }))).toBe(false);
+    expect(countsUpToTarget(kpiOf({ ...sum, aggregation: "latest" }))).toBe(false);
   });
 
   test("K-02: the entry date is only a tooltip on the last actual", async () => {
@@ -177,15 +194,15 @@ describe("KPI detail", () => {
   test("K-06 and K-07: empty facts wait for the first actual", async () => {
     const empty = await detail(kpiOf());
     expect(empty).not.toContain("No actuals yet");
-    expect(empty).toContain(">Achievement</dt>");
-    expect(empty).not.toContain(">Actual to date</dt>");
+    expect(empty).toContain(">Achievement </span>–");
+    expect(empty).not.toContain("Actual to date: ");
     expect(empty).not.toContain(">Last actual</dt>");
     expect(empty).not.toContain("Not measured");
-    expect(empty).toContain(">Target</dt>");
+    expect(empty).toContain(`>Target ${currentYear()}</dt>`);
     expect(empty).toContain(">Person in charge</dt>");
     const filled = await detail(measured());
-    expect(filled).toContain(">Achievement</dt>");
-    expect(filled).toContain(">Actual to date</dt>");
+    expect(filled).toContain(">Achievement </span>76%");
+    expect(filled).toContain("Actual to date: ");
   });
 
   test("K-07: a missing actual stays when nothing else on the page says so", () => {
@@ -246,18 +263,18 @@ describe("KPI periods", () => {
     expect(recorderName(kpi, checkinBy(other, pic.id))).toBe("Budi");
     const periods = periodsOf(currentYear() + 1, checkinBy(pic, other.id));
     const html = await table(kpiOf({ periods }));
-    expect(html).toContain("Recorded by");
+    expect(html).toContain(">Recorded <");
     expect(html).not.toContain("Rina");
   });
 
   test("K-03: table and card show another recorder with the date", async () => {
     const year = currentYear() + 1;
     const own = await table(kpiOf({ periods: periodsOf(year, checkinBy(pic, pic.id)) }));
-    expect(own).not.toContain("Recorded by");
+    expect(own).not.toContain(">Recorded <");
     expect(own).not.toContain("Rina");
     const foreign = await table(kpiOf({ periods: periodsOf(year, checkinBy(other, other.id)) }));
-    expect(foreign).toContain("Recorded by");
-    expect(foreign.split("Budi").length - 1).toBe(2);
+    expect(foreign).toContain(">Recorded <");
+    expect(foreign.split(">Budi<").length - 1).toBe(2);
   });
 
   test("K-04: Expected is hidden only when every period equals the target", async () => {

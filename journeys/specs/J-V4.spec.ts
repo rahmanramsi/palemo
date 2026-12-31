@@ -1,6 +1,7 @@
 import { expect, test, type Role } from "../lib/journey";
-import { switchDivision } from "../lib/division";
-import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { openDivisionTab, switchDivision } from "../lib/division";
+import { openKpi, openMyKpis } from "../lib/my-kpis";
+import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTasks } from "../lib/tasks";
 
 const PREPARED_KPI = "Laporan audit internal selesai";
@@ -26,9 +27,8 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
   await j.login("supervisor");
 
   await j.step(1, `Siapkan data: My KPIs › "${PREPARED_KPI}", hapus realisasi ${PERIODS_TO_EMPTY.join(" dan ")}`, async () => {
-    await j.nav("My KPIs");
-    await main.getByRole("link", { name: PREPARED_KPI, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: PREPARED_KPI })).toBeVisible();
+    await openMyKpis(j);
+    await openKpi(page, PREPARED_KPI);
     const showAll = page.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();
     for (const period of PERIODS_TO_EMPTY) {
@@ -44,20 +44,21 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
     }
   });
 
-  await j.step(2, "Rail › My division (Switch division › Operations bila perlu) › KPIs › Filter: Period actual \"Needs actual\"", async () => {
+  await j.step(2, "My division (Switch division › Operations bila perlu) › KPIs › Filter: \"Needs actual\"", async () => {
     await j.nav("My division");
     const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
     await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
     if (!(await operations.isVisible())) await switchDivision(j, "Operations");
     await expect(operations).toBeVisible();
-    await page.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
+    await openDivisionTab(page, "KPIs");
     await expect(operations).toBeVisible();
     await expect(page.getByRole("table", { name: "KPIs 2026" })).toBeVisible();
     await main.getByRole("button", { name: "Filter", exact: true }).click();
-    await page.getByRole("combobox", { name: "Period actual" }).click();
-    await page.getByRole("option", { name: "Needs actual" }).click();
+    const filters = page.getByRole("dialog", { name: "Filter KPIs" });
+    await filters.getByRole("checkbox", { name: "Needs actual" }).check();
     await page.keyboard.press("Escape");
-    await expect(main.getByRole("button", { name: "Remove filter Period actual: Needs actual" })).toBeVisible();
+    await expect(filters).toBeHidden();
+    await expect(main.getByRole("button", { name: "Filter, 1 active", exact: true })).toBeVisible();
     const rows = page.getByRole("table", { name: "KPIs 2026" }).getByRole("rowgroup").nth(1).getByRole("row");
     await expect(rows.first()).toBeVisible();
     await expect(async () => {
@@ -74,7 +75,7 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
     await expect(main.getByRole("heading", { level: 1, name: kpiName })).toBeVisible();
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
     const picValue = main.getByRole("term").filter({ hasText: /^Person in charge$/ }).locator("xpath=following-sibling::*[1]");
-    pic = ((await picSummary(picValue).textContent()) ?? "").replace(/^PIC: /, "").trim();
+    pic = ((await picValue.textContent()) ?? "").trim();
     expect(Object.keys(ACCOUNT_BY_PIC), `PIC "${pic}" harus akun yang bisa masuk`).toContain(pic);
     await expect(page.getByRole("img", { name: "Actual to date and expected value per period" })).toBeVisible();
   });

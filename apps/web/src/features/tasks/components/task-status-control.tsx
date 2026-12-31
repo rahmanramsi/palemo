@@ -19,10 +19,12 @@ import {
 import { toast } from "@/components/ui/toast-manager";
 import {
   boardColumnsWithRejected,
-  planMove,
   type Decision,
   type MovePlan,
 } from "@/features/tasks/board/board-model";
+import { decidableReview } from "@/features/reviews/decision-model";
+import { useTaskDecision } from "@/features/reviews/decision-context";
+import { planStatusChange } from "@/features/tasks/components/status-change-model";
 import { openReviewNote } from "@/features/tasks/board/review-note-store";
 import { useMoveTask } from "@/features/tasks/mutations";
 import { fetchLatestTask } from "@/features/tasks/queries";
@@ -80,10 +82,10 @@ export function TaskStatusControl({ task }: { task: TaskDetail }) {
   const { offerMove } = useTaskUndo();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
-  const options = boardColumnsWithRejected.map((status) => ({
-    status,
-    plan: planMove(task, status),
-  }));
+  const decision = useTaskDecision(task);
+  const planOf = (status: TaskStatus) =>
+    planStatusChange(task, status, decidableReview(task)?.permissions?.can_approve ?? null);
+  const options = boardColumnsWithRejected.map((status) => ({ status, plan: planOf(status) }));
   const choosable = options.some((o) => o.plan.kind === "move" || o.plan.kind === "decide");
   if (!choosable) return <TaskStatusBadge status={task.status} />;
   const current = i18n._(taskStatusLabels[task.status]);
@@ -91,7 +93,7 @@ export function TaskStatusControl({ task }: { task: TaskDetail }) {
 
   const choose = async (status: TaskStatus) => {
     if (working) return;
-    const plan = planMove(task, status);
+    const plan = planOf(status);
     if (plan.kind === "move") {
       try {
         const statusName = i18n._(taskStatusLabels[status]);
@@ -111,6 +113,10 @@ export function TaskStatusControl({ task }: { task: TaskDetail }) {
       return;
     }
     if (plan.kind !== "decide") return;
+    if (plan.decision === "approve" && decision?.bridge.get()) {
+      decision.bridge.get()?.approveNow();
+      return;
+    }
     setBusy(true);
     try {
       const detail = await fetchLatestTask(queryClient, task.id);

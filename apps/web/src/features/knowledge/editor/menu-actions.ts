@@ -38,9 +38,9 @@ export function useDocumentMenuActions({
 }): DetailAction[] {
   const { t } = useLingui();
   const actions: DetailAction[] = [
-    { id: "info", label: t`Info`, icon: InfoIcon, onSelect: on.info },
-    { id: "comments", label: t`Comments`, icon: MessageSquareIcon, onSelect: on.comments },
-    { id: "history", label: t`Version history`, icon: HistoryIcon, onSelect: on.history },
+    { id: "info", label: t`Open info`, icon: InfoIcon, onSelect: on.info },
+    { id: "comments", label: t`Open comments`, icon: MessageSquareIcon, onSelect: on.comments },
+    { id: "history", label: t`Open version history`, icon: HistoryIcon, onSelect: on.history },
   ];
   if (editing) {
     actions.push({
@@ -59,7 +59,7 @@ export function useDocumentMenuActions({
     }
   }
   actions.push(
-    { id: "activity", label: t`Activity`, icon: ActivityIcon, onSelect: on.activity },
+    { id: "activity", label: t`Open activity`, icon: ActivityIcon, onSelect: on.activity },
     {
       id: "docx",
       label: t`Download DOCX`,

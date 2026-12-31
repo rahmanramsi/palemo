@@ -94,14 +94,3 @@ export function kpiFormSchema(locale: string) {
         });
     });
 }
-
-export function kpiTakesNegativeValues(kpi: Kpi): boolean {
-  const below = (value: number | null | undefined) =>
-    value !== null && value !== undefined && value < 0;
-  return (
-    below(kpi.baseline_value) ||
-    below(kpi.target_value) ||
-    below(kpi.actual) ||
-    (kpi.periods ?? []).some((p) => below(p.checkin?.value))
-  );
-}

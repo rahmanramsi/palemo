@@ -147,3 +147,12 @@ WHERE pp.tenant_id = @tenant_id
 ORDER BY pp.project_id, u.display_name, pp.user_id
 LIMIT 2000;
 
+-- name: OpenTaskCountsByAssignee :many
+SELECT ta.user_id, count(*)::integer AS open_count
+FROM task_assignees ta
+JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+WHERE ta.tenant_id = @tenant_id AND ta.user_id = ANY(@user_ids::uuid[])
+  AND t.division_id = @division_id AND t.deleted_at IS NULL
+  AND task_counts_open(t.status, t.parent_task_id)
+  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
+GROUP BY ta.user_id;

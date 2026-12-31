@@ -5,7 +5,6 @@ import {
   AlarmClockIcon,
   ArchiveIcon,
   CircleCheckIcon,
-  CircleDotIcon,
   ClipboardCheckIcon,
   HistoryIcon,
   ListTreeIcon,
@@ -38,14 +37,16 @@ import {
 import { useTaskAccess } from "@/features/tasks/access";
 import { canArchive } from "@/features/tasks/board/board-model";
 import { canToggleReviewRequired } from "@/features/tasks/edit-model";
+import { PrimaryShortcutKey } from "@/features/tasks/detail/shortcut-key";
 import { useDirectSave } from "@/features/tasks/inline/use-direct-save";
+import { useOfferPatchUndo } from "@/features/tasks/inline/use-offer-patch-undo";
 import { isClosedStatus } from "@/features/tasks/labels";
 import { useMoveTask, usePatchTask } from "@/features/tasks/mutations";
 import { fetchLatestTask, storeTask } from "@/features/tasks/queries";
 import { parentActions } from "@/features/tasks/subtasks/subtask-model";
 import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
 import { taskStatusLabels } from "@/shared/display/task-status";
-import { taskPrimaryAction } from "@/features/tasks/primary-action-model";
+import { needsReview, taskPrimaryAction } from "@/features/tasks/primary-action-model";
 import { markerUntil, readsTaskSnooze } from "@/features/tasks/snooze/snooze-marker-model";
 import { SnoozeMenuItems, useSnoozeDialog, useTaskSnooze } from "@/features/collaboration/snooze";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
@@ -89,14 +90,13 @@ export function useTaskPrimaryAvailability(task: TaskDetail) {
   const isAssignee = useIsTaskAssignee(task);
   const canSubmit = task.permissions?.can_submit === true && isAssignee;
   const moveTargets = task.permissions?.move_targets ?? [];
-  const canStart = moveTargets.includes("in_progress");
   const canFinish = moveTargets.includes("done");
   const primary = taskPrimaryAction({
     status: task.status,
     decidable,
+    needsReview: needsReview(task),
     canAssign,
     canSubmit,
-    canStart,
     canFinish,
     isAssignee,
   });
@@ -126,6 +126,7 @@ function AssignTaskButton({ task }: { task: TaskDetail }) {
         ref={buttonRef}
         type="button"
         className={compactActionClass}
+        aria-keyshortcuts="E"
         onPointerEnter={preloadAssigneeEditor}
         onFocus={preloadAssigneeEditor}
         onClick={() => setEditing(true)}
@@ -133,6 +134,7 @@ function AssignTaskButton({ task }: { task: TaskDetail }) {
       >
         <UserPlusIcon aria-hidden="true" data-icon="inline-start" />
         {t`Assign task`}
+        <PrimaryShortcutKey />
       </Button>
     </>
   );
@@ -140,40 +142,32 @@ function AssignTaskButton({ task }: { task: TaskDetail }) {
 
 export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
-  const { i18n } = useLinguiRuntime();
   const { move, isPending } = useMoveStatus(task);
   const { primary } = useTaskPrimaryAvailability(task);
-  if (primary === "assign") return <AssignTaskButton task={task} />;
-  if (primary === "submit") return <TaskReviewAction task={task} />;
-  if (primary === "done") {
-    return (
-      <Button
-        type="button"
-        className={compactActionClass}
-        aria-disabled={isPending || undefined}
-        onClick={() => void move("done")}
-      >
-        <CircleCheckIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Mark done`}
-      </Button>
-    );
-  }
-  if (primary !== "start") return null;
+  if (primary === null) return null;
   return (
-    <Button
-      type="button"
-      className={compactActionClass}
-      aria-disabled={isPending || undefined}
-      onClick={() => void move("in_progress")}
-    >
-      <CircleDotIcon aria-hidden="true" data-icon="inline-start" />
-      <span className="max-sm:hidden">{t`Move to In progress`}</span>
-      <span className="sm:hidden">
-        {t({ message: "Start", context: "start working on a task" })}
-        <span className="sr-only">: {t`Move to In progress`}</span>
-      </span>
-    </Button>
+    <span className="contents" data-task-primary="">
+      {primary === "assign" ? <AssignTaskButton task={task} /> : null}
+      {primary === "submit" ? <TaskReviewAction task={task} /> : null}
+      {primary === "done" ? (
+        <Button
+          type="button"
+          className={compactActionClass}
+          aria-disabled={isPending || undefined}
+          aria-keyshortcuts="E"
+          onClick={() => void move("done")}
+        >
+          <CircleCheckIcon aria-hidden="true" data-icon="inline-start" />
+          {t`Mark done`}
+          <PrimaryShortcutKey />
+        </Button>
+      ) : null}
+    </span>
   );
+}
+
+export function pressTaskPrimaryAction() {
+  document.querySelector<HTMLButtonElement>("[data-task-primary] button")?.click();
 }
 
 export function useTaskOverflow(task: TaskDetail): {
@@ -202,7 +196,7 @@ export function useTaskOverflow(task: TaskDetail): {
   if (snoozeAction.action) actions.push(snoozeAction.action);
   actions.push({
     id: "activity",
-    label: t`Activity`,
+    label: t`Open activity`,
     icon: HistoryIcon,
     onSelect: activity.open,
   });
@@ -235,7 +229,8 @@ export function useTaskOverflow(task: TaskDetail): {
   if (canArchive(task)) {
     actions.push({
       id: "archive",
-      label: t`Archive`,
+      last: true,
+      label: t`Archive task`,
       icon: ArchiveIcon,
       onSelect: () => void archive(),
     });
@@ -279,7 +274,7 @@ function useSnoozeDetailAction(task: TaskDetail): {
   return {
     action: {
       id: "snooze",
-      label: markerUntil(query.data) ? t`Change snooze time` : t`Snooze`,
+      label: markerUntil(query.data) ? t`Change snooze time` : t`Snooze task`,
       icon: AlarmClockIcon,
       submenu: <SnoozeMenuItems taskId={task.id} onPickDate={dialog.pickDate} />,
     },
@@ -292,11 +287,18 @@ function useRemoveParent(task: TaskDetail) {
   const queryClient = useQueryClient();
   const showError = useActionErrorToast();
   const { patch, isPending } = usePatchTask();
+  const offerUndo = useOfferPatchUndo();
   return async () => {
     if (isPending) return;
+    const removedText = t`Removed from parent`;
     try {
-      await patch(task, { parent_task_id: null });
-      toast.add({ type: "success", title: t`Removed from parent` });
+      const updated = await patch(task, { parent_task_id: null });
+      const parentId = task.parent_task_id;
+      offerUndo({
+        title: removedText,
+        task: updated,
+        changes: updated.permissions?.can_set_parent === true ? { parent_task_id: parentId } : null,
+      });
     } catch (e) {
       showError(e, () => fetchLatestTask(queryClient, task.id));
     }

@@ -5,11 +5,11 @@ import { PlusIcon } from "lucide-react";
 import { isForbiddenError } from "@/api/client";
 import type { Project } from "@/api/generated/model/project";
 import { Forbidden } from "@/app/access-pages";
+import { useActiveDivisionId } from "@/app/active-division";
 import { buttonVariants } from "@/components/ui/button";
 import { useProjectAccess } from "@/features/projects/access";
 import {
   DateRange,
-  DivisionName,
   ProgressSummary,
   ProjectStatusBadge,
   isProjectLate,
@@ -27,10 +27,9 @@ import { useListOriginCrumbs } from "@/shared/detail/origin-crumbs";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { ProgressBar } from "@/shared/display/progress-bar";
-import { LateBadge, nameWithBadgeClass } from "@/shared/display/status-badge";
+import { LateBadge } from "@/shared/display/status-badge";
 import { completionPercent } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
-import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 import { PicAvatars, PicCell } from "@/shared/display/pic-avatars";
 
@@ -57,11 +56,18 @@ export function ProjectsPage() {
   const list = useListSearch();
   useRememberListSearch();
   const { search, query } = useProjectsList();
-  const divisions = useDivisionLookup();
   const crumbs = useListOriginCrumbs("/projects");
+  const divisionId = useActiveDivisionId();
 
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;
+
+  if (!divisionId)
+    return (
+      <PageFrame title={t`Projects`} crumbs={crumbs}>
+        <EmptyState title={t`No division yet`} />
+      </PageFrame>
+    );
 
   const hasFilters = Boolean(search.q || search.status || search.risk);
   const newButton = (
@@ -88,12 +94,7 @@ export function ProjectsPage() {
             header: t`Name`,
             minWidth: "11.5rem",
             rowHeader: true,
-            cell: (p) => (
-              <span className={nameWithBadgeClass}>
-                <ProjectLink project={p} />
-                {isProjectLate(p) ? <LateBadge /> : null}
-              </span>
-            ),
+            cell: (p) => <ProjectLink project={p} />,
           },
           {
             id: "pic",
@@ -114,13 +115,14 @@ export function ProjectsPage() {
             width: "7.5rem",
             grow: 10,
             skeletonWidth: "5rem",
-            cell: (p) => <ProjectStatusBadge status={p.status} />,
+            cell: (p) =>
+              isProjectLate(p) ? <LateBadge /> : <ProjectStatusBadge status={p.status} />,
           },
           {
             id: "dates",
             header: t`Dates`,
             width: "11rem",
-            grow: 16,
+            grow: 21,
             skeletonWidth: "10rem",
             cell: (p) => <DateRange start={p.start_date} finish={p.finish_date} />,
           },
@@ -130,7 +132,7 @@ export function ProjectsPage() {
                 {
                   id: "progress",
                   header: t`Progress`,
-                  width: "9.5rem",
+                  width: "11rem",
                   grow: 18,
                   skeletonWidth: "6rem",
                   cell: (p: Project) =>
@@ -156,11 +158,9 @@ export function ProjectsPage() {
               </div>
               {isProjectLate(p) ? <LateBadge /> : <ProjectStatusBadge status={p.status} />}
             </div>
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-              {p.pics.length > 0 ? (
-                <PicAvatars people={p.pics} withName className="w-fit text-sm" />
-              ) : null}
-            </div>
+            {p.pics.length > 0 ? (
+              <PicAvatars people={p.pics} withName className="w-fit max-w-full text-sm" />
+            ) : null}
             {p.status === "active" && p.tasks_total > 0 ? (
               <ProgressBar
                 showValue={false}

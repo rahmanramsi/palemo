@@ -12,7 +12,7 @@ import { TaskStatusMark } from "@/shared/display/task-status";
 import { PicCell } from "@/shared/display/pic-avatars";
 
 const taskRowGrid =
-  "grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto_10rem_8rem] sm:items-center sm:gap-4";
+  "grid gap-1 py-2 @2xl/reader:grid-cols-[minmax(0,1fr)_auto_10rem_7rem] @2xl/reader:items-center @2xl/reader:gap-4";
 
 function TaskRowSkeleton() {
   return (
@@ -25,7 +25,7 @@ function TaskRowSkeleton() {
         <SkeletonText width="6rem" />
       </span>
       <span className="text-sm">
-        <SkeletonText width="7rem" className="sm:ml-auto" />
+        <SkeletonText width="7rem" className="@2xl/reader:ml-auto" />
       </span>
     </li>
   );
@@ -37,18 +37,18 @@ function TaskRow({ task }: { task: Task }) {
       <Link
         to="/tasks/$taskId"
         params={{ taskId: task.id }}
-        className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+        className="text-sm font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
       >
         {task.title}
       </Link>
-      <span className="flex flex-wrap items-center gap-1.5 max-sm:empty:hidden">
+      <span className="flex flex-wrap items-center gap-1.5 empty:hidden @2xl/reader:empty:flex">
         <TaskStatusMark status={task.status} showTodo />
       </span>
       <PicCell people={task.assignees} className="text-sm text-muted-foreground" />
       <DueDate
         dueDate={task.due_date}
         closed={task.status === "done" || task.status === "rejected"}
-        className="text-sm text-muted-foreground sm:justify-end"
+        className="text-sm text-muted-foreground @2xl/reader:justify-end"
       />
     </li>
   );

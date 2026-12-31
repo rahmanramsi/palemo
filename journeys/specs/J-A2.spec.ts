@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { addUser, memberRow, newUserIdentity, openMembers, openUsers, searchUser, signOut } from "../lib/admin-users";
+import { addUser, auditDialog, auditRows, memberRow, newUserIdentity, openMembers, openUsers, searchUser, signOut } from "../lib/admin-users";
 import { openDivision, openMyDivision } from "../lib/division";
 import { expectTasksPage } from "../lib/tasks";
 import { navDrawer, shellRoot } from "../lib/shell";
@@ -8,8 +8,6 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
   const division = "Operations";
   const user = newUserIdentity(j, "A2");
   const main = page.getByRole("main");
-  const auditDialog = page.getByRole("dialog", { name: "Peristiwa audit", exact: true });
-  const events = () => page.getByRole("table", { name: /^Peristiwa audit/ }).or(page.getByRole("list", { name: /^Peristiwa audit/ })).first();
   const promoteRow = () => memberRow(page, user.name);
 
   await j.login("admin");
@@ -52,7 +50,7 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
     await expect(nav.getByRole("link", { name: /^My division$/ })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: /^Review queue\b/ })).toBeVisible();
     for (const item of ["Performance", "Workload"]) {
-      expect.soft(await nav.getByRole("link", { name: new RegExp(`^${item}\\b`) }).count(), `${item} ada di rail Supervisor (ADR 0050)`).toBeGreaterThan(0);
+      expect.soft(await nav.getByRole("link", { name: new RegExp(`^${item}\\b`) }).count(), `${item} ada di bilah samping Supervisor (ADR 0081)`).toBeGreaterThan(0);
     }
     await root.getByRole("button", { name: /account menu for / }).click();
     const menu = page.getByRole("menu", { name: /account menu for / });
@@ -73,26 +71,24 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
 
   await j.login("admin");
 
-  await j.step(7, "Pengguna › menu baris › Aktivitas: Log audit user itu mencatat perubahan peran staff → supervisor oleh Dev Admin", async () => {
+  await j.step(7, "Pengguna › menu baris › Buka aktivitas: Log audit user itu mencatat perubahan peran staff → supervisor oleh Dev Admin", async () => {
     await openUsers(j);
     const row = await searchUser(page, user.email);
     await row.getByRole("button", { name: `Aksi untuk ${user.name}` }).click();
-    await page.getByRole("menuitem", { name: "Aktivitas" }).click();
+    await page.getByRole("menuitem", { name: "Buka aktivitas" }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Log audit" })).toBeVisible();
-    await expect(main.getByRole("button", { name: `Hapus filter Pengguna: ${user.name}` })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Hapus filter pengguna" })).toBeVisible();
     await j.settle();
-    const roleChange = events().getByRole("button", { name: "Peran anggota divisi diubah", exact: true });
+    const roleChange = auditRows(page).getByRole("link", { name: "Peran anggota divisi diubah", exact: true });
     await expect(roleChange.first()).toBeVisible();
     await roleChange.first().click();
-    await expect(auditDialog.getByRole("definition").filter({ hasText: "Dev Admin" }).first()).toBeVisible();
-    const changes = auditDialog.getByRole("region", { name: "Perubahan" });
+    await expect(auditDialog(page).getByRole("definition").filter({ hasText: "Dev Admin" }).first()).toBeVisible();
+    const changes = auditDialog(page).getByRole("region", { name: "Perubahan" });
     await expect(changes.getByRole("definition").filter({ hasText: /Sebelum\s*staff\s*Sesudah\s*supervisor/i }).first()).toBeVisible();
     await expect(changes).toContainText(user.name);
-    const entity = auditDialog.getByRole("link", { name: new RegExp(division) });
-    const moreFacts = auditDialog.getByRole("button", { name: "Tampilkan detail" });
-    if (!(await entity.isVisible()) && (await moreFacts.isVisible())) await moreFacts.click();
+    const entity = auditDialog(page).getByRole("link", { name: new RegExp(division) });
     await expect(entity).toBeVisible();
-    await auditDialog.getByRole("button", { name: "Tutup" }).last().click();
-    await expect(auditDialog).toBeHidden();
+    await auditDialog(page).getByRole("button", { name: "Tutup" }).last().click();
+    await expect(auditDialog(page)).toBeHidden();
   });
 });

@@ -6,13 +6,8 @@ import { BotIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { AuditEvent } from "@/api/generated/model/auditEvent";
-import {
-  actionLabel,
-  entityNameOf,
-  entityTypeLabel,
-  normalizeEntityType,
-} from "@/features/audit/labels";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { entityNameOf, entityTypeLabel, normalizeEntityType } from "@/features/audit/labels";
+import { PersonTime } from "@/shared/display/person-time";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -28,8 +23,7 @@ export function AuditTime({
   exact?: boolean;
 }) {
   const format = useFormat();
-  if (!exact)
-    return <RelativeTime timestamp={event.created_at} {...(className ? { className } : {})} />;
+  if (!exact) return <PersonTime at={event.created_at} {...(className ? { className } : {})} />;
   return (
     <time dateTime={event.created_at} className={cn("font-numeric tabular-nums", className)}>
       {format.dateTime(event.created_at, { seconds: true, zoneName: true })}
@@ -54,25 +48,6 @@ export function AuditActor({ event }: { event: AuditEvent }) {
       </span>
     );
   return <span className="text-muted-foreground">{t`Unknown user`}</span>;
-}
-
-export function AuditAction({
-  event,
-  showCode = false,
-}: {
-  event: AuditEvent;
-  showCode?: boolean;
-}) {
-  const { i18n } = useLinguiRuntime();
-  const label = actionLabel(i18n, event.action);
-  if (label === event.action) return <code className="text-sm break-all">{event.action}</code>;
-  if (!showCode) return <span className="font-medium">{label}</span>;
-  return (
-    <span className="grid">
-      <span className="font-medium">{label}</span>
-      <code className="text-xs break-all text-muted-foreground">{event.action}</code>
-    </span>
-  );
 }
 
 export function EntityLink({

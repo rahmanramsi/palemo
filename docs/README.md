@@ -31,7 +31,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 | [Klien API dan build web](reference/web-client-and-build.md) | Klien API, CSP, bundle, cache query, dan toolchain web. |
 | [Pola bersama web](reference/web-shared-patterns.md) | Layar daftar, form, overlay, dan state async. |
 | [Komponen bersama web](reference/web-shared-components.md) | Katalog `src/shared`, picker, input, dan tampilan. |
-| [Halaman detail web](reference/web-detail-pages.md) | Bingkai `DetailPage` untuk semua halaman detail. |
+| [Halaman detail web](reference/web-detail-pages.md) | Bingkai halaman detail, header, kolom, dan state. |
 | [Konfigurasi dan rekaman journey](reference/journeys-config-and-recording.md) | Variabel, proyek Playwright, data uji, tempo, dan overlay rekaman. |
 | [Catatan OpenAPI](../apps/api/docs/openapi-notes.md) | Catatan tentang kontrak `apps/api/openapi.yaml`. |
 

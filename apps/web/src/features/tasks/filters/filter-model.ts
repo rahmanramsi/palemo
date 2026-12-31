@@ -54,10 +54,3 @@ export function taskFilterParams(filters: TaskFilters): FilterParams {
 export function hasTaskFilters(filters: TaskFilters): boolean {
   return Boolean(filters.q || filters.due || filters.pic || filters.label || filters.project);
 }
-
-export function activeFilterCount(
-  filters: TaskFilters,
-  keys: readonly (keyof TaskFilters)[],
-): number {
-  return keys.filter((key) => Boolean(filters[key])).length;
-}

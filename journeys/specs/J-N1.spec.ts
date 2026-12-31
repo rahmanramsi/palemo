@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { closeShellDrawer, createObjective, escapeRe } from "../lib/division";
+import { closeShellDrawer, createObjective, escapeRe, expectObjectiveOpen } from "../lib/division";
 import { expect, test, type Journey } from "../lib/journey";
 import { expectActiveNav, shellRoot } from "../lib/shell";
 import { decisionSection } from "../lib/supervisor-reviews";
@@ -32,7 +32,7 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeri
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
     await page.getByRole("textbox", { name: "Target" }).fill("100");
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await expectObjectiveOpen(page, objective);
     const kpis = page.getByRole("region", { name: "KPIs" });
     await kpis.getByRole("link", { name: kpi, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
@@ -50,7 +50,7 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeri
     await expect(decisionSection(page)).toBeVisible();
   });
 
-  await j.step(3, "Kembali ke KPI lewat menu akun di rail › Recently opened: Detail KPI yang sama, nav My division aktif", async () => {
+  await j.step(3, "Kembali ke KPI lewat menu akun › Recently opened: Detail KPI yang sama, nav My division aktif", async () => {
     const recent = await recentlyOpened(j);
     expect(await recent.getByRole("menuitem").count()).toBeLessThanOrEqual(6);
     await recent.getByRole("menuitem", { name: kpi, exact: true }).click();

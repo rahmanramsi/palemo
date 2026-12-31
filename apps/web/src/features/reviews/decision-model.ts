@@ -62,6 +62,16 @@ export function isSubmissionShownAbove(
   );
 }
 
+export function closingDecision(
+  task: Pick<TaskDetail, "status" | "completed_at" | "reviews">,
+): Review | null {
+  const latest = task.reviews[0];
+  if (!latest?.decided_at) return null;
+  if (task.status === "rejected") return latest.status === "rejected" ? latest : null;
+  if (task.status !== "done" || latest.status !== "approved" || !task.completed_at) return null;
+  return Date.parse(latest.decided_at) === Date.parse(task.completed_at) ? latest : null;
+}
+
 export type NotDecidingReason = "own_work" | "not_reviewer";
 
 export function notDecidingReason(

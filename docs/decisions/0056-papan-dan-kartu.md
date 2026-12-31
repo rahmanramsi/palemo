@@ -1,8 +1,12 @@
 # 0056. Papan dan kartu
 
-Status: Diterima, diganti sebagian oleh [0069](0069-halaman-awal-tanpa-dashboard.md)
+Status: Diterima, diganti sebagian oleh [0069](0069-halaman-awal-tanpa-dashboard.md) dan
+[0081](0081-bilah-samping-daftar-dan-pembaca.md)
 
-Bagian yang diganti: tombol **KPI** di bar papan, dan susunan bar di ponsel.
+Bagian yang diganti 0069: tombol **KPI** di bar papan.
+
+Bagian yang diganti 0081: isi bar, kartu tanpa tombol ⋯, dan pindah hanya dengan seret. Menu kartu kini bisa
+memindahkan kartu tanpa seret.
 
 Keputusan ini mengganti sebagian [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md)
 (letak "+ Add card" di bawah kolom), [0039](0039-filter-urutan-task-di-daftar-dan-papan.md) (tombol

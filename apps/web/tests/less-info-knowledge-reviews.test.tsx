@@ -22,6 +22,7 @@ import { meQueryOptions, SessionProvider } from "../src/app/session";
 import { KnowledgeListPage } from "../src/features/knowledge/components/knowledge-list-page";
 import { ReviewsPage } from "../src/features/reviews/components/reviews-page";
 import * as relativeTime from "../src/shared/display/relative-time";
+import { ShellOutlet } from "./components/shell-outlet";
 
 const relativeTimePath = "../src/shared/display/relative-time";
 const originalRelativeTime = { ...relativeTime };
@@ -57,7 +58,7 @@ async function renderPage(
   } as never);
   seed(client);
   const root = createRootRoute();
-  const app = createRoute({ getParentRoute: () => root, id: "_app" });
+  const app = createRoute({ getParentRoute: () => root, id: "_app", component: ShellOutlet });
   const page = createRoute({
     getParentRoute: () => app,
     path,
@@ -114,54 +115,45 @@ function knowledge({
   rows?: unknown[];
   recent?: unknown[];
 }) {
-  const url = source ? `/knowledge?limit=25&source=${source}` : "/knowledge?limit=25";
+  const url = source ? `/knowledge?source=${source}` : "/knowledge";
   return renderPage("/knowledge/", KnowledgeListPage, url, (client) => {
-    client.setQueryData(
-      source
-        ? getListSharedKnowledgeQueryKey({ limit: 25 })
-        : getListKnowledgeQueryKey({ division_id: division, limit: 25 }),
-      page(rows),
-    );
+    const key = source
+      ? getListSharedKnowledgeQueryKey({ limit: 50 })
+      : getListKnowledgeQueryKey({ division_id: division, limit: 50 });
+    client.setQueryData([...key, "infinite"], { pages: [page(rows)], pageParams: [undefined] });
     if (recent) client.setQueryData(getListRecentKnowledgeQueryKey(), page(recent));
   });
 }
 
-const recentSection = (html: string) =>
-  /<section[^>]*data-slot="knowledge-recent".*?<\/section>/s.exec(html)?.[0];
+const groupsOf = (html: string) =>
+  [...html.matchAll(/<section[^>]*group\/list-group.*?<\/section>/gs)].map(([group]) => group);
 
-describe("knowledge list division", () => {
-  test("is not repeated in the table or cards for this division", async () => {
+describe("knowledge row source", () => {
+  test("names the author for documents of this division", async () => {
     const html = await knowledge({ rows: [item("a")], recent: [] });
     expect(html).toContain("Doc a");
-    expect(html).toContain("Budi");
-    expect(html).toMatch(/<th[^>]*>.*?Created by/s);
+    expect(html).toContain("<bdi>Budi</bdi>");
     expect(html).not.toContain("Operations");
-    expect(html).not.toMatch(/<th[^>]*>(<[^>]+>)*Division</);
   });
 
-  test("shows in the table and cards for documents shared with me", async () => {
+  test("names the division for documents of another division", async () => {
     const html = await knowledge({
       source: "shared",
-      rows: [item("a", { shares_count: 1 })],
+      rows: [item("a", { division_id: "22222222-2222-4222-8222-222222222222" })],
       recent: [],
     });
-    expect(html).toMatch(/<th[^>]*>(<[^>]+>)*Division</);
-    expect(html.match(/Operations/g)).toHaveLength(2);
-    expect(html).toContain("Operations · ");
+    expect(html).toContain("<bdi>Operations</bdi>");
   });
 });
 
-describe("knowledge list sharing", () => {
-  test("division only is screen reader text and wider sharing is visible", async () => {
+describe("knowledge row counts", () => {
+  test("appear only above zero", async () => {
     const html = await knowledge({
-      rows: [item("a"), item("b", { shares_count: 2 })],
+      rows: [item("a"), item("b", { shares_count: 2, open_comment_count: 3 })],
       recent: [],
     });
-    expect(html.match(/<span class="sr-only">Division only<\/span>/g)).toHaveLength(2);
-    expect(html.match(/Division only/g)).toHaveLength(2);
-    expect(html.match(/<span class="whitespace-nowrap">Division \+ 2 more<\/span>/g)).toHaveLength(
-      2,
-    );
+    expect(html.match(/Division \+ \d+ more/g)).toEqual(["Division + 2 more"]);
+    expect(html.match(/\d+ comments/g)).toEqual(["3 comments"]);
   });
 });
 
@@ -169,22 +161,31 @@ describe("recently opened", () => {
   test("is absent when nothing was opened", async () => {
     const html = await knowledge({ rows: [item("a")], recent: [] });
     expect(html).toContain("Doc a");
-    expect(recentSection(html)).toBeUndefined();
+    expect(html).not.toContain("Recently opened");
+    expect(html).not.toContain("Other documents");
   });
 
-  test("keeps its space while loading", async () => {
-    expect(recentSection(await knowledge({}))).toContain('data-slot="skeleton"');
+  test("keeps the list waiting while it loads", async () => {
+    const html = await knowledge({ rows: [item("a")] });
+    expect(html).toContain('data-slot="skeleton"');
+    expect(html).not.toContain("Doc a");
   });
 
-  test("shows the title and Draft without the updated date", async () => {
-    const published = recentSection(await knowledge({ recent: [item("a")] }));
-    expect(published).toContain("Doc a");
-    expect(published).not.toContain("Draft");
-    expect(published).not.toContain("<time");
-    expect(published).not.toContain("2020");
-    const draft = recentSection(await knowledge({ recent: [item("b", { status: "draft" })] }));
-    expect(draft).toContain("Draft");
-    expect(draft).not.toContain("2020");
+  test("comes first and is not repeated under other documents", async () => {
+    const groups = groupsOf(
+      await knowledge({ rows: [item("a"), item("b")], recent: [item("b", { status: "draft" })] }),
+    );
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toContain("Doc b");
+    expect(groups[0]).not.toContain("Doc a");
+    expect(groups[1]).toContain("Doc a");
+    expect(groups[1]).not.toContain("Doc b");
+  });
+
+  test("is left out while a filter is active", async () => {
+    const html = await knowledge({ source: "shared", rows: [item("a")], recent: [item("b")] });
+    expect(html).toContain("Doc a");
+    expect(html).not.toContain("Doc b");
   });
 });
 
@@ -200,26 +201,34 @@ describe("review queue waiting time", () => {
     decided_at: null,
     task: { id: `t-${id}`, title: `Task ${id}`, context: { type: "standalone" }, assignees: [] },
   });
-  const queue = (hours: number) =>
+  const queue = (hours: number, over: Record<string, unknown> = {}) =>
     renderPage("/reviews/", ReviewsPage, "/reviews", (client) => {
       client.setQueryData(
         getListMyReviewsQueryKey({ division_id: division, status: "pending" }),
-        page([review("a", hours)]),
+        page([{ ...review("a", hours), ...over }]),
       );
     });
 
   test("a long wait is bold with screen reader text and no hourglass or help", async () => {
     const html = await queue(73);
     expect(html).toContain("Task a");
-    expect(html.match(/font-medium text-foreground">(Waiting )?3 days/g)).toHaveLength(2);
+    expect(html.match(/font-medium text-foreground">3 days</g)).toHaveLength(2);
     expect(html).toContain('<span class="sr-only">(2 days or longer)</span>');
     expect(html).not.toContain("lucide-hourglass");
     expect(html).not.toContain("About Waiting");
   });
 
-  test("a short wait shows plain time", async () => {
-    const html = await queue(5);
-    expect(html.match(/tabular-nums">(Waiting )?5 hours/g)).toHaveLength(2);
+  test("a submission of today shows its time and no duration", async () => {
+    const html = await queue(0);
+    expect(html.match(/<time[^>]*>\d{1,2}:\d{2}\s?[AP]M</g)).toHaveLength(2);
+    expect(html).not.toMatch(/Waiting \d/);
     expect(html).not.toContain("(2 days or longer)");
+  });
+
+  test("an unread submission has a labelled dot", async () => {
+    expect(await queue(0)).not.toContain("unread-dot");
+    expect(await queue(0, { unread: true })).toMatch(
+      /unread-dot"[^>]*><span class="sr-only">Unread</,
+    );
   });
 });

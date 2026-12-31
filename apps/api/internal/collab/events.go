@@ -105,6 +105,37 @@ func EmitStatusChanged(ctx context.Context, tx pgx.Tx, e Enqueuer, tenantID, tas
 	return Emit(ctx, tx, e, Event{TenantID: tenantID, Kind: EventStatusChanged, TaskID: taskID, ActorID: actorID, Status: to})
 }
 
+func EmitReviewDecided(ctx context.Context, tx pgx.Tx, e Enqueuer, ev Event, from, to string) error {
+	if from != to {
+		status := ev
+		status.Kind, status.UserIDs, status.Status = EventStatusChanged, nil, to
+		if err := Emit(ctx, tx, e, status); err != nil {
+			return err
+		}
+	}
+	ev.Kind = EventReviewDecided
+	return Emit(ctx, tx, e, ev)
+}
+
+func WithdrawReviewDecided(ctx context.Context, tx pgx.Tx, tenantID, taskID, reviewID uuid.UUID) (int64, error) {
+	return q.New(tx).DeleteReviewDecisionNotifications(ctx, q.DeleteReviewDecisionNotificationsParams{TenantID: tenantID,
+		TaskID: taskID, ReviewID: reviewID})
+}
+
+func decisionStillStands(ctx context.Context, qq *q.Queries, ev Event) (bool, error) {
+	if ev.Decision == "" {
+		return true, nil
+	}
+	if err := qq.HoldTaskForDecisionNotice(ctx, q.HoldTaskForDecisionNoticeParams{TenantID: ev.TenantID, ID: ev.TaskID}); err != nil {
+		return false, err
+	}
+	status, err := qq.ReviewStatusForNotice(ctx, q.ReviewStatusForNoticeParams{TenantID: ev.TenantID, ID: ev.SourceID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return status == ev.Decision, err
+}
+
 func fanOutKpi(ctx context.Context, qq *q.Queries, ev Event) error {
 	pics, err := qq.CollabKpiPicIDs(ctx, q.CollabKpiPicIDsParams{TenantID: ev.TenantID, KpiID: ev.KpiID})
 	if err != nil {
@@ -126,6 +157,10 @@ func FanOut(ctx context.Context, tx pgx.Tx, ev Event) error {
 	qq := q.New(tx)
 	if ev.Kind == EventKpiFeedback {
 		return fanOutKpi(ctx, qq, ev)
+	}
+	stands, err := decisionStillStands(ctx, qq, ev)
+	if err != nil || !stands {
+		return err
 	}
 	t, err := loadTask(ctx, qq, ev.TenantID, ev.TaskID)
 	if err != nil {

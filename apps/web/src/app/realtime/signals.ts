@@ -24,7 +24,12 @@ const ME = `${API}/me`;
 const NOTIFICATIONS = `${API}/me/notifications`;
 const SNOOZES = `${API}/me/snoozes`;
 const LIVE_PREFIXES = [`${API}/tasks`, NOTIFICATIONS, SNOOZES, `${API}/me/reviews`];
-const TASK_LISTS = new Set([`${API}/tasks`, `${API}/me/reviews`, `${API}/me/pins`]);
+const TASKS = `${API}/tasks`;
+const REVIEWS = `${API}/me/reviews`;
+const PROJECTS = `${API}/projects`;
+const PEOPLE = `${API}/people`;
+const PINS = `${API}/me/pins`;
+const TASK_LISTS = new Set([TASKS, REVIEWS]);
 
 function idOf(data: string): string | null {
   try {
@@ -123,8 +128,55 @@ function pathOf(queryKey: readonly unknown[]): string | null {
   return typeof head === "string" ? head : null;
 }
 
-export function mayChangeScores(batch: Batch): boolean {
+function paramsOf(queryKey: readonly unknown[]): Record<string, unknown> {
+  const params = queryKey[1];
+  return typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
+}
+
+function showsUnreadMark(queryKey: readonly unknown[]): boolean {
+  return pathOf(queryKey) === REVIEWS;
+}
+
+export function showsProjectCounts(queryKey: readonly unknown[]): boolean {
+  const path = pathOf(queryKey);
+  if (path === PROJECTS) return paramsOf(queryKey)["fields"] === "compact";
+  return (
+    path !== null && path.startsWith(`${PROJECTS}/`) && UUID.test(path.slice(PROJECTS.length + 1))
+  );
+}
+
+export function showsPins(queryKey: readonly unknown[]): boolean {
+  return pathOf(queryKey) === PINS;
+}
+
+export function pinsAnyOf(data: unknown, tasks: ReadonlySet<string>): boolean {
+  const items = (data as { items?: unknown } | undefined)?.items;
+  return (
+    Array.isArray(items) &&
+    items.some((pin: { item_id?: unknown }) => tasks.has(String(pin.item_id).toLowerCase()))
+  );
+}
+
+export function showsOpenTaskCounts(queryKey: readonly unknown[]): boolean {
+  const { division_id, purpose } = paramsOf(queryKey);
+  return pathOf(queryKey) === PEOPLE && division_id !== undefined && purpose === undefined;
+}
+
+export function mayChangeTaskTotals(batch: Batch): boolean {
   return batch.live || batch.tasks.size > 0;
+}
+
+const FIRST_FLUSH_MS = 250;
+const FLUSH_GAP_MS = 3_000;
+const SEARCH_FLUSH_GAP_MS = 8_000;
+
+export function searchesTasks(queryKey: readonly unknown[]): boolean {
+  return pathOf(queryKey) === TASKS && Boolean(paramsOf(queryKey)["q"]);
+}
+
+export function flushDelay(sinceLastFlush: number, searching: boolean): number {
+  const gap = searching ? SEARCH_FLUSH_GAP_MS : FLUSH_GAP_MS;
+  return Math.max(FIRST_FLUSH_MS, gap - sinceLastFlush);
 }
 
 export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => boolean {
@@ -138,6 +190,8 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
     exact.add(`${API}/tasks/${id}`);
     exact.add(`${API}/tasks/${id}/activity`);
     exact.add(`${API}/tasks/${id}/feed`);
+    exact.add(`${API}/tasks/${id}/follow`);
+    prefixes.push(`${API}/tasks/${id}/followers`);
   }
   for (const id of batch.comments) {
     prefixes.push(`${API}/tasks/${id}/comments`);
@@ -151,8 +205,10 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
     exact.add(`${API}/projects/${id}`);
     exact.add(`${API}/projects/${id}/board-columns`);
   }
+  const messagesMayChange = batch.inbox || batch.comments.size > 0;
   return (queryKey) => {
     if (batch.all) return true;
+    if (messagesMayChange && showsUnreadMark(queryKey)) return true;
     const path = pathOf(queryKey);
     if (path === null) return false;
     if (exact.has(path)) return true;

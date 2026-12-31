@@ -10,6 +10,7 @@ import {
   RECENT_PAGES_STORED,
   recentPageIdentity,
   recentPageOf,
+  recentPageOfVisit,
   recordOfRecentPage,
   shownRecentPages,
   withRecentPage,
@@ -35,6 +36,27 @@ function visit(route: string, params: object = {}, at = 1, search?: unknown): Re
 const projectPage = (n: number, at = n) =>
   visit("/_app/projects/$projectId", { projectId: id(n) }, at);
 
+describe("a KPI opened in My KPIs", () => {
+  const routeId = "/_app/my-kpis";
+
+  test("is remembered as that KPI when the person chose it", () => {
+    expect(recentPageOfVisit({ routeId, search: { kpi: id(1) } }, 5)).toEqual({
+      route: "/_app/kpis/$kpiId",
+      params: { kpiId: id(1) },
+      at: 5,
+    });
+  });
+
+  test("is not remembered when the page selected it or the id is not valid", () => {
+    const page = recentPageOf(routeId, {}, undefined, 5);
+    expect(recentPageOfVisit({ routeId, search: { kpi: id(1) }, autoSelected: true }, 5)).toEqual(
+      page,
+    );
+    expect(recentPageOfVisit({ routeId, search: { kpi: "x" } }, 5)).toEqual(page);
+    expect(recentPageOfVisit({ routeId, search: {} }, 5)).toEqual(page);
+  });
+});
+
 describe("what is stored", () => {
   test("route, ids and time only", () => {
     const page = recentPageOf(
@@ -53,6 +75,7 @@ describe("what is stored", () => {
   test("division is kept only where it names the page", () => {
     expect(recentPageOf("/_app/overview/", {}, division, 1)?.division).toBe(division);
     expect(recentPageOf("/_app/overview/", {}, "free text", 1)?.division).toBeUndefined();
+    expect(recentPageOf("/_app/overview/overdue-tasks", {}, division, 1)?.division).toBe(division);
     expect(recentPageOf("/_app/audit", {}, division, 1)?.division).toBeUndefined();
   });
 

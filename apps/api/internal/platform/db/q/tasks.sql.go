@@ -2028,6 +2028,69 @@ func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow
 	return i, err
 }
 
+const rearchiveSubtasksOfParent = `-- name: RearchiveSubtasksOfParent :many
+WITH old AS (
+    SELECT s.id
+    FROM tasks s
+    JOIN audit_events a ON a.tenant_id = s.tenant_id AND a.entity_type = 'task' AND a.entity_id = s.id
+    WHERE s.tenant_id = $3 AND s.parent_task_id = $4 AND s.deleted_at IS NULL AND s.archived_at IS NULL
+      AND a.action = 'task.unarchive' AND a.actor_id = $5::uuid AND a.created_at = $6
+      AND a.after ->> 'with_parent' = 'true'
+      AND a.after ->> 'version' = s.version::text
+    ORDER BY s.id
+    FOR UPDATE OF s
+)
+UPDATE tasks t
+SET archived_at = $1::timestamptz,
+    archived_by = $2::uuid,
+    archived_with_parent = true,
+    version = t.version + 1
+FROM old
+WHERE t.tenant_id = $3 AND t.id = old.id AND t.archived_at IS NULL
+RETURNING t.id, t.version
+`
+
+type RearchiveSubtasksOfParentParams struct {
+	ArchivedAt   pgtype.Timestamptz
+	ArchivedBy   uuid.UUID
+	TenantID     uuid.UUID
+	ParentID     *uuid.UUID
+	ActorID      uuid.UUID
+	UnarchivedAt pgtype.Timestamptz
+}
+
+type RearchiveSubtasksOfParentRow struct {
+	ID      uuid.UUID
+	Version int32
+}
+
+func (q *Queries) RearchiveSubtasksOfParent(ctx context.Context, arg RearchiveSubtasksOfParentParams) ([]RearchiveSubtasksOfParentRow, error) {
+	rows, err := q.db.Query(ctx, rearchiveSubtasksOfParent,
+		arg.ArchivedAt,
+		arg.ArchivedBy,
+		arg.TenantID,
+		arg.ParentID,
+		arg.ActorID,
+		arg.UnarchivedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RearchiveSubtasksOfParentRow{}
+	for rows.Next() {
+		var i RearchiveSubtasksOfParentRow
+		if err := rows.Scan(&i.ID, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseSubtasks = `-- name: ReleaseSubtasks :many
 WITH old AS (
     SELECT s.id, s.archived_with_parent, s.version

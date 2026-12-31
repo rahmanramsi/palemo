@@ -67,7 +67,7 @@ Pelanggaran aturan dicatat dengan salah satu tingkat berikut:
 
 | Tingkat | Contoh |
 |---|---|
-| Tinggi | Menyesatkan atau menghalangi tugas; pengaturan dicampur ke halaman daftar atau tabel; penjelasan sistem sebagai paragraf permanen di layar utama; aksi yang terlihat tetapi ditolak backend tanpa alasan; isian hilang saat konflik `412`; keberadaan record tanpa akses terungkap; daftar anak atau aktivitas tanpa batas; halaman detail yang tidak memakai `DetailPage`. |
+| Tinggi | Menyesatkan atau menghalangi tugas; pengaturan dicampur ke halaman daftar atau tabel; penjelasan sistem sebagai paragraf permanen di layar utama; aksi yang terlihat tetapi ditolak backend tanpa alasan; isian hilang saat konflik `412`; keberadaan record tanpa akses terungkap; daftar anak atau aktivitas tanpa batas; halaman detail tanpa kerangka bersama. |
 | Sedang | Pelanggaran yang jelas dan memperlambat tugas: kalimat naratif menggantikan label, presisi yang tidak dibutuhkan, istilah tidak konsisten, nada asisten, penempatan atau nesting yang salah, aksi utama tersembunyi di menu, status di tab sekunder, tab untuk record sederhana, filter atau posisi gulir hilang saat kembali, layout shift saat memuat, radius atau tinggi field yang berbeda. |
 | Rendah | Hal kecil yang tidak memperlambat tugas, mis. titik di akhir label, urutan fakta kunci, atau judul dokumen tanpa nama modul. |
 
@@ -98,16 +98,16 @@ Prinsip berikut berlaku untuk setiap layar:
 | Dokumen | Isi |
 |---|---|
 | [Fondasi](foundations.md) | Aksesibilitas, warna dan token, grid, [spacing](foundations.md#spacing), panjang teks, font, dan layout shift. |
-| [Navigasi dan arsitektur informasi](navigation.md) | Halaman awal per role, shell, terakhir dibuka, kedalaman navigasi, dan satu tujuan per halaman. |
+| [Navigasi dan arsitektur informasi](navigation.md) | Halaman awal per role, bilah samping, pencarian, daftar dan bidang baca, aksi tanpa efek samping, kedalaman navigasi, dan satu tujuan per halaman. |
 | [Halaman daftar, pengaturan, dan tab](navigation-pages-and-settings.md) | Halaman daftar, pengaturan pribadi dan organisasi, tab, konsistensi, ponsel, dan layar baru. |
 | [Pola interaksi](interaction-and-motion.md) | Target sentuh, perilaku native di ponsel, umpan balik, konfirmasi, tooltip, serta gerak dan animasi. |
-| [Pola layar](screen-patterns.md) | Tugas, detail task, timer (disembunyikan), papan task, review, objective dan KPI, dashboard, dan knowledge. |
+| [Pola layar](screen-patterns.md) | Tugas, detail task, notifikasi, timer (disembunyikan), papan task, review, objective dan KPI, dashboard, dan knowledge. |
 | [Form dan field](forms.md) | Isi dan penempatan form, modal dan drawer, validasi, error API, dan pola simpan. |
 | [Komponen field dan picker](fields-and-pickers.md) | Field seragam, radius, picker, combobox, tanggal, dan penjaga ESLint. |
 | [Tabel data](data-tables.md) | `DataTable`, state di URL, pagination cursor, aksesibilitas, dan ponsel. |
 | [Halaman detail](detail-pages.md) | Struktur, bagian dan tab, serta mengedit di detail. |
-| [Data terkait, navigasi, dan state halaman detail](detail-pages-data-and-navigation.md) | Data terkait, navigasi, ponsel, state, dan kerangka `DetailPage`. |
-| [Penulisan UI](ui-writing.md) | Label, penjelasan sistem, presisi, nada, serta bahasa, tanggal, dan angka. |
+| [Data terkait, navigasi, dan state halaman detail](detail-pages-data-and-navigation.md) | Data terkait, navigasi, ponsel, state, dan kerangka bersama. |
+| [Penulisan UI](ui-writing.md) | Label, label ringkas, penjelasan sistem, presisi, nada, serta bahasa, tanggal, dan angka. |
 | [Pesan, tombol, dan status](ui-messages.md) | Teks kosong, error, konfirmasi, toast, tombol, menu, judul, progres, dan tanda Terlambat. |
 | [Glosarium dan istilah](glossary.md) | Satu istilah per konsep dan glosarium `en` / `id`. |
 | [Checklist review](review-checklist.md) | Checklist umum, kejelasan layar, per layar, dan cara menghitung ulang kontras. |

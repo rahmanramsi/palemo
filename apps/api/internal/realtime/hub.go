@@ -29,6 +29,7 @@ const (
 	signalBoard        = "board"
 	signalInbox        = "inbox"
 	signalSession      = "session"
+	signalAccess       = "access"
 	resyncDataEmptyObj = "{}"
 )
 
@@ -121,6 +122,8 @@ func (c *Conn) wants(s Signal) (Event, bool) {
 	switch s.Kind {
 	case signalInbox:
 		return Event{Name: EventInboxChanged, Data: resyncDataEmptyObj}, s.UserID == c.UserID
+	case signalAccess:
+		return Event{Name: EventResync, Data: resyncDataEmptyObj}, s.UserID == c.UserID
 	case signalTask, signalComment, signalAttachment, signalBoard:
 		if !p.CanReadDivision(s.DivisionID) && !slices.Contains(s.Users, c.UserID) {
 			return Event{}, false

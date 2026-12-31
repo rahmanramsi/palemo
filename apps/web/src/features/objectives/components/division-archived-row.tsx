@@ -12,8 +12,9 @@ import { fetchLatestDivision, invalidateDivisionLists } from "@/features/org/que
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { ArchivedBadge } from "@/shared/display/archived-badge";
+import { cn } from "@/shared/lib/utils";
 
-export function ArchivedRow({ division }: { division: Division }) {
+export function ArchivedRow({ division, className }: { division: Division; className?: string }) {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const showError = useActionErrorToast();
@@ -54,7 +55,7 @@ export function ArchivedRow({ division }: { division: Division }) {
 
   if (archivedAt === null) return null;
   return (
-    <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
+    <div className={cn("flex min-h-9 flex-wrap items-center justify-between gap-3", className)}>
       <ArchivedBadge archivedAt={archivedAt} />
       {division.permissions.can_archive === true ? (
         <Button

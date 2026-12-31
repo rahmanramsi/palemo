@@ -65,9 +65,7 @@ export function TimeZoneSection() {
         zone ? (
           <SettingsSummary>
             <dt className="sr-only">{t`Organization time zone`}</dt>
-            <dd className="col-span-full font-medium [overflow-wrap:anywhere]">
-              {zoneLabel(zone)}
-            </dd>
+            <dd className="[overflow-wrap:anywhere]">{zoneLabel(zone)}</dd>
           </SettingsSummary>
         ) : (
           <SettingsSummarySkeleton />
@@ -263,9 +261,11 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
             <ComboboxContent>{list}</ComboboxContent>
           </Combobox>
         )}
-        {fieldError ? (
-          <FieldErrorMessage id={errorId} messages={[namedFieldErrorText(i18n, fieldError)]} />
-        ) : null}
+        <FieldErrorMessage
+          id={errorId}
+          messages={fieldError ? [namedFieldErrorText(i18n, fieldError)] : []}
+          reserve
+        />
       </Field>
       <FormActions>
         <Button type="button" variant="outline" onClick={onCancel}>

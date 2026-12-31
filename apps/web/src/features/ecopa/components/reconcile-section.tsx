@@ -23,7 +23,7 @@ import { EmptyState } from "@/shared/async/empty-state";
 import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import { DataTable } from "@/shared/data-table/data-table";
 import { HelpPopover, LabelValue } from "@/shared/display/help-popover";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { useFormat } from "@/shared/lib/format";
@@ -99,9 +99,9 @@ function RunCard({ run }: { run: EcopaReconcileRun }) {
   const { i18n } = useLinguiRuntime();
   const reason = useRunReason(run);
   return (
-    <div className="grid gap-2 rounded-xl border bg-card p-3 text-sm">
+    <div className="grid gap-2 px-4 py-3 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <RelativeTime timestamp={run.created_at} className="font-medium" />
+        <PersonTime at={run.created_at} className="font-medium" />
         <RunState run={run} />
       </div>
       <p className="text-muted-foreground">{i18n._(runTriggerLabels[run.trigger])}</p>
@@ -156,6 +156,19 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
 
   return (
     <EcopaFrame
+      page="sync"
+      beside={
+        <div className="flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+          <p role="status" aria-live="polite" className="text-sm">
+            {started ? <Trans>Sync started</Trans> : null}
+          </p>
+          <LabelValue
+            className="h-auto rounded-none bg-transparent px-0 text-sm"
+            label={t`Schedule`}
+            value={t`Daily`}
+          />
+        </div>
+      }
       actions={
         <>
           {available ? null : (
@@ -197,25 +210,21 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
         </>
       }
     >
-      <div className="flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
-        <LabelValue label={t`Schedule`} value={t`Daily`} />
-        <p role="status" aria-live="polite" className="text-sm">
-          {started ? <Trans>Sync started</Trans> : null}
-        </p>
-      </div>
       <FormErrorAlert error={reconcile.error ?? undefined} />
       <DataTable<EcopaReconcileRun>
         caption={t`Account sync runs, newest first`}
         errorTitle={t`Sync runs couldn’t be loaded`}
         query={runs}
         getRowKey={(run) => run.id}
+        cardsBelow="container"
+        narrow="rows"
         skeletonRows={5}
         columns={[
           {
             id: "created_at",
             header: t`Started`,
             rowHeader: true,
-            cell: (run) => <RelativeTime timestamp={run.created_at} />,
+            cell: (run) => <PersonTime at={run.created_at} />,
           },
           {
             id: "trigger",
@@ -226,7 +235,7 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
           {
             id: "finished_at",
             header: t`Finished`,
-            cell: (run) => (run.finished_at ? <RelativeTime timestamp={run.finished_at} /> : "–"),
+            cell: (run) => (run.finished_at ? <PersonTime at={run.finished_at} /> : "–"),
           },
           {
             id: "checked",

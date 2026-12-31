@@ -3,6 +3,7 @@ package reviews
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
@@ -74,9 +75,32 @@ func (s *Service) ListMine(ctx context.Context, divisionID uuid.UUID, status str
 			return err
 		}
 		out = pagination.MapPage(page, s.detailFrom)
+		if err := markUnread(ctx, qq, p, out.Items); err != nil {
+			return err
+		}
 		return attachTaskAssignees(ctx, qq, p.TenantID, out.Items)
 	})
 	return out, err
+}
+
+func markUnread(ctx context.Context, qq *q.Queries, p authz.Principal, rs []Review) error {
+	ids := []uuid.UUID{}
+	for _, r := range rs {
+		if r.Status == StatusPending {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	unread, err := qq.UnreadReviewRequestIDs(ctx, q.UnreadReviewRequestIDsParams{TenantID: p.TenantID, ViewerID: p.UserID, ReviewIds: ids})
+	if err != nil {
+		return err
+	}
+	for i := range rs {
+		rs[i].Unread = slices.Contains(unread, rs[i].ID)
+	}
+	return nil
 }
 
 func convRows[A any](in []A, f func(A) ctxRow) []ctxRow {

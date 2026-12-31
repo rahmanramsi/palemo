@@ -32,7 +32,7 @@ export function BoardDue({ dueDate, closed }: { dueDate: string | null; closed: 
       title={relative ? date : undefined}
       className={cn(
         "font-numeric text-xs tabular-nums",
-        late ? "font-medium text-destructive" : "text-muted-foreground",
+        late ? "font-medium text-status-late" : "text-muted-foreground",
       )}
       data-board-due={state}
     >

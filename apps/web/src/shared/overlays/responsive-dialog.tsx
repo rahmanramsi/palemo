@@ -94,12 +94,12 @@ export function ResponsiveDialog({
             <DialogContent
               {...focusProps}
               className={cn(
-                "flex max-h-[min(90dvh,48rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
+                "top-[8dvh] flex max-h-[min(84dvh,48rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
                 className,
               )}
             >
               <DialogHeader ref={headerRef} className="shrink-0 p-4 pe-14">
-                <DialogTitle className="font-heading text-lg font-semibold">{title}</DialogTitle>
+                <DialogTitle className="font-heading text-base font-semibold">{title}</DialogTitle>
                 {description ? <DialogDescription>{description}</DialogDescription> : null}
               </DialogHeader>
               {children}
@@ -114,13 +114,15 @@ export function ResponsiveDialog({
             <DrawerPrimitive.VirtualKeyboardProvider>
               <DrawerContent
                 {...focusProps}
-                className={cn("data-[swipe-axis=y]:[--drawer-content-max-height:90dvh]", className)}
+                className={cn("data-[swipe-axis=y]:[--drawer-content-max-height:92dvh]", className)}
               >
                 <DrawerHeader
                   ref={headerRef}
                   className="relative pe-14 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left"
                 >
-                  <DrawerTitle className="font-heading text-lg font-semibold">{title}</DrawerTitle>
+                  <DrawerTitle className="font-heading text-base font-semibold">
+                    {title}
+                  </DrawerTitle>
                   {description ? (
                     <DrawerDescription className="line-clamp-3 [@media(max-height:32rem)]:sr-only">
                       {description}

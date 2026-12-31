@@ -13,6 +13,7 @@ import {
   activeMentionQuery,
   draftToBody,
   insertMention,
+  mentionLabel,
   MAX_COMMENT_LENGTH,
   type MentionPerson,
   type MentionQuery,
@@ -35,6 +36,7 @@ export function CommentComposer({
   onCancel,
   autoFocus = false,
   inline = false,
+  locked = false,
 }: {
   taskId: string;
   label: string;
@@ -45,6 +47,7 @@ export function CommentComposer({
   onCancel?: (() => void) | undefined;
   autoFocus?: boolean;
   inline?: boolean;
+  locked?: boolean;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -64,13 +67,17 @@ export function CommentComposer({
     { query: { enabled: mention !== null, staleTime: 30_000 } },
   );
   const options = mention ? (candidates.data?.items ?? []) : [];
-  const open = mention !== null && options.length > 0;
+  const open = mention !== null && !locked && options.length > 0;
   const length = draft.text.length;
   const tooLong = length > MAX_COMMENT_LENGTH;
   const blank = draft.text.trim() === "";
 
   const syncMention = (text: string, caret: number) => {
-    const next = activeMentionQuery(text, caret);
+    const found = activeMentionQuery(text, caret);
+    const alreadyPicked = draft.picked.some((person) =>
+      `@${found?.query ?? ""}`.startsWith(`${mentionLabel(person.name)} `),
+    );
+    const next = alreadyPicked ? null : found;
     setMention(next);
     if (next?.query !== mention?.query) setActive(0);
   };
@@ -97,7 +104,7 @@ export function CommentComposer({
   }, [draft.text]);
 
   const submit = async () => {
-    if (pending || blank || tooLong) return;
+    if (pending || blank || tooLong || locked) return;
     setPending(true);
     setError(null);
     try {
@@ -111,7 +118,8 @@ export function CommentComposer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (open) {
+    const sends = event.key === "Enter" && (event.metaKey || event.ctrlKey);
+    if (open && !sends) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
@@ -133,7 +141,7 @@ export function CommentComposer({
         return;
       }
     }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    if (sends) {
       event.preventDefault();
       void submit();
     }
@@ -173,6 +181,7 @@ export function CommentComposer({
           aria-invalid={error !== null || tooLong || undefined}
           aria-describedby={error ? errorId : undefined}
           autoFocus={autoFocus}
+          readOnly={locked}
           value={draft.text}
           placeholder={t`Add a comment`}
           onChange={(event) => {
@@ -221,9 +230,9 @@ export function CommentComposer({
             type="submit"
             size="icon-sm"
             aria-label={submitLabel}
-            aria-disabled={pending || blank || tooLong || undefined}
-            variant={blank ? "secondary" : "default"}
-            className="absolute end-2 bottom-2 rounded-full pointer-coarse:end-1 pointer-coarse:bottom-0 pointer-coarse:size-11 pointer-coarse:scale-80"
+            aria-disabled={pending || blank || tooLong || locked || undefined}
+            variant={blank || locked ? "secondary" : "default"}
+            className="absolute end-2 bottom-2 rounded-full pointer-coarse:end-1 pointer-coarse:bottom-0 pointer-coarse:size-11 pointer-coarse:scale-80 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
           >
             <ArrowUpIcon aria-hidden="true" />
           </Button>
@@ -254,7 +263,7 @@ export function CommentComposer({
           <Button
             type="submit"
             size="sm"
-            aria-disabled={pending || blank || tooLong || undefined}
+            aria-disabled={pending || blank || tooLong || locked || undefined}
             variant={onCancel ? "default" : "secondary"}
           >
             {submitLabel}

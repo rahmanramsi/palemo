@@ -3,10 +3,7 @@ export {
   compactActionClass,
   useIsTaskAssignee,
 } from "@/features/reviews/components/task-review-action";
-export {
-  TaskReviewPanel,
-  TaskRevisionNotice,
-} from "@/features/reviews/components/task-review-panel";
+export { TaskRevisionNotice } from "@/features/reviews/components/task-revision-notice";
 export {
   TaskDecisionBar,
   TaskDecisionProvider,
@@ -14,3 +11,4 @@ export {
   useCanDecideTask,
 } from "@/features/reviews/components/task-decision";
 export { reviewLabels, reviewTones } from "@/features/reviews/labels";
+export { useOfferDecisionUndo } from "@/features/reviews/mutations";

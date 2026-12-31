@@ -1,7 +1,11 @@
 # 0042. Notifikasi in-app
 
 Status: Diterima, diganti sebagian oleh [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md),
-[0051](0051-blok-work-dan-kotak-masuk.md), dan [0058](0058-dua-belas-pemangkasan-fitur.md)
+[0051](0051-blok-work-dan-kotak-masuk.md), [0058](0058-dua-belas-pemangkasan-fitur.md), dan
+[0081](0081-bilah-samping-daftar-dan-pembaca.md)
+
+Bagian yang diganti 0081: letaknya. Lonceng ada di bilah samping dengan titik, dan halamannya bernama
+**Notifikasi**.
 
 Bagian yang diganti 0058: `POST /me/notifications/read-all` dihapus. **Tandai semua dibaca** memakai
 `POST /me/notifications/bulk` dengan aksi `read`.

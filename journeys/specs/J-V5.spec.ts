@@ -63,10 +63,11 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
     await expect(panel.getByText("Division supervisors (default)")).toHaveCount(0);
   });
 
-  await j.step(4, "Create task di project untuk Dev Staff", async () => {
+  await j.step(4, "Create task di project untuk Dev Staff, Requires review", async () => {
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(task);
+    await dialog.getByRole("checkbox", { name: "Requires review" }).check();
     await pickPeople(j, dialog, "PIC", ["Dev Staff"]);
     await dropPeople(dialog, ["Dev Supervisor"]);
     await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);

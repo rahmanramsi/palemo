@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createObjective, openMyDivision } from "../lib/division";
+import { createObjective, expectObjectiveOpen, goalReader, openMyDivision } from "../lib/division";
 import { expect, test } from "../lib/journey";
 
 const kpiItem = (page: Page, name: string) => {
@@ -12,8 +12,8 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
   const objective = j.uid("objective K5");
   const kpiA = `${objective} · KPI A`;
   const kpiB = `${objective} · KPI B`;
-  const bar = page.getByRole("progressbar", { name: "Achievement", exact: true });
-  const source = page.getByRole("main").getByText(/^Measured \d+ of \d+ KPIs?/);
+  const bar = goalReader(page).getByRole("progressbar", { name: "Achievement", exact: true });
+  const source = goalReader(page).getByText(/^Measured \d+ of \d+ KPIs?/);
   let before = "";
 
   await j.step(1, "Siapkan objective JRN dengan dua KPI dan realisasi (50 dan 80); \"Measured 1 of 2\" selama KPI B belum terisi", async () => {
@@ -28,7 +28,7 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
       await page.getByRole("textbox", { name: "Starting value" }).fill("0");
       await page.getByRole("textbox", { name: "Target" }).fill("100");
       await page.getByRole("main").getByRole("button", { name: "Add KPI", exact: true }).click();
-      await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+      await expectObjectiveOpen(page, objective);
       if (name === kpiB) await expect(source).toHaveText(/^Measured 1 of 2 KPIs/);
       await kpiItem(page, name).getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
       await page.getByRole("menuitem", { name: "Record actual", exact: true }).click();
@@ -55,7 +55,7 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
   });
 
   await j.step(4, "Kembali ke objective: KPI B tanpa capaian, capaian objective berubah", async () => {
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await expectObjectiveOpen(page, objective);
     await expect(kpiItem(page, kpiB)).toContainText("Not scored");
     await expect(kpiItem(page, kpiB).getByRole("progressbar")).toHaveCount(0);
     await expect(kpiItem(page, kpiA).getByRole("progressbar", { name: `Achievement of ${kpiA}` })).toHaveAttribute("aria-valuetext", /\d+%/);

@@ -75,12 +75,13 @@ export default function CanvasDocumentScreen({ item }: { item: KnowledgeDetail }
   const router = useRouter();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { template, version: versionId, view } = knowledgeDocumentRoute.useSearch();
+  const { template, version: versionId, view, mode } = knowledgeDocumentRoute.useSearch();
   const narrow = useIsMobile();
   const editable = canEdit(item);
   const viewingVersion = versionId !== undefined;
   const [editing, setEditing] = useState(
-    () => editable && item.status === "draft" && (!narrow || !hasDocument(item)),
+    () =>
+      editable && (mode === "edit" || (item.status === "draft" && (!narrow || !hasDocument(item)))),
   );
   const editingNow = editing && !viewingVersion;
   const [phoneLayout, setPhoneLayout] = useState(narrow);

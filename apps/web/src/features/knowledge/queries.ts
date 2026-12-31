@@ -1,4 +1,4 @@
-import { keepPreviousData, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, type QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
 import {
@@ -8,14 +8,16 @@ import {
   getListKnowledgeQueryKey,
   getListRecentKnowledgeQueryKey,
   getListSharedKnowledgeQueryKey,
+  listKnowledge,
+  listSharedKnowledge,
   useGetKnowledge,
-  useListKnowledge,
   useListRecentKnowledge,
-  useListSharedKnowledge,
 } from "@/api/generated/endpoints/knowledge/knowledge";
 import { useActiveDivisionId } from "@/app/active-division";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { ListKnowledgeParams } from "@/api/generated/model/listKnowledgeParams";
+import type { ListSharedKnowledgeParams } from "@/api/generated/model/listSharedKnowledgeParams";
+import { nextCursorParam } from "@/shared/data-table/load-more";
 
 export const knowledgeListRoute = getRouteApi("/_app/knowledge/");
 export const knowledgeDocumentRoute = getRouteApi("/_editor/knowledge/$id/");
@@ -26,35 +28,47 @@ export function isKnowledgeId(value: string): boolean {
   return UUID_RE.test(value);
 }
 
+const listPageSize = 50;
+
 export function useKnowledgeList() {
-  const search = knowledgeListRoute.useSearch();
+  const { q, kind, status, comments, source } = knowledgeListRoute.useSearch();
   const divisionId = useActiveDivisionId() ?? "";
-  const params: ListKnowledgeParams = {
+  const shared = source === "shared";
+  const sharedParams: ListSharedKnowledgeParams = { limit: listPageSize, ...(q ? { q } : {}) };
+  const ownParams: ListKnowledgeParams = {
+    ...sharedParams,
     division_id: divisionId,
-    limit: search.limit,
-    ...(search.cursor ? { cursor: search.cursor } : {}),
-    ...(search.q ? { q: search.q } : {}),
-    ...(search.kind ? { kind: search.kind } : {}),
-    ...(search.status ? { status: search.status } : {}),
-    ...(search.comments === "open" ? { has_open_comments: true } : {}),
+    ...(kind ? { kind } : {}),
+    ...(status ? { status } : {}),
+    ...(comments === "open" ? { has_open_comments: true } : {}),
   };
-  const shared = search.source === "shared";
-  const ownQuery = useListKnowledge(params, {
-    query: { placeholderData: keepPreviousData, enabled: !shared && Boolean(divisionId) },
-  });
-  const sharedQuery = useListSharedKnowledge(
-    {
-      limit: search.limit,
-      ...(search.cursor ? { cursor: search.cursor } : {}),
-      ...(search.q ? { q: search.q } : {}),
+  const query = useInfiniteQuery({
+    enabled: shared || Boolean(divisionId),
+    queryKey: [
+      ...(shared
+        ? getListSharedKnowledgeQueryKey(sharedParams)
+        : getListKnowledgeQueryKey(ownParams)),
+      "infinite",
+    ],
+    queryFn: ({ pageParam, signal }) => {
+      const cursor = pageParam ? { cursor: pageParam } : {};
+      return shared
+        ? listSharedKnowledge({ ...sharedParams, ...cursor }, { signal })
+        : listKnowledge({ ...ownParams, ...cursor }, { signal });
     },
-    { query: { placeholderData: keepPreviousData, enabled: shared } },
-  );
-  return { search, query: shared ? sharedQuery : ownQuery, noDivision: !shared && !divisionId };
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: nextCursorParam,
+    placeholderData: keepPreviousData,
+  });
+  return { query, noDivision: !shared && !divisionId };
 }
 
 export function useKnowledgeItem(id: string) {
   return useGetKnowledge(id, { query: { enabled: isKnowledgeId(id) } });
+}
+
+export function prefetchKnowledgeItem(queryClient: QueryClient, id: string) {
+  return queryClient.prefetchQuery({ ...getGetKnowledgeQueryOptions(id), staleTime: 30_000 });
 }
 
 export function fetchLatestKnowledge(queryClient: QueryClient, id: string) {
@@ -91,5 +105,8 @@ export function useRecentKnowledge() {
 }
 
 export function invalidateRecentKnowledge(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: getListRecentKnowledgeQueryKey() });
+  return queryClient.invalidateQueries({
+    queryKey: getListRecentKnowledgeQueryKey(),
+    refetchType: "all",
+  });
 }

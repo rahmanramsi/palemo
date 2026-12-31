@@ -63,6 +63,7 @@ const blockShortcuts = Extension.create({
 
 export function RichEditor({
   ref,
+  locked,
   source,
   start,
   height,
@@ -72,6 +73,7 @@ export function RichEditor({
   onMenuOpenChange,
 }: {
   ref: Ref<EditorActions>;
+  locked: boolean;
   source: string;
   start: EditorStart;
   height: number;
@@ -223,6 +225,10 @@ export function RichEditor({
     [ready],
   );
 
+  useEffect(() => {
+    if (ready && !ready.editor.isDestroyed) ready.editor.setEditable(!locked, false);
+  }, [ready, locked]);
+
   const active = slash?.active;
   useEffect(() => {
     if (!ready || ready.editor.isDestroyed) return;
@@ -260,7 +266,7 @@ export function RichEditor({
         ) : null,
         slashElement,
       )}
-      {ready ? (
+      {ready && !locked ? (
         <>
           <FormatToolbar editor={ready.editor} container={ready.container} />
           <BlockHandle

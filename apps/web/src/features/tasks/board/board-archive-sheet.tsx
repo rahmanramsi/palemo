@@ -8,6 +8,7 @@ import { getListTasksQueryKey, listTasks } from "@/api/generated/endpoints/tasks
 import type { Task } from "@/api/generated/model/task";
 import { Button } from "@/components/ui/button";
 import { ARCHIVE_SUFFIX, archiveParams, type BoardScope } from "@/features/tasks/board/board-model";
+import { LoadMoreMark } from "@/features/tasks/board/load-more-mark";
 import type { TaskFilters } from "@/features/tasks/filters/filter-model";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
@@ -52,7 +53,10 @@ export default function BoardArchiveSheet({
 
   return (
     <SideSheet open onClose={onClose} title={t`Archived cards`}>
-      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+      <div
+        data-load-more-root=""
+        className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
+      >
         {query.isPending ? (
           <div className="grid gap-2" aria-hidden="true">
             <SkeletonBlock className="h-16 rounded-lg" />
@@ -113,21 +117,11 @@ export default function BoardArchiveSheet({
             })}
           </ul>
         )}
-        {query.hasNextPage ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="pointer-coarse:h-11"
-            disabled={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          >
-            {query.isFetchingNextPage ? (
-              <Loader2Icon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-            ) : null}
-            {t`Load more`}
-          </Button>
-        ) : null}
+        <LoadMoreMark
+          paging={query}
+          count={tasks.length}
+          skeletonClassName="h-16 w-full rounded-lg"
+        />
       </div>
     </SideSheet>
   );

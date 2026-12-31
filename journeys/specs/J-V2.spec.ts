@@ -2,18 +2,9 @@ import type { Page } from "@playwright/test";
 import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import { picSummary } from "../lib/people";
-import { decidedRows, decisionAnnouncement, decisionSection, openReviewQueue, queueRows, reviewBadge, setRowsPerPage, showDecided } from "../lib/supervisor-reviews";
+import { decidedRows, decisionAnnouncement, decisionSection, openReviewQueue, queueRows, reviewBadge, reviewEntry, setRowsPerPage, showDecided } from "../lib/supervisor-reviews";
 
-const UNIT_SECONDS: Record<string, number> = {
-  minute: 60,
-  hour: 3_600,
-  day: 86_400,
-  week: 604_800,
-  month: 2_629_800,
-  year: 31_557_600,
-};
-
-type QueueRow = { title: string; waitingSeconds: number; jrn: boolean };
+type QueueRow = { title: string; submittedAt: number; jrn: boolean };
 
 const readQueue = async (page: Page): Promise<QueueRow[]> => {
   const rows = queueRows(page);
@@ -21,9 +12,8 @@ const readQueue = async (page: Page): Promise<QueueRow[]> => {
   const out: QueueRow[] = [];
   for (const row of await rows.all()) {
     const title = ((await row.getByRole("link").first().textContent()) ?? "").trim();
-    const text = await row.innerText();
-    const m = /(\d+)\s+(minute|hour|day|week|month|year)s?\b/.exec(text);
-    out.push({ title, waitingSeconds: m ? Number(m[1]) * UNIT_SECONDS[m[2]!]! : NaN, jrn: title.startsWith("JRN") });
+    const submittedAt = Date.parse((await row.getByRole("time").first().getAttribute("datetime")) ?? "");
+    out.push({ title, submittedAt, jrn: title.startsWith("JRN") });
   }
   return out;
 };
@@ -52,9 +42,9 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
       badgeBefore = await reviewBadge(j);
       expect(badgeBefore, "badge sama dengan jumlah baris").toBe(before.length);
     }).toPass({ timeout: 20_000 });
-    expect(before.every((r) => Number.isFinite(r.waitingSeconds))).toBe(true);
+    expect(before.every((r) => Number.isFinite(r.submittedAt))).toBe(true);
     for (let i = 1; i < before.length; i++) {
-      expect(before[i]!.waitingSeconds, `baris ${i + 1} menunggu lebih lama dari baris ${i}`).toBeLessThanOrEqual(before[i - 1]!.waitingSeconds);
+      expect(before[i]!.submittedAt, `baris ${i + 1} menunggu lebih lama dari baris ${i}`).toBeGreaterThanOrEqual(before[i - 1]!.submittedAt);
     }
     const seed = before.filter((r) => !r.jrn);
     expect(seed.length).toBeGreaterThanOrEqual(2);
@@ -65,14 +55,15 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
 
   await j.step(2, "Buka baris teratas: Detail task dengan PIC, induk, pengaju, dan catatan pengajuan", async () => {
     const row = queueRows(page).first();
-    const parentKind = row.getByText(/^(KPI|Project)$/);
-    const parent = (await parentKind.count()) > 0 ? ((await parentKind.locator("xpath=following-sibling::*[1]").textContent()) ?? "").trim() : "";
+    const parentLine = row.getByRole("paragraph").filter({ hasText: /^(KPI|Project)\s*\S/ });
+    const parent = (await parentLine.count()) > 0 ? ((await parentLine.first().textContent()) ?? "").replace(/^(KPI|Project)\s*/, "").trim() : "";
     await row.getByRole("link", { name: approved, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: approved })).toBeVisible();
     await expect(picSummary(main)).toBeVisible();
     if (parent) await expect(definitionOf(main, "Part of")).toContainText(parent);
     else await expect(main.getByRole("term").filter({ hasText: /^Part of$/ })).toHaveCount(0);
-    await expect(decisionSection(page).getByText(/^Submitted by \S+/)).toBeVisible();
+    await expect(decisionSection(page).getByText(/^Submission #\d+$/)).toBeVisible();
+    await expect(decisionSection(page).getByRole("time").first()).toBeVisible();
     await expect(decisionSection(page).getByRole("textbox", { name: "Notes for the PIC" })).toBeVisible();
     const description = main.getByRole("region", { name: "Description", exact: true });
     if (await description.count()) await expect(description).toHaveText(/^\s*Description\s*\S+/);
@@ -125,7 +116,7 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     await row.getByRole("link", { name: revised }).click();
     await expect(main.getByRole("heading", { level: 1, name: revised })).toBeVisible();
     await expect(main.getByText("In progress", { exact: true }).first()).toBeVisible();
-    await expect(main.getByRole("alert").filter({ hasText: "Revision requested" })).toContainText(note);
-    await expect(main.getByRole("region", { name: "Review history" }).getByText(note)).toBeVisible();
+    await expect(main.getByRole("note").filter({ hasText: "Revision requested" })).toContainText(note);
+    await expect(reviewEntry(page, note)).toContainText("Revision requested");
   });
 });

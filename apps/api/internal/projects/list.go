@@ -35,6 +35,8 @@ type CompactProject struct {
 	DivisionID uuid.UUID
 	Name       string
 	Status     string
+	TasksDone  int32
+	TasksTotal int32
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }
@@ -249,9 +251,29 @@ func (s *Service) ListProjectsCompact(ctx context.Context, f ListFilter) (pagina
 			return CompactProject{ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, Status: r.Status,
 				CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC()}
 		})
-		return nil
+		return attachTaskCounts(ctx, qq, pl.principal.TenantID, out.Items)
 	})
 	return out, err
+}
+
+func attachTaskCounts(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []CompactProject) error {
+	if len(ps) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(ps))
+	for _, p := range ps {
+		ids = append(ids, p.ID)
+	}
+	rows, err := qq.ProjectTaskCounts(ctx, q.ProjectTaskCountsParams{TenantID: tenantID, ProjectIds: ids})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if i := slices.IndexFunc(ps, func(p CompactProject) bool { return p.ID == r.ProjectID }); i >= 0 {
+			ps[i].TasksDone, ps[i].TasksTotal = r.Done, r.Total
+		}
+	}
+	return nil
 }
 
 func projectSortValues(key string, r sortRow) []string {

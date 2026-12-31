@@ -1,6 +1,9 @@
 # 0076. Organisasi di urutan pertama
 
-Status: Diterima (2026-12-26). Sudah diterapkan di kode.
+Status: Diterima (2026-12-26), diganti sebagian oleh
+[0081](0081-bilah-samping-daftar-dan-pembaca.md). Sudah diterapkan di kode.
+
+Bagian yang diganti 0081: rail. Urutan menu tetap dan kini berlaku di bilah samping.
 
 ## Konteks
 

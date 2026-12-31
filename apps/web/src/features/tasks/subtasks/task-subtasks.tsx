@@ -13,6 +13,7 @@ import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BoardDue } from "@/features/tasks/board/board-due";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { isClosedStatus } from "@/features/tasks/labels";
 import { openedFromParent } from "@/features/tasks/opened-from";
 import { storeTask } from "@/features/tasks/queries";
@@ -81,6 +82,7 @@ function SubtaskRow({ task, parent }: { task: Task; parent: TaskDetail }) {
 function SubtaskComposer({ parent, onClose }: { parent: TaskDetail; onClose: () => void }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
+  const deleted = useTaskDeleted();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
@@ -90,7 +92,7 @@ function SubtaskComposer({ parent, onClose }: { parent: TaskDetail; onClose: () 
   );
   const submit = async () => {
     const value = title.trim();
-    if (!value || saving) return;
+    if (!value || saving || deleted) return;
     setSaving(true);
     try {
       const detail = await create(subtaskCreateBody(parent, value));
@@ -113,6 +115,7 @@ function SubtaskComposer({ parent, onClose }: { parent: TaskDetail; onClose: () 
         }}
         aria-label={t`Sub-task title`}
         dir="auto"
+        readOnly={deleted}
         value={title}
         maxLength={TITLE_MAX}
         autoComplete="off"
@@ -130,7 +133,7 @@ function SubtaskComposer({ parent, onClose }: { parent: TaskDetail; onClose: () 
           }
         }}
       />
-      <div className="flex items-center gap-2">
+      <div className={cn("flex items-center gap-2", deleted && "hidden")}>
         <Button
           type="button"
           className="pointer-coarse:h-11"
@@ -156,7 +159,8 @@ export function TaskSubtasks({ task }: { task: TaskDetail }) {
   const [loadMore, setLoadMore] = useState(false);
   const focusAddOnMount = useRef(false);
   const more = useMoreSubtasks(task, loadMore);
-  if (!showsSubtasks(task)) return null;
+  const composing = useTaskDeleted() && adding;
+  if (!showsSubtasks(task) && !composing) return null;
   const extra = more.data ? more.data.pages.flatMap((p) => p.items) : [];
   const rows = visibleSubtasks(task, mergeSubtasks(task.subtasks, extra));
   const hasMore = loadMore
@@ -207,7 +211,7 @@ export function TaskSubtasks({ task }: { task: TaskDetail }) {
           {t`Load more`}
         </Button>
       ) : null}
-      {canCreateSubtask(task) ? (
+      {canCreateSubtask(task) || composing ? (
         adding ? (
           <SubtaskComposer
             parent={task}

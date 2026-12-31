@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { claimNavigationFocus } from "@/app/shell/navigation-focus";
+import { pageScroller } from "@/app/shell/page-scroller";
 import {
   currentCards,
   historyKeyOf,
@@ -24,13 +25,14 @@ function bringIntoView(element: HTMLElement, board: HTMLElement) {
   const box = card.getBoundingClientRect();
   const column = list.getBoundingClientRect();
   const frame = board.getBoundingClientRect();
+  const page = pageScroller().getBoundingClientRect();
   const visible =
     box.bottom > column.top &&
     box.top < column.bottom &&
     box.right > frame.left &&
     box.left < frame.right &&
-    box.bottom > 0 &&
-    box.top < window.innerHeight;
+    box.bottom > page.top &&
+    box.top < page.bottom;
   if (!visible) card.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
@@ -89,7 +91,9 @@ export function useBoardMemory(
 
   useEffect(() => {
     if (!shown || !recalled) return;
-    if (router.state.location.state.palemoReturn) window.scrollTo({ top: recalled.pageTop });
+    if (router.state.location.state.palemoReturn) {
+      pageScroller().scrollTo({ top: recalled.pageTop });
+    }
     const { openedCard } = recalled;
     if (!openedCard) return;
     return claimNavigationFocus(() => {

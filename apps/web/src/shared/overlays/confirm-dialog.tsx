@@ -65,7 +65,7 @@ export function ConfirmDialog({
           <span className="sr-only">{t`Close`}</span>
         </Button>
         <AlertDialogHeader className="px-8 sm:ps-0">
-          <AlertDialogTitle className="font-heading text-lg font-semibold">
+          <AlertDialogTitle className="font-heading text-base font-semibold">
             {title}
           </AlertDialogTitle>
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}

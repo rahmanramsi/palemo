@@ -153,7 +153,7 @@ func TestProjectListFilters(t *testing.T) {
 		if p.Fields != "compact" {
 			t.Fatalf("fields = %q, want compact", p.Fields)
 		}
-		want := []string{"created_at", "division_id", "id", "name", "status", "updated_at"}
+		want := []string{"created_at", "division_id", "id", "name", "status", "tasks_done", "tasks_total", "updated_at"}
 		for _, it := range p.Items {
 			if got := slices.Sorted(maps.Keys(it)); !slices.Equal(got, want) {
 				t.Fatalf("compact item keys = %v, want %v", got, want)

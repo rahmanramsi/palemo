@@ -14,6 +14,19 @@ export function workViewSearch(view: WorkViewId): { view?: TaskViewParam } {
   return view === "all" ? {} : { view };
 }
 
+const KEPT_BETWEEN_VIEWS = ["mode", "q", "due", "pic", "label", "project", "rejected"] as const;
+
+export function switchedViewSearch(
+  view: WorkViewId,
+  current: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const locked: readonly string[] = lockedFilterKeys(view);
+  const kept = KEPT_BETWEEN_VIEWS.filter(
+    (key) => current[key] !== undefined && !locked.includes(key),
+  ).map((key) => [key, current[key]]);
+  return { ...Object.fromEntries(kept), ...workViewSearch(view) };
+}
+
 export function lockedFilterKeys(view: WorkViewId): readonly (keyof TaskFilters)[] {
   return view === "assigned" ? ["pic"] : [];
 }

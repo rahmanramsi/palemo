@@ -23,7 +23,7 @@ import { KpiValue } from "@/features/objectives/components/kpi-cells";
 import { useEvidenceDraft } from "@/features/objectives/evidence-draft";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { fetchLatestKpi } from "@/features/objectives/queries";
-import { decimalText, kpiTakesNegativeValues } from "@/features/objectives/schemas";
+import { decimalText } from "@/features/objectives/schemas";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { ApiForm } from "@/shared/forms/api-form";
@@ -290,7 +290,7 @@ function CheckinForm({
               {(control) => (
                 <NumberInput
                   {...control}
-                  allowNegative={kpiTakesNegativeValues(kpi)}
+                  allowNegative
                   enterKeyHint="next"
                   suffix={unit || undefined}
                   value={field.state.value}

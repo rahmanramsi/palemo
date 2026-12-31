@@ -9,7 +9,11 @@ import {
 import type { KnowledgeCreate } from "@/api/generated/model/knowledgeCreate";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { KnowledgeUpdate } from "@/api/generated/model/knowledgeUpdate";
-import { invalidateKnowledgeLists, storeKnowledge } from "@/features/knowledge/queries";
+import {
+  invalidateKnowledgeLists,
+  invalidateRecentKnowledge,
+  storeKnowledge,
+} from "@/features/knowledge/queries";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
 export function useCreateKnowledge() {
@@ -59,6 +63,7 @@ export function useDeleteKnowledge() {
       headers: { "If-Match": ifMatch(item.version) },
     });
     void invalidateKnowledgeLists(queryClient);
+    void invalidateRecentKnowledge(queryClient);
   };
   return { remove, isPending: mutation.isPending };
 }

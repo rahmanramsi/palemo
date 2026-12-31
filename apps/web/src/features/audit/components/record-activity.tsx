@@ -42,7 +42,7 @@ import { ErrorState } from "@/shared/async/error-state";
 import { flattenPages, LoadMoreButton, nextCursorParam } from "@/shared/data-table/load-more";
 import { EmptyState } from "@/shared/async/empty-state";
 import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { useFormat } from "@/shared/lib/format";
 import { usePermissions } from "@/shared/lib/permissions";
 
@@ -218,7 +218,7 @@ function PeopleCountChange({ field, change }: { field: string; change: ActivityC
       {name}{" "}
       <span className="text-foreground">
         {addedCount > 0 ? t`${addedCount} added` : null}
-        {addedCount > 0 && removedCount > 0 ? " · " : null}
+        {addedCount > 0 && removedCount > 0 ? ", " : null}
         {removedCount > 0 ? t`${removedCount} removed` : null}
       </span>
     </li>
@@ -443,20 +443,18 @@ export default function RecordActivity({
                     ) : null}
                   </span>
                   <ChangeList entry={all} recordId={id} />
-                  <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
-                    {first.actor ? (
-                      <span className="max-w-[24ch] min-w-0 truncate" title={first.actor.name}>
-                        {first.actor.name}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1">
-                        <BotIcon aria-hidden="true" className="size-4" />
-                        {t`System`}
-                      </span>
-                    )}
-                    <span aria-hidden="true">·</span>
-                    <RelativeTime timestamp={first.at} />
-                  </span>
+                  {first.actor ? (
+                    <PersonTime
+                      name={first.actor.name}
+                      at={first.at}
+                      className="text-[0.8125rem] text-muted-foreground"
+                    />
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[0.8125rem] text-muted-foreground">
+                      <BotIcon aria-hidden="true" className="size-4" />
+                      <PersonTime name={t`System`} at={first.at} />
+                    </span>
+                  )}
                 </li>
               );
             })}

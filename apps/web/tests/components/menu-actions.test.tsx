@@ -44,11 +44,11 @@ describe("document ⋯ menu", () => {
   test("editing holds every secondary action, delete last and destructive", () => {
     const actions = menu({ editable: true, editing: true });
     expect(actions.map((a) => a.label)).toEqual([
-      "Info",
-      "Comments",
-      "Version history",
+      "Open info",
+      "Open comments",
+      "Open version history",
       "Name version",
-      "Activity",
+      "Open activity",
       "Download DOCX",
       "Delete document",
     ]);

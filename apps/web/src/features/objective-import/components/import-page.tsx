@@ -10,6 +10,7 @@ import { getRouteApi, Navigate, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
   CheckIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CircleSlashIcon,
   DownloadIcon,
@@ -36,6 +37,7 @@ import type { ObjectiveImport } from "@/api/generated/model/objectiveImport";
 import { problemMessage } from "@/api/problem-messages";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "@/components/ui/toast-manager";
 import { auditFieldLabels } from "@/features/audit/field-labels";
 import {
@@ -287,7 +289,7 @@ function SummaryTable({ result }: { result: ObjectiveImport }) {
     n === 0 ? <span className="text-muted-foreground">0</span> : format.number(n);
   return (
     <>
-      <dl className="divide-y rounded-xl border bg-card text-sm sm:hidden">
+      <dl className="divide-y rounded-lg border bg-card text-sm sm:hidden">
         {entities.map((e) => {
           const filled = columns.filter((s) => e[s] > 0);
           return (
@@ -318,7 +320,7 @@ function SummaryTable({ result }: { result: ObjectiveImport }) {
       </dl>
       <div
         className={cn(
-          "relative hidden max-w-3xl overflow-x-auto rounded-xl border bg-card sm:block",
+          "relative hidden max-w-3xl overflow-x-auto rounded-lg border bg-card sm:block",
           framedTableClass,
         )}
       >
@@ -439,7 +441,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
         />
       </div>
       {visible.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           {t`No rows`}
         </p>
       ) : (
@@ -448,7 +450,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
             {visible.map((r) => (
               <li
                 key={`${r.sheet}:${r.row}:${r.entity}:${r.key}`}
-                className="grid gap-2 rounded-xl border bg-card p-3 text-sm"
+                className="grid gap-2 rounded-lg border bg-card p-3 text-sm"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="grid min-w-0 gap-0.5">
@@ -460,7 +462,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
                   <StatusChip status={r.status} />
                 </div>
                 <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-                  {r.sheet} · <span className="font-numeric tabular-nums">{rowText(r.row)}</span>
+                  {r.sheet} <span className="ms-1 font-numeric tabular-nums">{rowText(r.row)}</span>
                 </span>
                 {details(r)}
               </li>
@@ -468,7 +470,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
           </ul>
           <div
             className={cn(
-              "relative hidden overflow-x-auto rounded-xl border bg-card md:block",
+              "relative hidden overflow-x-auto rounded-lg border bg-card md:block",
               framedTableClass,
             )}
           >
@@ -754,7 +756,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
     <PageFrame {...frame} bodyClassName="gap-6">
       {canImport === undefined ? (
         <>
-          <SkeletonBlock className="h-80 w-full max-w-3xl rounded-xl" />
+          <SkeletonBlock className="h-80 w-full max-w-3xl rounded-lg" />
           <LoadingStatus />
         </>
       ) : canImport === false ? (
@@ -763,9 +765,9 @@ function ImportContent({ divisionId }: { divisionId: string }) {
         <>
           <section
             aria-labelledby="import-file-heading"
-            className="grid max-w-3xl gap-4 rounded-xl border bg-card p-4 md:p-6"
+            className="grid max-w-3xl gap-4 rounded-lg border bg-card p-4 md:p-6"
           >
-            <h2 id="import-file-heading" className="font-heading text-lg font-semibold">
+            <h2 id="import-file-heading" className="sr-only">
               {t`File`}
             </h2>
             <div className="flex flex-wrap items-end gap-3">
@@ -824,7 +826,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                 choose(e.dataTransfer.files[0]);
               }}
               className={cn(
-                "grid justify-items-center gap-3 rounded-xl border-2 border-dashed p-6 text-center",
+                "grid justify-items-center gap-3 rounded-lg border border-dashed p-6 text-center",
                 dragging && "border-primary bg-primary/5",
               )}
             >
@@ -851,9 +853,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                     <XIcon aria-hidden="true" />
                   </Button>
                 </div>
-              ) : (
-                <UploadIcon aria-hidden="true" className="size-6 text-muted-foreground" />
-              )}
+              ) : null}
               <Button
                 variant={selected ? "outline" : "default"}
                 onClick={() => inputRef.current?.click()}
@@ -863,7 +863,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                 {selected ? t`Choose another file` : t`Choose .xlsx file`}
               </Button>
               <span className="text-xs text-muted-foreground">
-                <Trans>.xlsx · Max 10 MB · Or drop the file here</Trans>
+                <Trans>Max 10 MB · Or drop the file here</Trans>
               </span>
             </div>
             {fileProblem ? (
@@ -873,11 +873,18 @@ function ImportContent({ divisionId }: { divisionId: string }) {
               </p>
             ) : null}
             {fileObjectives.length > 1 || monitoringNo !== undefined ? (
-              <details className="group">
-                <summary className="w-fit cursor-pointer text-sm font-medium underline-offset-4 hover:underline">
+              <Collapsible>
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" className="group/more -ms-3" />}
+                >
+                  <ChevronRightIcon
+                    aria-hidden="true"
+                    data-icon="inline-start"
+                    className="transition-[rotate] duration-150 group-aria-expanded/more:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+                  />
                   {t`More options`}
-                </summary>
-                <div className="mt-3">
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-3">
                   <SelectField
                     label={t`Objective for unmatched KPIs`}
                     className="w-96 max-w-full"
@@ -891,14 +898,14 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                       setMonitoringNo(value ? Number(value) : undefined);
                     }}
                   />
-                </div>
-              </details>
+                </CollapsibleContent>
+              </Collapsible>
             ) : null}
           </section>
 
           {preview.status === "loading" ? (
             <div aria-busy="true" className="grid max-w-3xl gap-3">
-              <SkeletonBlock className="h-40 w-full rounded-xl" />
+              <SkeletonBlock className="h-40 w-full rounded-lg" />
               <LoadingStatus label={t`Checking the file…`} />
             </div>
           ) : null}
@@ -983,7 +990,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                   <h3 id="import-issues-heading" className="font-heading text-base font-semibold">
                     {t`File issues`}
                   </h3>
-                  <ul className="grid gap-2 rounded-xl border bg-card p-3 text-sm">
+                  <ul className="grid gap-2 rounded-lg border bg-card p-3 text-sm">
                     {fileIssues.map((issue, i) => (
                       <IssueLine key={i} issue={issue} />
                     ))}

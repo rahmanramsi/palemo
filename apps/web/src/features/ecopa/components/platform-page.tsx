@@ -3,7 +3,7 @@ import { Navigate } from "@tanstack/react-router";
 
 import { isForbiddenError } from "@/api/client";
 import { Forbidden } from "@/app/access-pages";
-import { ApiTokenSection } from "@/features/ecopa/components/api-token-section";
+import { ApiTokenSection, ApiTokenSkeleton } from "@/features/ecopa/components/api-token-section";
 import {
   IntegrationStatus,
   IntegrationStatusSkeleton,
@@ -40,8 +40,13 @@ export function PlatformEcopaPage() {
 
   const data = integration.data;
   return (
-    <EcopaFrame width="form">
+    <EcopaFrame page="configuration" width="form">
       <SettingsSections>
+        {data ? (
+          <ApiTokenSection hasToken={data.has_api_token} />
+        ) : integration.isPending ? (
+          <ApiTokenSkeleton />
+        ) : null}
         <SettingsCard id="ecopa-status-heading" heading={t`Status`}>
           {integration.isPending ? (
             <IntegrationStatusSkeleton />
@@ -55,7 +60,6 @@ export function PlatformEcopaPage() {
             />
           )}
         </SettingsCard>
-        {data ? <ApiTokenSection hasToken={data.has_api_token} /> : null}
       </SettingsSections>
     </EcopaFrame>
   );

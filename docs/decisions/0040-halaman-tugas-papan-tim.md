@@ -1,6 +1,8 @@
 # 0040. Halaman Tugas sebagai papan tim
 
-Status: Diterima, diganti sebagian oleh [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md), [0051](0051-blok-work-dan-kotak-masuk.md), [0056](0056-papan-dan-kartu.md), dan [0058](0058-dua-belas-pemangkasan-fitur.md)
+Status: Diterima, diganti sebagian oleh [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md), [0051](0051-blok-work-dan-kotak-masuk.md), [0056](0056-papan-dan-kartu.md), [0058](0058-dua-belas-pemangkasan-fitur.md), dan [0081](0081-bilah-samping-daftar-dan-pembaca.md)
+
+Bagian yang diganti 0081: Tugas hanya papan. **Papan** tetap bawaan, dan **Daftar** menjadi tampilan kedua.
 
 Bagian yang diganti 0058: Divisi › Task yang tetap memakai Daftar (halamannya dihapus) dan tab ruang
 kerja. Daftar dengan **Status** dan **Urutkan** tetap ada di Detail project.

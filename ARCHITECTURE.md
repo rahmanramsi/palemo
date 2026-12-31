@@ -106,7 +106,8 @@ Pengecualian (`sessions` dan fungsi `SECURITY DEFINER`) tercatat di
 `audit_events` hanya bisa ditambah: `palemo_app` hanya punya SELECT dan INSERT, dan trigger
 `forbid_mutation()` menolak UPDATE, DELETE, dan TRUNCATE untuk semua role, termasuk owner.
 Satu-satunya jalan DELETE adalah fungsi definer `audit_purge_expired` sesuai masa retensi
-Organisasi. `reviews` tidak bisa dihapus, dan keputusan review hanya bisa ditulis sekali.
+Organisasi. `reviews` tidak bisa dihapus. Keputusan review tidak bisa diubah, kecuali diurungkan oleh pembuat
+keputusan dalam 60 detik selama task belum berubah.
 Versi dokumen Knowledge (`knowledge_document_versions`) dan objeknya di object storage juga tidak
 pernah ditimpa.
 

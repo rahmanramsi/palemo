@@ -43,19 +43,19 @@ test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobi
     }
   });
 
-  await j.step(2, "Work › Assigned to me, Filter › Due › Overdue: hanya task kemarin, berlabel terlambat", async () => {
+  await j.step(2, "Tasks › Assigned to me, Filter › Due › Overdue: hanya task kemarin, berlabel terlambat", async () => {
     await openWorkView(j, "Assigned to me");
     await chooseDue(page, "Overdue");
     await searchTasks(page, batch);
     await expectCards([late.title]);
-    await expect(laneCard(page, "To do", late.title).getByText("Overdue by 1 day")).toBeVisible();
+    await expect(laneCard(page, "To do", late.title).getByText(/Overdue by 1 day/)).toBeVisible();
   });
 
   await j.step(3, "Filter › Due › Due today: hanya task hari ini", async () => {
     await chooseDue(page, "Due today");
     await expect(taskSearch(page)).toHaveValue(batch);
     await expectCards([now.title]);
-    await expect(laneCard(page, "To do", now.title).getByText("Today")).toBeVisible();
+    await expect(laneCard(page, "To do", now.title).getByText(/Today/)).toBeVisible();
   });
 
   await j.step(4, `Filter › Due › Due this week: task minggu ini (${week.monday}–${week.sunday})`, async () => {

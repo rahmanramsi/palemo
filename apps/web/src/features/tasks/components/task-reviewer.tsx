@@ -54,7 +54,11 @@ export function TaskReviewerValue({ task }: { task: TaskDetail }) {
         )}
       </ReviewerControl>
       {source && task.reviewer_source !== "supervisors" ? (
-        <HelpPopover label={t`Reviewer`} triggerLabel={t`Reviewer source`}>
+        <HelpPopover
+          label={t`Reviewer`}
+          triggerLabel={t`Reviewer source`}
+          className="my-0! min-h-6! w-6! justify-center! pointer-coarse:my-0!"
+        >
           {source}
         </HelpPopover>
       ) : null}

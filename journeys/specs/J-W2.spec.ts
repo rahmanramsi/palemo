@@ -16,6 +16,7 @@ import {
   storedLinks,
   titleBox,
   typeInDocument,
+  openDocument,
 } from "../lib/knowledge";
 
 test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) => {
@@ -47,7 +48,7 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
     await typeInDocument(j, page, first, { append: true });
     await expectSaved(page);
     await closeEditor(j, page);
-    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await openDocument(page, title);
     await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
     const draftInfo = await openInfo(page);
     await expect(draftInfo.getByText("SOP", { exact: true }).first()).toBeVisible();
@@ -56,7 +57,7 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
     await closeEditor(j, page);
-    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     await expect(documentText(page)).toContainText(first);
     const info = await openInfo(page);
@@ -70,7 +71,7 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
     await linkCurrentLine(page, taskAddress);
     await expectSaved(page);
     await closeEditor(j, page);
-    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     await expect(documentText(page)).toContainText(second);
     await expect(documentText(page).getByRole("link", { name: second })).toHaveAttribute("href", new URL(taskAddress).pathname);
@@ -88,7 +89,7 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
   await j.step(5, "Supervisor: Knowledge › cari judul › buka: Viewing dengan isi sesi edit, versi terkini Version 2", async () => {
     await j.nav("Knowledge");
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    await main.getByRole("table", { name: "Knowledge" }).getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     await expectEditedVersion(page, first, second);
   });

@@ -25,6 +25,7 @@ import { TimeZoneSection } from "../src/features/org/components/time-zone-sectio
 import { RoleText, StatusBadge, UserName } from "../src/features/users/components/user-cells";
 import { UsersPage } from "../src/features/users/components/users-page";
 import { renderHtml } from "./components/render";
+import { ShellOutlet } from "./components/shell-outlet";
 
 const user = {
   id: "u1",
@@ -54,7 +55,7 @@ function queryClient(entries: [readonly unknown[], unknown][]) {
 
 async function renderAt(path: string, client: QueryClient, node: ReactNode) {
   const root = createRootRoute({ component: Outlet });
-  const app = createRoute({ getParentRoute: () => root, id: "_app", component: Outlet });
+  const app = createRoute({ getParentRoute: () => root, id: "_app", component: ShellOutlet });
   const leaf = (routePath: string) =>
     createRoute({
       getParentRoute: () => app,

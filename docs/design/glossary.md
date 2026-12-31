@@ -73,28 +73,33 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Hanya lihat | View only | Hanya lihat | Bukan "Read-only" / "Hanya baca". Di halaman Divisi untuk tahun lalu: `Closed year · View only` / `Tahun ditutup · Hanya lihat`. |
 | Tidak tersedia | Not available | Tidak tersedia | Bukan "Belum tersedia". |
 | Ditugaskan | Assigned | Ditugaskan | Bukan "ditunjuk". |
-| Semua tugas | All tasks | Semua tugas | View bawaan pertama di bagian **Tugas** panel Work, tanpa kondisi tetap ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
-| Ditugaskan ke saya | Assigned to me | Ditugaskan ke saya | View bawaan di bagian **Tugas** panel Work: PIC = pemirsa ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
-| Diikuti | belum ditetapkan | Diikuti | View bawaan di bagian **Tugas** panel Work: pemirsa adalah pengikut aktif ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
-| Disematkan | belum ditetapkan | Disematkan | Bagian panel Work berisi pin pribadi. Aksi `id`: **Sematkan**, **Lepas sematan**; label `en` belum ditetapkan ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
-| Diarsipkan (tab Kotak masuk) | belum ditetapkan | Diarsipkan | Tab `/inbox` berisi subjek yang diarsipkan; aksi baris **Kembalikan** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
+| Semua tugas | All tasks | Semua tugas | Lingkup bawaan di submenu **Tugas**, tanpa kondisi tetap ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
+| Ditugaskan ke saya | Assigned to me | Ditugaskan ke saya | Lingkup di submenu **Tugas**: PIC = pemirsa ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
+| Diikuti | Followed | Diikuti | Lingkup di submenu **Tugas**: pemirsa adalah pengikut aktif ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
+| Disematkan | Pinned | Disematkan | Kelompok di bilah samping berisi pin pribadi. Aksi `id`: **Sematkan tugas** atau **Sematkan proyek**, dan lepas sematannya ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
+| Diarsipkan (tab Notifikasi) | Archived | Diarsipkan | Tab `/inbox` berisi subjek yang diarsipkan; aksi baris **Kembalikan** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Umpan balik | Feedback | Umpan balik | Catatan atasan pada realisasi KPI (`Evidence missing` / `Bukti kurang`, `Note` / `Catatan`). Bukan "Komentar" dan bukan penolakan. |
 | Bukti wajib | Evidence required | Bukti wajib | Setelan KPI; judul **Bukti hasil** bertanda `*`. |
 | Pengikut | Followers | Pengikut | Orang yang mengikuti task. Alasan `Added` / `Ditambahkan` untuk yang ditambahkan orang lain. |
-| Ringkasan tim | Team digest | Ringkasan tim | Notifikasi harian supervisor dan manager di Inbox. Bukan nama halaman Kinerja. |
+| Ringkasan tim | Team digest | Ringkasan tim | Notifikasi harian supervisor dan manager. Bukan nama halaman Kinerja. |
 | Nilai akhir | Final score | Nilai akhir | Nilai divisi: capaian KPI + nilai tambah proyek, paling tinggi 140% ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). Nilai orang: rata-rata KPI-nya + 5 per proyek tepat waktu, paling tinggi 120% ([0075](../decisions/0075-nilai-akhir-per-orang.md)). Belum dikunci: `Not set` / `Belum ditetapkan`. |
 | Capaian KPI | KPI achievement | Capaian KPI | Di Kinerja dan Kinerja divisi: rata-rata capaian objective yang terukur, satu angka yang sama. Rata-rata polos semua KPI tidak ditampilkan ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). |
 | Nilai tambah proyek | Project points | Nilai tambah proyek | 0 sampai 20 poin, ditulis `+15`. Bukan "bonus". |
 | Ekspektasi | Expected | Ekspektasi | Capaian menurut jadwal KPI sampai sekarang, di grafik dan di bar capaian. |
-| Perlu perhatian | Needs attention | Perlu perhatian | Kolom Kinerja: KPI terlambat dan proyek terlambat, masing-masing tautan ke daftarnya. |
 | Tersingkat dan terlama | Shortest / Longest | Tersingkat / Terlama | Untuk durasi. Bukan "Tercepat", "Terpendek", atau "Terpanjang". |
 
 **Area dan pengaturan**
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
-| Tugas | Tasks | Tugas | Area `/tasks`, papan task tim. Sama di navigasi dan `<h1>`. |
-| Kotak masuk | Inbox | Kotak masuk | Area `/inbox` dan bagian panel Work. Sama di rail, judul bagian panel, dan `<h1>` ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
+| Tugas | Tasks | Tugas | Area `/tasks`, task tim sebagai papan atau daftar. Sama di navigasi dan `<h1>`. |
+| Notifikasi | Notifications | Notifikasi | Area `/inbox`, lonceng, dan `<h1>` ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
+| Kotak masuk | Inbox | Kotak masuk | Hanya nama tab pertama di halaman **Notifikasi**: yang tidak diarsipkan dan tidak ditunda. Bukan nama halaman atau menu. |
+| Lonceng | — | Lonceng | Sebutan di dokumen untuk tombol **Notifikasi** di bilah samping. Tidak ditulis di layar. |
+| Cari | Search | Cari | Pencarian semua jenis di bilah samping. Pencarian satu daftar menyebut objeknya, mis. `Search knowledge` / `Cari pengetahuan`. |
+| Bilah samping | Sidebar | Bilah samping | Navigasi utama di semua lebar ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). Bukan "rail", "panel", atau "laci". |
+| Bidang baca | — | Bidang baca | Sebutan di dokumen untuk kolom isi di samping daftar (`ListReader`). Tidak ditulis di layar. |
+| Papan dan Daftar | Board / List | Papan / Daftar | Dua tampilan task. |
 | KPI saya | My KPIs | KPI saya | Area `/my-kpis`. Sama di navigasi dan `<h1>`. "KPI" tidak diterjemahkan. |
 | Perlu diisi | To fill in | Perlu diisi | Bagian KPI saya berisi periode yang sudah waktunya diisi ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). Baris lewat waktu ditandai `Overdue` / `Terlambat`. |
 | KPI lainnya | Other KPIs | KPI lainnya | Bagian KPI saya untuk KPI yang tidak perlu diisi sekarang. |
@@ -104,8 +109,6 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Kinerja | Performance | Kinerja | Beranda Manager di navigasi dan `<h1>`. Bukan "Overview" / "Ringkasan". |
 | Kinerja divisi | Division performance | Kinerja divisi | `<h1>`: `‹Divisi› performance` / `Kinerja ‹Divisi›`. Bukan "Division dashboard" atau "Division overview". |
 | Log audit | Audit log | Log audit | — |
-| Panel Work | belum ditetapkan | panel Work | Panel di samping **Tugas**, **Kotak masuk**, dan **Proyek**, milik divisi aktif ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)). "Work" adalah istilah tetap. |
-| Ruang Organisasi | belum ditetapkan | Ruang Organisasi | Ruang di rail untuk admin dan manager, tanpa pemilih divisi: halaman admin, **Kinerja**, dan **Beban kerja** ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)). |
 | Peristiwa audit | Audit event | Peristiwa audit | Bukan "entri audit". Kolom tabel log audit: `Event` / `Peristiwa` (bukan "Aksi", yang dipakai kolom aksi baris). |
 | Masa retensi | Retention period | Masa retensi | Label field masa retensi log audit (`Audit log retention` / `Masa retensi log audit`). Tombol: `Save retention period` / `Simpan masa retensi`. Bukan "masa simpan", yang bentrok dengan tombol Simpan. |
 | Pengaturan | Settings | Pengaturan | Bagian Organisasi (`/org/settings`). Area pribadi `/settings` bernama `My settings` / `Pengaturan saya` di menu akun dan `<h1>`, agar admin tidak melihat dua "Pengaturan". |
@@ -123,11 +126,11 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Simpan | Save | Simpan | — |
 | Batal | Cancel | Batal | "Batalkan …" hanya untuk membatalkan objek (Batalkan proyek). Di dialog itu, tombol tutupnya `Keep project` / `Pertahankan proyek`, bukan "Batal". |
 | Urungkan | Undo | Urungkan | — |
-| Tunda | belum ditetapkan | Tunda | Menunda task di Kotak masuk sampai waktu pilihan; juga dari menu ⋯ Detail task, menjadi pengingat mandiri bila task tidak punya notifikasi aktif. Tab: **Ditunda**. Aksi: **Ubah waktu tunda**, **Kembalikan sekarang**, **Batalkan penundaan** ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
-| Ditunda (tab Kotak masuk) | belum ditetapkan | Ditunda | Tab `/inbox` berisi subjek yang sedang ditunda, paling cepat kembali di atas; waktu diganti **Kembali** dengan tanggal dan jam kembali; baris kedua pengingat mandiri: **Pengingat** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
+| Tunda | Snooze | Tunda | Menunda task di Notifikasi sampai waktu pilihan; juga dari menu ⋯ Detail task, menjadi pengingat mandiri bila task tidak punya notifikasi aktif. Tab: **Ditunda**. Aksi: **Ubah waktu tunda**, **Kembalikan sekarang**, **Batalkan penundaan** ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
+| Ditunda (tab Notifikasi) | Snoozed | Ditunda | Tab `/inbox` berisi subjek yang sedang ditunda, paling cepat kembali di atas; waktu diganti **Kembali** dengan tanggal dan jam kembali; baris kedua pengingat mandiri: **Pengingat** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Ubah waktu tunda | belum ditetapkan | Ubah waktu tunda | Aksi baris tab **Ditunda** dan penanda tunda di Detail task: mengganti waktu kembali ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md), [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
-| Kembalikan sekarang | belum ditetapkan | Kembalikan sekarang | Mengakhiri tunda sekarang; task kembali di atas Kotak masuk ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). Bukan **Kembalikan** (dari arsip). |
-| Batalkan penundaan | belum ditetapkan | Batalkan penundaan | Mengakhiri tunda; pengingat mandiri hilang tanpa masuk Kotak masuk, notifikasi nyata kembali ke Kotak masuk ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
+| Kembalikan sekarang | belum ditetapkan | Kembalikan sekarang | Mengakhiri tunda sekarang; task kembali di atas tab **Kotak masuk** ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). Bukan **Kembalikan** (dari arsip). |
+| Batalkan penundaan | belum ditetapkan | Batalkan penundaan | Mengakhiri tunda; pengingat mandiri hilang tanpa masuk tab **Kotak masuk**, notifikasi nyata kembali ke sana ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
 | Penundaan selesai | belum ditetapkan | Penundaan selesai | Baris kedua baris yang kembali dari tunda: "Penundaan selesai · n pembaruan", n = notifikasi yang tiba selama ditunda ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Berhenti ikuti & arsipkan | belum ditetapkan | Berhenti ikuti & arsipkan | Aksi baris `/inbox` untuk task yang PIC-nya bukan pemirsa: berhenti mengikuti lalu mengarsip baris; pada task dengan sub-tugas: hanya task ini atau beserta semua sub-tugasnya ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
 | Tidak bisa diurungkan | Can’t be undone | Tidak bisa diurungkan | "Dibatalkan" tidak dipakai untuk status: Dibatalkan digabung ke **Ditolak** ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)). |
@@ -136,17 +139,18 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Coba lagi | Try again | Coba lagi | — |
 | Ajukan review | Submit for review | Ajukan review | — |
 | Setujui dan tolak tugas | Approve task / Reject task | Setujui tugas / Tolak tugas | Tombol keputusan review sama dengan tombol konfirmasinya. Tombol revisi: `Request revision` / `Minta revisi`. |
-| Tugaskan | Assign | Tugaskan | — |
+| Tugaskan | Assign task | Tugaskan | Tombol utama task tanpa PIC. |
+| Selesaikan | Mark done | Selesaikan | Tombol utama task tanpa review wajib. |
 | Keluar | Sign out | Keluar | — |
 | Kelola anggota dan reviewer | Manage members and reviewers | Kelola anggota dan reviewer | Nama aksesibel tombol bagian anggota di objective dan proyek; teks yang terlihat `Manage` / `Kelola`. Judul bagian dan sheet: `Members and reviewers` / `Anggota dan reviewer`. |
 | Tampilkan dan sembunyikan detail | Show details / Hide details | Tampilkan detail / Sembunyikan detail | Pasangan toggle yang sama di semua tempat. |
-| Lihat semua | belum ditetapkan | Lihat semua | Tautan di bagian **Kotak masuk** panel Work ke `/inbox` ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
+| Lihat semua | View all | Lihat semua | Tautan ke daftar lengkap, mis. dari lonceng ke `/inbox` ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Tandai belum dibaca | belum ditetapkan | Tandai belum dibaca | Aksi baris `/inbox`, pasangan **Tandai dibaca**; hanya mengubah notifikasi terbaru subjek ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Kembalikan (dari arsip) | belum ditetapkan | Kembalikan | Aksi baris tab **Diarsipkan**: memulihkan notifikasi seperti sebelum diarsip ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). Bukan **Pulihkan**, yang dipakai arsip kartu papan. |
-| Arsipkan semua | belum ditetapkan | Arsipkan semua | Aksi massal menu ⋯ tab **Kotak masuk**, dengan konfirmasi ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
-| Muat lainnya | Load more | Muat lainnya | Tombol muat lagi di daftar, kolom papan, dan `/inbox`. |
+| Arsipkan semua | Archive all | Arsipkan semua | Aksi massal menu ⋯ tab **Kotak masuk**, dengan konfirmasi ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
+| Muat lainnya | Load more | Muat lainnya | Tombol muat lagi di panel yang hanya berisi satu daftar, mis. lonceng. Selain itu sebut objeknya. Kolom papan dan daftar task memuat lanjutannya sendiri. |
 | Tampilkan n lainnya | belum ditetapkan | Tampilkan n lainnya | Membuka dan menutup pin di atas batas tampil bagian **Disematkan** ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
-| Tampilkan Ditolak | belum ditetapkan | Tampilkan Ditolak | Item menu ⋯ bar papan Tugas yang menampilkan kolom **Ditolak** ([0056](../decisions/0056-papan-dan-kartu.md)). |
+| Tampilkan Ditolak | Show Rejected | Tampilkan Ditolak | Item menu ⋯ bar papan Tugas yang menampilkan kolom **Ditolak** ([0056](../decisions/0056-papan-dan-kartu.md)). |
 | Hapus filter | Clear filters | Hapus filter | Tombol yang melepas semua filter daftar, juga di keadaan kosong karena filter. |
 
 **Kata umum**

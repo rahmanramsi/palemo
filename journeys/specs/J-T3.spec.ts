@@ -31,13 +31,13 @@ test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolo
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
   });
 
-  await j.step(2, "Create task di project, lalu View Board", async () => {
+  await j.step(2, "Create task di project, lalu tab Board", async () => {
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
     await dialog.getByRole("button", { name: "Create task" }).click();
     await expect(dialog).toBeHidden();
-    await main.getByRole("group", { name: "View" }).getByRole("link", { name: "Board" }).click();
+    await main.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Board" }).click();
     await expect(projectBoard(page)).toBeVisible();
     await expect(projectCard(page, "To do", title)).toBeVisible();
   });

@@ -5,8 +5,7 @@ import { isTaskId, useTaskIdFromKey } from "@/features/tasks/queries";
 
 export function useOpenTaskId(divisionId: string): string | null {
   const ref = useLocation({
-    select: (location) =>
-      openTaskRefOf(location.pathname, location.search as Record<string, unknown>),
+    select: (location) => openTaskRefOf(location.pathname),
   });
   const byKey = useTaskIdFromKey(ref ?? "", ref && !isTaskId(ref) ? divisionId : null);
   if (!ref) return null;

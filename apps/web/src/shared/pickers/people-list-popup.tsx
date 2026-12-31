@@ -8,7 +8,8 @@ import type { UserSummary } from "@/api/generated/model/userSummary";
 import { Button } from "@/components/ui/button";
 import { Combobox, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
-import { divisionNames, useDivisionLookup } from "@/shared/lookups/divisions";
+import { useOpenTaskCount } from "@/shared/lookups/division-members";
+import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ListPopup, ListPopupStatus, typedReasons } from "@/shared/pickers/list-popup";
 import { OptionLabel } from "@/shared/pickers/option-label";
@@ -19,6 +20,7 @@ import {
   samePeople,
   togglePerson,
 } from "@/shared/pickers/people-list-model";
+import { PersonOption } from "@/shared/pickers/person-option";
 import { reviewerCandidates } from "@/shared/pickers/reviewer-candidates";
 
 const Q_MAX = 100;
@@ -47,6 +49,7 @@ export type PeopleListPopupProps = {
   topOption: string;
   value: UserSummary | null;
   hidden?: readonly string[];
+  showOpenTasks?: boolean;
   onPick: (person: UserSummary | null) => void;
   several?: PeopleListSeveral | undefined;
   triggerRef: RefObject<HTMLElement | null>;
@@ -70,6 +73,7 @@ function PeopleListBody({
   topOption,
   value,
   hidden = noIds,
+  showOpenTasks = false,
   several,
   severalMode,
   onSeveral,
@@ -102,6 +106,7 @@ function PeopleListBody({
     { query: { placeholderData: keepPreviousData, select: (page) => page.items } },
   );
   const divisions = useDivisionLookup();
+  const openTasksOf = useOpenTaskCount(showOpenTasks ? divisionId : undefined);
   const searching = typed !== "";
   const settling = typed !== q || people.isPlaceholderData;
   const pinned = severalMode ? (several?.value ?? []) : value ? [value] : [];
@@ -179,16 +184,15 @@ function PeopleListBody({
                 className={mobile ? "min-h-11 pointer-coarse:min-h-11" : undefined}
                 data-people-option={option.id || "top"}
               >
-                <OptionLabel
-                  label={option.name}
-                  detail={
-                    option.person
-                      ? divisionNames(divisions.data, option.person.division_ids ?? []).join(
-                          ", ",
-                        ) || undefined
-                      : undefined
-                  }
-                />
+                {option.person ? (
+                  <PersonOption
+                    person={option.person}
+                    lookup={divisions.data}
+                    openTasks={openTasksOf(option.person.id)}
+                  />
+                ) : (
+                  <OptionLabel label={option.name} />
+                )}
               </ComboboxItem>
             ))}
           </ComboboxList>

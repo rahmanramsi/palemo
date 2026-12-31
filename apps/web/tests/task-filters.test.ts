@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   PIC_NONE,
-  activeFilterCount,
   hasTaskFilters,
   picParam,
   taskFilterParams,
@@ -23,10 +22,9 @@ describe("task filter params", () => {
     expect(taskFilterParams({})).toEqual({});
   });
 
-  test("hasTaskFilters and activeFilterCount count only set filters", () => {
+  test("hasTaskFilters is true only for set filters", () => {
     expect(hasTaskFilters({})).toBe(false);
     expect(hasTaskFilters({ due: "today" })).toBe(true);
-    expect(activeFilterCount({ label: "l", q: "x" }, ["label", "project"])).toBe(1);
   });
 });
 

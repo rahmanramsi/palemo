@@ -2,20 +2,14 @@ import type { Page } from "@playwright/test";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
 import { switchDivision } from "../lib/division";
-import { expectNotOpen, expectTasksPage, filterChip, searchTasks, showAssignedToMe } from "../lib/tasks";
-
-const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+import { expectNotOpen, expectTasksPage, searchTasks, showAssignedToMe } from "../lib/tasks";
 
 async function filterProjects(page: Page, status: "Active" | "Cancelled" | "Completed", name: string) {
   const main = page.getByRole("main");
-  const panel = page.getByRole("dialog", { name: "Filter projects" });
-  await main.getByRole("button", { name: /^Filter(, \d+ active)?$/ }).click();
-  await panel.getByRole("combobox", { name: "Status" }).click();
+  const filters = main.getByRole("search", { name: "Filter projects" });
+  await filters.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: status, exact: true }).click();
-  await expect(panel.getByRole("combobox", { name: "Status" })).toHaveText(new RegExp(status));
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await expect(filterChip(page, `Status: ${status}`)).toBeVisible();
+  await expect(filters.getByRole("combobox", { name: "Status" })).toHaveText(new RegExp(status));
   await main.getByRole("searchbox", { name: "Search" }).fill(name);
 }
 
@@ -24,7 +18,13 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
   const task = `${project} · survei`;
   const reason = "JRN dibatalkan: anggaran dialihkan";
   const main = page.getByRole("main");
-  const banner = () => main.getByText(new RegExp(`^Cancelled ${today()}.* by Dev Supervisor · ${reason}$`));
+  const banner = main.locator('[data-slot="project-banner"]');
+  const expectBanner = async () => {
+    await expect(banner).toContainText("Cancelled");
+    await expect(banner).toContainText("Dev Supervisor");
+    await expect(banner.getByRole("time")).toBeVisible();
+    await expect(banner.getByText(reason, { exact: true })).toBeVisible();
+  };
 
   await j.login("supervisor");
 
@@ -78,10 +78,10 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
     await expect(dialog).toBeHidden();
   });
 
-  await j.step(4, "Muat ulang: banner pembatalan dengan tanggal, pelaku, dan alasan; Activity mencatat alasan", async () => {
+  await j.step(4, "Muat ulang: banner pembatalan dengan nama, waktu, dan alasan; Activity mencatat alasan", async () => {
     await j.reload();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
-    await expect(banner()).toBeVisible();
+    await expectBanner();
     const activity = await openActivity(page);
     await expect(activity.getByRole("listitem").filter({ hasText: reason }).first()).toBeVisible();
     await closeActivity(page);
@@ -106,7 +106,7 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
     await filterProjects(page, "Cancelled", project);
     await main.getByRole("link", { name: project, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
-    await expect(banner()).toBeVisible();
+    await expectBanner();
   });
 
   await j.step(8, "Staff keluar", async () => {

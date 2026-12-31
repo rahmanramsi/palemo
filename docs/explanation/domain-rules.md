@@ -23,6 +23,7 @@ Keputusan yang membentuk domain dicatat sebagai ADR:
 | Sematkan, tunda, berhenti ikuti, dan urungkan | [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) |
 | Siapa yang boleh mengubah task | [0059](../decisions/0059-anggota-divisi-boleh-mengubah-task.md) |
 | Mengubah task langsung, promosi PIC, dan urungkan pindah proyek atau KPI | [0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md) |
+| Mengurungkan keputusan review | [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md) |
 
 Urutan lock untuk penulisan yang menyentuh banyak baris ada di
 [Konkurensi dan urutan lock](concurrency-and-locks.md).
@@ -46,7 +47,7 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   yang terukur. `ProjectOutcomeOf` menentukan proyek mana yang dihitung. Dua aturan tentang tenggat yang
   diundur ada di `progress/division.go` dan cermin SQL-nya: tahun yang dipakai (`CountsAs`) dan koreksi di
   hari yang sama (`FinishPassed`). Trigger `projects_track_finish_date` menyimpan tenggat yang terlewat, jadi
-  aturan berlaku untuk setiap jalur tulis. "Proyek terlambat" di Perlu perhatian memakai risiko proyek yang
+  aturan berlaku untuk setiap jalur tulis. "Proyek terlambat" di kolom Terlambat (Kinerja) memakai risiko proyek yang
   sama dengan daftar Proyek, bukan aturan nilai akhir: proyek lewat tenggat yang semua task-nya selesai tidak
   muncul di sana sampai diselesaikan, tetapi nilai akhir sudah menghitungnya terlambat.
 - **Nilai akhir per orang** (`progress.PersonScore`, [0075](../decisions/0075-nilai-akhir-per-orang.md)): rata-rata
@@ -208,6 +209,20 @@ dengan `undo_move: true` dan status sebelumnya (`reviews.requireOwnMoveToDone`).
 - **Review** yang dibuka oleh perpindahan itu ditarik, dan task tetap wajib review.
 - **Web** hanya mengirim `undo_move` bila `can_move` di respons perpindahan bernilai false.
 
+## Urungkan keputusan review
+
+`POST /reviews/{id}/decision/undo` mengembalikan keputusan ke antrean
+(`internal/reviews/undo.go`, [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)).
+
+- **Diterima hanya bila** pemanggil membuat keputusan itu dan masih boleh memutuskan review-nya, keputusan
+  paling lama 60 detik yang lalu menurut server (`422 undo_expired`), dan task belum berubah sejak itu
+  (`412 version_mismatch`). Project harus terbuka, dan untuk persetujuan tahun objective-nya juga.
+- **Yang dipulihkan**: review menjadi `pending` tanpa pemutus, waktu, dan catatan keputusan. Status task,
+  waktu selesai, penanda revisi, kolom dan urutan papan, serta arsipnya kembali seperti sebelum keputusan.
+  Versi task bertambah satu. Posisi yang sudah diatur orang lain tidak ditimpa.
+- **Notifikasi** keputusan itu dihapus. Timer yang berhenti karena keputusan tidak dijalankan lagi.
+- **Audit**: `review.undo_decision` dan `task.undo_review_decision`. Event keputusan semula tetap ada.
+
 ## Sub-task saat induk pindah
 
 - Project dan KPI semua sub-task mengikuti induk, apa pun statusnya.
@@ -292,7 +307,8 @@ Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`
   mencatat review yang langsung `withdrawn`, sehingga persetujuan lama tidak lagi dihitung ke progres.
 - **Keputusan reviewer**: berlaku untuk task di `review` atau `done`. `approve` → `done`,
   `request_revision` → `in_progress` dengan `revision_requested_at = now()`, `reject` → `rejected`.
-  `review_decided` dikirim ke semua PIC dan pengaju.
+  `review_decided` dikirim ke semua PIC dan pengaju. Pembuat keputusan bisa
+  [mengurungkannya](#urungkan-keputusan-review) dalam 60 detik.
 - **Penanda revisi**: `Task.revision_requested` = `revision_requested_at IS NOT NULL`. `TaskSetStatus`
   dan `ReviewSetTaskStatus` mengosongkannya saat status menjadi `review` atau `done`.
 - **Membuka kembali**: `TaskSetStatus` mengosongkan `completed_at` untuk status selain `done`. Pindah ke
@@ -558,7 +574,7 @@ Bagian ini mencatat aturan implementasi (migrasi `000054`).
 
 Keputusan lengkapnya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) dan [0051](../decisions/0051-blok-work-dan-kotak-masuk.md).
 
-- **Pribadi**: tunda dan berhenti ikuti hanya mengubah Kotak masuk pemirsa dan tidak diaudit. Semua
+- **Pribadi**: tunda dan berhenti ikuti hanya mengubah notifikasi pemirsa dan tidak diaudit. Semua
   query menyaring tenant, `user_id` sesi, dan divisi lingkup; tunda atau notifikasi user lain dijawab
   `404`.
 - **Yang bisa ditunda**: hanya task, dan task harus terbaca dan ada di divisi lingkup (`404` bila tidak).

@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { useListPeople } from "@/api/generated/endpoints/users/users";
@@ -9,32 +9,31 @@ import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
-import type { BoardBarDialog } from "@/features/tasks/board/board-model";
+import { BoardDialogs } from "@/features/tasks/board/board-dialogs";
 import { TaskBoardMenu } from "@/features/tasks/board/board-menu";
-import { TaskBoardView } from "@/features/tasks/board/board-view";
-import { useDivisionLabels } from "@/features/tasks/labels/queries";
-import { RecurringSeriesDialogs } from "@/features/tasks/recurring/recurring-series-dialogs";
+import type { BoardBarDialog } from "@/features/tasks/board/board-model";
+import { preloadTaskBoard, TaskBoardView } from "@/features/tasks/board/board-view";
+import { ViewTabs } from "@/features/tasks/board/view-tabs";
 import {
   LabelFilterField,
   PicFilterField,
   ProjectFilterField,
-  useLabelName,
-  usePicName,
-  useProjectName,
 } from "@/features/tasks/filters/filter-fields";
 import {
   DueFilterField,
   TaskFilterButton,
-  taskDueLabels,
+  taskFilterKeys,
+  type TaskFilterPanel,
 } from "@/features/tasks/filters/task-filter-bar";
-import {
-  PhoneViewAndSearch,
-  TASK_SEARCH_MAX_LENGTH,
-  TaskViewPicker,
-} from "@/features/tasks/team/tasks-bar";
+import { useDivisionLabels } from "@/features/tasks/labels/queries";
+import { RecurringSeriesDialogs } from "@/features/tasks/recurring/recurring-series-dialogs";
+import TaskList from "@/features/tasks/team/task-list";
+import { noteShownMode, type TaskMode } from "@/features/tasks/team/task-view-mode";
+import { useNarrowBar } from "@/features/tasks/team/use-narrow-bar";
+import { useTaskPageKeys } from "@/features/tasks/team/use-task-page-keys";
+import { useWorkViewLabels } from "@/features/tasks/work-views/labels";
 import { lockedFilterKeys, workViewFilters, workViewOf } from "@/features/tasks/work-views/model";
 import { PageFrame } from "@/shared/components/page-frame";
-import { FilterChips, type FilterChip } from "@/shared/data-table/filter-chips";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
@@ -49,6 +48,7 @@ const CreateTaskDialog = lazyWithRetry(() => import("@/shared/tasks/create-task-
 const preloadCreateTask = () => void CreateTaskDialog.preload();
 
 const PEOPLE_LIMIT = 100;
+const TASK_SEARCH_MAX_LENGTH = 200;
 
 function ReportMountedNextFrameSoFirstOpenRunsEnterTransition({
   setMounted,
@@ -102,31 +102,20 @@ export function TasksPage() {
 }
 
 function TasksContent({ viewerId }: { viewerId: string }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const search = routeApi.useSearch();
   useRememberListSearch();
   const divisionId = useActiveDivisionId() ?? "";
-  const labelDivisionIds = divisionId ? [divisionId] : [];
   const people = useListPeople(
     { limit: PEOPLE_LIMIT, division_id: divisionId },
     { query: { enabled: Boolean(divisionId) } },
   );
   const peopleList = people.data?.items ?? [];
-  const picName = usePicName(search.pic, peopleList);
-  const labelName = useLabelName(labelDivisionIds, search.label);
-  const projectName = useProjectName(search.project, divisionId);
   const view = workViewOf(search.view);
+  const viewLabels = useWorkViewLabels();
+  const mode: TaskMode = search.mode ?? "board";
+  useEffect(() => noteShownMode(mode), [mode]);
   const picLocked = lockedFilterKeys(view).includes("pic");
-  const chips: FilterChip[] = [
-    ...(search.due ? [{ key: "due", name: t`Due`, value: i18n._(taskDueLabels[search.due]) }] : []),
-    ...(search.pic && !picLocked
-      ? [{ key: "pic", name: t`PIC`, value: picName ?? t`Unknown` }]
-      : []),
-    ...(search.label ? [{ key: "label", name: t`Label`, value: labelName ?? t`Unknown` }] : []),
-    ...(search.project
-      ? [{ key: "project", name: t`Project`, value: projectName ?? t`Unknown` }]
-      : []),
-  ];
   const phone = useIsMobile();
   const labels = useDivisionLabels(divisionId || undefined);
   const [boardDialog, setBoardDialog] = useState<BoardBarDialog | null>(null);
@@ -139,6 +128,8 @@ function TasksContent({ viewerId }: { viewerId: string }) {
   const [dialogMounted, setDialogMounted] = useState(false);
   const createPending = createOpen && !dialogMounted;
   const createButtonRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const filterInMenu = useNarrowBar(searchRef) || phone;
   useIdlePreload();
   useEffect(() => {
     if (!createPending) return;
@@ -149,86 +140,107 @@ function TasksContent({ viewerId }: { viewerId: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [createPending, closeCreate]);
 
-  const newTaskButton = (
+  const openCreate = () => {
+    if (!createOpen) overlay.open("task");
+  };
+  useTaskPageKeys({
+    onCreate: openCreate,
+    onSearch: () => searchRef.current?.querySelector("input")?.focus(),
+  });
+
+  const filter: TaskFilterPanel = {
+    count: taskFilterKeys.filter((key) => search[key] && !(key === "pic" && picLocked)).length,
+    clearKeys: taskFilterKeys,
+    panel: (
+      <>
+        <DueFilterField value={search.due} />
+        {picLocked ? null : <PicFilterField value={search.pic} people={peopleList} />}
+        {divisionId ? <LabelFilterField divisionIds={[divisionId]} value={search.label} /> : null}
+        <ProjectFilterField value={search.project} divisionId={divisionId} />
+      </>
+    ),
+  };
+  const filters = workViewFilters(
+    view,
+    {
+      q: search.q,
+      due: search.due,
+      pic: search.pic,
+      label: search.label,
+      project: search.project,
+    },
+    viewerId,
+  );
+  const bar = { dialog: boardDialog, onClose: () => setBoardDialog(null) };
+  const showRejected = search.rejected === "show";
+  const title = viewLabels[view];
+
+  const createButton = (
     <Button
       ref={createButtonRef}
-      onClick={() => {
-        if (!createOpen) overlay.open("task");
-      }}
+      onClick={openCreate}
       onPointerEnter={preloadCreateTask}
       onPointerDown={preloadCreateTask}
       onFocus={preloadCreateTask}
       aria-busy={createPending || undefined}
-      aria-label={phone ? t`Create task` : undefined}
-      size={phone ? "icon" : "default"}
+      aria-keyshortcuts="C"
+      className={phone ? "pointer-events-auto h-12 rounded-full px-5 shadow-lg" : "shrink-0"}
+      data-task-create=""
     >
-      {createPending ? (
-        <Loader2Icon
-          aria-hidden="true"
-          data-icon={phone ? undefined : "inline-start"}
-          className="animate-spin motion-reduce:animate-none"
-        />
-      ) : (
-        <PlusIcon aria-hidden="true" data-icon={phone ? undefined : "inline-start"} />
-      )}
-      {phone ? null : t`Create task`}
+      <PlusIcon aria-hidden="true" data-icon="inline-start" />
+      {t`Create task`}
     </Button>
-  );
-
-  const filterPanel = (
-    <>
-      <DueFilterField value={search.due} />
-      {picLocked ? null : <PicFilterField value={search.pic} people={peopleList} />}
-      {labelDivisionIds.length > 0 ? (
-        <LabelFilterField divisionIds={labelDivisionIds} value={search.label} />
-      ) : null}
-      <ProjectFilterField value={search.project} divisionId={divisionId} />
-    </>
   );
 
   return (
     <PageFrame
-      title={t`Tasks`}
-      heading={phone ? "hidden" : "bar"}
-      bodyClassName="pb-4 md:pb-4"
-      leading={
+      title={title}
+      {...(phone ? {} : { crumbs: [{ label: t`Tasks`, link: { to: "/tasks" as const } }] })}
+      bodyClassName="gap-0 pt-3 pb-4 max-md:pt-2 max-md:pb-[calc(var(--shell-bottom-h)+5rem)] md:pb-4"
+      controls={
         <div
+          ref={searchRef}
           role="search"
           aria-label={t`Filter tasks`}
-          className="flex min-w-0 flex-1 items-center gap-1 md:gap-2"
+          className="flex min-w-0 items-center gap-2 flex-wrap max-md:w-[calc(100vw-1.5rem)] justify-end"
           data-task-filters=""
         >
-          {phone ? (
-            <PhoneViewAndSearch view={view} q={search.q} />
-          ) : (
-            <>
-              <TaskViewPicker view={view} />
-              <ListSearchBox
-                q={search.q}
-                maxLength={TASK_SEARCH_MAX_LENGTH}
-                placeholder={t`Title or number`}
-                className="ms-auto grid min-w-0 flex-1 md:max-w-xs"
-              />
-              <TaskFilterButton count={chips.length} panel={filterPanel} />
-            </>
-          )}
+          <ListSearchBox
+            q={search.q}
+            maxLength={TASK_SEARCH_MAX_LENGTH}
+            placeholder={filterInMenu ? t`Search` : t`Title or number`}
+            className="grid min-w-0 max-md:flex-1 max-md:basis-24 md:w-36 md:shrink-0 lg:w-44 xl:w-52"
+          />
+          {filterInMenu ? null : <TaskFilterButton {...filter} />}
+          <ViewTabs
+            view={mode}
+            order={["board", "list"]}
+            onBoardIntent={preloadTaskBoard}
+            searchFor={(next) => ({ mode: next })}
+          />
+          <TaskBoardMenu
+            showRejected={showRejected}
+            canManageLabels={labels.data?.can_manage === true}
+            filter={filterInMenu ? filter : undefined}
+            onDialog={setBoardDialog}
+            onRecurring={() => {
+              setRecurringMounted(true);
+              setRecurringOpen(true);
+            }}
+          />
         </div>
       }
-      controls={
-        <TaskBoardMenu
-          showRejected={search.rejected === "show"}
-          canManageLabels={labels.data?.can_manage === true}
-          filter={phone ? { count: chips.length, panel: filterPanel } : undefined}
-          onDialog={setBoardDialog}
-          onRecurring={() => {
-            setRecurringMounted(true);
-            setRecurringOpen(true);
-          }}
-        />
-      }
-      actions={newTaskButton}
+      actions={phone ? null : createButton}
       after={
         <>
+          {phone ? (
+            <div
+              data-sticky-footer=""
+              className="pointer-events-none fixed right-4 bottom-[calc(var(--shell-bottom-h)+1rem)] z-20"
+            >
+              {createButton}
+            </div>
+          ) : null}
           {recurringMounted ? (
             <RecurringSeriesDialogs
               open={recurringOpen}
@@ -253,27 +265,33 @@ function TasksContent({ viewerId }: { viewerId: string }) {
         </>
       }
     >
-      <FilterChips chips={chips} />
-      <section aria-label={t`Tasks`}>
-        <TaskBoardView
-          key={divisionId}
-          scope={{ division_id: divisionId }}
-          label={t`Tasks`}
-          showRejected={search.rejected === "show"}
-          highlight
-          bar={{ dialog: boardDialog, onClose: () => setBoardDialog(null) }}
-          filters={workViewFilters(
-            view,
-            {
-              q: search.q,
-              due: search.due,
-              pic: search.pic,
-              label: search.label,
-              project: search.project,
-            },
-            viewerId,
-          )}
-        />
+      <section aria-label={title}>
+        {mode === "board" ? (
+          <TaskBoardView
+            key={divisionId}
+            scope={{ division_id: divisionId }}
+            label={title}
+            showRejected={showRejected}
+            bar={bar}
+            filters={filters}
+          />
+        ) : (
+          <>
+            <TaskList
+              key={divisionId}
+              divisionId={divisionId}
+              filters={filters}
+              view={view}
+              showRejected={showRejected}
+            />
+            <BoardDialogs
+              bar={bar}
+              scope={{ division_id: divisionId }}
+              filters={filters}
+              divisionId={divisionId}
+            />
+          </>
+        )}
       </section>
     </PageFrame>
   );

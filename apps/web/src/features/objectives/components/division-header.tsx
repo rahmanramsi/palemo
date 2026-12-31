@@ -3,34 +3,49 @@ import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
-import { DownloadIcon, FileSpreadsheetIcon, HashIcon, HistoryIcon, InfoIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  FileSpreadsheetIcon,
+  HashIcon,
+  HistoryIcon,
+  InfoIcon,
+  LockIcon,
+  PencilIcon,
+} from "lucide-react";
 import { Suspense, useRef, useState, type ReactNode } from "react";
 
 import type { Division } from "@/api/generated/model/division";
 import { useActiveDivisionId, useSwitchActiveDivision } from "@/app/active-division";
 import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
-import { RecordActivitySheet, useRecordActivity } from "@/features/audit/record-activity-sheet";
 import { useExportObjectivesFile } from "@/features/objective-import/export";
 import { useObjectiveAccess } from "@/features/objectives/access";
 import { ArchivedRow } from "@/features/objectives/components/division-archived-row";
 import { DivisionAbout } from "@/features/objectives/components/division-about";
-import { DivisionSectionNav } from "@/features/objectives/components/division-section-nav";
+import {
+  DivisionActivitySheet,
+  type DivisionActivityValue,
+} from "@/features/objectives/components/division-activity-sheet";
+import {
+  DivisionSectionNav,
+  type DivisionSection,
+} from "@/features/objectives/components/division-section-nav";
 import { DivisionStatementDialog } from "@/features/objectives/components/division-statement-dialog";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import { yearCounts, type YearCounts } from "@/features/objectives/mission-list";
 import { useMissionSummary } from "@/features/objectives/missions";
 import { currentYear, yearOptions } from "@/features/objectives/year";
-import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
+import { LoadingStatus } from "@/shared/async/skeletons";
 import { PageFrame } from "@/shared/components/page-frame";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
 import type { DetailCrumb } from "@/shared/detail/crumb";
 import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
-import { useSidePanel } from "@/shared/detail/side-panel-state";
+import { StatusBadge } from "@/shared/display/status-badge";
 import { FilterLabels } from "@/shared/forms/filter-labels";
 import { SelectField } from "@/shared/forms/select-field";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { recallListSearch } from "@/shared/lib/list-memory";
 import { PanelSheet } from "@/shared/overlays/panel-sheet";
+import { useIsMobile, useMediaQuery } from "@/shared/overlays/use-media-query";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const DivisionPrefixDialog = lazyWithRetry(
@@ -40,18 +55,15 @@ const AddMemberDialog = lazyWithRetry(
   () => import("@/features/objectives/components/add-member-dialog"),
 );
 
-export type DivisionSection = "objectives" | "kpis" | "members" | "teams";
-
 const sectionLabels: Record<DivisionSection, MessageDescriptor> = {
   objectives: msg`Objectives`,
+  map: msg`Map`,
   kpis: msg`KPIs`,
   members: msg`Members`,
   teams: msg`Teams`,
 };
 
-const PANEL_ID = "division-about-panel";
-const PANEL_STORAGE_KEY = "palemo-division-about";
-const WIDE_TABLE_PANEL_STORAGE_KEY = "palemo-division-about-kpis";
+const TABS_IN_BAR_QUERY = "(min-width: 82rem)";
 
 function useDivisionCrumbs(division: Division | undefined): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
@@ -75,10 +87,9 @@ function useYearCounts(
   return division && year === currentYear() ? { objectives: division.objective_count } : {};
 }
 
-function YearField({ section, year }: { section: DivisionSection; year: number }) {
+function YearField({ year, yearOpensList }: { year: number; yearOpensList: boolean }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  const listFollowsYear = section === "objectives" || section === "kpis";
   return (
     <FilterLabels hidden>
       <SelectField
@@ -89,10 +100,15 @@ function YearField({ section, year }: { section: DivisionSection; year: number }
         options={yearOptions(year).map((y) => ({ value: String(y), label: String(y) }))}
         onChange={(value) => {
           const next = value ? Number(value) : currentYear();
+          if (yearOpensList) {
+            void navigate({ to: "/division", search: { year: next } });
+            return;
+          }
           const update = (prev: Record<string, unknown>) => ({
             ...prev,
             year: next,
-            ...(listFollowsYear ? { mission: undefined, cursor: undefined } : {}),
+            mission: undefined,
+            cursor: undefined,
           });
           void navigate({ to: ".", search: update as never, resetScroll: false });
         }}
@@ -104,22 +120,23 @@ function YearField({ section, year }: { section: DivisionSection; year: number }
 function useDivisionMenu({
   division,
   year,
-  aboutInMenu,
   onPrefix,
   onAbout,
+  onEditStatement,
+  onActivity,
 }: {
   division: Division | undefined;
   year: number;
-  aboutInMenu: boolean;
   onPrefix: () => void;
   onAbout: () => void;
+  onEditStatement: () => void;
+  onActivity: () => void;
 }): DetailAction[] {
   const { t } = useLingui();
   const navigate = useNavigate();
   const access = useObjectiveAccess();
   const activeId = useActiveDivisionId();
   const switcher = useSwitchActiveDivision();
-  const activity = useRecordActivity();
   const exportFile = useExportObjectivesFile(division?.id, year);
   if (!division) return [];
   const openImport = () => {
@@ -132,10 +149,18 @@ function useDivisionMenu({
   const canChangePrefix =
     division.archived_at === null && division.permissions.can_change_task_prefix === true;
   return [
-    ...(aboutInMenu
-      ? [{ id: "about", label: t`About division`, icon: InfoIcon, onSelect: onAbout }]
+    { id: "about", label: t`About division`, icon: InfoIcon, onSelect: onAbout },
+    ...(access.canEditStatement(division)
+      ? [
+          {
+            id: "statement",
+            label: t`Edit vision and missions`,
+            icon: PencilIcon,
+            onSelect: onEditStatement,
+          },
+        ]
       : []),
-    { id: "activity", label: t`Activity`, icon: HistoryIcon, onSelect: activity.open },
+    { id: "activity", label: t`Open activity`, icon: HistoryIcon, onSelect: onActivity },
     ...(canChangePrefix
       ? [
           {
@@ -168,34 +193,53 @@ function useDivisionMenu({
 export function DivisionFrame({
   division,
   divisionId,
+  divisionName,
   section,
   year: yearParam,
+  yearOpensList = false,
+  documentTitle,
+  activityValue = "open",
+  tools,
+  help,
+  primaryAction,
+  body = "page",
   children,
 }: {
   division: Division | undefined;
   divisionId: string | undefined;
+  divisionName?: string | undefined;
   section: DivisionSection;
   year?: number | undefined;
+  yearOpensList?: boolean;
+  documentTitle?: string | undefined;
+  activityValue?: DivisionActivityValue;
+  tools?: ReactNode;
+  help?: ReactNode;
+  primaryAction?: ReactNode;
+  body?: "page" | "fill";
   children: ReactNode;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const area = useDivisionArea();
   const access = useObjectiveAccess();
+  const phone = useIsMobile();
+  const tabsInBar = useMediaQuery(TABS_IN_BAR_QUERY);
   const year = yearParam ?? currentYear();
+  const name = division?.name ?? divisionName;
   const counts = useYearCounts(divisionId, division, year);
+  const ownCrumbs = useDivisionCrumbs(division);
   const crumbs = useOriginCrumbs(
-    useDivisionCrumbs(division),
+    !phone && ownCrumbs.length === 0 && name !== undefined
+      ? [{ label: name, link: { to: "/division" } }]
+      : ownCrumbs,
     division ? { id: division.id, name: division.name } : undefined,
   );
   useSetOwnedNavArea(area.to === "/org" ? "/org" : undefined);
-  const [frameRef, sidePanel] = useSidePanel(
-    section === "kpis" ? WIDE_TABLE_PANEL_STORAGE_KEY : PANEL_STORAGE_KEY,
-    { openAtFirst: section !== "kpis" },
-  );
   const about = useOverlayParam("about");
-  const aboutOpen = about.value === "division" && !sidePanel.fits && division !== undefined;
+  const aboutOpen = about.value === "division" && division !== undefined;
   const aboutMounted = useMountAfterFirstOpen(aboutOpen);
+  const activity = useOverlayParam("activity");
   const menuRef = useRef<HTMLButtonElement>(null);
   const [prefixOpen, setPrefixOpen] = useState(false);
   const prefixMounted = useMountAfterFirstOpen(prefixOpen);
@@ -204,78 +248,109 @@ export function DivisionFrame({
   const menu = useDivisionMenu({
     division,
     year,
-    aboutInMenu: !sidePanel.fits,
     onPrefix: () => setPrefixOpen(true),
     onAbout: () => about.open("division"),
+    onEditStatement: () => about.open("vision"),
+    onActivity: () => activity.open(activityValue),
   });
   const mayChooseSupervisor =
     division?.archived_at === null && division.permissions.can_manage_supervisors === true;
-  const aboutContent = division ? (
-    <DivisionAbout
+  const closedYear =
+    (section === "objectives" || section === "map") &&
+    year < currentYear() &&
+    access.canManage(division) === true;
+  const closedBadge = closedYear ? (
+    <StatusBadge tone="neutral" icon={LockIcon}>
+      {t`Closed year · View only`}
+    </StatusBadge>
+  ) : null;
+  const nav = (
+    <DivisionSectionNav
+      divisionId={divisionId}
+      section={section}
+      year={yearParam}
       division={division}
-      onAddVision={access.canEditStatement(division) ? () => about.open("vision") : undefined}
-      onChooseSupervisor={mayChooseSupervisor ? () => setChoosingSupervisor(true) : undefined}
+      counts={counts}
     />
-  ) : (
-    <div aria-hidden="true" className="grid gap-3">
-      <SkeletonText width="4rem" className="h-5" />
-      <SkeletonText width="12rem" className="h-5" />
-      <SkeletonText width="10rem" className="h-5" />
+  );
+  const phoneRow = tools || help || closedBadge;
+  const tabs = phone ? (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-b px-4 py-2">
+      {nav}
+      {phoneRow ? (
+        <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-2">
+          {tools}
+          {closedBadge}
+          {help ? <span className="ms-auto flex">{help}</span> : null}
+        </div>
+      ) : null}
     </div>
+  ) : tabsInBar ? undefined : (
+    <div className="flex border-b px-4 py-2">{nav}</div>
   );
   return (
     <PageFrame
-      title={division?.name ?? i18n._(sectionLabels[section])}
-      pending={!division}
+      title={name ?? i18n._(sectionLabels[section])}
+      pending={name === undefined}
       documentTitle={
-        division
-          ? `${division.name} – ${i18n._(sectionLabels[section])} – ${i18n._(area.label)}`
-          : undefined
+        documentTitle ??
+        (name === undefined
+          ? undefined
+          : `${name} – ${i18n._(sectionLabels[section])} – ${i18n._(area.label)}`)
       }
       crumbs={crumbs}
-      frameRef={frameRef}
-      controls={<YearField section={section} year={year} />}
+      body={body}
+      leading={phone ? null : closedBadge}
+      controls={
+        <>
+          {phone ? null : tools}
+          <YearField year={year} yearOpensList={yearOpensList} />
+          {phone ? null : help}
+          {tabsInBar ? nav : null}
+        </>
+      }
       actions={
-        division ? (
-          <DetailOverflowMenu actions={menu} variant="ghost" triggerRef={menuRef} />
-        ) : (
-          <span aria-hidden="true" className="size-9 shrink-0 pointer-coarse:size-11" />
-        )
+        <>
+          {primaryAction}
+          {division ? (
+            <DetailOverflowMenu actions={menu} variant="ghost" triggerRef={menuRef} />
+          ) : (
+            <span aria-hidden="true" className="size-9 shrink-0 pointer-coarse:size-11" />
+          )}
+        </>
       }
-      tabs={
-        <DivisionSectionNav
-          divisionId={divisionId}
-          year={yearParam}
-          division={division}
-          counts={counts}
-          className="px-4 md:[&_a]:min-h-10 md:pointer-coarse:[&_a]:min-h-11"
-        />
-      }
-      panel={{ id: PANEL_ID, label: t`About division`, state: sidePanel, content: aboutContent }}
+      tabs={tabs}
       after={
         <>
-          {division ? null : <LoadingStatus />}
+          {division || divisionName ? null : <LoadingStatus />}
           {division ? (
             <>
               <DivisionStatementDialog key={division.id} division={division} />
-              <RecordActivitySheet
-                type="division"
-                id={division.id}
-                version={division.version}
-                recordName={division.name}
+              <DivisionActivitySheet
+                division={division}
+                overlay={activity}
+                value={activityValue}
                 finalFocus={menuRef}
               />
             </>
           ) : null}
-          {aboutMounted ? (
+          {division && aboutMounted ? (
             <PanelSheet
               open={aboutOpen}
               onClose={() => about.close()}
               title={t`About division`}
-              description={division?.name}
+              description={division.name}
               finalFocus={menuRef}
             >
-              {aboutContent}
+              <DivisionAbout
+                division={division}
+                onAddVision={
+                  access.canEditStatement(division) ? () => about.open("vision") : undefined
+                }
+                onChooseSupervisor={
+                  mayChooseSupervisor ? () => setChoosingSupervisor(true) : undefined
+                }
+              />
             </PanelSheet>
           ) : null}
           {division && prefixMounted ? (
@@ -301,7 +376,13 @@ export function DivisionFrame({
         </>
       }
     >
-      {division ? <ArchivedRow key={`archived-${division.id}`} division={division} /> : null}
+      {division ? (
+        <ArchivedRow
+          key={`archived-${division.id}`}
+          division={division}
+          {...(body === "fill" ? { className: "px-4 pb-3 max-md:pt-3" } : {})}
+        />
+      ) : null}
       {children}
     </PageFrame>
   );

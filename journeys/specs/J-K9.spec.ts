@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "../lib/journey";
-import { openDivision, startInDivision } from "../lib/division";
+import { openDivision, openDivisionTab, startInDivision } from "../lib/division";
 import { createDivisionWithSupervisor } from "../lib/manager-divisions";
 
 const YEAR = new Date().getFullYear() + 1;
@@ -147,19 +147,19 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
 
   await j.step(6, `Detail KPI "${revisedKpi.name}": target ${newTarget} setelah muat ulang; KPI lain tetap`, async () => {
     await chooseYear(main, page, YEAR);
-    await main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
+    await openDivisionTab(page, "KPIs");
     await chooseYear(main, page, YEAR);
     await main.getByRole("table", { name: `KPIs ${YEAR}` }).getByRole("link", { name: revisedKpi.name, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: revisedKpi.name })).toBeVisible();
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: revisedKpi.name })).toBeVisible();
-    await expect(definition(main, "Target")).toHaveText(`${newTarget} ${revisedKpi.unit}`);
+    await expect(definition(main, `Target ${YEAR}`)).toHaveText(`${newTarget} ${revisedKpi.unit}`);
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: division, exact: true }).click();
-    await main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
+    await openDivisionTab(page, "KPIs");
     await chooseYear(main, page, YEAR);
     const other = KPIS[0]!;
     await main.getByRole("table", { name: `KPIs ${YEAR}` }).getByRole("link", { name: other.name, exact: true }).click();
-    await expect(definition(main, "Target")).toHaveText(other.shownTarget);
+    await expect(definition(main, `Target ${YEAR}`)).toHaveText(other.shownTarget);
   });
 });
 

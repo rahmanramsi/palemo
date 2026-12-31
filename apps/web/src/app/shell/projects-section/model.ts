@@ -39,6 +39,10 @@ export function projectPanelParams(divisionId: string): ListProjectsParams {
   };
 }
 
+export function progressOf(project: { tasks_done: number; tasks_total: number }): number {
+  return project.tasks_total > 0 ? (project.tasks_done / project.tasks_total) * 100 : 0;
+}
+
 export function orderedProjects<T extends { id: string }>(
   projectsByName: readonly T[],
   order: readonly string[],

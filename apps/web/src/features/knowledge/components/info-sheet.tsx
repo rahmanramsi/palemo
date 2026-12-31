@@ -7,9 +7,8 @@ import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OpenCommentsBadge } from "@/features/knowledge/components/open-comments-badge";
-import { UpdatedAt } from "@/features/knowledge/components/knowledge-cells";
 import { knowledgeKindDescriptions, knowledgeKindLabels } from "@/features/knowledge/labels";
-import { useFormat } from "@/shared/lib/format";
+import { PersonTime } from "@/shared/display/person-time";
 import { PanelSheet } from "@/shared/overlays/panel-sheet";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -52,11 +51,6 @@ export default function InfoSheet({
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  const format = useFormat();
-  const by = item.updated_by.name;
-  const timestamp = (at: string) => (
-    <span className="font-numeric tabular-nums">{format.dateTime(at)}</span>
-  );
   return (
     <PanelSheet open={open} onClose={onClose} title={t`Info`} description={item.title}>
       <div className="grid gap-4 pt-1" data-slot="knowledge-info">
@@ -66,12 +60,7 @@ export default function InfoSheet({
               {i18n._(knowledgeKindLabels[item.kind])}
             </span>
           </Row>
-          <Row label={t`Status`}>
-            {item.status === "draft" ? t`Draft` : t`Published`}
-            {item.published_at ? (
-              <span className="text-muted-foreground"> · {timestamp(item.published_at)}</span>
-            ) : null}
-          </Row>
+          <Row label={t`Status`}>{item.status === "draft" ? t`Draft` : t`Published`}</Row>
           <Row label={t`Division`}>{item.division_name}</Row>
           <Row label={t`Shared with`}>
             <span className="grid justify-items-start gap-1">
@@ -83,10 +72,16 @@ export default function InfoSheet({
               ) : null}
             </span>
           </Row>
-          <Row label={t`Author`}>{item.author.name}</Row>
-          <Row label={t`Created`}>{timestamp(item.created_at)}</Row>
+          {item.published_at ? (
+            <Row label={t`Published`}>
+              <PersonTime at={item.published_at} />
+            </Row>
+          ) : null}
+          <Row label={t`Created`}>
+            <PersonTime name={item.author.name} at={item.created_at} />
+          </Row>
           <Row label={t`Updated`}>
-            <UpdatedAt value={item.updated_at} /> {t`by ${by}`}
+            <PersonTime name={item.updated_by.name} at={item.updated_at} />
           </Row>
           {item.document ? (
             <Row label={t`Version`}>

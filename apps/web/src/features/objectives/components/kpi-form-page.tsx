@@ -7,17 +7,15 @@ import type { ReactNode } from "react";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { toast } from "@/components/ui/toast-manager";
 import type { KpiCreate } from "@/api/generated/model/kpiCreate";
-import { KpiForm } from "@/features/objectives/components/kpi-form";
+import { KpiForm, kpiFormCardClass } from "@/features/objectives/components/kpi-form";
 import { goalMapYearFrom } from "@/features/objectives/goal-map/kpi-return";
 import { divisionListYearFrom } from "@/features/objectives/list-return";
 import { useCreateKpi, useUpdateKpi } from "@/features/objectives/mutations";
 import { fetchLatestKpi, useKpi, useObjective } from "@/features/objectives/queries";
 import { useActiveDivisionId } from "@/app/active-division";
-import { LabelValue } from "@/shared/display/help-popover";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { PageFrame } from "@/shared/components/page-frame";
-import { formColumnClass } from "@/shared/forms/form-page";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 import { isRecordId, isUnavailableError } from "@/shared/detail/detail-nav";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
@@ -50,7 +48,6 @@ function Frame({
           link: { to: "/objectives/$objectiveId", params: { objectiveId } },
         },
       ]}
-      width="form"
     >
       {children}
     </PageFrame>
@@ -59,11 +56,13 @@ function Frame({
 
 function FormSkeleton() {
   return (
-    <div className={formColumnClass}>
-      <SkeletonBlock className="h-16 rounded-lg" />
-      <SkeletonBlock className="h-16 rounded-lg" />
-      <SkeletonBlock className="h-40 rounded-lg" />
-      <LoadingStatus />
+    <div className={kpiFormCardClass}>
+      <div className="grid grid-cols-1 gap-5 p-4">
+        <SkeletonBlock className="h-16 rounded-lg" />
+        <SkeletonBlock className="h-16 rounded-lg" />
+        <SkeletonBlock className="h-40 rounded-lg" />
+        <LoadingStatus />
+      </div>
     </div>
   );
 }
@@ -114,43 +113,38 @@ export function KpiCreatePage() {
       ) : o.permissions?.can_manage_kpis !== true ? (
         <NotAllowed />
       ) : (
-        <>
-          <div className="flex items-center">
-            <LabelValue label={t`Weight`} value={t`Evenly split`} />
-          </div>
-          <KpiForm
-            objectiveId={objectiveId}
-            divisionId={o.division_id}
-            submitLabel={t`Add KPI`}
-            onSave={async (body) => {
-              const kpi = await create(body as KpiCreate);
-              const name = kpi.name;
-              toast.add({ type: "success", title: t`KPI ${name} added` });
-              skipNextDiscardGuard();
-              const mapYear = goalMapYearFrom(router.state.location.state);
-              if (mapYear !== null && o.division_id === activeDivisionId) {
-                void navigate({
-                  to: "/division",
-                  search: { view: "map", year: mapYear },
-                  state: { goalMapAddedKpi: { objectiveId, kpiId: kpi.id } },
-                  replace: true,
-                });
-                return;
-              }
-              const listYear = divisionListYearFrom(router.state.location.state);
-              if (listYear !== null && o.division_id === activeDivisionId) {
-                void navigate({
-                  to: "/division",
-                  search: { year: listYear },
-                  state: { divisionListAdded: { objectiveId, kpiId: kpi.id } },
-                  replace: true,
-                });
-                return;
-              }
-              void navigate({ to: "/objectives/$objectiveId", params: { objectiveId } });
-            }}
-          />
-        </>
+        <KpiForm
+          objectiveId={objectiveId}
+          divisionId={o.division_id}
+          submitLabel={t`Add KPI`}
+          onSave={async (body) => {
+            const kpi = await create(body as KpiCreate);
+            const name = kpi.name;
+            toast.add({ type: "success", title: t`KPI ${name} added` });
+            skipNextDiscardGuard();
+            const mapYear = goalMapYearFrom(router.state.location.state);
+            if (mapYear !== null && o.division_id === activeDivisionId) {
+              void navigate({
+                to: "/division",
+                search: { view: "map", year: mapYear },
+                state: { goalMapAddedKpi: { objectiveId, kpiId: kpi.id } },
+                replace: true,
+              });
+              return;
+            }
+            const listYear = divisionListYearFrom(router.state.location.state);
+            if (listYear !== null && o.division_id === activeDivisionId) {
+              void navigate({
+                to: "/division",
+                search: { year: listYear },
+                state: { divisionListAdded: { objectiveId, kpiId: kpi.id } },
+                replace: true,
+              });
+              return;
+            }
+            void navigate({ to: "/objectives/$objectiveId", params: { objectiveId } });
+          }}
+        />
       )}
     </Frame>
   );

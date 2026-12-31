@@ -36,6 +36,10 @@ function getNow() {
   return now;
 }
 
+export function useNow(): number {
+  return useSyncExternalStore(subscribe, getNow, getNow);
+}
+
 function useRelativeAgeText(): (age: RelativeAge) => string {
   const { t } = useLingui();
   return (age) => {
@@ -59,7 +63,7 @@ function useRelativeAgeText(): (age: RelativeAge) => string {
 export function RelativeTime({ timestamp, className }: { timestamp: string; className?: string }) {
   const format = useFormat();
   const ageText = useRelativeAgeText();
-  const current = useSyncExternalStore(subscribe, getNow);
+  const current = useNow();
   const age = relativeAge(format.locale, timestamp, current, format.timeZone);
   const relative = age ? ageText(age) : timestamp;
   return (

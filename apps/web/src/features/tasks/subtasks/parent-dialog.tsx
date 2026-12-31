@@ -7,7 +7,7 @@ import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { problemMessage } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { toast } from "@/components/ui/toast-manager";
+import { useOfferPatchUndo } from "@/features/tasks/inline/use-offer-patch-undo";
 import { usePatchTask } from "@/features/tasks/mutations";
 import { parentCandidates } from "@/features/tasks/subtasks/subtask-model";
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
@@ -33,6 +33,7 @@ export default function ParentDialog({
   const [error, setError] = useState<unknown>(null);
   const search = useRemoteSearch(value, undefined);
   const { patch, isPending } = usePatchTask();
+  const offerUndo = useOfferPatchUndo();
   const result = useListTasks(
     { division_id: task.division_id, limit: REMOTE_LIMIT, ...(search.q ? { q: search.q } : {}) },
     { query: { enabled: open && search.open, staleTime: SEARCH_STALE_MS } },
@@ -48,8 +49,16 @@ export default function ParentDialog({
     setError(null);
     if (!next) return;
     patch(task, { parent_task_id: next })
-      .then(() => {
-        toast.add({ type: "success", title: t`Made a sub-task` });
+      .then((updated) => {
+        const undoRestoresAll =
+          updated.permissions?.can_set_parent === true &&
+          updated.project_id === task.project_id &&
+          updated.kpi_id === task.kpi_id;
+        offerUndo({
+          title: t`Made a sub-task`,
+          task: updated,
+          changes: undoRestoresAll ? { parent_task_id: null } : null,
+        });
         onClose();
       })
       .catch((e: unknown) => {

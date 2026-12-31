@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, type Journey } from "./journey";
-import { escapeRe, toast } from "./division";
-import { navDrawer, workPanel } from "./shell";
+import { escapeRe } from "./division";
+import { bellButton, bellPanel, closeBell, mainNav, openBell, openInbox, shellRoot, shellRootOf } from "./shell";
 
 export { toast } from "./division";
 import { backToBoard, boardCard, expectBoardLoaded, openTaskDetail, searchTasks, tasksBoard } from "./tasks";
@@ -15,18 +15,12 @@ export function unreadIn(name: string): number {
   return m ? Number(m[1]) : 0;
 }
 
-export async function panelInbox(j: Journey): Promise<Locator> {
-  return (await workPanel(j)).getByRole("region", { name: "Inbox" });
+export async function openNotifications(j: Journey): Promise<Locator> {
+  return openBell(j.page);
 }
 
-export async function closeDrawer(j: Journey): Promise<void> {
-  if (!j.isMobile) return;
-  if (await navDrawer(j.page).isVisible().catch(() => false)) await j.page.keyboard.press("Escape");
-  await expect(navDrawer(j.page)).toBeHidden();
-}
-
-export function panelHeading(panel: Locator): Locator {
-  return panel.getByRole("link", { name: /^Inbox\b/ });
+export async function closeNotifications(j: Journey): Promise<void> {
+  await closeBell(j.page);
 }
 
 export function panelRows(panel: Locator): Locator {
@@ -34,37 +28,36 @@ export function panelRows(panel: Locator): Locator {
 }
 
 export function panelRow(panel: Locator, title: string): Locator {
-  return panelRows(panel).filter({ has: panel.page().getByRole("link", { name: new RegExp(`${escapeRe(title)}$`) }) });
+  return panelRows(panel).filter({ has: panel.page().getByRole("link", { name: titleAtStart(title) }) });
 }
 
-export async function panelUnread(j: Journey): Promise<number> {
-  const panel = await panelInbox(j);
-  await expect(panelHeading(panel)).toBeVisible();
-  const n = unreadIn(await panelHeading(panel).ariaSnapshot());
-  await closeDrawer(j);
+export async function bellUnread(j: Journey): Promise<number> {
+  if (await bellPanel(j.page).isVisible().catch(() => false)) await closeBell(j.page);
+  const bell = bellButton(await shellRoot(j));
+  await expect(bell).toBeVisible();
+  const n = unreadIn((await bell.getAttribute("aria-label")) ?? (await bell.ariaSnapshot()));
+  await closeBell(j.page);
   return n;
 }
 
-export async function openInboxFromPanel(j: Journey): Promise<Locator> {
-  const panel = await panelInbox(j);
-  await panel.getByRole("link", { name: "View all", exact: true }).click();
-  const main = j.page.getByRole("main");
-  await expect(main.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
-  await expect(j.page).toHaveURL(/\/inbox(\?|$)/);
-  await closeDrawer(j);
-  return main;
+export async function openNotificationsPage(j: Journey): Promise<Locator> {
+  return openInbox(j);
 }
 
 export function inboxTab(page: Page, tab: InboxTab): Locator {
   return page
     .getByRole("main")
-    .getByRole("group", { name: "Notifications" })
-    .getByRole("button", { name: new RegExp(`^${tab}\\b`) });
+    .getByRole("tablist", { name: "Notifications" })
+    .getByRole("tab", { name: new RegExp(`^${tab}\\b`) });
 }
 
 export async function chooseInboxTab(page: Page, tab: InboxTab): Promise<void> {
   await inboxTab(page, tab).click();
-  await expect(inboxTab(page, tab)).toHaveAttribute("aria-pressed", "true");
+  await expectInboxTab(page, tab);
+}
+
+export async function expectInboxTab(page: Page, tab: InboxTab): Promise<void> {
+  await expect(inboxTab(page, tab)).toHaveAttribute("aria-selected", "true");
 }
 
 export async function tabUnread(page: Page): Promise<number> {
@@ -74,11 +67,15 @@ export async function tabUnread(page: Page): Promise<number> {
 }
 
 export function inboxRows(page: Page): Locator {
-  return page.getByRole("main").getByRole("list").getByRole("listitem");
+  return page.getByRole("main").locator('li:has([data-slot="inbox-row"])');
+}
+
+function titleAtStart(title: string): RegExp {
+  return new RegExp(`^${escapeRe(title)}(\\s|$)`);
 }
 
 export function inboxRow(page: Page, title: string): Locator {
-  return inboxRows(page).filter({ has: page.getByRole("link", { name: new RegExp(`(^|\\s)${escapeRe(title)}(\\s|$)`) }) });
+  return inboxRows(page).filter({ has: page.getByRole("link", { name: titleAtStart(title) }) });
 }
 
 export function rowLink(row: Locator): Locator {
@@ -104,7 +101,7 @@ export async function snoozeRow(row: Locator, title: string, option: string): Pr
 }
 
 export async function pickSnooze(page: Page, option: string): Promise<string> {
-  const menu = page.getByRole("menu", { name: "Snooze" });
+  const menu = page.getByRole("menu", { name: /^(Snooze|Snooze task|Change snooze time)$/ });
   await expect(menu).toBeVisible();
   const returnTime = /\d{4}, \d{1,2}:\d{2}\s?[AP]M$/;
   for (const preset of SNOOZE_PRESETS) {
@@ -133,7 +130,7 @@ export async function createOwnTask(page: Page, title: string): Promise<void> {
 }
 
 export async function supervisorTasks(sup: Page): Promise<void> {
-  await sup.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Tasks", exact: true }).click();
+  await mainNav(await shellRootOf(sup)).getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(tasksBoard(sup)).toBeVisible();
 }
 
@@ -162,7 +159,7 @@ export async function supervisorComments(sup: Page, title: string, text: string,
     await composer.fill(text);
   }
   await detail.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(detail.getByRole("article", { name: "Comment by Dev Supervisor" }).filter({ hasText: text }).first()).toBeVisible();
+  await expect(detail.getByRole("article", { name: "Comment: Dev Supervisor" }).filter({ hasText: text }).first()).toBeVisible();
   await expect(composer).toHaveValue("");
   await backToBoard(sup, title);
 }

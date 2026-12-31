@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useState, type ComponentType } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
@@ -7,7 +7,14 @@ import { cn } from "@/shared/lib/utils";
 
 const SafeMarkdown = lazyWithRetry(() => import("@/shared/lib/safe-markdown"));
 
-export const preloadSafeMarkdown = () => void SafeMarkdown.preload();
+let loaded: ComponentType<SafeMarkdownProps> | undefined;
+
+export const safeMarkdownReady = async () => {
+  const module = await SafeMarkdown.preload();
+  loaded ??= module?.default;
+};
+
+export const preloadSafeMarkdown = () => void safeMarkdownReady();
 
 const widths = ["100%", "96%", "88%", "92%", "70%"];
 
@@ -15,6 +22,8 @@ export function LazySafeMarkdown({
   fallbackLines = 6,
   ...props
 }: SafeMarkdownProps & { fallbackLines?: number }) {
+  const [Loaded] = useState(() => loaded);
+  if (Loaded) return <Loaded {...props} />;
   return (
     <Suspense
       fallback={

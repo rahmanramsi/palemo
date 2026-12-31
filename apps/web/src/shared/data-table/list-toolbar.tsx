@@ -8,6 +8,7 @@ export interface ToolbarFilter {
   title: string;
   fields: ReactNode;
   chips: readonly FilterChip[];
+  chipsHidden?: boolean;
 }
 
 export function ListToolbar({
@@ -49,7 +50,7 @@ export function ListToolbar({
           </div>
         ) : null}
       </div>
-      {filter ? <FilterChips chips={filter.chips} /> : null}
+      {filter && !filter.chipsHidden ? <FilterChips chips={filter.chips} /> : null}
     </div>
   );
 }

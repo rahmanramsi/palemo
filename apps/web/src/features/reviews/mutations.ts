@@ -1,9 +1,14 @@
+import { useLingui } from "@lingui/react/macro";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { ifMatch } from "@/api/client";
+import { createIdempotencyKey, ifMatch } from "@/api/client";
 import { meQueryKey } from "@/api/me-session";
 import { getListMyReviewsQueryKey } from "@/api/generated/endpoints/me/me";
-import { getGetReviewQueryKey, useDecideReview } from "@/api/generated/endpoints/reviews/reviews";
+import {
+  getGetReviewQueryKey,
+  undoReviewDecision,
+  useDecideReview,
+} from "@/api/generated/endpoints/reviews/reviews";
 import {
   getGetTaskQueryKey,
   getGetTaskQueryOptions,
@@ -11,7 +16,10 @@ import {
 } from "@/api/generated/endpoints/tasks/tasks";
 import type { ReviewDecision } from "@/api/generated/model/reviewDecision";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
+import { toast } from "@/components/ui/toast-manager";
 import { settlePendingText } from "@/features/tasks/description/pending-text";
+import { whileTaskSaving } from "@/features/tasks/mutations";
+import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 
@@ -52,17 +60,55 @@ export function useSubmitForReview(task: TaskDetail) {
   return { submit, isPending: mutation.isPending, error: mutation.error, reset: mutation.reset };
 }
 
+function refreshDecision(queryClient: QueryClient, task: TaskDetail, reviewId: string) {
+  return Promise.all([
+    invalidateQueue(queryClient),
+    queryClient.invalidateQueries({ queryKey: getGetReviewQueryKey(reviewId) }),
+    queryClient.invalidateQueries({ queryKey: getGetTaskQueryKey(task.id) }),
+    invalidateAfterTaskChange(queryClient, task),
+  ]);
+}
+
+const DECISION_UNDO_MS = 8000;
+
+export type UndoableDecision = {
+  task: TaskDetail;
+  reviewId: string;
+  title: string;
+  description?: string | undefined;
+};
+
+export function useOfferDecisionUndo() {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const showError = useActionErrorToast();
+  return ({ task, reviewId, title, description }: UndoableDecision) => {
+    const key = createIdempotencyKey();
+    const undo = async () => {
+      try {
+        await whileTaskSaving(queryClient, task.id, () =>
+          undoReviewDecision(reviewId, { "Idempotency-Key": key }),
+        );
+      } catch (e) {
+        showError(e, () => fetchLatestTask(queryClient, task.id));
+      }
+      await refreshDecision(queryClient, task, reviewId);
+    };
+    toast.add({
+      type: "success",
+      title,
+      ...(description ? { description } : {}),
+      timeout: DECISION_UNDO_MS,
+      actionProps: { children: t`Undo`, onClick: () => void undo() },
+    });
+  };
+}
+
 export type DecisionPayload = { decision: ReviewDecision; notes: string | null };
 
 export function useDecide(task: TaskDetail, reviewId: string) {
   const queryClient = useQueryClient();
-  const refresh = () =>
-    Promise.all([
-      invalidateQueue(queryClient),
-      queryClient.invalidateQueries({ queryKey: getGetReviewQueryKey(reviewId) }),
-      queryClient.invalidateQueries({ queryKey: getGetTaskQueryKey(task.id) }),
-      invalidateAfterTaskChange(queryClient, task),
-    ]);
+  const refresh = () => refreshDecision(queryClient, task, reviewId);
   const mutation = useDecideReview({ mutation: { onSuccess: () => refresh() } });
   const decide = useIdempotentAction((data: DecisionPayload, key) =>
     mutation.mutateAsync({

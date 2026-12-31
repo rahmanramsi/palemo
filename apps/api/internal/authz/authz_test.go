@@ -101,6 +101,7 @@ func TestDecideMatrix(t *testing.T) {
 		{ActionDivisionCreate, func(c matrixCase) bool { return c.admin() }},
 		{ActionMeRead, always},
 		{ActionPeopleList, always},
+		{ActionSearch, always},
 	}
 
 	for _, tr := range []TenantRole{TenantRoleAdmin, TenantRoleManager, TenantRoleNone} {
@@ -368,7 +369,7 @@ func TestEveryPolicyHasAScope(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"getMe", "updateMe", "listSharedKnowledge", "getKnowledge", "listShareTargets",
-		"getDashboardOverview"} {
+		"getDashboardOverview", "search"} {
 		if Policies[id].Scope != ScopeCrossDivision {
 			t.Errorf("%s: scope %d, want cross-division", id, Policies[id].Scope)
 		}

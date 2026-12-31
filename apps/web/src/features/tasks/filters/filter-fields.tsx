@@ -41,17 +41,6 @@ export function LabelFilterField({
   );
 }
 
-export function useLabelName(divisionIds: readonly string[], labelId: string | undefined) {
-  const ids = labelId ? [...new Set(divisionIds)] : [];
-  const results = useQueries({ queries: ids.map((id) => divisionLabelsQueryOptions(id)) });
-  if (!labelId) return undefined;
-  for (const r of results) {
-    const found = r.data?.items.find((l) => l.id === labelId);
-    if (found) return found.name;
-  }
-  return results.some((r) => r.isPending) ? "…" : undefined;
-}
-
 function useFilterProjects(divisionId: string, enabled: boolean) {
   return useListProjects(
     { division_id: divisionId, sort: "name", limit: FILTER_PROJECTS_LIMIT },
@@ -82,15 +71,6 @@ export function ProjectFilterField({
   );
 }
 
-export function useProjectName(projectId: string | undefined, divisionId: string) {
-  const projects = useFilterProjects(divisionId, Boolean(projectId));
-  if (!projectId) return undefined;
-  return (
-    projects.data?.items.find((p) => p.id === projectId)?.name ??
-    (projects.isPending ? "…" : undefined)
-  );
-}
-
 export function PicFilterField({
   value,
   people,
@@ -117,15 +97,6 @@ export function PicFilterField({
       onChange={(pic) => list.setFilters({ pic }, { replace: true })}
     />
   );
-}
-
-export function usePicName(value: string | undefined, people: readonly UserSummary[]) {
-  const { t } = useLingui();
-  const { me } = useSession();
-  if (!value) return undefined;
-  if (value === PIC_NONE) return t`No PIC`;
-  if (value === me?.user.id) return t`Me`;
-  return people.find((p) => p.id === value)?.name;
 }
 
 export function StatusFilterField({

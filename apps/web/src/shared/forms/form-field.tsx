@@ -110,7 +110,7 @@ export function FormField({
         })}
       </ControlErrorContext>
       {description ? <FieldDescription id={descriptionId}>{description}</FieldDescription> : null}
-      {invalid ? <FieldErrorMessage id={errorId} messages={messages} /> : null}
+      <FieldErrorMessage id={errorId} messages={messages} reserve />
     </Field>
   );
 }

@@ -17,7 +17,6 @@ import {
   unarchiveMyNotifications,
   undoMyNotifications,
   unfollowArchiveMyNotifications,
-  useListMyNotifications,
 } from "@/api/generated/endpoints/me/me";
 import { getListTasksQueryKey } from "@/api/generated/endpoints/tasks/tasks";
 import type { NotificationBulkAction } from "@/api/generated/model/notificationBulkAction";
@@ -37,8 +36,6 @@ import {
 import { nextCursorParam } from "@/shared/data-table/load-more";
 
 const INBOX_PAGE_SIZE = 30;
-export const INBOX_PANEL_ROWS = 5;
-const INBOX_PANEL_STALE_MS = 60_000;
 
 export function useInbox(
   state: NotificationState,
@@ -55,14 +52,6 @@ export function useInbox(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
   });
-}
-
-export function useInboxPreview(enabled: boolean) {
-  const divisionId = useActiveDivisionId() ?? "";
-  return useListMyNotifications(
-    { division_id: divisionId, limit: INBOX_PANEL_ROWS },
-    { query: { enabled: enabled && Boolean(divisionId), staleTime: INBOX_PANEL_STALE_MS } },
-  );
 }
 
 function useInboxInvalidation() {

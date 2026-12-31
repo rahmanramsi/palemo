@@ -12,6 +12,7 @@ import type { DivisionMember } from "@/api/generated/model/divisionMember";
 import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
 import { roleLabels } from "@/app/shell/shell-model";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,12 +28,15 @@ import {
   usePutDivisionMember,
   useRemoveDivisionMember,
 } from "@/features/objectives/member-mutations";
+import { PersonLink } from "@/features/people/components/person-link";
 import { useCanManageOrg } from "@/features/org/use-can-manage-org";
 import { useDivisionDetail } from "@/features/objectives/queries";
 import { showErrorToast } from "@/shared/async/action-error-toast";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import { DataTable } from "@/shared/data-table/data-table";
+import { initialsOf } from "@/shared/lib/initials";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
@@ -51,6 +55,19 @@ function rightsOf(division: Division | undefined): MemberRights {
     manageStaff: !archived && division?.permissions.can_manage_members === true,
     manageSupervisors: !archived && division?.permissions.can_manage_supervisors === true,
   };
+}
+
+function MemberName({ id, name, divisionId }: { id: string; name: string; divisionId: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Avatar size="sm" aria-hidden="true">
+        <AvatarFallback className="text-[0.625rem]! font-semibold text-foreground">
+          {initialsOf(name)}
+        </AvatarFallback>
+      </Avatar>
+      <PersonLink person={{ id, divisionId }}>{name}</PersonLink>
+    </span>
+  );
 }
 
 function MemberActions({
@@ -175,7 +192,7 @@ function MembersTable({
             id: "name",
             header: t`Name`,
             rowHeader: true,
-            cell: (m) => <span className="[overflow-wrap:anywhere]">{m.user.name}</span>,
+            cell: (m) => <MemberName id={m.user.id} name={m.user.name} divisionId={divisionId} />,
           },
           {
             id: "role",
@@ -206,12 +223,12 @@ function MembersTable({
             : []),
         ]}
         renderCard={(m) => (
-          <div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
             <div className="grid min-w-0 gap-1">
-              <span className="min-w-0 [overflow-wrap:anywhere]">{m.user.name}</span>
-              <span className="text-sm text-muted-foreground">{role(m)}</span>
+              <MemberName id={m.user.id} name={m.user.name} divisionId={divisionId} />
+              <span className="ps-8 text-sm text-muted-foreground">{role(m)}</span>
               {m.teams.length > 0 ? (
-                <span className="text-sm">
+                <span className="ps-8 text-sm">
                   <MemberTeams member={m} />
                 </span>
               ) : null}
@@ -259,30 +276,26 @@ export function DivisionMembersPage() {
       divisionId={divisionId}
       section="members"
       year={search.year}
+      primaryAction={
+        canAdd ? (
+          <Button
+            onClick={() => setAdding(true)}
+            onPointerEnter={() => void AddMemberDialog.preload()}
+            onFocus={() => void AddMemberDialog.preload()}
+            className={barActionSizeClass}
+          >
+            <BarActionLabel icon={PlusIcon} label={t`Add member`} />
+          </Button>
+        ) : null
+      }
     >
-      <div key={divisionId} className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        {canAdd || reserveAdd ? (
-          <div className="flex min-h-9 flex-wrap items-center justify-end gap-2 pointer-coarse:min-h-11">
-            {canAdd ? (
-              <Button
-                onClick={() => setAdding(true)}
-                onPointerEnter={() => void AddMemberDialog.preload()}
-                onFocus={() => void AddMemberDialog.preload()}
-                className="pointer-coarse:h-11"
-              >
-                <PlusIcon aria-hidden="true" data-icon="inline-start" />
-                {t`Add member`}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        <MembersTable
-          divisionId={divisionId}
-          rights={rights}
-          reserveActions={reserveAdd}
-          memberCount={division.data?.member_count}
-        />
-      </div>
+      <MembersTable
+        key={divisionId}
+        divisionId={divisionId}
+        rights={rights}
+        reserveActions={reserveAdd}
+        memberCount={division.data?.member_count}
+      />
       {addMounted ? (
         <Suspense fallback={null}>
           <AddMemberDialog

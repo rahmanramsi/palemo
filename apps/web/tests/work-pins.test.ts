@@ -120,12 +120,10 @@ describe("open pin", () => {
   };
   const pins = [projectPin, taskPin] as unknown as Parameters<typeof openPinOf>[0];
 
-  test("open task ref comes from the task page or the sheet", () => {
-    expect(openTaskRefOf("/tasks/ABC-12", {})).toBe("ABC-12");
-    expect(openTaskRefOf("/tasks", { task: id(3).toUpperCase() })).toBe(id(3));
-    expect(openTaskRefOf(`/projects/${id(1)}`, { task: id(3) })).toBe(id(3));
-    expect(openTaskRefOf("/tasks", { task: "nope" })).toBe(null);
-    expect(openTaskRefOf("/tasks", {})).toBe(null);
+  test("open task ref comes from the task page", () => {
+    expect(openTaskRefOf("/tasks/ABC-12")).toBe("ABC-12");
+    expect(openTaskRefOf("/tasks")).toBe(null);
+    expect(openTaskRefOf(`/projects/${id(1)}`)).toBe(null);
   });
 
   test("the open task wins over the project page under it", () => {

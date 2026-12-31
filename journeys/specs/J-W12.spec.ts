@@ -11,6 +11,7 @@ import {
   renameDocument,
   shareDocument,
   typeInDocument,
+  openDocument,
 } from "../lib/knowledge";
 
 function zipParts(file: string): Map<string, string> {
@@ -40,7 +41,6 @@ function watermarkParts(file: string): string[] {
 
 test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async ({ j, page }, testInfo) => {
   const title = `${j.uid("dok draf")} ${j.project}`;
-  const main = page.getByRole("main");
 
   await j.login("staff", { as: "Penulis knowledge (Staff)" });
 
@@ -74,7 +74,7 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
 
   await j.step(4, "Tutup editor, muat ulang, Download DOCX versi terbit: tanpa watermark", async () => {
     await closeEditor(j, page);
-    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await openDocument(page, title);
     await j.reload();
     await expectViewing(page, title);
     const dl = page.waitForEvent("download", { timeout: 60_000 });

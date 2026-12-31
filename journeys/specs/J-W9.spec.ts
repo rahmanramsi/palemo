@@ -14,13 +14,14 @@ import {
   shareDocument,
   storedText,
   typeInDocument,
+  knowledgeRow,
+  openDocument,
 } from "../lib/knowledge";
 
 test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagikannya ke divisi", { tag: "@mobile" }, async ({ j, page }) => {
   const title = `${j.uid("draf W9")} ${j.project}`;
   const body = "JRN catatan serah terima shift";
   const main = page.getByRole("main");
-  const results = main.getByRole("table", { name: "Knowledge" }).or(main.getByRole("list", { name: "Knowledge" })).first();
 
   async function signOut() {
     await j.account("Sign out");
@@ -56,14 +57,14 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
   await j.step(2, "Tutup editor: dokumen tersimpan dan tampil di Recently opened serta filter Show: My drafts", async () => {
     await closeEditor(j, page);
     await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
-    await expect(main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title })).toBeVisible();
+    await expect(knowledgeRow(page, title)).toBeVisible();
     await showMyDrafts();
-    await expect(results.getByRole("link", { name: title, exact: true })).toBeVisible();
-    await expect(results.getByText("Draft", { exact: true }).first()).toBeVisible();
+    await expect(knowledgeRow(page, title)).toBeVisible();
+    await expect(knowledgeRow(page, title)).toContainText("Draft");
   });
 
   await j.step(3, "Buka draf: isi tersimpan, status \"Draft · Only you\"; keluar", async () => {
-    await results.getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await openedForEditing(page, title);
     expect(await storedText(page)).toContain(body);
     const info = await openInfo(page);
@@ -78,7 +79,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
   await j.step(4, "Supervisor mencari judul draf: tidak ada; keluar", async () => {
     await searchKnowledge(title);
     await expect(main.getByText(/^No results for “/)).toBeVisible();
-    await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+    await expect(knowledgeRow(page, title)).toHaveCount(0);
     await signOut();
   });
 
@@ -87,7 +88,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
   await j.step(5, "Staff: Show: My drafts › buka draf › Share › Publish ke divisi", async () => {
     await j.nav("Knowledge");
     await showMyDrafts();
-    await results.getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await openedForEditing(page, title);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
@@ -103,8 +104,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
     await showMyDrafts();
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
     await j.settle(600);
-    await expect(results.getByRole("link", { name: title, exact: true })).toHaveCount(0);
-    await expect(main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title })).toBeVisible();
+    await expect(knowledgeRow(page, title)).toHaveCount(0);
     await signOut();
   });
 
@@ -112,11 +112,11 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
 
   await j.step(7, "Supervisor menemukan dokumen dan membacanya di Viewing", async () => {
     await searchKnowledge(title);
-    await results.getByRole("link", { name: title, exact: true }).click();
+    await openDocument(page, title);
     await expectViewing(page, title);
     await expect(documentText(page)).toContainText(body);
     const info = await openInfo(page);
-    await expect(info.getByText(/\bby Dev Staff$/)).toBeVisible();
+    await expect(info.getByRole("definition").filter({ hasText: "Dev Staff" }).first()).toBeVisible();
     await closeSheet(page, info);
   });
 });

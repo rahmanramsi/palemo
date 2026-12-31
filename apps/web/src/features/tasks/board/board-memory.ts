@@ -1,6 +1,7 @@
 import type { HistoryState } from "@tanstack/react-router";
 
 import type { Task } from "@/api/generated/model/task";
+import { pageScroller } from "@/app/shell/page-scroller";
 
 export type AddedCards = Record<string, Task[]>;
 
@@ -72,5 +73,5 @@ export function readBoardPosition(
     const key = column.dataset["boardColumn"];
     if (key && list && list.scrollTop > 0) columnTops[key] = list.scrollTop;
   }
-  return { left: board.scrollLeft, pageTop: window.scrollY, columnTops };
+  return { left: board.scrollLeft, pageTop: pageScroller().scrollTop, columnTops };
 }

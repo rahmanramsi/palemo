@@ -1,8 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
-import { createObjective, openMyDivision } from "../lib/division";
+import { createObjective, expectObjectiveOpen, openMyDivision } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
-import { openEntry, openMyKpis, otherKpi, saveEntries } from "../lib/my-kpis";
+import { kpiReader, kpiRow, openEntry, openKpi, openMyKpis, otherKpi, saveEntries } from "../lib/my-kpis";
 import { pickPeople } from "../lib/people";
 
 test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) => {
@@ -11,7 +11,6 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   const wrongValue = "60";
   const correctValue = "85";
   const main = page.getByRole("main");
-  const kpiLink = main.getByRole("link", { name: kpi, exact: true });
   let period = "";
 
   await j.login("supervisor");
@@ -28,7 +27,7 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
     await page.getByRole("textbox", { name: "Target" }).fill("100");
     await pickPeople(j, main, "Person in charge", ["Dev Staff"]);
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await expectObjectiveOpen(page, objective);
     await j.account("Sign out");
     await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   });
@@ -37,7 +36,7 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
 
   await j.step(2, `My KPIs: isi periode berjalan, salah ketik ${wrongValue}`, async () => {
     await openMyKpis(j);
-    await showMoreKpisUntilVisible(page, kpiLink);
+    await expect(kpiRow(page, kpi)).toBeVisible();
     const entry = await openEntry(page, kpi);
     period = entry.period;
     await entry.input.fill(wrongValue);
@@ -45,9 +44,8 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
     await expect(otherKpi(page, kpi)).toContainText(`${wrongValue}%`);
   });
 
-  await j.step(3, "Buka Detail KPI dari My KPIs", async () => {
-    await kpiLink.click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+  await j.step(3, "Buka KPI itu dari daftar My KPIs", async () => {
+    await openKpi(page, kpi);
     await expect(await periodActual(page, j.isMobile, period)).toContainText(`${wrongValue}%`);
   });
 
@@ -65,7 +63,7 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
 
   await j.step(5, "Muat ulang: nilai terkoreksi tetap; Activity mencatat perubahan", async () => {
     await j.reload();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    await expect(kpiReader(page).getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
     await expect(await periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
     const activity = await openActivity(page);
     const change = activity.getByRole("listitem").filter({ hasText: "Actual changed" }).first();
@@ -88,15 +86,4 @@ async function periodActual(page: Page, isMobile: boolean, period: string): Prom
     has: page.getByRole("rowheader", { name: new RegExp(`^${period}\\b`) }),
   });
   return cellUnder(table, row, "Actual");
-}
-
-async function showMoreKpisUntilVisible(page: Page, target: Locator) {
-  const more = page.getByRole("button", { name: "Load more KPIs" });
-  for (let i = 0; i < 10; i++) {
-    if (await target.isVisible()) return;
-    if (!(await more.isVisible())) return;
-    await more.click();
-    await page.waitForTimeout(600);
-  }
-  await expect(target).toBeVisible();
 }

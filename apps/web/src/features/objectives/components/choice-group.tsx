@@ -1,7 +1,14 @@
 import { useId, type ReactNode } from "react";
 
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { RequiredMark } from "@/shared/forms/required";
 import { cn } from "@/shared/lib/utils";
+
+const columnClasses = {
+  1: "",
+  2: "@md/choices:grid-cols-2",
+  3: "@md/choices:grid-cols-3",
+} as const;
 
 export function ChoiceGroup<T extends string>({
   legend,
@@ -9,28 +16,22 @@ export function ChoiceGroup<T extends string>({
   value,
   options,
   onChange,
+  columns = 1,
   required = false,
-  description,
   help,
 }: {
   legend: string;
   help?: ReactNode;
   name: string;
   value: T;
-  options: readonly { value: T; label: string; description?: string }[];
+  options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
+  columns?: keyof typeof columnClasses;
   required?: boolean;
-  description?: string;
 }) {
   const id = useId();
   return (
-    <div
-      role="radiogroup"
-      aria-labelledby={`${id}-legend`}
-      aria-required={required || undefined}
-      className="grid gap-2"
-      aria-describedby={description ? `${id}-description` : undefined}
-    >
+    <div className="@container/choices grid gap-2">
       <div className="mb-1 flex items-center gap-1">
         <span id={`${id}-legend`} className="text-sm font-medium">
           {legend}
@@ -43,47 +44,27 @@ export function ChoiceGroup<T extends string>({
         </span>
         {help ? <span className="-my-1.5 inline-flex">{help}</span> : null}
       </div>
-      {description ? (
-        <p id={`${id}-description`} className="text-sm text-muted-foreground">
-          {description}
-        </p>
-      ) : null}
-      <div className="grid gap-2">
-        {options.map((o) => {
-          const optionId = `${id}-${o.value}`;
-          const checked = o.value === value;
-          return (
-            <label
-              key={o.value}
-              htmlFor={optionId}
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
-                checked ? "border-primary bg-accent" : "border-input",
-              )}
-            >
-              <input
-                id={optionId}
-                type="radio"
-                name={name}
-                value={o.value}
-                checked={checked}
-                required={required}
-                onChange={() => onChange(o.value)}
-                aria-describedby={o.description ? `${optionId}-description` : undefined}
-                className="mt-0.5 size-4 shrink-0 accent-primary outline-none"
-              />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{o.label}</span>
-                {o.description ? (
-                  <span id={`${optionId}-description`} className="text-sm text-muted-foreground">
-                    {o.description}
-                  </span>
-                ) : null}
-              </span>
-            </label>
-          );
-        })}
-      </div>
+      <RadioGroup
+        aria-labelledby={`${id}-legend`}
+        name={name}
+        required={required}
+        value={value}
+        onValueChange={(next) => onChange(next as T)}
+        className={columnClasses[columns]}
+      >
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={cn(
+              "press flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border bg-raised px-3 py-2 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring pointer-coarse:min-h-11",
+              option.value === value ? "border-primary bg-selected" : "border-input",
+            )}
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">{option.label}</span>
+            <RadioGroupItem value={option.value} className="focus-visible:ring-0" />
+          </label>
+        ))}
+      </RadioGroup>
     </div>
   );
 }

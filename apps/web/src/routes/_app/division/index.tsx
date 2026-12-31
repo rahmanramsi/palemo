@@ -19,6 +19,7 @@ const allDivisionsTitle = msg`Divisions`;
 
 const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
+  division: uuid,
   view: optionalEnum(["map"]),
   year: yearParam,
   q: optionalText(100),

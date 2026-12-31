@@ -1,9 +1,44 @@
 import { Trans } from "@lingui/react/macro";
-import { InboxIcon, SearchXIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { cn } from "@/shared/lib/utils";
+
+function ClearFiltersButton({ onClear }: { onClear: () => void }) {
+  const cleared = useRef(false);
+  const focusHeadingAfterRemoval = (button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (!cleared.current || document.activeElement !== button) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          document.getElementById(PAGE_HEADING_ID)?.focus({ preventScroll: true });
+      });
+    };
+  };
+  return (
+    <Button
+      ref={focusHeadingAfterRemoval}
+      type="button"
+      variant="outline"
+      onClick={() => {
+        cleared.current = true;
+        onClear();
+      }}
+    >
+      <Trans>Clear filters</Trans>
+    </Button>
+  );
+}
 
 type EmptyStateProps = {
   description?: ReactNode;
@@ -44,32 +79,20 @@ export function EmptyState({
       </div>
     );
   return (
-    <div
-      className={cn(
-        "grid justify-items-center gap-2 rounded-xl border border-dashed border-input px-4 py-10 text-center",
-        className,
-      )}
-    >
-      <span className="mb-1 grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground">
-        {icon ??
-          (noResults ? (
-            <SearchXIcon aria-hidden="true" className="size-5" />
-          ) : (
-            <InboxIcon aria-hidden="true" className="size-5" />
-          ))}
-      </span>
-      <p className="font-heading text-base font-semibold">
-        {title ?? <Trans>No results for these filters</Trans>}
-      </p>
-      {description ? (
-        <p className="max-w-[55ch] text-sm text-muted-foreground">{description}</p>
-      ) : null}
+    <Empty className={cn("min-h-56 rounded-lg border border-solid bg-card", className)}>
+      <EmptyHeader>
+        {icon ? <EmptyMedia className="text-muted-foreground">{icon}</EmptyMedia> : null}
+        <EmptyTitle className="font-normal tracking-normal [overflow-wrap:anywhere] text-muted-foreground">
+          {title ?? <Trans>No results for these filters</Trans>}
+        </EmptyTitle>
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
+      </EmptyHeader>
       {noResults && onClearFilters ? (
-        <Button type="button" variant="outline" className="mt-2" onClick={onClearFilters}>
-          <Trans>Clear filters</Trans>
-        </Button>
+        <EmptyContent>
+          <ClearFiltersButton onClear={onClearFilters} />
+        </EmptyContent>
       ) : null}
-      {!noResults && action ? <div className="mt-2">{action}</div> : null}
-    </div>
+      {!noResults && action ? <EmptyContent>{action}</EmptyContent> : null}
+    </Empty>
   );
 }

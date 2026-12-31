@@ -223,9 +223,10 @@ var Policies = map[string]Policy{
 	"archiveTask":   {Pattern: "POST /tasks/{task_id}/archive", Action: ActionTaskArchive, Resource: ResHandler, Scope: ScopeDivision},
 	"unarchiveTask": {Pattern: "POST /tasks/{task_id}/unarchive", Action: ActionTaskArchive, Resource: ResHandler, Scope: ScopeDivision},
 
-	"getReview":         {Pattern: "GET /reviews/{review_id}", Action: ActionReviewRead, Resource: ResHandler, Scope: ScopeDivision},
-	"decideReview":      {Pattern: "POST /reviews/{review_id}/decision", Action: ActionReviewDecide, Resource: ResHandler, Scope: ScopeDivision},
-	"updateReviewNotes": {Pattern: "POST /reviews/{review_id}/notes", Action: ActionReviewRead, Resource: ResHandler, Scope: ScopeDivision},
+	"getReview":          {Pattern: "GET /reviews/{review_id}", Action: ActionReviewRead, Resource: ResHandler, Scope: ScopeDivision},
+	"decideReview":       {Pattern: "POST /reviews/{review_id}/decision", Action: ActionReviewDecide, Resource: ResHandler, Scope: ScopeDivision},
+	"undoReviewDecision": {Pattern: "POST /reviews/{review_id}/decision/undo", Action: ActionReviewDecide, Resource: ResHandler, Scope: ScopeDivision},
+	"updateReviewNotes":  {Pattern: "POST /reviews/{review_id}/notes", Action: ActionReviewRead, Resource: ResHandler, Scope: ScopeDivision},
 
 	"getAuthConfig":        {Pattern: "GET /auth/config", Auth: AuthNone, Action: ActionPublic, Scope: ScopeTenant},
 	"getEcopaOnboarding":   {Pattern: "GET /auth/ecopa/onboarding", Auth: AuthNone, Action: ActionPublic, Scope: ScopeTenant},
@@ -237,6 +238,7 @@ var Policies = map[string]Policy{
 	"runEcopaReconcile":      {Pattern: "POST /platform/ecopa/reconcile", Action: ActionPlatformWrite, Scope: ScopeTenant},
 	"listEcopaReconcileRuns": {Pattern: "GET /platform/ecopa/reconcile/runs", Action: ActionPlatformRead, Scope: ScopeTenant},
 
+	"search":               {Pattern: "GET /search", Action: ActionSearch, Scope: ScopeCrossDivision},
 	"getDashboardOverview": {Pattern: "GET /dashboard/overview", Action: ActionDashboardOverview, Scope: ScopeCrossDivision},
 	"getDashboardDivision": {Pattern: "GET /dashboard/divisions/{division_id}", Action: ActionDashboardDivision, Resource: ResDivisionPath, Scope: ScopeDivision},
 	"getDashboardWorkload": {Pattern: "GET /dashboard/workload", Action: ActionDashboardDivision, Resource: ResHandler, Scope: ScopeDivision},

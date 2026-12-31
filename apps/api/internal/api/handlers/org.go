@@ -49,6 +49,7 @@ func personOut(p org.Person) gen.UserSummary {
 		}
 		s.Teams = &ts
 	}
+	s.OpenTaskCount = p.OpenTasks
 	return s
 }
 

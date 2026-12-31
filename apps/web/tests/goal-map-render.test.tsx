@@ -5,6 +5,12 @@ import type { KpiSummary } from "../src/api/generated/model/kpiSummary";
 import type { Mission } from "../src/api/generated/model/mission";
 import type { Objective } from "../src/api/generated/model/objective";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { ReactFlow, ReactFlowProvider, type NodeTypes } from "@xyflow/react";
 
 import {
@@ -56,6 +62,10 @@ const division = {
 } satisfies Pick<Division, "id" | "vision" | "missions">;
 
 const objectives = [objective("o1", active, [kpi], true), objective("o2", archived, [], false)];
+const router = createRouter({
+  routeTree: createRootRoute(),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
 const noop = () => undefined;
 
 function render(allowed: boolean, collapsed: ReadonlySet<string> = new Set()) {
@@ -66,7 +76,6 @@ function render(allowed: boolean, collapsed: ReadonlySet<string> = new Set()) {
     onAddMission: noop,
     onAddObjective: noop,
     onAddKpi: noop,
-    onObjectiveClick: noop,
     onToggle: noop,
     onFocus: noop,
   };
@@ -82,17 +91,19 @@ function render(allowed: boolean, collapsed: ReadonlySet<string> = new Set()) {
     ({ id: n.id, type: "goal", data: { layout: n, leaving: false } }) as unknown as Props &
       Pick<GoalFlowNode, "id">;
   return renderHtml(
-    <QueryClientProvider client={new QueryClient()}>
-      <SessionProvider>
-        <ReactFlowProvider>
-          <GoalMapActionsContext value={actions}>
-            {layout.nodes.map((n) => (
-              <GoalNode key={n.id} {...props(n)} />
-            ))}
-          </GoalMapActionsContext>
-        </ReactFlowProvider>
-      </SessionProvider>
-    </QueryClientProvider>,
+    <RouterContextProvider router={router as never}>
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionProvider>
+          <ReactFlowProvider>
+            <GoalMapActionsContext value={actions}>
+              {layout.nodes.map((n) => (
+                <GoalNode key={n.id} {...props(n)} />
+              ))}
+            </GoalMapActionsContext>
+          </ReactFlowProvider>
+        </SessionProvider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
   );
 }
 
@@ -169,27 +180,28 @@ describe("GoalMap", () => {
       onAddMission: noop,
       onAddObjective: noop,
       onAddKpi: noop,
-      onObjectiveClick: noop,
       onToggle: noop,
       onFocus: noop,
     };
     const html = renderHtml(
-      <QueryClientProvider client={new QueryClient()}>
-        <SessionProvider>
-          <GoalMapActionsContext value={actions}>
-            <ReactFlow
-              nodes={nodes}
-              edges={[]}
-              nodeTypes={nodeTypes}
-              nodesDraggable={false}
-              nodesConnectable={false}
-              elementsSelectable={false}
-              width={1280}
-              height={800}
-            />
-          </GoalMapActionsContext>
-        </SessionProvider>
-      </QueryClientProvider>,
+      <RouterContextProvider router={router as never}>
+        <QueryClientProvider client={new QueryClient()}>
+          <SessionProvider>
+            <GoalMapActionsContext value={actions}>
+              <ReactFlow
+                nodes={nodes}
+                edges={[]}
+                nodeTypes={nodeTypes}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                elementsSelectable={false}
+                width={1280}
+                height={800}
+              />
+            </GoalMapActionsContext>
+          </SessionProvider>
+        </QueryClientProvider>
+      </RouterContextProvider>,
     );
     const wrappers = html.match(/<div[^>]*class="react-flow__node [^"]*"[^>]*>/g) ?? [];
     expect(wrappers.length).toBe(nodes.length);

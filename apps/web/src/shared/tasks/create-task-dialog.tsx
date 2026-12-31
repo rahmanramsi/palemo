@@ -8,15 +8,19 @@ import type { UserSummary } from "@/api/generated/model/userSummary";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
 import { ErrorState } from "@/shared/async/error-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
+import { taskPriorityLabels, taskPriorityOptions } from "@/shared/display/task-priority";
 import { ApiForm } from "@/shared/forms/api-form";
 import { DateField } from "@/shared/pickers/date-field";
 import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
+import { endBeforeStart } from "@/shared/forms/date-order";
 import { FormField } from "@/shared/forms/form-field";
 import { RequiredNote } from "@/shared/forms/required";
+import { SelectControl } from "@/shared/forms/select-field";
 import { SubmitButton } from "@/shared/forms/submit-button";
 import {
   apiFormOptions,
@@ -26,10 +30,9 @@ import {
 import { defaultDivisionId, divisionsWhere, useDivisionLookup } from "@/shared/lookups/divisions";
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
-import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { reviewerCandidates, reviewersOfAnyDivision } from "@/shared/pickers/reviewer-candidates";
-import { DivisionField, ParentSummary } from "@/shared/tasks/create-task-fields";
+import { DivisionField, ParentSummary, PartOfField } from "@/shared/tasks/create-task-fields";
 import { useCreateRecurringSeries, useCreateTask } from "@/shared/tasks/mutations";
 import {
   DueOffsetField,
@@ -51,6 +54,7 @@ import { ReviewRequiredField } from "@/shared/tasks/review-required-field";
 import {
   PIC_MAX,
   REVIEWER_MAX,
+  TASK_DESCRIPTION_MAX,
   TASK_TITLE_MAX,
   taskCreateFormSchema,
   textOrNull,
@@ -78,7 +82,7 @@ export default function CreateTaskDialog({
   onClose: Close;
   finalFocus?: RefObject<HTMLElement | null>;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const { me } = useSession();
   const errors = useApiFormErrors();
   const submit = useCreateTask();
@@ -103,6 +107,7 @@ export default function CreateTaskDialog({
       title: "",
       description: "",
       division_id: "",
+      part: { kind: "standalone" } as TaskParent,
       priority: "normal" as TaskPriority,
       assignees: [] as UserSummary[],
       reviewers: [] as UserSummary[],
@@ -120,10 +125,11 @@ export default function CreateTaskDialog({
     onSubmitInvalid: errors.focusFirstInvalid,
     onSubmit: async ({ value }) => {
       errors.clear();
+      const part = standalone ? value.part : parent;
       const bodyBuiltOutsideTryForReactCompiler = {
         division_id: value.division_id || fallbackDivision,
-        ...(parent.kind === "kpi" ? { kpi_id: parent.id } : {}),
-        ...(parent.kind === "project" ? { project_id: parent.id } : {}),
+        ...(part.kind === "kpi" ? { kpi_id: part.id } : {}),
+        ...(part.kind === "project" ? { project_id: part.id } : {}),
         title: value.title.trim(),
         description: textOrNull(value.description),
         priority: value.priority,
@@ -136,8 +142,6 @@ export default function CreateTaskDialog({
         due_date: value.due_date || null,
         ...(value.review_required ? { review_required: true } : {}),
       };
-      const assignedToCreator =
-        Boolean(me) && bodyBuiltOutsideTryForReactCompiler.assignee_ids.includes(me?.user.id ?? "");
       const rule = ruleFromForm(value);
       try {
         if (rule) {
@@ -168,25 +172,14 @@ export default function CreateTaskDialog({
         }
         const task = await submit(bodyBuiltOutsideTryForReactCompiler);
         const title = task.title;
-        if (standalone && !assignedToCreator) {
-          toast.add({ type: "success", title: t`Task “${title}” created` });
-          skipNextDiscardGuard();
-          void navigate({ to: "/tasks/$taskId", params: { taskId: task.id }, replace: true });
-          return;
-        }
         toast.add({
           type: "success",
           title: t`Task “${title}” created`,
-          ...(standalone
-            ? {
-                timeout: 8000,
-                actionProps: {
-                  children: t`Open task`,
-                  onClick: () =>
-                    void navigate({ to: "/tasks/$taskId", params: { taskId: task.id } }),
-                },
-              }
-            : {}),
+          timeout: 8000,
+          actionProps: {
+            children: t`Open task`,
+            onClick: () => void navigate({ to: "/tasks/$taskId", params: { taskId: task.id } }),
+          },
         });
         onClose({ force: true });
       } catch (e) {
@@ -194,6 +187,8 @@ export default function CreateTaskDialog({
           assignee_id: "assignees",
           assignee_ids: "assignees",
           reviewer_ids: "reviewers",
+          project_id: "part",
+          kpi_id: "part",
           ...recurrenceFieldMap,
         });
       }
@@ -264,11 +259,13 @@ export default function CreateTaskDialog({
         <form.Field
           name="division_id"
           listeners={{
-            onChange: () =>
+            onChange: () => {
               form.setFieldValue(
                 "reviewers",
                 reviewersOfAnyDivision(form.getFieldValue("reviewers")),
-              ),
+              );
+              form.setFieldValue("part", { kind: "standalone" });
+            },
           }}
         >
           {(field) => (
@@ -296,11 +293,19 @@ export default function CreateTaskDialog({
       {...(finalFocus ? { finalFocus } : {})}
       className="sm:max-w-xl"
     >
-      <ApiForm form={form} formRef={errors.formRef} className="contents">
+      <ApiForm
+        form={form}
+        formRef={errors.formRef}
+        className="contents"
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
         <OverlayBody>
-          <ParentSummary target={parent} divisionName={divisionName} />
+          {standalone ? null : <ParentSummary target={parent} divisionName={divisionName} />}
           <RequiredNote />
-          <FormErrorAlert error={errors.error} unmappedFieldErrors={errors.unmappedFieldErrors} />
           <form.Field name="title">
             {(field) => (
               <FormField field={field} label={t`Title`} required>
@@ -319,7 +324,18 @@ export default function CreateTaskDialog({
             )}
           </form.Field>
           {divisionField}
-          <form.Field name="assignees">
+          <form.Field
+            name="assignees"
+            listeners={{
+              onChange: ({ value: pics }) =>
+                form.setFieldValue(
+                  "reviewers",
+                  form
+                    .getFieldValue("reviewers")
+                    .filter((reviewer) => !pics.some((pic) => pic.id === reviewer.id)),
+                ),
+            }}
+          >
             {(field) => (
               <FormField
                 choice
@@ -339,35 +355,12 @@ export default function CreateTaskDialog({
                     onValueChange={(next) => field.handleChange(next.slice(0, PIC_MAX))}
                     onBlur={field.handleBlur}
                     placeholder={t`No PIC`}
+                    showOpenTasks
                     {...(division ? { filters: { division_id: division } } : {})}
                   />
                 )}
               </FormField>
             )}
-          </form.Field>
-          {reviewersShown ? (
-            <form.Field name="reviewers">
-              {(field) => (
-                <FormField choice field={field} label={t`Reviewer`}>
-                  {(control) => (
-                    <PeoplePicker
-                      multiple
-                      control={control}
-                      value={field.state.value}
-                      onValueChange={(next) => field.handleChange(next.slice(0, REVIEWER_MAX))}
-                      disabled={!division}
-                      {...(division ? { filters: reviewerCandidates(division) } : {})}
-                      hidden={me ? [...picIds, me.user.id] : picIds}
-                      onBlur={field.handleBlur}
-                      placeholder={t`Default`}
-                    />
-                  )}
-                </FormField>
-              )}
-            </form.Field>
-          ) : null}
-          <form.Field name="review_required">
-            {(field) => <ReviewRequiredField field={field} />}
           </form.Field>
           <form.Field
             name="frequency"
@@ -414,7 +407,12 @@ export default function CreateTaskDialog({
                 </form.Field>
                 <form.Field name="end_date">
                   {(field) => (
-                    <RuleDateField field={field} label={t`Ends`} min={ruleStart || today} />
+                    <RuleDateField
+                      field={field}
+                      label={t`Ends`}
+                      min={ruleStart || today}
+                      minError={ruleStart ? endBeforeStart : undefined}
+                    />
                   )}
                 </form.Field>
               </div>
@@ -423,8 +421,84 @@ export default function CreateTaskDialog({
               </form.Field>
             </>
           )}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <form.Field name="priority">
+              {(field) => (
+                <FormField choice field={field} label={t`Priority`}>
+                  {(control) => (
+                    <SelectControl<TaskPriority>
+                      {...control}
+                      value={field.state.value}
+                      options={taskPriorityOptions.map((value) => ({
+                        value,
+                        label: i18n._(taskPriorityLabels[value]),
+                      }))}
+                      onValueChange={(value) => field.handleChange(value ?? "normal")}
+                      onBlur={field.handleBlur}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+            {standalone ? (
+              <form.Field name="part">
+                {(field) => <PartOfField field={field} divisionId={division} />}
+              </form.Field>
+            ) : null}
+          </div>
+          <form.Field name="description">
+            {(field) => (
+              <FormField field={field} label={t`Description`}>
+                {(control) => (
+                  <Textarea
+                    {...control}
+                    size="sm"
+                    dir="auto"
+                    maxLength={TASK_DESCRIPTION_MAX}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={field.handleBlur}
+                  />
+                )}
+              </FormField>
+            )}
+          </form.Field>
+          <form.Field
+            name="review_required"
+            listeners={{
+              onChange: ({ value: required }) => {
+                if (!required) form.setFieldValue("reviewers", []);
+              },
+            }}
+          >
+            {(field) => <ReviewRequiredField field={field} />}
+          </form.Field>
+          {reviewersShown ? (
+            <form.Field name="reviewers">
+              {(field) => (
+                <FormField choice field={field} label={t`Reviewer`}>
+                  {(control) => (
+                    <PeoplePicker
+                      multiple
+                      control={control}
+                      value={field.state.value}
+                      onValueChange={(next) => field.handleChange(next.slice(0, REVIEWER_MAX))}
+                      disabled={!division}
+                      {...(division ? { filters: reviewerCandidates(division) } : {})}
+                      hidden={me ? [...picIds, me.user.id] : picIds}
+                      onBlur={field.handleBlur}
+                      placeholder={t`Default`}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+          ) : null}
         </OverlayBody>
         <OverlayFooter>
+          <div className="max-h-[40dvh] w-full basis-full! overflow-y-auto empty:hidden">
+            <FormErrorAlert error={errors.error} unmappedFieldErrors={errors.unmappedFieldErrors} />
+          </div>
           <Button type="button" variant="outline" onClick={() => onClose()}>
             {t`Cancel`}
           </Button>

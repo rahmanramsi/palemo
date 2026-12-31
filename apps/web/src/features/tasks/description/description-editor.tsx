@@ -21,6 +21,7 @@ import {
 import { SaveProblem, SaveStatus } from "@/features/tasks/description/save-status";
 import { descriptionExtensions } from "@/features/tasks/description/schema";
 import { useDescriptionAutosave } from "@/features/tasks/description/use-description-autosave";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { textBaseOf } from "@/features/tasks/inline/use-direct-save";
 import { useReachableWithKeyboard } from "@/features/tasks/inline/use-reachable-with-keyboard";
 import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
@@ -52,13 +53,14 @@ export default function DescriptionEditor({
   const boxRef = useRef<HTMLDivElement>(null);
   const actions = useRef<EditorActions>(null);
   const menuOpen = useRef(false);
+  const deleted = useTaskDeleted();
   const stuck =
     state.status === "error" || state.status === "conflict" || state.status === "too_long";
-  useReportUnsavedText(stuck);
+  useReportUnsavedText(stuck || (deleted && state.status === "pending"));
   useReachableWithKeyboard(boxRef);
   useBlocker({
     shouldBlockFn: async () => !(await autosave.flush()),
-    disabled: stuck || state.status === "idle" || state.status === "saved",
+    disabled: deleted || stuck || state.status === "idle" || state.status === "saved",
     enableBeforeUnload: false,
   });
 
@@ -89,13 +91,13 @@ export default function DescriptionEditor({
   );
 
   const onBlur = (event: FocusEvent) => {
-    if (menuOpen.current) return;
+    if (menuOpen.current || deleted) return;
     if (!document.hasFocus()) return void autosave.flush();
     if (event.relatedTarget instanceof Element && isInside(event.relatedTarget)) return;
     void leave(false);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || deleted) return;
     const submits = event.key === "Enter" && (event.metaKey || event.ctrlKey);
     if (event.key !== "Escape" && !submits) return;
     event.preventDefault();
@@ -110,6 +112,7 @@ export default function DescriptionEditor({
   const editor = isRich ? (
     <RichEditor
       ref={actions}
+      locked={deleted}
       source={source}
       start={start}
       height={height}
@@ -121,17 +124,19 @@ export default function DescriptionEditor({
       }}
     />
   ) : (
-    <PlainEditor ref={actions} source={source} onChange={autosave.change} />
+    <PlainEditor ref={actions} locked={deleted} source={source} onChange={autosave.change} />
   );
   return (
     <div ref={boxRef} onBlur={onBlur} onKeyDown={onKeyDown} data-description-editor="">
       {editor}
-      <SaveProblem
-        state={state}
-        onRetry={() => void autosave.flush()}
-        onKeepMine={() => void autosave.keepMine()}
-        onTakeTheirs={takeTheirs}
-      />
+      {deleted ? null : (
+        <SaveProblem
+          state={state}
+          onRetry={() => void autosave.flush()}
+          onKeepMine={() => void autosave.keepMine()}
+          onTakeTheirs={takeTheirs}
+        />
+      )}
       {slot ? createPortal(<SaveStatus state={state} />, slot) : null}
     </div>
   );

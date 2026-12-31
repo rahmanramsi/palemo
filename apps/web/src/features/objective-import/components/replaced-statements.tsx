@@ -122,7 +122,7 @@ export function ReplacedStatements({
           return (
             <li
               key={r.key}
-              className="grid gap-2 rounded-xl border border-status-warning/40 bg-card p-3 text-sm"
+              className="grid gap-2 rounded-lg border border-status-warning/40 bg-card p-3 text-sm"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <span className="font-medium">{labels.name(r)}</span>

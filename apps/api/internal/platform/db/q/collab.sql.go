@@ -692,6 +692,26 @@ func (q *Queries) CountBulkUnreadNotificationSubjects(ctx context.Context, arg C
 	return column_1, err
 }
 
+const deleteReviewDecisionNotifications = `-- name: DeleteReviewDecisionNotifications :execrows
+DELETE FROM notifications
+WHERE tenant_id = $1 AND task_id = $2::uuid AND source_id = $3::uuid
+  AND kind IN ('review_approved', 'review_revision_requested', 'review_rejected', 'task_status_changed')
+`
+
+type DeleteReviewDecisionNotificationsParams struct {
+	TenantID uuid.UUID
+	TaskID   uuid.UUID
+	ReviewID uuid.UUID
+}
+
+func (q *Queries) DeleteReviewDecisionNotifications(ctx context.Context, arg DeleteReviewDecisionNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteReviewDecisionNotifications, arg.TenantID, arg.TaskID, arg.ReviewID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteTaskCommentMentions = `-- name: DeleteTaskCommentMentions :exec
 DELETE FROM task_comment_mentions WHERE tenant_id = $1 AND comment_id = $2
 `
@@ -880,6 +900,23 @@ func (q *Queries) GetTaskFollower(ctx context.Context, arg GetTaskFollowerParams
 	var i GetTaskFollowerRow
 	err := row.Scan(&i.Reason, &i.MutedAt)
 	return i, err
+}
+
+const holdTaskForDecisionNotice = `-- name: HoldTaskForDecisionNotice :exec
+SELECT t.id
+FROM tasks t
+WHERE t.tenant_id = $1 AND t.id = $2
+FOR KEY SHARE
+`
+
+type HoldTaskForDecisionNoticeParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) HoldTaskForDecisionNotice(ctx context.Context, arg HoldTaskForDecisionNoticeParams) error {
+	_, err := q.db.Exec(ctx, holdTaskForDecisionNotice, arg.TenantID, arg.ID)
+	return err
 }
 
 const insertDueSoonNotifications = `-- name: InsertDueSoonNotifications :execrows
@@ -2804,6 +2841,24 @@ func (q *Queries) RemoveTaskFollower(ctx context.Context, arg RemoveTaskFollower
 	return result.RowsAffected(), nil
 }
 
+const reviewStatusForNotice = `-- name: ReviewStatusForNotice :one
+SELECT r.status
+FROM reviews r
+WHERE r.tenant_id = $1 AND r.id = $2
+`
+
+type ReviewStatusForNoticeParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) ReviewStatusForNotice(ctx context.Context, arg ReviewStatusForNoticeParams) (string, error) {
+	row := q.db.QueryRow(ctx, reviewStatusForNotice, arg.TenantID, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const softDeleteTaskComment = `-- name: SoftDeleteTaskComment :exec
 UPDATE task_comments
 SET body = '', deleted_at = now(), deleted_by = $1, version = version + 1
@@ -2917,6 +2972,39 @@ func (q *Queries) UnmuteUndoneTaskFollow(ctx context.Context, arg UnmuteUndoneTa
 		arg.MutedAt,
 	)
 	return err
+}
+
+const unreadReviewRequestIDs = `-- name: UnreadReviewRequestIDs :many
+SELECT n.source_id
+FROM notifications n
+WHERE n.tenant_id = $1 AND n.recipient_id = $2::uuid AND n.kind = 'review_requested'
+  AND n.source_id = ANY($3::uuid[]) AND n.read_at IS NULL AND NOT n.archived AND n.snoozed_until IS NULL
+`
+
+type UnreadReviewRequestIDsParams struct {
+	TenantID  uuid.UUID
+	ViewerID  uuid.UUID
+	ReviewIds []uuid.UUID
+}
+
+func (q *Queries) UnreadReviewRequestIDs(ctx context.Context, arg UnreadReviewRequestIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, unreadReviewRequestIDs, arg.TenantID, arg.ViewerID, arg.ReviewIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var source_id uuid.UUID
+		if err := rows.Scan(&source_id); err != nil {
+			return nil, err
+		}
+		items = append(items, source_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateTaskCommentBody = `-- name: UpdateTaskCommentBody :one

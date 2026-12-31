@@ -184,7 +184,8 @@ func (h *ProjectHandlers) ListProjects(ctx context.Context, req gen.ListProjects
 		items := make([]gen.ProjectCompact, 0, len(page.Items))
 		for _, p := range page.Items {
 			items = append(items, gen.ProjectCompact{Id: p.ID, DivisionId: p.DivisionID, Name: p.Name,
-				Status: gen.ProjectStatus(p.Status), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt})
+				Status: gen.ProjectStatus(p.Status), TasksTotal: p.TasksTotal, TasksDone: p.TasksDone,
+				CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt})
 		}
 		err = body.FromProjectCompactList(gen.ProjectCompactList{Fields: gen.ProjectCompactListFieldsCompact, Items: items,
 			NextCursor: next, PrevCursor: prev})

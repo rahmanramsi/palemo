@@ -10,7 +10,7 @@ export function ObjectiveLink({ objective }: { objective: Objective }) {
     <Link
       to="/objectives/$objectiveId"
       params={{ objectiveId: objective.id }}
-      className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+      className="line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
     >
       {objective.name}
     </Link>

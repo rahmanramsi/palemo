@@ -1,6 +1,5 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { Trash2Icon } from "lucide-react";
 import { Suspense, useId, useState } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
@@ -11,8 +10,12 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast-manager";
 import { SecretFlag } from "@/features/ecopa/components/integration-status";
 import { useSetApiToken } from "@/features/ecopa/mutations";
-import { SettingsSection, SettingsSummary } from "@/features/org/components/settings-section";
-import { SettingsCard } from "@/shared/components/settings-frame";
+import {
+  SettingsSection,
+  SettingsSummary,
+  SettingsSummarySkeleton,
+} from "@/features/org/components/settings-section";
+import { PendingLabel } from "@/shared/async/pending-label";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FieldErrorMessage } from "@/shared/forms/field-error-message";
 import { FormActions } from "@/shared/forms/form-actions";
@@ -40,9 +43,29 @@ export function ApiTokenSection({ hasToken }: { hasToken: boolean }) {
         heading={t`API token`}
         editing={editing}
         onEdit={() => setEditing(true)}
+        editLabel={
+          hasToken
+            ? { text: t`Replace`, name: t`Replace API token` }
+            : {
+                text: t({ message: "Set", context: "Button that opens the API token form" }),
+                name: t`Set API token`,
+              }
+        }
+        extraAction={
+          hasToken ? (
+            <Button
+              type="button"
+              variant="destructive"
+              aria-label={t`Delete API token`}
+              onClick={() => setConfirmDelete(true)}
+            >
+              {t`Delete`}
+            </Button>
+          ) : null
+        }
         summary={
           <SettingsSummary>
-            <dt className="text-muted-foreground">{t`API token`}</dt>
+            <dt className="sr-only">{t`API token`}</dt>
             <dd>
               <SecretFlag set={hasToken} />
             </dd>
@@ -51,22 +74,28 @@ export function ApiTokenSection({ hasToken }: { hasToken: boolean }) {
       >
         <ApiTokenForm hasToken={hasToken} onDone={() => setEditing(false)} />
       </SettingsSection>
-      {hasToken ? (
-        <SettingsCard id="ecopa-danger-heading" heading={t`Delete API token`}>
-          <div>
-            <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
-              <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-              {t`Delete API token`}
-            </Button>
-          </div>
-        </SettingsCard>
-      ) : null}
       {deleteMounted ? (
         <Suspense fallback={null}>
           <DeleteTokenDialog open={confirmDelete} onOpenChange={setConfirmDelete} />
         </Suspense>
       ) : null}
     </>
+  );
+}
+
+export function ApiTokenSkeleton() {
+  const { t } = useLingui();
+  return (
+    <SettingsSection
+      id="ecopa-token-heading"
+      heading={t`API token`}
+      editing={false}
+      onEdit={undefined}
+      pending
+      summary={<SettingsSummarySkeleton />}
+    >
+      {null}
+    </SettingsSection>
   );
 }
 
@@ -160,7 +189,7 @@ function ApiTokenForm({ hasToken, onDone }: { hasToken: boolean; onDone: () => v
             }}
             onBlur={() => setShowInvalid(token !== "")}
           />
-          {message ? <FieldErrorMessage id={errorId} messages={[message]} /> : null}
+          <FieldErrorMessage id={errorId} messages={message ? [message] : []} reserve />
         </Field>
         <FormActions>
           <Button type="button" variant="outline" onClick={cancel}>
@@ -173,7 +202,9 @@ function ApiTokenForm({ hasToken, onDone }: { hasToken: boolean; onDone: () => v
               if (save.isPending) e.preventDefault();
             }}
           >
-            {save.isPending ? t`Saving…` : hasToken ? t`Replace token` : t`Save token`}
+            <PendingLabel pending={save.isPending} pendingLabel={t`Saving…`}>
+              {hasToken ? t`Replace token` : t`Save token`}
+            </PendingLabel>
           </Button>
         </FormActions>
       </form>

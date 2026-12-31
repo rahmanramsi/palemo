@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import type { UserSummary } from "@/api/generated/model/userSummary";
 import { taskPriorityOptions } from "@/shared/display/task-priority";
+import { endBeforeStart } from "@/shared/forms/date-order";
+import type { TaskParent } from "@/shared/tasks/task-parent";
 
 export const TASK_TITLE_MAX = 200;
 export const TASK_DESCRIPTION_MAX = 10_000;
@@ -17,6 +19,7 @@ export const taskCreateFormSchema = (requireDivision: boolean) =>
       title: z.string().trim().min(1).max(TASK_TITLE_MAX),
       description: z.string().max(TASK_DESCRIPTION_MAX),
       division_id: requireDivision ? z.string().min(1) : z.string(),
+      part: z.custom<TaskParent>(() => true),
       priority: z.enum(taskPriorityOptions),
       assignees: z.custom<UserSummary[]>(() => true),
       reviewers: z.custom<UserSummary[]>(() => true),
@@ -51,7 +54,7 @@ export const taskCreateFormSchema = (requireDivision: boolean) =>
     })
     .refine((v) => v.frequency === "none" || !v.end_date || v.end_date >= v.start_date, {
       path: ["end_date"],
-      params: { message: msg`Enter an end date on or after the start date` },
+      params: { message: endBeforeStart },
     });
 
 export function textOrNull(value: string): string | null {

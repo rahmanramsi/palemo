@@ -5,6 +5,7 @@ import { ClockIcon } from "lucide-react";
 import { isNotFoundError } from "@/api/client";
 import type { KpiWithObjective } from "@/api/generated/model/kpiWithObjective";
 import { useActiveDivisionId } from "@/app/active-division";
+import { Button } from "@/components/ui/button";
 import { DivisionFrame } from "@/features/objectives/components/division-header";
 import {
   KpiLastCheckinTrend,
@@ -18,17 +19,16 @@ import { useDivisionDetail } from "@/features/objectives/queries";
 import { currentYear } from "@/features/objectives/year";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
-import { ListToolbar } from "@/shared/data-table/list-toolbar";
+import { FilterButton } from "@/shared/data-table/filter-button";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { FilterCheckbox } from "@/shared/data-table/filter-checkbox";
-import { SelectField } from "@/shared/forms/select-field";
 
 const routeApi = getRouteApi("/_app/division/kpis");
 
 const linkClass =
-  "[overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
+  "line-clamp-2 [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
 
 function ObjectiveOf({ row }: { row: KpiWithObjective }) {
   return (
@@ -91,6 +91,44 @@ function LastCheckinCell({ row }: { row: KpiWithObjective }) {
   return <KpiLastCheckinTrend kpi={row.kpi} empty={t`No actual`} />;
 }
 
+const filterKeys = ["risk", "needs_checkin", "without_pic"] as const;
+
+function KpiFilter() {
+  const { t } = useLingui();
+  const search = routeApi.useSearch();
+  const list = useListSearch();
+  const count = filterKeys.filter((key) => search[key]).length;
+  return (
+    <FilterButton count={count} title={t`Filter KPIs`} align="end">
+      <FilterCheckbox
+        label={t`Needs actual`}
+        checked={search.needs_checkin === true}
+        onChange={(needed) => list.setFilters({ needs_checkin: needed ? true : undefined })}
+      />
+      <FilterCheckbox
+        label={t`No person in charge`}
+        checked={search.without_pic === true}
+        onChange={(none) => list.setFilters({ without_pic: none ? true : undefined })}
+      />
+      <FilterCheckbox
+        label={t`Late`}
+        checked={search.risk === "late"}
+        onChange={(late) => list.setFilters({ risk: late ? "late" : undefined })}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        className="justify-self-start"
+        disabled={count === 0}
+        focusableWhenDisabled
+        onClick={() => list.clearFilters(filterKeys)}
+      >
+        {t`Clear filters`}
+      </Button>
+    </FilterButton>
+  );
+}
+
 function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
   const { t } = useLingui();
   const search = routeApi.useSearch();
@@ -98,10 +136,7 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
   const query = useDivisionKpis(divisionId, year);
   const filtered = Boolean(search.risk || search.needs_checkin || search.without_pic);
   const emptyState = filtered ? (
-    <EmptyState
-      kind="no-results"
-      onClearFilters={() => list.clearFilters(["risk", "needs_checkin", "without_pic"])}
-    />
+    <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(filterKeys)} />
   ) : (
     <EmptyState kind="no-data" title={t`No KPIs yet`} />
   );
@@ -113,51 +148,13 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
       <h2 id="kpis-heading" className="sr-only">
         {t`KPIs ${year}`}
       </h2>
-      <ListToolbar
-        label={t`Filter KPIs`}
-        help={
-          <ReadingGuide topics={year < currentYear() ? ["achievement", "late"] : ["achievement"]} />
-        }
-        filter={{
-          title: t`Filter KPIs`,
-          chips: [
-            ...(search.risk ? [{ key: "risk", value: t`Late` }] : []),
-            ...(search.needs_checkin
-              ? [{ key: "needs_checkin", name: t`Period actual`, value: t`Needs actual` }]
-              : []),
-            ...(search.without_pic
-              ? [{ key: "without_pic", name: t`Person in charge`, value: t`None` }]
-              : []),
-          ],
-          fields: (
-            <>
-              <SelectField
-                label={t`Period actual`}
-                value={search.needs_checkin ? "needed" : undefined}
-                allLabel={t`All KPIs`}
-                options={[{ value: "needed", label: t`Needs actual` }]}
-                onChange={(value) => list.setFilters({ needs_checkin: value ? true : undefined })}
-              />
-              <FilterCheckbox
-                label={t`No person in charge`}
-                checked={search.without_pic === true}
-                onChange={(none) => list.setFilters({ without_pic: none ? true : undefined })}
-              />
-              <FilterCheckbox
-                label={t`Late`}
-                checked={search.risk === "late"}
-                onChange={(late) => list.setFilters({ risk: late ? "late" : undefined })}
-              />
-            </>
-          ),
-        }}
-      />
       <DataTable<KpiWithObjective>
         caption={t`KPIs ${year}`}
         errorTitle={t`KPIs couldn’t be loaded`}
         query={query}
         getRowKey={(row) => row.kpi.id}
         paginationLabel={t`KPI pages`}
+        cardsBelow="container"
         rowClassName="h-16"
         cardSkeletonClassName="h-[10.5rem]"
         columns={[
@@ -165,7 +162,7 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
             id: "name",
             header: t`KPI`,
             rowHeader: true,
-            minWidth: "12rem",
+            minWidth: "11rem",
             cell: (row) => <KpiNameCell row={row} />,
           },
           {
@@ -176,27 +173,27 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
           {
             id: "pic",
             header: t`Person in charge`,
-            width: "9.5rem",
-            grow: 12,
+            width: "11rem",
+            grow: 16,
             cell: (row) => <KpiPic kpi={row.kpi} />,
           },
           {
             id: "achievement",
             header: t`Achievement`,
-            width: "10rem",
-            grow: 15,
+            width: "8.5rem",
+            grow: 14,
             cell: (row) => <KpiScore kpi={row.kpi} />,
           },
           {
             id: "last_checkin",
             header: t`Last actual`,
-            width: "8.5rem",
+            width: "11rem",
             grow: 11,
             cell: (row) => <LastCheckinCell row={row} />,
           },
         ]}
         renderCard={(row) => (
-          <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
+          <div className="grid grid-cols-1 gap-2 rounded-lg border bg-card p-3">
             <KpiNameCell row={row} />
             <span className="text-sm text-muted-foreground">
               <ObjectiveOf row={row} />
@@ -237,6 +234,10 @@ export function DivisionKpisPage() {
       divisionId={divisionId}
       section="kpis"
       year={search.year}
+      tools={<KpiFilter />}
+      help={
+        <ReadingGuide topics={year < currentYear() ? ["achievement", "late"] : ["achievement"]} />
+      }
     >
       <KpiTable key={divisionId} divisionId={divisionId} year={year} />
     </DivisionFrame>

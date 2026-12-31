@@ -53,7 +53,7 @@ export function ProgressBar({
           )}
         >
           <div
-            className="h-full origin-left rounded-full bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none"
+            className="h-full origin-left rounded-full bg-mark transition-transform duration-200 ease-out motion-reduce:transition-none"
             style={{ transform: `scaleX(${barPercentClamped / 100})` }}
           />
         </div>

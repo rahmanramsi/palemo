@@ -10,7 +10,6 @@ import { ifMatch, isVersionMismatchError } from "@/api/client";
 import { updateTask } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import type { TaskUpdate } from "@/api/generated/model/taskUpdate";
-import { toast } from "@/components/ui/toast-manager";
 import { settlePendingText } from "@/features/tasks/description/pending-text";
 import {
   fieldSaving,
@@ -24,6 +23,7 @@ import {
   type TaskChanges,
 } from "@/features/tasks/mutations";
 import { fetchLatestTask, storeTask } from "@/features/tasks/queries";
+import { useOfferPatchUndo } from "@/features/tasks/inline/use-offer-patch-undo";
 import type { TaskValues } from "@/features/tasks/undo/task-undo-model";
 import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
@@ -69,6 +69,7 @@ export function useDirectSave(taskId: string, onReload?: () => unknown) {
   const send = useSendTaskChanges(taskId);
   const showError = useActionErrorToast();
   const { offerPatch } = useTaskUndo();
+  const offerUndo = useOfferPatchUndo();
   const { t } = useLingui();
   return async (opened: OpenedTask, data: TaskChanges): Promise<void> => {
     if (queryClient.isMutating({ mutationKey: directSaveKey(taskId) }) > 0) return;
@@ -76,7 +77,14 @@ export function useDirectSave(taskId: string, onReload?: () => unknown) {
       const updated = await send(opened.version, data);
       void invalidateAfterContextChange(queryClient, opened, updated);
       if (!offerPatch(opened, updated, data) && data.review_required !== undefined) {
-        toast.add({ type: "success", title: t`Review requirement changed` });
+        offerUndo({
+          title: t`Review requirement changed`,
+          task: updated,
+          changes:
+            updated.permissions?.can_change_review_required === true
+              ? { review_required: !data.review_required }
+              : null,
+        });
       }
     } catch (error) {
       showError(error, () => {

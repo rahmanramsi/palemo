@@ -1,50 +1,41 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link, Navigate } from "@tanstack/react-router";
-import {
-  CircleCheckIcon,
-  PencilIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  Trash2Icon,
-  XCircleIcon,
-} from "lucide-react";
-import { Suspense, useState } from "react";
+import { PencilIcon, PlusIcon } from "lucide-react";
+import { Suspense, useRef, useState } from "react";
 
-import { lazyWithRetry } from "@/shared/lib/lazy";
-import { usePinDetailAction } from "@/app/shell/pins-section/pin-menu";
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
-import { Button } from "@/components/ui/button";
-import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { RecordActivityButton, RecordActivitySheet } from "@/features/audit/record-activity-sheet";
 import { useProjectAccess } from "@/features/projects/access";
 import {
-  DateRange,
-  DivisionName,
-  ProjectStatusBadge,
-  isProjectLate,
-  TaskCount,
-} from "@/features/projects/components/project-cells";
-import {
   ProjectBanner,
-  ProjectCompletedOn,
   ProjectDescription,
+  ProjectFullName,
 } from "@/features/projects/components/project-overview";
+import {
+  ProjectPanel,
+  ProjectPeopleAndInfo,
+  ProjectProperties,
+} from "@/features/projects/components/project-properties";
+import { ProjectSkeleton } from "@/features/projects/components/project-skeleton";
 import type { ProjectStatusAction } from "@/features/projects/components/project-status-dialog";
 import { ProjectTasksSection } from "@/features/projects/components/project-tasks-section";
+import { useProjectMenu } from "@/features/projects/components/use-project-menu";
 import { projectRoute, useProject } from "@/features/projects/queries";
-import { BarActionLabel, barActionClass } from "@/shared/components/bar-action";
-import type { DetailAction } from "@/shared/detail/detail-actions";
+import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
+import { PageFrame } from "@/shared/components/page-frame";
+import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailPage } from "@/shared/detail/detail-page";
+import { DETAIL_PANEL_ID, DETAIL_PANEL_STORAGE_KEY } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
-import { usePermissions } from "@/shared/lib/permissions";
-import { ProgressBar } from "@/shared/display/progress-bar";
-import { ProjectLateHelp } from "@/shared/display/late-help";
-import { completionPercent, useFormat } from "@/shared/lib/format";
-import { useRecordDivisionLookup } from "@/shared/lookups/divisions";
-import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
+import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
+import { useSidePanel } from "@/shared/detail/side-panel-state";
+import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useLegacySearchParam } from "@/shared/lib/legacy-search";
 import { recallListSearch } from "@/shared/lib/list-memory";
-import { PicAvatars } from "@/shared/display/pic-avatars";
+import { usePermissions } from "@/shared/lib/permissions";
+import { useIsMobile } from "@/shared/overlays/use-media-query";
+import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const ProjectPeopleSheet = lazyWithRetry(
   () => import("@/features/projects/components/project-people-sheet"),
@@ -54,19 +45,36 @@ const ProjectStatusDialog = lazyWithRetry(
   () => import("@/features/projects/components/project-status-dialog"),
 );
 
+function useStatusDialog(project: ProjectDetail) {
+  const [action, setAction] = useState<{ kind: ProjectStatusAction; seq: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const ask = (kind: ProjectStatusAction) => {
+    setAction((prev) => ({ kind, seq: (prev?.seq ?? 0) + 1 }));
+    setOpen(true);
+  };
+  const dialog = action ? (
+    <Suspense fallback={null}>
+      <ProjectStatusDialog
+        key={action.seq}
+        action={action.kind}
+        project={project}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </Suspense>
+  ) : null;
+  return { ask, dialog };
+}
+
 function ProjectView({ project }: { project: ProjectDetail }) {
   const { t } = useLingui();
+  const phone = useIsMobile();
   const search = projectRoute.useSearch();
   const access = useProjectAccess();
-  const divisions = useRecordDivisionLookup(project.division_id);
   const active = project.status === "active";
-  const canManage = access.canManage(project);
-  const canEdit = canManage && active;
-  const canEditPeople = access.canManagePeople(project) && active;
+  const canEdit = active && access.canManage(project);
+  const canEditPeople = active && access.canManagePeople(project);
   const canAddTask = active && access.canCreateTasks(project);
-  const canDelete = access.canDelete(project);
-  const canComplete = active && access.canComplete(project);
-  const canReopen = project.status === "completed" && access.canReopen(project);
 
   const people = useOverlayParam("people");
   const peopleOpen = canEditPeople && people.value === "edit";
@@ -75,240 +83,125 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const taskOpen = canAddTask && newTask.value === "task";
   const taskMounted = useMountAfterFirstOpen(taskOpen);
 
-  const [action, setAction] = useState<{ kind: ProjectStatusAction; seq: number } | null>(null);
-  const [actionOpen, setActionOpen] = useState(false);
-  const confirm = (kind: ProjectStatusAction) => {
-    setAction((prev) => ({ kind, seq: (prev?.seq ?? 0) + 1 }));
-    setActionOpen(true);
+  const status = useStatusDialog(project);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const menu = useProjectMenu({ project, withBarActions: phone, onStatusAction: status.ask });
+  const activityRecord = {
+    type: "project",
+    id: project.id,
+    version: project.version,
+    recordName: project.name,
+  } as const;
+
+  const crumbs = useOriginCrumbs([
+    {
+      label: t`Projects`,
+      link: { to: "/projects", search: recallListSearch("/projects", {}) },
+    },
+  ]);
+  const [frameRef, panel] = useSidePanel(DETAIL_PANEL_STORAGE_KEY);
+  const sides = {
+    project,
+    onManagePeople: canEditPeople ? () => people.open("edit") : undefined,
   };
 
-  const pinAction = usePinDetailAction({
-    itemType: "project",
-    itemId: project.id,
-    divisionId: project.division_id,
-  });
-  const more: DetailAction[] = [];
-  if (pinAction) more.push(pinAction);
-  if (canComplete) {
-    more.push({
-      id: "complete",
-      label: t`Complete project`,
-      icon: CircleCheckIcon,
-      onSelect: () => confirm("complete"),
-    });
-  }
-  if (canReopen) {
-    more.push({
-      id: "reopen",
-      label: t`Reopen project`,
-      icon: RotateCcwIcon,
-      onSelect: () => confirm("reopen"),
-    });
-  }
-  if (canManage && active) {
-    more.push({
-      id: "cancel",
-      label: t`Cancel project`,
-      icon: XCircleIcon,
-      destructive: true,
-      onSelect: () => confirm("cancel"),
-    });
-  }
-  if (canManage && project.status === "cancelled") {
-    more.push({
-      id: "reactivate",
-      label: t`Reactivate project`,
-      icon: RotateCcwIcon,
-      onSelect: () => confirm("reactivate"),
-    });
-  }
-  if (canDelete && project.status !== "completed") {
-    more.push({
-      id: "delete",
-      label: t`Delete project`,
-      icon: Trash2Icon,
-      destructive: true,
-      disabledReason: project.has_tasks ? t`Still has tasks` : undefined,
-      onSelect: () => confirm("delete"),
-    });
-  }
-
-  const addTaskButton = canAddTask ? (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => newTask.open("task")}
-      className="pointer-coarse:h-11"
-    >
-      <PlusIcon aria-hidden="true" data-icon="inline-start" />
-      {t`Create task`}
-    </Button>
-  ) : null;
-  const board = search.view === "board";
-  const late = isProjectLate(project);
-  const tasksSection = (
-    <ProjectTasksSection
-      projectId={project.id}
-      divisionId={project.division_id}
-      search={search}
-      addButton={addTaskButton}
-      assignable={active}
-      total={project.tasks_total}
-      people={project.people.map((person) => person.user)}
-    />
-  );
-
   return (
-    <DetailPage
+    <PageFrame
       title={project.name}
-      module={t`Projects`}
-      crumbs={[
-        {
-          label: t`Projects`,
-          link: { to: "/projects", search: recallListSearch("/projects", {}) },
-        },
-      ]}
-      late={late}
-      help={late ? <ProjectLateHelp /> : null}
-      status={late ? null : <ProjectStatusBadge status={project.status} />}
-      meta={
-        project.pics.length > 0 ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5" data-project-pics="">
-            {t`PIC`}
-            <PicAvatars people={project.pics} withName className="text-foreground" />
-          </span>
-        ) : null
-      }
-      primaryAction={
-        canEdit ? (
-          <Link
-            to="/projects/$projectId/edit"
-            params={{ projectId: project.id }}
-            className={barActionClass}
-          >
-            <BarActionLabel icon={PencilIcon} label={t`Edit project`} />
-          </Link>
-        ) : null
-      }
-      overflowActions={more}
-      banner={<ProjectBanner project={project} />}
-      facts={[
-        {
-          label: t`Dates`,
-          value: <DateRange start={project.start_date} finish={project.finish_date} />,
-        },
-        {
-          label: t`Progress`,
-          value:
-            project.tasks_total > 0 ? (
-              <span className="grid max-w-64 gap-1">
-                <ProgressBar
-                  className="h-5"
-                  showValue={false}
-                  value={completionPercent(project.tasks_done, project.tasks_total)}
-                  label={t`Project progress`}
-                />
-                <span className="text-xs text-muted-foreground">
-                  <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
-                </span>
-              </span>
-            ) : (
-              <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
-            ),
-        },
-        project.status === "completed" && {
-          label: t`Completed`,
-          value: <ProjectCompletedOn project={project} />,
-        },
-      ]}
-      main={<ProjectDescription project={project} />}
-      activity={
-        <RecordActivityButton
-          type="project"
-          id={project.id}
-          version={project.version}
-          recordName={project.name}
-        />
-      }
-      board={board ? tasksSection : undefined}
-      childList={board ? undefined : tasksSection}
-      people={{
-        id: "project-people-heading",
-        members: project.people.filter((p) => p.role === "member").map((p) => p.user),
-        reviewers: project.people.filter((p) => p.role === "reviewer").map((p) => p.user),
-        onManage: canEditPeople ? () => people.open("edit") : undefined,
+      documentTitle={`${project.name} – ${t`Projects`}`}
+      crumbs={crumbs}
+      frameRef={frameRef}
+      panel={{
+        id: DETAIL_PANEL_ID,
+        label: t`Properties`,
+        state: panel,
+        content: <ProjectPanel {...sides} />,
       }}
-      info={{
-        createdBy: project.created_by_user,
-        createdAt: project.created_at,
-        updatedAt: project.updated_at,
-        facts: [
-          {
-            label: t`Division`,
-            value: (
-              <DivisionName
-                lookup={divisions.data}
-                divisionId={project.division_id}
-                isPending={divisions.isPending}
+      actions={
+        <>
+          {phone ? null : <RecordActivityButton {...activityRecord} />}
+          {canEdit && !phone ? (
+            <Link
+              to="/projects/$projectId/edit"
+              params={{ projectId: project.id }}
+              className={buttonVariants({ variant: "outline", className: barActionSizeClass })}
+            >
+              <BarActionLabel icon={PencilIcon} label={t`Edit project`} />
+            </Link>
+          ) : null}
+          <DetailOverflowMenu actions={menu} variant="ghost" triggerRef={menuRef} />
+          {canAddTask ? (
+            <Button className={barActionSizeClass} onClick={() => newTask.open("task")}>
+              <BarActionLabel icon={PlusIcon} label={t`Create task`} />
+            </Button>
+          ) : null}
+        </>
+      }
+      after={
+        <>
+          {phone ? <RecordActivitySheet {...activityRecord} finalFocus={menuRef} /> : null}
+          {peopleMounted ? (
+            <Suspense fallback={null}>
+              <ProjectPeopleSheet project={project} open={peopleOpen} onClose={people.close} />
+            </Suspense>
+          ) : null}
+          {taskMounted ? (
+            <Suspense fallback={null}>
+              <CreateTaskDialog
+                parent={{
+                  kind: "project",
+                  id: project.id,
+                  name: project.name,
+                  divisionId: project.division_id,
+                }}
+                open={taskOpen}
+                onClose={newTask.close}
               />
-            ),
-          },
-        ],
-      }}
+            </Suspense>
+          ) : null}
+          {status.dialog}
+        </>
+      }
     >
-      {peopleMounted ? (
-        <Suspense fallback={null}>
-          <ProjectPeopleSheet project={project} open={peopleOpen} onClose={people.close} />
-        </Suspense>
-      ) : null}
-      {taskMounted ? (
-        <Suspense fallback={null}>
-          <CreateTaskDialog
-            parent={{
-              kind: "project",
-              id: project.id,
-              name: project.name,
-              divisionId: project.division_id,
-            }}
-            open={taskOpen}
-            onClose={newTask.close}
-          />
-        </Suspense>
-      ) : null}
-      {action ? (
-        <Suspense fallback={null}>
-          <ProjectStatusDialog
-            key={action.seq}
-            action={action.kind}
-            project={project}
-            open={actionOpen}
-            onOpenChange={setActionOpen}
-          />
-        </Suspense>
-      ) : null}
-    </DetailPage>
+      <ProjectFullName name={project.name} />
+      <ProjectBanner project={project} />
+      {panel.fits ? null : (
+        <div className="rounded-xl border bg-card p-4">
+          <ProjectProperties project={project} />
+        </div>
+      )}
+      <ProjectDescription project={project} />
+      <ProjectTasksSection
+        projectId={project.id}
+        divisionId={project.division_id}
+        search={search}
+        assignable={active}
+        total={project.tasks_total}
+        people={project.people.map((person) => person.user)}
+      />
+      {panel.fits ? null : <ProjectPeopleAndInfo {...sides} />}
+    </PageFrame>
   );
 }
 
 export function ProjectDetailPage() {
   const { t } = useLingui();
   const { projectId } = projectRoute.useParams();
-  const search = projectRoute.useSearch();
   const query = useProject(projectId);
-  const perms = usePermissions();
+  const permissions = usePermissions();
   const legacyEdit = useLegacySearchParam("edit");
 
   if (legacyEdit === "project")
     return <Navigate to="/projects/$projectId/edit" params={{ projectId }} replace />;
   if (query.data) return <ProjectView project={query.data} />;
+  if (isRecordId(projectId) && !query.error)
+    return <ProjectSkeleton withActions={permissions?.create_projects === true} />;
   return (
     <DetailFallback
-      actions={perms?.create_projects === true ? "row" : false}
       query={query}
       validId={isRecordId(projectId)}
       objectName={t`Project`}
       errorTitle={t`Project couldn’t be loaded`}
-      facts={2}
       unavailable={{
         title: t`Project not available`,
         list: { label: t`Go to Projects`, link: { to: "/projects" } },

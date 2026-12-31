@@ -6,14 +6,13 @@ import { backLink, backToBoard, boardCard, chooseBoardMenu, laneCard as card, la
 test("J-S11 Membuat kartu langsung di kolom, memberi label, membukanya di detail, lalu mengarsipkannya", async ({ j, page }) => {
   const label = j.uid("label S11");
   const title = `${j.uid("kartu S11")} ${j.project}`;
-  const main = page.getByRole("main");
   const notifications = page.getByRole("region", { name: "Notifications" });
 
   await j.login("supervisor", { as: "Supervisor (persiapan label)" });
 
   await j.step(1, "Supervisor: Tasks › More › Labels › Add label", async () => {
     await openTasks(j);
-    await chooseBoardMenu(page, "Labels");
+    await chooseBoardMenu(page, "Manage labels");
     const dialog = page.getByRole("dialog", { name: "Labels" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox", { name: "Name" }).fill(label);
@@ -42,11 +41,11 @@ test("J-S11 Membuat kartu langsung di kolom, memberi label, membukanya di detail
     await expect(cards(page, "In review").last()).toContainText(title);
   });
 
-  await j.step(3, "Buka kartu: halaman Detail task terbuka dengan tautan kembali Tasks, review sudah diajukan", async () => {
+  await j.step(3, "Buka kartu: halaman Detail task terbuka dengan Tasks di jejak navigasi, review sudah diajukan", async () => {
     const detail = await openTaskDetail(page, title);
     await expect(backLink(page)).toHaveAccessibleName("Tasks");
     await expect(taskStatusControl(detail)).toHaveAccessibleName("Status: In review");
-    await expect(detail.getByText(/^Submitted .+ by Dev Staff$/)).toBeVisible();
+    await expect(detail.getByRole("note").filter({ hasText: "Submission #1" })).toContainText("Dev Staff");
   });
 
   await j.step(4, "Add property › Labels › centang label: label tampil di Detail task; kembali ke papan dengan fokus di kartu", async () => {
@@ -72,9 +71,9 @@ test("J-S11 Membuat kartu langsung di kolom, memberi label, membukanya di detail
     await expect(card(page, "Done", title)).toBeVisible();
   });
 
-  await j.step(6, "Buka kartu › More › Archive: kartu hilang dari Done", async () => {
+  await j.step(6, "Buka kartu › More › Archive task: kartu hilang dari Done", async () => {
     const detail = await openTaskDetail(page, title);
-    await chooseMore(detail, "Archive");
+    await chooseMore(detail, "Archive task");
     await expect(notifications.getByRole("dialog", { name: "Archived" })).toBeVisible();
     await backToBoard(page, title);
     await expect(card(page, "Done", title)).toHaveCount(0);
@@ -84,7 +83,7 @@ test("J-S11 Membuat kartu langsung di kolom, memberi label, membukanya di detail
     await j.reload();
     await expect(tasksBoard(page)).toBeVisible();
     await expect(card(page, "Done", title)).toHaveCount(0);
-    await chooseBoardMenu(page, "Archive");
+    await chooseBoardMenu(page, "Open archive");
     const archive = page.getByRole("dialog", { name: "Archived cards" });
     await expect(archive).toBeVisible();
     await expect(archive.getByRole("link", { name: title })).toBeVisible();

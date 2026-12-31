@@ -69,7 +69,7 @@ func reviewQueueItemOut(ctx context.Context, r reviews.Review) gen.ReviewQueueIt
 		Permissions: b.Permissions,
 	}
 	if t := r.Task; t != nil {
-		item.Task = gen.ReviewTask{Id: t.ID, Title: t.Title, DueDate: nullableDateOut(t.DueDate),
+		item.Task = gen.ReviewTask{Id: t.ID, Key: t.Key, Title: t.Title, Priority: gen.TaskPriority(t.Priority), DueDate: nullableDateOut(t.DueDate),
 			Assignee: taskAssigneeOut(*t), Assignees: taskAssigneesOut(*t), Context: taskContextOut(*t),
 			HasDescription: r.TaskHasDescription}
 	}
@@ -203,6 +203,15 @@ func (h *ReviewHandlers) DecideReview(ctx context.Context, req gen.DecideReviewR
 		Headers: gen.DecideReview200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
+func (h *ReviewHandlers) UndoReviewDecision(ctx context.Context, req gen.UndoReviewDecisionRequestObject) (gen.UndoReviewDecisionResponseObject, error) {
+	r, err := h.reviewSvc(ctx).UndoDecision(ctx, req.ReviewId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UndoReviewDecision200JSONResponse{Body: reviewOut(ctx, r, nil),
+		Headers: gen.UndoReviewDecision200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
 func (h *ReviewHandlers) ListMyReviews(ctx context.Context, req gen.ListMyReviewsRequestObject) (gen.ListMyReviewsResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -220,7 +229,11 @@ func (h *ReviewHandlers) ListMyReviews(ctx context.Context, req gen.ListMyReview
 		return nil, err
 	}
 	next, prev := pageCursors(page)
-	return gen.ListMyReviews200JSONResponse{Body: gen.ReviewQueueList{Items: mapItems(page.Items, func(r reviews.Review) gen.ReviewQueueItem { return reviewQueueItemOut(ctx, r) }),
+	return gen.ListMyReviews200JSONResponse{Body: gen.ReviewQueueList{Items: mapItems(page.Items, func(r reviews.Review) gen.ReviewQueueItem {
+		item := reviewQueueItemOut(ctx, r)
+		item.Unread = &r.Unread
+		return item
+	}),
 		NextCursor: next, PrevCursor: prev}, Headers: gen.ListMyReviews200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 

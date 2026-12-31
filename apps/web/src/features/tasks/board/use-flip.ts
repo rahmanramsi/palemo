@@ -17,7 +17,7 @@ export function useFlip(container: RefObject<HTMLElement | null>, layoutKey: str
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const next = new Map<Element, number>();
     for (const child of Array.from(list.children)) {
-      if (!(child instanceof HTMLElement)) continue;
+      if (!(child instanceof HTMLElement) || child.dataset["boardStill"] !== undefined) continue;
       const top = child.offsetTop;
       next.set(child, top);
       const before = previous.current.get(child);

@@ -32,23 +32,6 @@ const UserActionDialog = lazyWithRetry(
   () => import("@/features/users/components/user-action-dialog"),
 );
 
-function EmailText({ email }: { email: string }) {
-  const at = email.lastIndexOf("@");
-  if (at <= 0) {
-    return (
-      <span className="block min-w-0 truncate" title={email}>
-        {email}
-      </span>
-    );
-  }
-  return (
-    <span className="flex min-w-0" title={email} dir="ltr">
-      <span className={at <= 3 ? "shrink-0" : "min-w-[3ch] truncate"}>{email.slice(0, at)}</span>
-      <span className="min-w-0 shrink-[0.001] truncate">{email.slice(at)}</span>
-    </span>
-  );
-}
-
 export function UsersPage() {
   const { t } = useLingui();
   const { me } = useSession();
@@ -96,6 +79,7 @@ export function UsersPage() {
       {canManage ? <UsersFilters /> : null}
       <DataTable<User>
         cardsBelow="container"
+        narrow="rows"
         caption={t`Users`}
         errorTitle={t`Users couldn’t be loaded`}
         query={query}
@@ -113,7 +97,9 @@ export function UsersPage() {
           {
             id: "email",
             header: t`Email`,
-            cell: (u) => <EmailText email={u.email} />,
+            cell: (u) => (
+              <span className="[overflow-wrap:anywhere] text-muted-foreground">{u.email}</span>
+            ),
           },
           {
             id: "role",
@@ -150,21 +136,21 @@ export function UsersPage() {
           },
         ]}
         renderCard={(u) => (
-          <div className="flex items-start gap-3 rounded-xl border bg-card p-3">
-            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
+          <div className="flex items-start gap-2 py-2 ps-4 pe-2">
+            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 py-1">
               <UserName user={u} isSelf={u.id === selfId} />
-              <p className="text-sm break-all text-muted-foreground">{u.email}</p>
+              <p className="text-[0.8125rem] break-all text-muted-foreground">{u.email}</p>
               <p
                 className={
                   u.tenant_role || u.is_platform_admin || u.status !== "active"
-                    ? "flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                    ? "flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground"
                     : "sr-only"
                 }
               >
                 <RoleText user={u} />
                 {u.status === "active" ? null : <StatusBadge user={u} />}
               </p>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-[0.8125rem] text-muted-foreground">
                 <UserDivisions user={u} lookup={divisions} failed={lookupFailed} />
               </p>
             </div>

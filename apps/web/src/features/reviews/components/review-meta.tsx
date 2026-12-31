@@ -13,14 +13,26 @@ import {
   reviewLabels,
   reviewTones,
 } from "@/features/reviews/labels";
+import { ReviewNote } from "@/features/reviews/components/review-note";
 import { HelpPopover } from "@/shared/display/help-popover";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-export function When({ timestamp }: { timestamp: string }) {
-  return <RelativeTime timestamp={timestamp} className="text-xs text-muted-foreground" />;
+export function SubmissionLine({ review }: { review: Review }) {
+  const { t } = useLingui();
+  const no = review.submission_no;
+  return (
+    <div className="grid min-w-0 gap-0.5 text-sm">
+      <p className="font-numeric font-medium tabular-nums">{t`Submission #${no}`}</p>
+      <PersonTime
+        name={review.submitted_by.name}
+        at={review.submitted_at}
+        className="text-muted-foreground"
+      />
+    </div>
+  );
 }
 
 export function ReviewStatusBadge({ status }: { status: Review["status"] }) {
@@ -83,136 +95,5 @@ export function NotDecidingReasonText({ reason }: { reason: NotDecidingReason })
     <p className="text-sm text-muted-foreground">
       {reason === "own_work" ? t`Can’t review own work` : t`Not a reviewer of this task`}
     </p>
-  );
-}
-
-export function hasRunningDetails(review: Review, notDeciding: NotDecidingReason | null): boolean {
-  return Boolean(review.submit_notes) || isEscalatedScope(review.reviewer_scope) || !!notDeciding;
-}
-
-function RunningEntry({
-  review,
-  numbered,
-  notDeciding,
-}: {
-  review: Review;
-  numbered: boolean;
-  notDeciding: NotDecidingReason | null;
-}) {
-  const { t } = useLingui();
-  const no = review.submission_no;
-  return (
-    <li className="grid gap-2 rounded-xl border p-3" data-running-submission="">
-      {numbered ? (
-        <span className="font-numeric text-sm font-medium tabular-nums">{t`Submission #${no}`}</span>
-      ) : null}
-      {review.submit_notes ? (
-        <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
-          {review.submit_notes}
-        </p>
-      ) : null}
-      {isEscalatedScope(review.reviewer_scope) ? (
-        <ReviewerScopeText scope={review.reviewer_scope} />
-      ) : null}
-      {notDeciding ? <NotDecidingReasonText reason={notDeciding} /> : null}
-    </li>
-  );
-}
-
-function ReviewEntry({
-  review,
-  highlightRevision,
-  numbered,
-  notDeciding,
-}: {
-  review: Review;
-  highlightRevision: boolean;
-  numbered: boolean;
-  notDeciding: NotDecidingReason | null;
-}) {
-  const { t } = useLingui();
-  const no = review.submission_no;
-  const submitter = review.submitted_by.name;
-  const decider = review.decided_by?.name;
-  const revision = review.status === "revision_requested";
-  return (
-    <li className="grid gap-2 rounded-xl border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-numeric text-sm font-medium tabular-nums">
-          {numbered ? t`Submission #${no}` : t`Submission`}
-        </span>
-        <ReviewStatusBadge status={review.status} />
-      </div>
-      <div className="grid gap-1 text-sm">
-        <p>{t`Submitted by ${submitter}`}</p>
-        <When timestamp={review.submitted_at} />
-        {review.submit_notes ? (
-          <p className="[overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
-            {review.submit_notes}
-          </p>
-        ) : null}
-      </div>
-      {review.status === "pending" ? (
-        <div className="grid gap-1 border-t pt-2">
-          <ReviewerScopeText scope={review.reviewer_scope} reviewers={review.reviewers} />
-          {notDeciding ? <NotDecidingReasonText reason={notDeciding} /> : null}
-        </div>
-      ) : null}
-      {decider && review.decided_at ? (
-        <div className="grid gap-1 border-t pt-2 text-sm">
-          <p>{t`Decided by ${decider}`}</p>
-          <When timestamp={review.decided_at} />
-          {review.decision_notes ? (
-            <p
-              className={cn(
-                "[overflow-wrap:anywhere] whitespace-pre-line",
-                revision && highlightRevision
-                  ? "rounded-lg bg-status-warning-bg p-2 font-medium text-foreground"
-                  : null,
-              )}
-            >
-              {review.decision_notes}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-export function ReviewHistory({
-  reviews,
-  highlightRevision = false,
-  numbered,
-  runningId,
-  notDecidingReasonOf,
-}: {
-  reviews: readonly Review[];
-  highlightRevision?: boolean;
-  numbered: boolean;
-  runningId: string | null;
-  notDecidingReasonOf: (review: Review) => NotDecidingReason | null;
-}) {
-  return (
-    <ol className="grid gap-2">
-      {reviews.map((review) =>
-        review.id === runningId ? (
-          <RunningEntry
-            key={review.id}
-            review={review}
-            numbered={numbered || review.submission_no > 1}
-            notDeciding={notDecidingReasonOf(review)}
-          />
-        ) : (
-          <ReviewEntry
-            key={review.id}
-            review={review}
-            highlightRevision={highlightRevision}
-            numbered={numbered || review.submission_no > 1}
-            notDeciding={notDecidingReasonOf(review)}
-          />
-        ),
-      )}
-    </ol>
   );
 }

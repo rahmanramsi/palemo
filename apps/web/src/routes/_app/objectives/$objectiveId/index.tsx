@@ -8,7 +8,10 @@ import { type InferSearch, optionalEnum, searchObject, uuid } from "@/shared/lib
 const title = msg`Objective`;
 
 const searchSchema = searchObject({
-  activity: optionalEnum(["open"]),
+  activity: optionalEnum(["open", "division"]),
+  about: optionalEnum(["mission", "vision", "division"]),
+  editMission: uuid,
+  risk: optionalEnum(["late"]),
   from: originSearchParam,
   edit: optionalEnum(["objective"]),
   people: optionalEnum(["edit"]),

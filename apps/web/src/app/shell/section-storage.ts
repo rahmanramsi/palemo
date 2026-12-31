@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { readPreference, writePreference } from "@/app/preferences-storage";
 
-export type WorkSectionId = "pinned" | "inbox" | "tasks" | "projects";
+export type WorkSectionId = "pinned" | "projects";
 
 export interface WorkSectionScope {
   userId: string;

@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  flushDelay,
+  searchesTasks,
   addSignal,
   batchMatcher,
   emptyBatch,
   isEmptyBatch,
-  mayChangeScores,
+  mayChangeTaskTotals,
   parseSignal,
+  pinsAnyOf,
+  showsOpenTaskCounts,
+  showsProjectCounts,
 } from "../src/app/realtime/signals";
 
 const task = "0193b5e2-7c1a-7d2e-9f00-1a2b3c4d5e6f";
@@ -56,7 +61,7 @@ describe("batchMatcher", () => {
     expect(match([`/api/v1/tasks/${task}/feed`, "infinite", 3])).toBe(true);
     expect(match([`/api/v1/tasks/${other}/feed`])).toBe(false);
     expect(match(["/api/v1/me/reviews"])).toBe(true);
-    expect(match(["/api/v1/me/pins", { division_id: task }])).toBe(true);
+    expect(match(["/api/v1/me/pins", { division_id: task }])).toBe(false);
     expect(match(["/api/v1/me"])).toBe(true);
     expect(match([`/api/v1/tasks/${other}`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/comments`])).toBe(false);
@@ -90,8 +95,72 @@ describe("batchMatcher", () => {
     expect(match(["/api/v1/me/notifications/unread-count"])).toBe(true);
     expect(match(["/api/v1/me/snoozes", {}, "infinite"])).toBe(true);
     expect(match([`/api/v1/me/snoozes/${task}`, {}])).toBe(true);
-    expect(match(["/api/v1/tasks"])).toBe(false);
+    expect(match(["/api/v1/tasks", { sort: "board" }])).toBe(false);
+    expect(match(["/api/v1/projects", { fields: "compact" }])).toBe(false);
     expect(match(["/api/v1/me/notifications-other"])).toBe(false);
+  });
+
+  test("comments and the inbox refresh the unread mark of the review queue", () => {
+    for (const signal of [{ kind: "comments", id: task }, { kind: "inbox" }] as const) {
+      const batch = emptyBatch();
+      addSignal(batch, signal);
+      const match = batchMatcher(batch);
+      expect(match(["/api/v1/tasks", { division_id: other }, "infinite"])).toBe(false);
+      expect(match(["/api/v1/me/reviews", { status: "pending" }])).toBe(true);
+      expect(match(["/api/v1/tasks", { sort: "board" }, "board"])).toBe(false);
+      expect(match(["/api/v1/tasks", { parent_id: task }])).toBe(false);
+      expect(match([`/api/v1/tasks/${other}`])).toBe(false);
+    }
+  });
+
+  test("a task signal refreshes who follows the task", () => {
+    const batch = emptyBatch();
+    addSignal(batch, { kind: "task", id: task });
+    const match = batchMatcher(batch);
+    expect(match([`/api/v1/tasks/${task}/follow`])).toBe(true);
+    expect(match([`/api/v1/tasks/${task}/followers`, { limit: 50 }])).toBe(true);
+    expect(match([`/api/v1/tasks/${other}/follow`])).toBe(false);
+  });
+
+  test("the first refresh is quick and the next ones keep a distance", () => {
+    expect(flushDelay(Number.POSITIVE_INFINITY, false)).toBe(250);
+    expect(flushDelay(0, false)).toBe(3000);
+    expect(flushDelay(1000, false)).toBe(2000);
+    expect(flushDelay(1000, true)).toBe(7000);
+    expect(searchesTasks(["/api/v1/tasks", { q: "ab", sort: "board" }])).toBe(true);
+    expect(searchesTasks(["/api/v1/tasks", { sort: "board" }])).toBe(false);
+    expect(searchesTasks(["/api/v1/search", { q: "ab" }])).toBe(false);
+  });
+
+  test("pins are read again only when a pinned task changed", () => {
+    const pins = { items: [{ id: other, item_type: "task", item_id: task }] };
+    expect(pinsAnyOf(pins, new Set([task]))).toBe(true);
+    expect(pinsAnyOf(pins, new Set([other]))).toBe(false);
+    expect(pinsAnyOf(undefined, new Set([task]))).toBe(false);
+  });
+
+  test("project lists are left to the slower project count refresh", () => {
+    expect(showsProjectCounts(["/api/v1/projects", { fields: "compact" }])).toBe(true);
+    expect(showsProjectCounts(["/api/v1/projects", { sort: "name" }])).toBe(false);
+    expect(showsProjectCounts([`/api/v1/projects/${other}`])).toBe(true);
+    expect(showsProjectCounts([`/api/v1/projects/${other}/board-columns`])).toBe(false);
+    for (const signal of [{ kind: "task", id: task }, { kind: "poll" }] as const) {
+      const batch = emptyBatch();
+      addSignal(batch, signal);
+      expect(mayChangeTaskTotals(batch)).toBe(true);
+      const match = batchMatcher(batch);
+      expect(match(["/api/v1/projects", { fields: "compact" }])).toBe(false);
+      expect(match(["/api/v1/projects", { sort: "name" }])).toBe(false);
+      expect(match(["/api/v1/search", { q: "ab" }])).toBe(false);
+    }
+  });
+
+  test("only people lists of a division carry open task counts", () => {
+    expect(showsOpenTaskCounts(["/api/v1/people", { division_id: other }])).toBe(true);
+    expect(showsOpenTaskCounts(["/api/v1/people", { division_id: other, purpose: "x" }])).toBe(
+      false,
+    );
+    expect(showsOpenTaskCounts(["/api/v1/people", {}])).toBe(false);
   });
 
   test("resync matches everything and empty batches are detected", () => {
@@ -126,22 +195,22 @@ describe("batchMatcher", () => {
   });
 });
 
-describe("mayChangeScores", () => {
+describe("mayChangeTaskTotals", () => {
   const batchOf = (signal: Parameters<typeof addSignal>[1]) => {
     const batch = emptyBatch();
     addSignal(batch, signal);
     return batch;
   };
 
-  test("task changes and polling can move a score", () => {
-    expect(mayChangeScores(batchOf({ kind: "task", id: task }))).toBe(true);
-    expect(mayChangeScores(batchOf({ kind: "poll" }))).toBe(true);
+  test("task changes and polling can move scores and task counts", () => {
+    expect(mayChangeTaskTotals(batchOf({ kind: "task", id: task }))).toBe(true);
+    expect(mayChangeTaskTotals(batchOf({ kind: "poll" }))).toBe(true);
   });
 
   test("comments, files, columns and the inbox cannot", () => {
     for (const kind of ["comments", "attachments", "board"] as const) {
-      expect(mayChangeScores(batchOf({ kind, id: task }))).toBe(false);
+      expect(mayChangeTaskTotals(batchOf({ kind, id: task }))).toBe(false);
     }
-    expect(mayChangeScores(batchOf({ kind: "inbox" }))).toBe(false);
+    expect(mayChangeTaskTotals(batchOf({ kind: "inbox" }))).toBe(false);
   });
 });

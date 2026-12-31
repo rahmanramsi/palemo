@@ -2,7 +2,6 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
-import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,10 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { KpiMenu } from "@/features/dashboard/components/kpi-menu";
 import { SectionHeading } from "@/features/dashboard/components/section-heading";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
-import { SkeletonBlock } from "@/shared/async/skeletons";
-import { cardClass } from "@/shared/components/card";
+import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 import { ScheduleChart } from "@/shared/display/schedule-chart";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -47,28 +46,35 @@ export function AchievementByMonth({
   const toFill = data?.kpis_needing_checkin ?? 0;
   const fromTasks = data?.kpis_counted_from_tasks ?? 0;
   return (
-    <section aria-labelledby="achievement-by-month" className="grid min-w-0 content-start gap-3">
+    <section
+      aria-labelledby="achievement-by-month"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-4"
+    >
       <SectionHeading
         id="achievement-by-month"
         title={title}
         more={
-          data && (toFill > 0 || !yearEnded) ? (
-            <span>
-              {t`KPIs needing actuals`}{" "}
-              <ActiveDivisionLink
-                divisionId={data.division.id}
-                to="/division/kpis"
-                search={{ from: "overview", year: data.year, needs_checkin: true }}
-                className="font-numeric font-medium text-foreground tabular-nums underline underline-offset-4"
-              >
-                {format.number(toFill)}
-              </ActiveDivisionLink>
+          toFill > 0 || !yearEnded ? (
+            <span className="flex min-h-6 flex-wrap items-center gap-x-1.5 pointer-coarse:min-h-11">
+              {t`KPIs needing actuals`}
+              {data ? (
+                <KpiMenu
+                  divisionId={data.division.id}
+                  year={data.year}
+                  filter={{ needs_checkin: true }}
+                  count={toFill}
+                  heading={t`KPIs needing actuals`}
+                  label={format.number(toFill)}
+                />
+              ) : (
+                <SkeletonText width="1.5rem" className="h-4" />
+              )}
             </span>
           ) : null
         }
       />
-      <div className={cn(cardClass, "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-3 sm:p-4")}>
-        <div className="h-64 min-w-0">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+        <div className="h-56 min-w-0">
           {!data ? (
             <SkeletonBlock className="h-full w-full rounded-lg" />
           ) : measured ? (
@@ -89,7 +95,7 @@ export function AchievementByMonth({
           <Button
             variant="ghost"
             size="sm"
-            className={cn("pointer-coarse:h-11", !measured && "invisible")}
+            className={cn("-ms-2.5 pointer-coarse:h-11", !measured && "invisible")}
             aria-expanded={asTable}
             aria-controls={TABLE_ID}
             onClick={() => setAsTable((shown) => !shown)}

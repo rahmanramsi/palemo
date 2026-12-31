@@ -1,6 +1,7 @@
 import { expect, test } from "../lib/journey";
 import { addUser, memberRow, newUserIdentity, openMembers, openTeam, openUsers, signOut } from "../lib/admin-users";
 import { openDivision } from "../lib/division";
+import { openCreatedTask } from "../lib/new-work";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
 
 test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) => {
@@ -41,7 +42,7 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
   await j.login("staff", { as: "User JRN", email });
 
   await j.step(5, `User baru masuk: beranda Tasks, My division menampilkan ${division}`, async () => {
-    await expect(main.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "All tasks" })).toBeVisible();
     await j.nav("My division");
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
     await signOut(j);
@@ -58,7 +59,7 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
     await dropPeople(dialog, ["Dev Supervisor"]);
     await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
     await dialog.getByRole("button", { name: "Create task" }).click();
-    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
+    await openCreatedTask(page, task);
   });
 
   await j.step(7, "Muat ulang task: PIC user baru tersimpan", async () => {

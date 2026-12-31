@@ -6,15 +6,15 @@ import { useState } from "react";
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
 import type { DashboardYearObjective } from "@/api/generated/model/dashboardYearObjective";
 import { Button } from "@/components/ui/button";
+import { RecordKpiLink } from "@/features/dashboard/components/record-kpi-link";
 import { SectionHeading } from "@/features/dashboard/components/section-heading";
 import { SkeletonText } from "@/shared/async/skeletons";
 import { cardClass } from "@/shared/components/card";
-import { KpiLink } from "@/shared/display/kpi-link";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { cn } from "@/shared/lib/utils";
 
 const rowClass =
-  "grid min-h-14 grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-1 gap-y-1 py-2 ps-1.5 pe-4 sm:grid-cols-[2.25rem_minmax(0,1fr)_minmax(10rem,24%)] pointer-coarse:grid-cols-[2.75rem_minmax(0,1fr)] sm:pointer-coarse:grid-cols-[2.75rem_minmax(0,1fr)_minmax(10rem,24%)]";
+  "grid min-h-13 grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-1 gap-y-1 py-2 ps-1.5 pe-4 sm:grid-cols-[2.25rem_minmax(0,1fr)_minmax(10rem,24%)] pointer-coarse:grid-cols-[2.75rem_minmax(0,1fr)] sm:pointer-coarse:grid-cols-[2.75rem_minmax(0,1fr)_minmax(10rem,24%)]";
 const barClass = "col-start-2 sm:col-start-3";
 
 export function YearObjectives({
@@ -119,7 +119,7 @@ function ObjectiveRow({
           to="/objectives/$objectiveId"
           params={{ objectiveId: objective.id }}
           search={{ from: "overview" }}
-          className="min-w-0 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+          className="min-w-0 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3"
         >
           {name}
         </Link>
@@ -134,9 +134,9 @@ function ObjectiveRow({
         <ul id={kpisId} hidden={!open} className="border-t bg-muted/30 py-1">
           {kpis.map((k) => (
             <li key={k.id} className={cn(rowClass, "min-h-11 py-1.5 text-sm")}>
-              <KpiLink kpiId={k.id} className="col-start-2">
+              <RecordKpiLink kpiId={k.id} className="col-start-2">
                 {k.name}
-              </KpiLink>
+              </RecordKpiLink>
               {k.monitoring ? (
                 <span className={cn(barClass, "text-muted-foreground")}>{t`Monitoring only`}</span>
               ) : (

@@ -1,1 +1,1 @@
-export const cardClass = "rounded-xl border bg-card";
+export const cardClass = "rounded-lg border bg-card";

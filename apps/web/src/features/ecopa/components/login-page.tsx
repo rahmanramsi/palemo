@@ -45,12 +45,10 @@ export function LoginPage() {
         id="main"
         className="grid items-start justify-items-center px-4 pt-4 pb-16 md:items-center md:pt-0"
       >
-        <div className="grid w-full max-w-sm gap-5 rounded-xl border bg-card p-6 shadow-popover md:p-8">
+        <div className="grid w-full max-w-sm gap-5 rounded-lg border bg-card p-6">
           <div className="grid gap-3">
             <BrandMark />
-            <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold tracking-[-0.02em]">
-              {t`Sign in`}
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-[-0.015em]">{t`Sign in`}</h1>
           </div>
           {search.error ? <LoginErrorAlert code={search.error} /> : null}
           {!search.error && search.signed_out ? (
@@ -89,7 +87,7 @@ export function LoginPage() {
 
           {DevLoginFormOnlyInDevBuilds && showDevLogin ? (
             <section aria-labelledby={devHeadingId} className="grid gap-3 border-t pt-4">
-              <h2 id={devHeadingId} className="text-sm font-semibold">
+              <h2 id={devHeadingId} className="text-[0.8125rem] text-muted-foreground">
                 <Trans>Development sign-in</Trans>
               </h2>
               <Suspense fallback={<div className="min-h-21 pointer-coarse:min-h-22" />}>

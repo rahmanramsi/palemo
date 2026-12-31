@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { auditDialog, auditRows } from "../lib/admin-users";
 import { expect, test } from "../lib/journey";
 
 const ZONES: Record<string, { option: RegExp; title: string; abbr: string; utcOffset: number }> = {
@@ -26,8 +27,7 @@ function settingsRegions(page: Page) {
 test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ j, page }) => {
   await j.login("admin");
   const { retention, zone } = settingsRegions(page);
-  const events = () => page.getByRole("table", { name: /^Peristiwa audit/ });
-  const settingsEvents = () => events().getByRole("row").filter({ has: page.getByRole("button", { name: "Pengaturan organisasi diubah", exact: true }) });
+  const settingsEvents = () => auditRows(page).filter({ has: page.getByRole("link", { name: "Pengaturan organisasi diubah", exact: true }) });
   let originalDays = 0;
   let originalZone = "";
   let targetZone = "";
@@ -35,8 +35,7 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
   let restored = false;
 
   const openSettings = async () => {
-    await j.nav("Organisasi");
-    await page.getByRole("navigation", { name: "Organisasi" }).getByRole("link", { name: "Pengaturan" }).click();
+    await j.nav("Pengaturan");
     await expect(retention).toBeVisible();
     await expect(zone.getByRole("definition").first()).toContainText(/\(UTC[+-]\d+/);
   };
@@ -60,30 +59,25 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
   const openOrgAuditEvents = async () => {
     await j.nav("Log audit");
     await expect(page.getByRole("heading", { level: 1, name: "Log audit" })).toBeVisible();
-    await page.getByRole("search", { name: "Filter peristiwa audit" }).getByRole("button", { name: /^Filter(,|$)/ }).click();
-    const filterPanel = page.getByRole("dialog", { name: "Filter peristiwa audit" });
-    await filterPanel.getByRole("combobox", { name: "Tipe entitas" }).click();
+    await page.getByRole("search", { name: "Filter peristiwa audit" }).getByRole("combobox", { name: "Tipe entitas" }).click();
     await page.getByRole("option", { name: "Organisasi", exact: true }).click();
-    await page.keyboard.press("Escape");
-    await expect(filterPanel).toBeHidden();
     await j.settle();
     await expect(settingsEvents().first()).toBeVisible();
   };
-  const auditDialog = page.getByRole("dialog", { name: "Peristiwa audit", exact: true });
   const changedField = (label: string) =>
-    auditDialog.getByRole("region", { name: "Perubahan" }).getByRole("term").filter({ hasText: label }).locator("xpath=following-sibling::*[1]");
+    auditDialog(page).getByRole("region", { name: "Perubahan" }).getByRole("term").filter({ hasText: label }).locator("xpath=following-sibling::*[1]");
   const closeAuditDialog = async () => {
-    await auditDialog.getByRole("button", { name: "Tutup" }).last().click();
-    await expect(auditDialog).toBeHidden();
+    await auditDialog(page).getByRole("button", { name: "Tutup" }).last().click();
+    await expect(auditDialog(page)).toBeHidden();
   };
   const openShortenedRetentionEvent = async () => {
     const shortened = new RegExp(`Sebelum\\s*${originalDays}\\s*Sesudah\\s*${originalDays - 1}$`);
     for (let i = 0; i < 6; i++) {
       await settingsEvents().nth(i).click();
-      await expect(auditDialog.getByRole("time")).toBeVisible();
+      await expect(auditDialog(page).getByRole("time")).toBeVisible();
       const retentionChange = changedField("Masa retensi log audit");
       if ((await retentionChange.count()) && shortened.test(((await retentionChange.textContent()) ?? "").trim()))
-        return ((await auditDialog.getByRole("time").textContent()) ?? "").trim();
+        return ((await auditDialog(page).getByRole("time").textContent()) ?? "").trim();
       await closeAuditDialog();
     }
     throw new Error(`Event audit "Masa retensi log audit ${originalDays} → ${originalDays - 1}" tidak ditemukan`);
@@ -139,9 +133,9 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
       await openOrgAuditEvents();
       const abbr = new RegExp(`\\b${ZONES[targetZone]!.abbr}$`);
       await settingsEvents().nth(0).click();
-      await expect(auditDialog.getByRole("definition").filter({ hasText: "Dev Admin" }).first()).toBeVisible();
+      await expect(auditDialog(page).getByRole("definition").filter({ hasText: "Dev Admin" }).first()).toBeVisible();
       await expect(changedField("Zona waktu")).toHaveText(new RegExp(`Sebelum\\s*${originalZone}\\s*Sesudah\\s*${targetZone}`));
-      await expect(auditDialog.getByRole("time")).toHaveText(abbr);
+      await expect(auditDialog(page).getByRole("time")).toHaveText(abbr);
       await closeAuditDialog();
       retentionEventTime = await openShortenedRetentionEvent();
       expect(retentionEventTime).toMatch(abbr);

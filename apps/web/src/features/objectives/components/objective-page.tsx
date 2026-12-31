@@ -1,212 +1,29 @@
-import { plural } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { ArchiveIcon, CalendarCheckIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { Suspense, useState } from "react";
+import { getRouteApi } from "@tanstack/react-router";
+import { useState } from "react";
 
-import { lazyWithRetry } from "@/shared/lib/lazy";
-import type { Mission } from "@/api/generated/model/mission";
-import type { ObjectiveDetail } from "@/api/generated/model/objectiveDetail";
-import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
-import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast-manager";
-import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
-import { KpiSection } from "@/features/objectives/components/kpi-section";
-import { CoverageText } from "@/features/objectives/components/objective-cells";
+import { useObjectiveAccess } from "@/features/objectives/access";
+import { DivisionFrame } from "@/features/objectives/components/division-header";
+import { GoalList, LateFilter } from "@/features/objectives/components/goal-list";
+import { ObjectiveReader } from "@/features/objectives/components/objective-reader";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { useDivisionArea } from "@/features/objectives/division-area";
-import { useDeleteObjective } from "@/features/objectives/mutations";
-import { useObjective, usePrefetchObjectiveKpis } from "@/features/objectives/queries";
+import {
+  useDivisionDetail,
+  useListedObjective,
+  useObjective,
+  usePrefetchObjectiveKpis,
+} from "@/features/objectives/queries";
+import { useDivisionGoals } from "@/features/objectives/use-division-goals";
 import { currentYear } from "@/features/objectives/year";
-import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
-import type { DetailAction } from "@/shared/detail/detail-actions";
-import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
-import { usePermissions } from "@/shared/lib/permissions";
-import { ProgressBar } from "@/shared/display/progress-bar";
-import { StatusBadge } from "@/shared/display/status-badge";
-import { useFormat } from "@/shared/lib/format";
-import { cn } from "@/shared/lib/utils";
-import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
-
-const ObjectiveDialog = lazyWithRetry(
-  () => import("@/features/objectives/components/objective-dialog"),
-);
-const PeopleSheet = lazyWithRetry(() => import("@/features/objectives/components/people-sheet"));
-const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/components/delete-dialog"));
+import { ReaderPending } from "@/shared/list-reader/reader-parts";
+import { useIsMobile } from "@/shared/overlays/use-media-query";
+import { useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const routeApi = getRouteApi("/_app/objectives/$objectiveId/");
-
-function useObjectiveCrumbs(objective: ObjectiveDetail): DetailCrumb[] {
-  const { i18n } = useLinguiRuntime();
-  const divisionArea = useDivisionArea();
-  const area = i18n._(divisionArea.label);
-  const search = { division: objective.division_id, year: objective.year };
-  const divisionCrumb = {
-    label: objective.division_name,
-    link: { to: "/division", search },
-  } satisfies DetailCrumb;
-  return divisionArea.parent
-    ? [{ label: area, link: { to: divisionArea.to } }, divisionCrumb]
-    : [divisionCrumb];
-}
-
-function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
-  const { t } = useLingui();
-  const navigate = useNavigate();
-  const crumbs = useObjectiveCrumbs(objective);
-  const divisionArea = useDivisionArea();
-  const perms = objective.permissions;
-  const canEdit = perms?.can_edit === true;
-  const canDelete = perms?.can_delete === true;
-  const canManagePeople = perms?.can_manage_people === true;
-  const pastYear = objective.year < currentYear();
-
-  const editOverlay = useOverlayParam("edit");
-  const peopleOverlay = useOverlayParam("people");
-  const editOpen = canEdit && editOverlay.value === "objective";
-  const peopleOpen = peopleOverlay.value === "edit";
-  const editMounted = useMountAfterFirstOpen(editOpen);
-  const peopleMounted = useMountAfterFirstOpen(peopleOpen);
-  const del = useDeleteObjective();
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [editingWeights, setEditingWeights] = useState(false);
-  const deleteMounted = useMountAfterFirstOpen(deleteOpen);
-
-  const members = objective.people.filter((p) => p.role === "member").map((p) => p.user);
-  const reviewers = objective.people.filter((p) => p.role === "reviewer").map((p) => p.user);
-  const name = objective.name;
-  const year = objective.year;
-  const kpiCount = objective.kpis.length;
-
-  const late = objective.risk_status === "late";
-  const more: DetailAction[] = canDelete
-    ? [
-        {
-          id: "delete",
-          label: t`Delete objective`,
-          icon: Trash2Icon,
-          destructive: true,
-          disabledReason:
-            kpiCount > 0
-              ? plural(kpiCount, { one: "Still has # KPI", other: "Still has # KPIs" })
-              : undefined,
-          onSelect: () => setDeleteOpen(true),
-        },
-      ]
-    : [];
-
-  return (
-    <DetailPage
-      title={name}
-      module={t`Objectives`}
-      crumbs={crumbs}
-      navArea={divisionArea.to}
-      late={late}
-      help={<ReadingGuide topics={late ? ["achievement", "late"] : ["achievement"]} />}
-      meta={
-        year === currentYear() ? null : <span className="font-numeric tabular-nums">{year}</span>
-      }
-      info={{
-        createdBy: objective.created_by_user,
-        createdAt: objective.created_at,
-        updatedAt: objective.updated_at,
-        facts: [{ label: t`Division`, value: objective.division_name }],
-      }}
-      primaryAction={
-        canEdit ? (
-          <Button
-            variant={editingWeights ? "outline" : "default"}
-            className={barActionSizeClass}
-            onClick={() => editOverlay.open("objective")}
-          >
-            <BarActionLabel icon={PencilIcon} label={t`Edit objective`} />
-          </Button>
-        ) : null
-      }
-      overflowActions={more}
-      banner={
-        pastYear && !canEdit ? (
-          <DetailBanner icon={CalendarCheckIcon}>{t`Closed year · View only`}</DetailBanner>
-        ) : null
-      }
-      facts={[
-        {
-          label: t`Achievement`,
-          value: (
-            <span className="grid gap-0.5">
-              <ProgressBar emptyAtStart value={objective.achievement} label={t`Achievement`} />
-              <Coverage objective={objective} />
-            </span>
-          ),
-        },
-        {
-          label: t`Mission`,
-          value: <MissionFact mission={objective.mission} />,
-        },
-      ]}
-      description={objective.description}
-      activity={
-        <RecordActivityButton
-          type="objective"
-          id={objective.id}
-          version={objective.activity_version}
-          recordName={objective.name}
-        />
-      }
-      childList={<KpiSection objective={objective} onEditingWeightsChange={setEditingWeights} />}
-      people={{
-        id: "people-heading",
-        members,
-        reviewers,
-        onManage: canManagePeople ? () => peopleOverlay.open("edit") : undefined,
-      }}
-    >
-      {editMounted ? (
-        <Suspense fallback={null}>
-          <ObjectiveDialog
-            open={editOpen}
-            onClose={editOverlay.close}
-            objectiveId={objective.id}
-            year={objective.year}
-          />
-        </Suspense>
-      ) : null}
-      {peopleMounted ? (
-        <Suspense fallback={null}>
-          <PeopleSheet
-            open={peopleOpen}
-            onClose={peopleOverlay.close}
-            objective={objective}
-            canEdit={canManagePeople}
-          />
-        </Suspense>
-      ) : null}
-      {deleteMounted ? (
-        <Suspense fallback={null}>
-          <DeleteDialog
-            open={deleteOpen}
-            onOpenChange={setDeleteOpen}
-            title={t`Delete objective “${name}”?`}
-            description={t`Can’t be undone`}
-            confirmLabel={t`Delete objective`}
-            onConfirm={async () => {
-              await del.remove(objective);
-              toast.add({ type: "success", title: t`Objective deleted` });
-              void navigate({
-                to: "/division",
-                search: { year: objective.year },
-              });
-            }}
-          />
-        </Suspense>
-      ) : null}
-    </DetailPage>
-  );
-}
 
 export function ObjectivePage() {
   const { t } = useLingui();
@@ -214,57 +31,86 @@ export function ObjectivePage() {
   const area = useDivisionArea();
   const areaName = i18n._(area.label);
   const { objectiveId } = routeApi.useParams();
-  useSetOwnedNavArea(area.to);
+  const late = routeApi.useSearch({ select: (s) => s.risk === "late" });
+  const access = useObjectiveAccess();
+  const phone = useIsMobile();
+  const about = useOverlayParam("about");
   const query = useObjective(objectiveId);
-  const perms = usePermissions();
+  const listed = useListedObjective(objectiveId);
   usePrefetchObjectiveKpis(objectiveId);
-  if (query.data) return <ObjectiveView objective={query.data} />;
-  return (
-    <DetailFallback
-      actions={perms?.manage_objectives === true ? "row" : false}
-      query={query}
-      validId={isRecordId(objectiveId)}
-      objectName={t`Objective`}
-      errorTitle={t`Objective couldn’t be loaded`}
-      unavailable={{
-        title: t`Objective not available`,
-        list: { label: t`Go to ${areaName}`, link: { to: area.to } },
-      }}
-    />
-  );
-}
 
-function Coverage({ objective }: { objective: ObjectiveDetail }) {
-  const { t } = useLingui();
-  const format = useFormat();
-  const measured = objective.measured_kpi_count;
-  const scored = objective.scored_kpi_count;
-  const weight = format.percent(objective.measured_weight);
-  const className = "text-xs text-muted-foreground";
-  if (objective.kpis.length === 0) return <span className={className}>{t`No KPIs yet`}</span>;
-  if (measured >= scored) return null;
-  return (
-    <span className={cn(className, "font-numeric tabular-nums")}>
-      <CoverageText measured={measured} scored={scored} weight={weight} />
-    </span>
-  );
-}
+  const [lastDetail, setLastDetail] = useState(query.data);
+  if (query.data && query.data !== lastDetail) setLastDetail(query.data);
+  const detail = query.data ?? (lastDetail?.id === objectiveId ? lastDetail : undefined);
+  const known = detail ?? listed;
+  const divisionId = known?.division_id;
+  const year = known?.year ?? currentYear();
+  const division = useDivisionDetail(divisionId).data;
+  const goals = useDivisionGoals({ divisionId, year, late, selected: known });
 
-function MissionFact({ mission }: { mission: Mission }) {
-  const { t } = useLingui();
-  const number = mission.number;
-  return number === null ? (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span>{mission.text}</span>
-      <StatusBadge tone="neutral" icon={ArchiveIcon}>
-        {t`Archived`}
-      </StatusBadge>
-    </span>
-  ) : (
-    <span>
-      <span className="font-numeric tabular-nums">{number}</span>
-      {" · "}
-      {mission.text}
-    </span>
+  if (!known && (query.error || !isRecordId(objectiveId)))
+    return (
+      <DetailFallback
+        query={query}
+        validId={isRecordId(objectiveId)}
+        objectName={t`Objective`}
+        errorTitle={t`Objective couldn’t be loaded`}
+        unavailable={{
+          title: t`Objective not available`,
+          list: { label: t`Go to ${areaName}`, link: { to: area.to } },
+        }}
+      />
+    );
+
+  const topics =
+    year < currentYear() || known?.risk_status === "late"
+      ? (["achievement", "late"] as const)
+      : (["achievement"] as const);
+  return (
+    <DivisionFrame
+      division={division}
+      divisionId={divisionId}
+      divisionName={detail?.division_name}
+      section="objectives"
+      year={known ? year : undefined}
+      yearOpensList
+      documentTitle={known ? `${known.name} – ${t`Objectives`}` : undefined}
+      activityValue="division"
+      body="fill"
+      tools={
+        phone ? (
+          <LateFilter
+            divisionId={divisionId}
+            year={year}
+            late={late}
+            disabled={goals.objectiveCount === 0 && !late}
+          />
+        ) : null
+      }
+      help={<ReadingGuide topics={topics} />}
+    >
+      <GoalList
+        division={division}
+        divisionId={divisionId}
+        year={year}
+        late={late}
+        goals={goals}
+        selected={{ kind: "objective", id: objectiveId }}
+        canEditMissions={access.canEditStatement(division)}
+        onAddMission={() => about.open("mission")}
+      >
+        {known ? (
+          <ObjectiveReader
+            detail={detail}
+            listed={listed}
+            error={query.error}
+            late={late}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <ReaderPending />
+        )}
+      </GoalList>
+    </DivisionFrame>
   );
 }

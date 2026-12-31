@@ -7,7 +7,7 @@ import {
   isRecentFormRoute,
   isRecentRedirectRoute,
   recentPageIdentity,
-  recentPageOf,
+  recentPageOfVisit,
   type RecentPage,
 } from "@/app/shell/recent-pages/model";
 import {
@@ -37,8 +37,8 @@ export function useRememberVisits(): void {
     const remember = () => {
       const { location, matches } = router.state;
       const leaf = matches.at(-1);
-      const search = leaf?.search as { division?: unknown } | undefined;
-      const page = recentPageOf(leaf?.routeId, leaf?.params, search?.division, Date.now());
+      const autoSelected = location.state.palemoAutoSelected;
+      const page = recentPageOfVisit({ ...leaf, autoSelected }, Date.now());
       const pathChanged = lastPath !== location.pathname;
       lastPath = location.pathname;
       const formDone = pathChanged && takeFormDone();

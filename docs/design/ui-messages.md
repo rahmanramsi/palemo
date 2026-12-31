@@ -71,8 +71,9 @@ Keputusan: [0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md).
 ### Pesan sukses hemat
 
 - **Lakukan**: toast berisi satu fakta, ditambah **Urungkan** bila aksinya bisa dibalik: `Unlinked
-  ‹name› · Undo` / `Tautan ‹name› dilepas · Urungkan`. Lewati pesan bila hasilnya sudah terlihat (inline
-  edit yang langsung menampilkan nilai baru, atau redirect ke objek baru).
+  ‹name› · Undo` / `Tautan ‹name› dilepas · Urungkan`. Lewati pesan bila hasilnya sudah terlihat, mis.
+  inline edit yang langsung menampilkan nilai baru. Membuat task atau objective tidak memindahkan
+  halaman; toast-nya punya satu aksi untuk membukanya (`Open task` / `Buka tugas`).
 - **Jangan**: `Success! Your task was deleted successfully.` / `Berhasil! Task Anda sudah berhasil
   dihapus.`; toast setelah perubahan yang sudah terlihat di layar.
 - **Cek**: lakukan setiap aksi simpan dan hapus. Toast hanya muncul bila hasilnya tidak terlihat, dan
@@ -118,10 +119,23 @@ Keputusan: [0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md).
     objective…`).
   - `…` hanya untuk status proses (`Saving…` / `Menyimpan…`) dan teks yang dipotong.
   - Tombol muat lagi dan tombol buka-tutup menyebut objeknya (`Load more tasks` / `Muat tugas
-    lainnya`, `Show full text` / `Tampilkan teks lengkap`, `Hide full text` / `Sembunyikan teks lengkap`), bukan `Load more` atau `Show less`.
+    lainnya`, `Show full text` / `Tampilkan teks lengkap`, `Hide full text` / `Sembunyikan teks lengkap`), bukan `Show less`. `Load more` / `Muat
+    lainnya` hanya di panel yang berisi satu daftar, mis. lonceng.
 - **Sumber**: [GOV.UK button](https://design-system.service.gov.uk/components/button/),
   [Primer saving](https://primer.style/product/ui-patterns/saving/).
 - **Status**: V
+
+### Label menu
+
+- **Lakukan**: tulis item sebagai kata kerja dan objek, 2 sampai 4 kata: `Edit objective` / `Ubah
+  objective`, `Export Excel` / `Ekspor Excel`. Sebut cakupannya bila dua aksi bisa tertukar: `Archive
+  project` / `Arsipkan proyek` di menu proyek, bukan `Archive` / `Arsipkan`.
+- **Urutan**: aksi yang sering dipakai di atas, lalu kelompok lain. Arsipkan dan hapus paling bawah,
+  setelah pemisah.
+- **Jangan**: kata benda saja (`Export` tanpa objek, `Vision` / `Visi`); kalimat; hapus di antara aksi lain.
+- **Cek**: buka setiap menu ⋯. Setiap item menjawab "apa yang dilakukan" dan "terhadap apa", tanpa
+  melihat halaman di belakangnya.
+- **Status**: Aturan proyek
 
 ### Satu tombol utama per tampilan
 

@@ -19,8 +19,14 @@ const DescriptionEditor = lazyWithRetry(
 const HEADING_ID = "task-details-heading";
 const preloadEditor = () => void DescriptionEditor.preload();
 
+const CHARS_PER_LINE = 72;
+
 function estimatedLines(text: string): number {
-  return Math.min(6, Math.max(1, text.split("\n").length, Math.ceil(text.length / 80)));
+  const lines = text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .reduce((sum, line) => sum + Math.ceil(line.length / CHARS_PER_LINE), 0);
+  return Math.max(1, lines);
 }
 
 function togglesIn(element: HTMLElement | null): HTMLDetailsElement[] {

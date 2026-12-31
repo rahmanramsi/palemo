@@ -56,7 +56,7 @@ export function SidePanel({
     <aside
       id={id}
       aria-label={label}
-      className={cn("sticky top-0 flex h-dvh min-w-0 flex-col border-s", className)}
+      className={cn("sticky top-0 flex h-(--page-h) min-w-0 flex-col border-s", className)}
     >
       <ScrollArea className="flex-1" viewportProps={{ className: "ps-4 pe-2 pt-3 pb-6" }}>
         {children}

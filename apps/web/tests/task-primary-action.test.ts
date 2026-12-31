@@ -1,30 +1,41 @@
 import { describe, expect, test } from "bun:test";
 
-import { taskPrimaryAction } from "../src/features/tasks/primary-action-model";
+import { needsReview, taskPrimaryAction } from "../src/features/tasks/primary-action-model";
 
 const base = {
   decidable: false,
+  needsReview: false,
   canAssign: false,
   canSubmit: true,
-  canStart: true,
   canFinish: true,
   isAssignee: true,
 };
 
 describe("taskPrimaryAction", () => {
-  test("rejected task offers no submit for review", () => {
+  test("a rejected task has no primary action", () => {
     expect(taskPrimaryAction({ ...base, status: "rejected" })).toBeNull();
-  });
-
-  test("rejected task offers no start, finish or assign as primary", () => {
-    expect(taskPrimaryAction({ ...base, status: "rejected", canAssign: true })).toBeNull();
     expect(
-      taskPrimaryAction({ ...base, status: "rejected", canSubmit: false, canFinish: false }),
+      taskPrimaryAction({ ...base, status: "rejected", canAssign: true, isAssignee: false }),
     ).toBeNull();
   });
 
-  test("in progress assignee submits for review", () => {
-    expect(taskPrimaryAction({ ...base, status: "in_progress" })).toBe("submit");
+  test("a PIC finishes a task without required review from every open status", () => {
+    for (const status of ["backlog", "todo", "in_progress", "blocked"] as const) {
+      expect(taskPrimaryAction({ ...base, status })).toBe("done");
+    }
+  });
+
+  test("a PIC submits a task that needs review", () => {
+    for (const status of ["todo", "in_progress"] as const) {
+      expect(taskPrimaryAction({ ...base, status, needsReview: true })).toBe("submit");
+    }
+  });
+
+  test("a submitted task has no primary action until the decision", () => {
+    expect(taskPrimaryAction({ ...base, status: "review" })).toBeNull();
+    expect(
+      taskPrimaryAction({ ...base, status: "review", needsReview: true, canSubmit: false }),
+    ).toBeNull();
   });
 
   test("the decision on the page leaves no other primary action", () => {
@@ -33,28 +44,34 @@ describe("taskPrimaryAction", () => {
     }
   });
 
-  test("assign does not push out the work of a PIC", () => {
-    const pic = { ...base, canAssign: true };
-    expect(taskPrimaryAction({ ...pic, status: "in_progress" })).toBe("submit");
-    expect(taskPrimaryAction({ ...pic, status: "todo", canSubmit: false })).toBe("start");
-    expect(
-      taskPrimaryAction({ ...pic, status: "in_progress", canSubmit: false, canStart: false }),
-    ).toBe("done");
+  test("an unassigned task is assigned first", () => {
+    expect(taskPrimaryAction({ ...base, status: "todo", canAssign: true, isAssignee: false })).toBe(
+      "assign",
+    );
   });
 
-  test("a member who is not a PIC assigns an unassigned task", () => {
-    expect(
-      taskPrimaryAction({
-        ...base,
-        status: "todo",
-        canAssign: true,
-        canSubmit: false,
-        isAssignee: false,
-      }),
-    ).toBe("assign");
+  test("a member who is not a PIC has no primary action on an assigned task", () => {
+    expect(taskPrimaryAction({ ...base, status: "in_progress", isAssignee: false })).toBeNull();
+  });
+});
+
+describe("needsReview", () => {
+  const task = {
+    status: "in_progress",
+    review_required: false,
+    revision_requested: false,
+    reviews: [],
+  } as const;
+
+  test("follows the setting and a requested revision", () => {
+    expect(needsReview(task)).toBe(false);
+    expect(needsReview({ ...task, review_required: true })).toBe(true);
+    expect(needsReview({ ...task, revision_requested: true })).toBe(true);
   });
 
-  test("todo assignee without submit starts", () => {
-    expect(taskPrimaryAction({ ...base, status: "todo", canSubmit: false })).toBe("start");
+  test("an approved task is not submitted again", () => {
+    const done = { ...task, status: "done", review_required: true } as const;
+    expect(needsReview({ ...done, reviews: [{ status: "approved" }] })).toBe(false);
+    expect(needsReview(done)).toBe(true);
   });
 });

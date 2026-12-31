@@ -12,7 +12,12 @@ import { useUserSummary } from "@/app/shell/user-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { PageFrame } from "@/shared/components/page-frame";
-import { SettingsCard, SettingsSections } from "@/shared/components/settings-frame";
+import {
+  SettingsCard,
+  SettingsRow,
+  settingsRowClass,
+  SettingsSections,
+} from "@/shared/components/settings-frame";
 import { SelectControl } from "@/shared/forms/select-field";
 import { safeExternalUrl } from "@/shared/lib/safe-url";
 
@@ -27,13 +32,12 @@ function ProfileSection() {
   const none = <span className="text-muted-foreground">{t`None`}</span>;
   return (
     <SettingsCard id="settings-profile-heading" heading={t`Profile`}>
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-        <dt className="text-muted-foreground">{t`Name`}</dt>
-        <dd className="font-medium [overflow-wrap:anywhere]">{user.name}</dd>
-        <dt className="text-muted-foreground">{t`Email`}</dt>
-        <dd className="[overflow-wrap:anywhere]">{user.email ?? none}</dd>
-        <dt className="text-muted-foreground">{t`Role`}</dt>
-        <dd>{user.roleText ?? none}</dd>
+      <dl className="text-sm">
+        <SettingsRow label={t`Name`}>
+          <span className="font-medium">{user.name}</span>
+        </SettingsRow>
+        <SettingsRow label={t`Email`}>{user.email ?? none}</SettingsRow>
+        <SettingsRow label={t`Role`}>{user.roleText ?? none}</SettingsRow>
       </dl>
       {user.signedIn && profileUrl ? (
         <a
@@ -64,12 +68,15 @@ function PreferenceSelect<T extends string>({
 }) {
   const id = useId();
   return (
-    <div className="grid max-w-xs gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <div className={settingsRowClass}>
+      <Label htmlFor={id} className="shrink-0 font-normal text-muted-foreground">
+        {label}
+      </Label>
       <SelectControl
         id={id}
         value={value}
         options={options}
+        className="w-52 max-w-full min-w-0"
         onValueChange={(next) => {
           if (next) onChange(next);
         }}
@@ -87,26 +94,31 @@ export function SettingsPage() {
       <SettingsSections>
         <ProfileSection />
         <SettingsCard id="settings-preferences-heading" heading={t`Preferences`}>
-          <PreferenceSelect
-            label={t`Language`}
-            value={localePreference ?? browserLocale}
-            options={[
-              { value: browserLocale, label: t`Browser language` },
-              ...locales.map((code) => ({ value: code, label: localeNames[code] })),
-            ]}
-            onChange={(value) => {
-              if (value === browserLocale) setLocale(null);
-              else if (isLocale(value)) setLocale(value);
-            }}
-          />
-          <PreferenceSelect
-            label={t`Theme`}
-            value={themeMode}
-            options={themeModes.map((mode) => ({ value: mode, label: i18n._(themeLabels[mode]) }))}
-            onChange={(value) => {
-              if (isThemeMode(value)) setThemeMode(value);
-            }}
-          />
+          <div>
+            <PreferenceSelect
+              label={t`Language`}
+              value={localePreference ?? browserLocale}
+              options={[
+                { value: browserLocale, label: t`Browser language` },
+                ...locales.map((code) => ({ value: code, label: localeNames[code] })),
+              ]}
+              onChange={(value) => {
+                if (value === browserLocale) setLocale(null);
+                else if (isLocale(value)) setLocale(value);
+              }}
+            />
+            <PreferenceSelect
+              label={t`Theme`}
+              value={themeMode}
+              options={themeModes.map((mode) => ({
+                value: mode,
+                label: i18n._(themeLabels[mode]),
+              }))}
+              onChange={(value) => {
+                if (isThemeMode(value)) setThemeMode(value);
+              }}
+            />
+          </div>
         </SettingsCard>
       </SettingsSections>
     </PageFrame>

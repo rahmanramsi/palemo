@@ -1,6 +1,6 @@
 import { taskStatusControl } from "../lib/detail";
 import { expect, test } from "../lib/journey";
-import { decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, reviewBadge } from "../lib/supervisor-reviews";
+import { decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, reviewBadge, reviewEntry, submittedBy } from "../lib/supervisor-reviews";
 import { boardCard, chooseDue, expectTasksPage, laneCard, openTaskDetail, searchTasks, showAssignedToMe } from "../lib/tasks";
 
 test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, page }) => {
@@ -12,10 +12,11 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
 
   await j.login("staff");
 
-  await j.step(1, "Staff membuat task JRN dengan tenggat hari ini", async () => {
+  await j.step(1, "Staff membuat task JRN yang wajib review dengan tenggat hari ini", async () => {
     await main.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+    await dialog.getByRole("checkbox", { name: "Requires review" }).check();
     await dialog.getByRole("button", { name: "Choose date" }).click();
     await page.getByRole("button", { name: /^Today, / }).click();
     await dialog.getByRole("button", { name: "Create task" }).click();
@@ -40,7 +41,7 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
     await openReviewQueue(j);
     await (await findInQueue(page, title)).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(decisionSection(page).getByText("Submitted by Dev Staff")).toBeVisible();
+    await expect(submittedBy(decisionSection(page), "Dev Staff")).toBeVisible();
     await expect(decisionSection(page).getByText(submitNote)).toBeVisible();
   });
 
@@ -77,10 +78,10 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: In progress");
     const alert = main.getByRole("alert").filter({ hasText: "Revision requested" });
     await expect(alert).toContainText(revisionNote);
-    const history = main.getByRole("region", { name: "Review history" });
-    await expect(history.getByText(/Submission\s*Revision requested/)).toBeVisible();
-    await expect(history.getByText(submitNote)).toBeVisible();
-    await expect(history.getByText(revisionNote)).toBeVisible();
+    const entry = reviewEntry(page, "Submission #1");
+    await expect(entry).toContainText("Revision requested");
+    await expect(entry).toContainText(submitNote);
+    await expect(entry).toContainText(revisionNote);
     await expect(main.getByRole("button", { name: "Resubmit for review" })).toBeVisible();
   });
 });

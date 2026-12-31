@@ -6,10 +6,12 @@ import type { EditorActions } from "@/features/tasks/description/rich-editor";
 
 export function PlainEditor({
   ref,
+  locked,
   source,
   onChange,
 }: {
   ref: Ref<EditorActions>;
+  locked: boolean;
   source: string;
   onChange: (read: () => string) => void;
 }) {
@@ -29,6 +31,7 @@ export function PlainEditor({
       ref={fieldRef}
       size="md"
       aria-label={t`Description (Markdown)`}
+      readOnly={locked}
       value={text}
       onChange={(event) => {
         const next = event.target.value;

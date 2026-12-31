@@ -6,13 +6,15 @@ import { titleClass } from "@/features/tasks/inline/task-title-editor";
 import type { KnownTask } from "@/features/tasks/known-task";
 import { useOpenedFromBack } from "@/features/tasks/opened-from";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import { useAreaCrumbs } from "@/shared/detail/detail-states";
 import { noteSkeletonHeadingFocus } from "@/shared/detail/detail-nav";
 import { cn } from "@/shared/lib/utils";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
 
 export function TaskSkeleton({ task }: { task: KnownTask | undefined }) {
   const { t } = useLingui();
-  const back = useOpenedFromBack();
+  const areaCrumbs = useAreaCrumbs();
+  const back = useOpenedFromBack() ?? areaCrumbs[0];
   return (
     <TaskFrame
       number={task?.key ?? ""}

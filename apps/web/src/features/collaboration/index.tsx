@@ -25,7 +25,7 @@ export function TaskCommentsSection({
   return (
     <Suspense
       fallback={
-        <section aria-label={t`Comments`} className="min-h-24">
+        <section aria-label={t`Conversation`} className="min-h-24">
           <LoadingStatus />
         </section>
       }

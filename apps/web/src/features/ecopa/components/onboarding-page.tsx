@@ -56,12 +56,10 @@ export function OnboardingWorkspacePage() {
         id="main"
         className="grid items-start justify-items-center px-4 py-16 md:items-center md:pt-0"
       >
-        <div className="grid w-full max-w-md gap-5 rounded-xl border bg-card p-6 shadow-popover md:p-8">
+        <div className="grid w-full max-w-sm gap-5 rounded-lg border bg-card p-6">
           <div className="grid gap-3">
             <BrandMark />
-            <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold tracking-[-0.02em]">
-              {t`Set up organization`}
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-[-0.015em]">{t`Set up organization`}</h1>
           </div>
           {onboarding.isPending || expired ? (
             <div className="grid gap-4">
@@ -146,9 +144,12 @@ function WorkspaceForm({ onboarding }: { onboarding: EcopaOnboarding }) {
 
   return (
     <ApiForm form={form} formRef={errors.formRef} className="grid gap-4">
-      <p className="text-sm text-muted-foreground">
-        {t`Organization: ${organizationName} · Role: Admin`}
-      </p>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-sm">
+        <dt className="text-muted-foreground">{t`Organization in Ecopa`}</dt>
+        <dd className="font-medium [overflow-wrap:anywhere]">{organizationName}</dd>
+        <dt className="text-muted-foreground">{t`Role`}</dt>
+        <dd className="font-medium">{t`Admin`}</dd>
+      </dl>
       <RequiredNote />
       <FormErrorAlert error={errors.error} unmappedFieldErrors={errors.unmappedFieldErrors} />
       <form.Field name="name">

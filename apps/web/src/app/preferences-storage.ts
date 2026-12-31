@@ -5,6 +5,8 @@ export const storageKeys = {
   themeMode: "palemo-theme-mode",
   locale: "palemo-locale",
   bootShell: "palemo-boot-shell",
+  sidebar: "palemo-sidebar",
+  sidebarTablet: "palemo-tablet-panel",
 } as const;
 
 export function readPreference(key: string): string | null {

@@ -1,5 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { Handle, Position, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import { AlertTriangleIcon, ArchiveIcon, ClockIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { createContext, memo, use, type FocusEvent, type ReactNode } from "react";
@@ -29,7 +30,6 @@ export type GoalMapActions = {
   onAddMission: ((divisionId: string) => void) | undefined;
   onAddObjective: ((missionId: string) => void) | undefined;
   onAddKpi: ((objectiveId: string) => void) | undefined;
-  onObjectiveClick: ((objectiveId: string) => void) | undefined;
   onToggle: (nodeId: string) => void;
   onFocus: (nodeId: string, target: Element) => void;
 };
@@ -75,6 +75,9 @@ export function toGoalFlowEdges(cards: readonly GoalCard[]): Edge[] {
         ],
   );
 }
+
+const nodeLinkClass =
+  "nopan line-clamp-2 min-w-0 flex-1 rounded-sm text-start text-sm font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline";
 
 const iconButtonClass = "nopan pointer-coarse:size-11";
 
@@ -165,7 +168,7 @@ function NodeFrame({
       role="group"
       aria-label={name}
       onFocus={onFocus}
-      className="relative grid w-full grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-xl border bg-card p-3 text-card-foreground"
+      className="relative grid w-full grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-lg border bg-card p-3 text-card-foreground"
     >
       {node.depth > 0 ? (
         <Handle
@@ -259,24 +262,19 @@ function ObjectiveNode({ node, item }: { node: GoalLayoutNode; item: ObjectiveTr
   const { t } = useLingui();
   const actions = useActions();
   const { objective } = item;
-  const onClick = actions.onObjectiveClick;
   const onAdd = actions.onAddKpi;
   return (
     <NodeFrame node={node} name={objective.name}>
       <div className={headerClass(node, "items-start")}>
-        {onClick ? (
-          <button
-            type="button"
-            onClick={() => onClick(objective.id)}
-            className="nopan line-clamp-2 min-w-0 flex-1 rounded-sm text-start text-sm font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
-          >
-            {objective.name}
-          </button>
-        ) : (
-          <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
-            {objective.name}
-          </span>
-        )}
+        <Link
+          to="/objectives/$objectiveId"
+          params={{ objectiveId: objective.id }}
+          title={objective.name}
+          draggable={false}
+          className={nodeLinkClass}
+        >
+          {objective.name}
+        </Link>
         {objective.risk_status === "late" ? <LateBadge /> : null}
         {onAdd && actions.canAddKpi(objective) ? (
           <AddButton label={t`Add KPI`} onClick={() => onAdd(objective.id)} />
@@ -294,9 +292,15 @@ function KpiNode({ node, item }: { node: GoalLayoutNode; item: KpiTreeNode }) {
   return (
     <NodeFrame node={node} name={name}>
       <div className="flex items-start gap-1">
-        <p className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">
+        <Link
+          to="/kpis/$kpiId"
+          params={{ kpiId: kpi.id }}
+          title={name}
+          draggable={false}
+          className={nodeLinkClass}
+        >
           {name}
-        </p>
+        </Link>
         {isKpiLate(kpi) ? <LateBadge /> : null}
       </div>
       {kpi.monitoring ? null : (

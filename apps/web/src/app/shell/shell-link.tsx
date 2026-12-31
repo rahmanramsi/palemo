@@ -1,36 +1,38 @@
-import { useRouter, useRouterState, type LinkProps } from "@tanstack/react-router";
-import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
+import { useRouter, useRouterState, type LinkOptions } from "@tanstack/react-router";
+import type { ComponentProps, MouseEvent } from "react";
 
 import type { RailCurrent } from "@/app/shell/shell-model";
+import { isPlainClick } from "@/shared/lib/plain-click";
 
-export type ShellLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
-  to: NonNullable<LinkProps["to"]>;
-  current: RailCurrent | null;
-  children: ReactNode;
+export type ShellLinkTarget = Pick<
+  LinkOptions,
+  "to" | "params" | "search" | "state" | "resetScroll"
+>;
+
+export type ShellLinkProps = Omit<ComponentProps<"a">, "href"> & {
+  link: ShellLinkTarget;
+  current?: RailCurrent | null;
 };
 
-const isPlainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-
 export function ShellLink({
-  to,
-  current,
-  children,
+  link,
+  current = null,
   onClick,
   onMouseEnter,
   onFocus,
   ...props
 }: ShellLinkProps) {
   const router = useRouter();
-  const href = useRouterState({ select: () => router.buildLocation({ to }).href });
+  const options = link as LinkOptions;
+  const href = useRouterState({ select: () => router.buildLocation(options).href });
   const preload = () => {
-    router.preloadRoute({ to }).catch(() => undefined);
+    router.preloadRoute(options).catch(() => undefined);
   };
   return (
     <a
       {...props}
       href={href}
-      {...(current ? ({ "data-status": "active", "aria-current": current } as const) : {})}
+      {...(current ? { "aria-current": current } : {})}
       onMouseEnter={(event) => {
         onMouseEnter?.(event);
         preload();
@@ -39,14 +41,12 @@ export function ShellLink({
         onFocus?.(event);
         preload();
       }}
-      onClick={(event) => {
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
         if (event.defaultPrevented || !isPlainClick(event)) return;
         event.preventDefault();
-        void router.navigate({ to });
+        void router.navigate(options);
       }}
-    >
-      {children}
-    </a>
+    />
   );
 }

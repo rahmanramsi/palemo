@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { ApiError } from "../src/api/errors";
 import type { Kpi } from "../src/api/generated/model/kpi";
+import type { KpiCheckin } from "../src/api/generated/model/kpiCheckin";
 import type { KpiCheckinUpsert } from "../src/api/generated/model/kpiCheckinUpsert";
 import type { KpiWithObjective } from "../src/api/generated/model/kpiWithObjective";
 import {
@@ -17,8 +18,10 @@ import {
   createEntryKeys,
   saveEntries,
   SAVES_AT_ONCE,
+  undoEntries,
   type EntryEvidence,
 } from "../src/features/my-kpis/save-entries";
+import { selectedItemKey } from "../src/features/my-kpis/selection";
 
 const month = (n: number) => {
   const label = `2026-${String(n).padStart(2, "0")}`;
@@ -45,6 +48,32 @@ const targetsOf = (count: number) =>
   Array.from({ length: count }, (_, i) => dueTargets(item(`k${i}`))[0]!);
 
 const problem = (status: number, code: string) => new ApiError({ status, code, title: code });
+
+describe("selection", () => {
+  const rows = sheetRows(
+    [
+      item("a", {
+        periods_to_fill: [
+          { period: month(11), overdue: true },
+          { period: month(12), overdue: false },
+        ],
+      }),
+    ],
+    {},
+    new Set(),
+  );
+
+  test("the period picks the row, otherwise the first row of the KPI", () => {
+    expect(selectedItemKey(rows, "a", "2026-12-01")).toBe("a|2026-12-01");
+    expect(selectedItemKey(rows, "a", "2026-05-01")).toBe("a|2026-11-01");
+    expect(selectedItemKey(rows, "a", undefined)).toBe("a|2026-11-01");
+  });
+
+  test("a KPI without a row is selected by its own id", () => {
+    expect(selectedItemKey(rows, "z", "2026-12-01")).toBe("z");
+    expect(selectedItemKey(rows, undefined, undefined)).toBeNull();
+  });
+});
 
 describe("rows", () => {
   test("one row per KPI and period, overdue first", () => {
@@ -128,7 +157,10 @@ describe("saving", () => {
       entries: targetsOf(count).map((target) => ({ target, value: 82, note: null })),
       evidenceOf: evidence,
       keys,
-      send: (target, body, key) => send(target.kpi.id, body, key),
+      send: async (target, body, key) => {
+        await send(target.kpi.id, body, key);
+        return { id: `checkin-${target.kpi.id}`, kpi_id: target.kpi.id } as KpiCheckin;
+      },
       onSettled: (target, failure) => {
         if (failure) problems.set(target.kpi.id, failure);
       },
@@ -154,10 +186,23 @@ describe("saving", () => {
       if (id === "k1") throw problem(409, "checkin_exists");
       if (id === "k2") throw problem(0, "network_error");
     });
-    expect(saved.map((t) => t.kpi.id)).toEqual(["k0", "k3"]);
+    expect(saved.map(({ target }) => target.kpi.id)).toEqual(["k0", "k3"]);
+    expect(saved.map(({ checkin }) => checkin.id)).toEqual(["checkin-k0", "checkin-k3"]);
     expect(failed.map((t) => t.kpi.id)).toEqual(["k1", "k2"]);
     expect(problems.get("k1")).toEqual({ kind: "taken" });
     expect(problems.get("k2")?.kind).toBe("request");
+  });
+
+  test("undo removes every saved actual and keeps the first failure", async () => {
+    const { saved } = await run(3, async () => undefined);
+    const removed: string[] = [];
+    expect(await undoEntries(saved, async (checkin) => removed.push(checkin.id))).toBeNull();
+    expect(removed).toEqual(["checkin-k0", "checkin-k1", "checkin-k2"]);
+    const stale = problem(412, "version_mismatch");
+    const failure = await undoEntries(saved, async (checkin) => {
+      if (checkin.kpi_id === "k1") throw stale;
+    });
+    expect(failure?.error).toBe(stale);
   });
 
   test("retrying the same value reuses the key, a changed value gets a new one", async () => {

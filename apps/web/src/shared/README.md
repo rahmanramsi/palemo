@@ -11,6 +11,11 @@ Kolom terakhir menautkan ke bagian dokumen pola yang menjelaskan cara memakainya
 | Kebutuhan | Komponen | File | Pola |
 |---|---|---|---|
 | Daftar dengan filter dan pagination | `DataTable`, `ListSearchBox`, `CursorPagination`, `useListSearch`, `listSearchSchema` | `data-table/`, `lib/search.ts` | [Layar daftar](../../../../docs/reference/web-shared-patterns.md#layar-daftar) |
+| Filter sebaris di desktop, tombol Filter di layar sempit | `FilterBar`, `RemovableChip` | `data-table/` | [Layar daftar](../../../../docs/reference/web-shared-patterns.md#layar-daftar) |
+| Daftar dengan bidang baca | `ListReader`, `ListRowLink`, `ReaderHeader` | `list-reader/` | [Daftar dan bidang baca](../../../../docs/reference/web-shared-patterns.md#daftar-dan-bidang-baca) |
+| Orang dan waktu dalam satu baris | `PersonTime` | `display/person-time.tsx` | [Label ringkas](../../../../docs/design/ui-writing.md#label-ringkas) |
+| Teks panjang yang bisa dibuka | `ClampedText` | `display/clamped-text.tsx` | |
+| Anggota divisi dan jumlah tugas terbuka | `useDivisionMembers`, `useOpenTaskCount` | `lookups/division-members.ts` | |
 | Load more di ponsel | `LoadMoreButton`, `nextCursorParam`, `flattenPages` | `data-table/` | [Layar daftar](../../../../docs/reference/web-shared-patterns.md#layar-daftar) |
 | Form dengan error API | `ApiForm`, `FormField`, `FormErrorAlert`, `useApiFormErrors`, `useIdempotentAction` | `forms/` | [Form](../../../../docs/reference/web-shared-patterns.md#form) |
 | Form edit dengan `If-Match` | `FormErrorAlert` (`onLoadLatest`), `useApiFormErrors` | `forms/` | [Form edit](../../../../docs/reference/web-shared-patterns.md#form-edit) |
@@ -30,9 +35,25 @@ Kolom terakhir menautkan ke bagian dokumen pola yang menjelaskan cara memakainya
 | Menampilkan aksi sesuai izin | `usePermissions`, `canEdit` | `lib/permissions.ts` | [Izin tampilan](../../../../docs/reference/web-shared-components.md#izin-tampilan) |
 | Tanggal di zona Organisasi | `useOrgTimeZone`, `todayInZone`, `dayStartInZone`, `addDays` | `lib/org-date.ts` | [Zona waktu Organisasi](../../../../docs/reference/web-shared-components.md#zona-waktu-organisasi) |
 | Membuat Task | `create-task-dialog`, `useCreateTask`, `TaskParent` | `tasks/` | [Katalog per folder](../../../../docs/reference/web-shared-components.md#katalog-per-folder) |
-| Halaman detail record | `DetailPage`, `DetailFallback`, `DetailSection`, `DetailUnavailable` | `detail/` | [Halaman detail web](../../../../docs/reference/web-detail-pages.md) |
+| Halaman detail record | `PageFrame`, `DetailFallback`, `DetailSection`, `DetailUnavailable` | `detail/` | [Halaman detail web](../../../../docs/reference/web-detail-pages.md) |
 | Ringkasan record di sheet | `DetailSummary` | `detail/` | [State dan sheet](../../../../docs/reference/web-detail-pages.md#state-dan-sheet) |
 | Error aksi satu klik | `useActionErrorToast` | `async/action-error-toast` | [Edit dan error aksi](../../../../docs/reference/web-detail-pages.md#edit-dan-error-aksi) |
+
+## Pilihan tampilan
+
+- `DataTable` dengan `narrow="rows"` menampilkan satu kartu berisi baris bergaris di layar sempit;
+  nilai bawaan `cards` menampilkan kartu terpisah.
+- `DataTable` dengan `cardsBelow="container"` beralih ke kartu menurut lebar wadahnya; `reader` memakai
+  ambang yang lebih kecil untuk bidang baca.
+- `ListReader` dengan `listWidth` memilih lebar daftar (`narrow`, `medium`, `wide`); `listFooter`
+  menempatkan bar aksi di bawah daftar.
+- `PeoplePicker` dengan `showOpenTasks` menampilkan jumlah tugas terbuka tiap orang.
+- `FieldErrorMessage` dengan `reserve` menyediakan tempat satu baris sebelum ada error, sehingga
+  form tidak bergeser. `FormField` selalu memakainya.
+- `SelectControl` dan `DivisionSelectControl` dengan `inlineLabel` menampilkan nama filter di dalam
+  isian ketika labelnya disembunyikan.
+- `PageFrame` dengan `body="fill"` memberi seluruh tinggi halaman kepada isinya, misalnya
+  `ListReader`.
 
 ## Aturan yang dijaga lint
 

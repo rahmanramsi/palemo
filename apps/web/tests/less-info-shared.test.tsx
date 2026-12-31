@@ -8,16 +8,11 @@ import {
 import { describe, expect, test } from "bun:test";
 import type { ReactNode } from "react";
 
-import { getListMyNotificationsQueryKey } from "../src/api/generated/endpoints/me/me";
 import type { Me } from "../src/api/generated/model/me";
-import type { NotificationGroup } from "../src/api/generated/model/notificationGroup";
 import { meQueryKey } from "../src/api/me-session";
 import { SessionProvider } from "../src/app/session";
-import InboxPanelSection from "../src/app/shell/inbox-section/inbox-panel-section";
-import { INBOX_PANEL_ROWS } from "../src/features/collaboration/queries";
 import { ReadingGuide } from "../src/features/objectives/components/reading-guide";
 import { PeopleSection } from "../src/shared/detail/people-section";
-import { TopBarCrumbs } from "../src/shared/detail/top-bar-crumbs";
 import { DueDate } from "../src/shared/display/due-date";
 import { ProgressBar } from "../src/shared/display/progress-bar";
 import { renderHtml } from "./components/render";
@@ -31,13 +26,9 @@ const me = {
   memberships: [{ division_id: DIVISION, role: "staff" }],
 } as unknown as Me;
 
-function renderInApp(node: ReactNode, groups: NotificationGroup[] = []): string {
+function renderInApp(node: ReactNode): string {
   const queryClient = new QueryClient();
   queryClient.setQueryData(meQueryKey(), me);
-  queryClient.setQueryData(
-    getListMyNotificationsQueryKey({ division_id: DIVISION, limit: INBOX_PANEL_ROWS }),
-    { items: groups },
-  );
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -52,22 +43,6 @@ function renderInApp(node: ReactNode, groups: NotificationGroup[] = []): string 
 }
 
 const count = (html: string, part: string) => html.split(part).length - 1;
-
-describe("detail breadcrumb", () => {
-  const projects = { label: "Projects", link: { to: "/projects" as const } };
-  const templates = { label: "Templates", link: { to: "/projects/templates" as const } };
-
-  test("keeps the current page for screen readers only", () => {
-    const html = renderInApp(<TopBarCrumbs crumbs={[projects]} current="Website" />);
-    expect(html).toMatch(/<li class="sr-only" aria-current="page">Website<\/li>/);
-  });
-
-  test("offers one back link to the closest parent", () => {
-    const html = renderInApp(<TopBarCrumbs crumbs={[projects, templates]} current="Website" />);
-    expect(count(html, 'aria-label="Templates"')).toBe(1);
-    expect(count(html, 'aria-label="Projects"')).toBe(0);
-  });
-});
 
 describe("progress bar", () => {
   test("without a value the track is not drawn but stays in the accessibility tree", () => {
@@ -118,10 +93,11 @@ describe("due date", () => {
     expect(html).not.toContain("<svg");
   });
 
-  test("keeps the overdue badge and its icon", () => {
+  test("shows how late the date is as text without an icon", () => {
     const html = renderInApp(<DueDate dueDate="2020-01-05" />);
     expect(html).toContain("Overdue by");
-    expect(count(html, "<svg")).toBe(1);
+    expect(html).toContain("text-status-late");
+    expect(count(html, "<svg")).toBe(0);
   });
 });
 
@@ -164,35 +140,5 @@ describe("people section", () => {
     expect(html).toContain('aria-label="Manage members and reviewers"');
     expect(html).toMatch(/<\/svg>Manage<\/button>/);
     expect(html).not.toContain("<h3");
-  });
-});
-
-describe("Inbox rows in the Work panel", () => {
-  const group = (task: { id: string; key: string; title: string } | null, unread: number) =>
-    ({
-      subject_type: "task",
-      subject_id: task?.id ?? "gone",
-      task,
-      kpi: null,
-      division: null,
-      latest: { comment_id: null, digest: null },
-      unread_count: unread,
-      total_count: 1,
-      received_at: "2026-01-05T03:00:00Z",
-    }) as unknown as NotificationGroup;
-  const section = (
-    <InboxPanelSection scope={{ userId: "user-1", divisionId: DIVISION }} active={false} />
-  );
-
-  test("show the title and unread state without a time", () => {
-    const html = renderInApp(section, [
-      group({ id: "t1", key: "OPS-1", title: "Prepare the report" }, 2),
-      group(null, 0),
-    ]);
-    expect(html).toContain("Prepare the report");
-    expect(html).toContain("Unread");
-    expect(html).toContain('href="/tasks/t1"');
-    expect(html).toContain("Task unavailable");
-    expect(html).not.toContain("<time");
   });
 });

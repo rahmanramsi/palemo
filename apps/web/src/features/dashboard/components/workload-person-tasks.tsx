@@ -1,10 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 
 import { getListTasksQueryKey, listTasks } from "@/api/generated/endpoints/tasks/tasks";
 import type { ListTasksParams } from "@/api/generated/model/listTasksParams";
+import type { Task } from "@/api/generated/model/task";
+import type { UserSummary } from "@/api/generated/model/userSummary";
+import { MoveTaskMenu } from "@/features/dashboard/components/move-task-menu";
+import { useMoveTaskToPerson } from "@/features/dashboard/use-move-task";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
@@ -42,6 +46,7 @@ export default function WorkloadPersonTasksSheet({
   divisionId,
   divisionName,
   person,
+  members,
 }: {
   open: boolean;
   onClose: () => void;
@@ -49,11 +54,20 @@ export default function WorkloadPersonTasksSheet({
   divisionId: string | undefined;
   divisionName: string | undefined;
   person: { id: string; name: string | undefined } | undefined;
+  members: readonly UserSummary[];
 }) {
   const { t } = useLingui();
   const query = usePersonOpenTasks(divisionId, person?.id);
   const tasks = flattenPages(query.data);
   const name = person?.name;
+  const { move, movingId } = useMoveTaskToPerson();
+  const listRef = useRef<HTMLDivElement>(null);
+  const moveAway = async (task: Task, to: UserSummary) => {
+    if (!person || !(await move(task, person.id, to))) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) listRef.current?.focus();
+    });
+  };
 
   let body;
   if (query.isPending) {
@@ -90,14 +104,25 @@ export default function WorkloadPersonTasksSheet({
                 <Link
                   to="/tasks/$taskId"
                   params={{ taskId: task.id }}
-                  className="min-w-0 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+                  className="min-w-0 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3"
                 >
                   {task.title}
                 </Link>
                 <TaskStatusBadge status={task.status} />
               </div>
               <TaskParent context={task.context} compact />
-              <DueDate dueDate={task.due_date} className="text-sm" />
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <DueDate dueDate={task.due_date} className="text-sm" />
+                {task.permissions?.can_edit && members.length > 0 ? (
+                  <MoveTaskMenu
+                    task={task}
+                    members={members}
+                    pending={movingId === task.id}
+                    disabled={movingId !== null}
+                    onMove={(to) => void moveAway(task, to)}
+                  />
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -130,7 +155,9 @@ export default function WorkloadPersonTasksSheet({
       className="data-[side=right]:sm:max-w-lg"
     >
       <OverlayBody aria-live="polite" aria-busy={query.isFetching || undefined}>
-        {body}
+        <div ref={listRef} tabIndex={-1} className="min-w-0 outline-none">
+          {body}
+        </div>
       </OverlayBody>
     </SideSheet>
   );

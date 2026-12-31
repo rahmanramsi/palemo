@@ -1,3 +1,4 @@
+import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import { chooseBoardMenu, findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 
@@ -32,20 +33,20 @@ test("J-S15 Membuat task harian berulang lalu menghentikan serinya", async ({ j,
     await expect(laneCard(page, "To do", title)).toHaveCount(1);
   });
 
-  await j.step(4, "Buka task: penanda Repeats daily", async () => {
+  await j.step(4, "Buka task: properti Repeats berisi Daily", async () => {
     await openTaskDetail(page, title);
-    await expect(main.getByRole("button", { name: "Repeats daily", exact: true })).toBeVisible();
+    await expect(definitionOf(main, "Repeats").getByRole("button")).toHaveText("Daily");
   });
 
   await j.step(5, "Tasks › More › Recurring: buka seri", async () => {
     await openTasks(j);
-    await chooseBoardMenu(page, "Recurring");
+    await chooseBoardMenu(page, "Open recurring series");
     const list = page.getByRole("dialog", { name: "Recurring series" });
     await expect(list).toBeVisible();
     await list.getByRole("button", { name: new RegExp(title) }).click();
     const series = page.getByRole("dialog", { name: title });
     await expect(series).toBeVisible();
-    await expect(series.getByText("Repeats daily", { exact: true })).toBeVisible();
+    await expect(definitionOf(series, "Repeat")).toHaveText("Daily");
   });
 
   await j.step(6, "Stop series dan konfirmasi", async () => {
@@ -55,7 +56,7 @@ test("J-S15 Membuat task harian berulang lalu menghentikan serinya", async ({ j,
     await confirm.getByRole("button", { name: "Stop series" }).click();
     await expect(confirm).toBeHidden();
     await expect(page.getByRole("dialog", { name: `Series “${title}” stopped` })).toBeVisible();
-    await expect(series.getByText("Repeats daily · Ended", { exact: true })).toBeVisible();
+    await expect(definitionOf(series, "Ended")).toBeVisible();
     await page.keyboard.press("Escape");
     const list = page.getByRole("dialog", { name: "Recurring series" });
     await expect(list).toBeVisible();
@@ -68,6 +69,6 @@ test("J-S15 Membuat task harian berulang lalu menghentikan serinya", async ({ j,
     await j.reload();
     await findMyTask(page, title);
     await openTaskDetail(page, title);
-    await expect(main.getByRole("button", { name: "Repeats daily · Ended", exact: true })).toBeVisible();
+    await expect(definitionOf(main, "Repeats").getByRole("button")).toHaveText("Daily · Ended");
   });
 });

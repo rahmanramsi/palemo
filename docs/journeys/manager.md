@@ -5,11 +5,11 @@
 - **Role:** Manager (`manager@palemo.test`)
 - **Tujuan:** Sebagai manager saya ingin membandingkan nilai akhir semua divisi lalu menelusuri KPI yang
   realisasinya belum diisi di sebuah divisi supaya tahu di mana harus turun tangan.
-- **Titik awal:** Beranda (ruang Organization › Performance).
+- **Titik awal:** Beranda (Organization › Performance).
 - **Langkah:**
   1. Baca tabel Divisions tahun berjalan (semua halaman) dan urutannya di bantuan "How to read".
   2. Buka Operations (Ringkasan divisi).
-  3. Klik angka "KPIs needing actuals", tampilkan 50 baris per halaman, telusuri semua halaman.
+  3. Klik angka "KPIs needing actuals" › "View all", tampilkan 50 baris per halaman, telusuri semua halaman.
   4. Buka KPI pertama di daftar itu yang menampilkan tren pada kolom Last actual.
   5. Muat ulang.
 - **Kriteria berhasil:** setiap divisi terukur menampilkan nilai akhir dan kedua bagiannya; divisi berurutan
@@ -19,7 +19,7 @@
   dengan periode terisi terakhir di tabel Periods; tren menyebut dua realisasi terakhir di tabel (periode dan
   nilai), selisihnya sama dengan nilai terakhir dikurangi nilai sebelumnya, dan label Better/Worse/Unchanged
   sesuai arah KPI (Direction); di daftar KPI, di Detail KPI, dan setelah muat ulang item Performance di
-  panel Organization (ponsel: di laci Navigation) tetap aktif dan hanya item itu yang aktif; setelah muat
+  submenu Organization (ponsel: lewat "Open navigation") tetap aktif dan hanya item itu yang aktif; setelah muat
   ulang isi Detail KPI sama.
 - **Data:** divisi aktif tahun berjalan; Operations memiliki minimal satu KPI yang belum diisi dengan dua
   realisasi atau lebih. Nilai KPI tidak dikunci, jadi journey lain boleh mengubah realisasinya.
@@ -30,7 +30,7 @@
 - **Role:** Manager (`manager@palemo.test`)
 - **Tujuan:** Sebagai manager saya ingin membandingkan peringkat nilai akhir divisi tahun ini dan
   tahun depan supaya bisa memilih divisi yang perlu perhatian.
-- **Titik awal:** Beranda (ruang Organization › Performance).
+- **Titik awal:** Beranda (Organization › Performance).
 - **Langkah:**
   1. Baca urutan di bantuan "How to read" dan tabel Divisions tahun berjalan.
   2. Ganti Year ke tahun depan.
@@ -50,7 +50,7 @@
 - **Role:** Manager (`manager@palemo.test`); Supervisor membuat KPI dan memeriksa, Staff mengisi realisasi
 - **Tujuan:** Sebagai manager saya ingin menetapkan nilai akhir setiap orang dari data yang sudah diperiksa supaya
   laporan akhir tahun memakai angka yang tidak berubah lagi.
-- **Titik awal:** Beranda (ruang Organization › Performance).
+- **Titik awal:** Beranda (Organization › Performance).
 - **Langkah:**
   1. Supervisor membuat objective JRN di misi "Layanan andal" dan KPI bulanan (0 ke 100) dengan PIC Dev Staff; keluar.
   2. Staff mengisi realisasi 80 di My KPIs, lalu membuka "Score details"; keluar.
@@ -75,9 +75,9 @@
 - **Role:** Manager (`manager@palemo.test`); Staff membuat task, Supervisor menerimanya
 - **Tujuan:** Sebagai manager saya ingin menemukan task terlambat sebuah divisi dan menindaklanjutinya
   (mengubah tenggat dan penerima tugas) supaya pekerjaan yang macet bergerak lagi.
-- **Titik awal:** Beranda (ruang Organization › Performance).
+- **Titik awal:** Beranda (Organization › Performance).
 - **Langkah:**
-  1. Staff membuka Tasks › Filter › Due "Overdue" (memuat semua kartu lewat "Load more"), lalu membuat
+  1. Staff membuka Tasks › Filter › Due "Overdue" (memuat semua kartu dengan menggulir), lalu membuat
      task lepas "JRN terlambat ‹waktu›" di Operations dengan tenggat sehari sebelum task terlambat tertua
      di papan; keluar.
   2. Manager membuka Operations di tabel Divisions (Ringkasan divisi) dan mencatat jumlah Overdue tasks.
@@ -87,8 +87,8 @@
      pilih hari ini + 7 hari di kalender. Setiap pilihan langsung tersimpan ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)).
   6. Muat ulang, baca Activity.
   7. Kembali ke Overdue tasks, lalu ke Ringkasan Operations lewat breadcrumb.
-  8. Manager keluar; Supervisor memastikan divisi aktif Operations ("Switch division" di rail), membuka
-     Tasks › view "Assigned to me", dan mencari task itu.
+  8. Manager keluar; Supervisor memastikan divisi aktif Operations ("Switch division"), membuka
+     Tasks › "Assigned to me", dan mencari task itu.
 - **Kriteria berhasil:** daftar berisi hanya task dengan tenggat sebelum hari ini, terlama dulu, dan task JRN
   ada di atas; setelah disimpan dan dimuat ulang task menampilkan tenggat baru tanpa label terlambat dan
   penerima Dev Supervisor; Activity mencatat perubahan PIC dan tenggat oleh Dev Manager; task hilang
@@ -102,15 +102,15 @@
 - **Role:** Manager (`manager@palemo.test`); penanggung jawab KPI (Dev Staff atau Dev Supervisor)
 - **Tujuan:** Sebagai manager saya ingin membuat task tindak lanjut untuk penanggung jawab KPI yang
   belum diisi supaya ada langkah nyata dengan tenggat.
-- **Titik awal:** Beranda (ruang Organization › Performance).
+- **Titik awal:** Beranda (Organization › Performance).
 - **Langkah:**
-  1. Buka Operations di tabel Divisions (Ringkasan divisi), klik angka "KPIs needing actuals", lalu buka KPI
+  1. Buka Operations di tabel Divisions (Ringkasan divisi), klik angka "KPIs needing actuals" › "View all", lalu buka KPI
      pertama yang penanggung jawabnya Dev Staff atau Dev Supervisor.
   2. Di bagian Tasks klik "Create task": judul "JRN tindak lanjut ‹waktu›", penerima = penanggung jawab KPI,
      tenggat hari ini + 5 hari.
   3. Muat ulang.
-  4. Manager keluar; penanggung jawab masuk, memastikan divisi aktif Operations ("Switch division" di
-     rail), buka Tasks › view "Assigned to me", dan cari task itu.
+  4. Manager keluar; penanggung jawab masuk, memastikan divisi aktif Operations ("Switch
+     division"), buka Tasks › "Assigned to me", dan cari task itu.
   5. Buka task, lalu ikuti tautan "Part of" ke KPI.
 - **Kriteria berhasil:** Detail KPI menampilkan tanda realisasi yang belum diisi dan penanggung jawab yang sama dengan daftar; task
   tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat kartu task di
@@ -123,7 +123,7 @@
 - **Role:** Manager (`manager@palemo.test`); Admin menyiapkan divisi
 - **Tujuan:** Sebagai manager saya ingin mengimpor file Excel KPI sebuah divisi supaya objective dan KPI
   setahun tidak perlu diketik satu per satu.
-- **Titik awal:** Beranda › ruang Organization › Divisions.
+- **Titik awal:** Beranda › submenu Organization › Divisions.
 - **Langkah:**
   1. Admin membuat divisi "JRN impor ‹waktu›", lalu Anggota › "Tambah anggota": Dev Supervisor dengan
      Peran Supervisor; keluar (manager tidak punya akses membuat divisi).
@@ -137,7 +137,7 @@
   8. Buka lagi "Import from Excel" dan unggah file yang sama.
   9. "Export Excel ‹tahun›".
   10. Buka Business Development tahun depan.
-- **Kriteria berhasil:** panel "Tentang divisi" menampilkan Dev Supervisor sebagai supervisor; nama template menyebut divisi; pratinjau mendeteksi divisi itu dengan Mission 1 New,
+- **Kriteria berhasil:** "About division" menampilkan Dev Supervisor sebagai supervisor; nama template menyebut divisi; pratinjau mendeteksi divisi itu dengan Mission 1 New,
   Objective 2 New, KPI 3 New, dan 0 Error di semua baris; setelah konfirmasi tampil ringkasan "Import
   complete" "New 6 · Updated 0"; setelah muat ulang misi, kedua objective, dan ketiga KPI tampil dengan
   target, frekuensi, dan PIC Dev Supervisor dari file; unggah ulang memberi semua baris Unchanged dan tombol
@@ -151,7 +151,7 @@
 - **Role:** Manager (`manager@palemo.test`); Admin menyiapkan divisi
 - **Tujuan:** Sebagai manager saya ingin mengekspor KPI divisi ke Excel, mengubah target, dan mengimpornya
   kembali supaya revisi target massal tidak dikerjakan satu per satu.
-- **Titik awal:** Beranda › ruang Organization › Divisions.
+- **Titik awal:** Beranda › submenu Organization › Divisions.
 - **Langkah:**
   1. Admin membuat divisi "JRN revisi target ‹waktu›", lalu Anggota › "Tambah anggota": Dev Supervisor
      dengan Peran Supervisor; keluar.
@@ -175,7 +175,7 @@
 - **Role:** Manager (`manager@palemo.test`)
 - **Tujuan:** Sebagai manager saya ingin membuat project dengan tanggal mulai dan selesai supaya jadwalnya
   tercatat benar untuk divisi yang mengerjakannya.
-- **Titik awal:** Beranda › Tasks › panel Work › Projects.
+- **Titik awal:** Beranda › Projects.
 - **Langkah:**
   1. "Create project".
   2. Isi divisi Operations, nama "JRN project ‹waktu›", Start date 4 Jan 2027, dan End date 13 Jan 2027.
@@ -191,15 +191,14 @@
 - **Role:** Reviewer — Manager (`manager@palemo.test`)
 - **Tujuan:** Sebagai manager saya ingin mereview task milik supervisor dari antrean bersama manager supaya
   pekerjaan supervisor juga tersaring.
-- **Titik awal:** Beranda › Review queue di rail.
+- **Titik awal:** Beranda › Review queue di bilah samping.
 - **Langkah:**
-  1. Persiapan: Supervisor memastikan divisi aktif Operations ("Switch division" di rail), membuat task
-     "JRN review sup ‹waktu›" untuk dirinya di Tasks, lalu "Submit for review"; keluar.
-  2. Manager membuka Tasks dari rail (ruang Organization tidak punya pemilih divisi), memastikan divisi
-     aktif Operations ("Switch division" di rail), lalu membuka Review queue dari rail.
+  1. Persiapan: Supervisor memastikan divisi aktif Operations ("Switch division"), membuat task
+     "JRN review sup ‹waktu›" untuk dirinya di Tasks dengan "Requires review", lalu "Submit for review"; keluar.
+  2. Manager memastikan divisi aktif Operations ("Switch division"), lalu membuka Review queue.
   3. Buka task supervisor dari antrean; bagian "Decision" menyebut "All managers".
   4. "Approve task".
-  5. Buka lagi Review queue, lalu Show › "Decided" dan buka task itu.
+  5. Buka lagi Review queue, lalu tab "Decided" dan buka task itu.
 - **Kriteria berhasil:** review hilang dari antrean Waiting dan angka di item Review queue berkurang; task
   tampil di Decided dan berstatus Done.
 - **Data:** task JRN baru per run di Operations; Review queue memuat review divisi aktif

@@ -122,7 +122,7 @@ export function KpiSection({
 
   const kpiTable = (editing: WeightEditorParts | null) => (
     <DataTable<Kpi>
-      cardsBelow="container"
+      cardsBelow="reader"
       caption={t`KPIs ${year}`}
       errorTitle={t`KPIs couldn’t be loaded`}
       query={editing ? query : shownQuery}
@@ -135,21 +135,21 @@ export function KpiSection({
           id: "name",
           header: t`KPI`,
           rowHeader: true,
-          minWidth: "14rem",
+          minWidth: "10.5rem",
           cell: (k) => <KpiName kpi={k} />,
         },
         {
           id: "target",
           header: t`Target`,
           align: "end",
-          width: "8.5rem",
+          width: "8rem",
           cell: (k) => <KpiTargetValue kpi={k} />,
         },
         {
           id: "actual",
           header: kpis.every((k) => k.actual_source === "checkins") ? t`Actual to date` : t`Actual`,
           align: "end",
-          width: "10rem",
+          width: "10.5rem",
           cell: (k) => <KpiActualCompact kpi={k} />,
         },
         editing
@@ -162,7 +162,7 @@ export function KpiSection({
           : {
               id: "achievement",
               header: t`Achievement`,
-              width: "9.5rem",
+              width: "8.25rem",
               cell: (k) => <KpiScore kpi={k} />,
             },
         ...(hasActions

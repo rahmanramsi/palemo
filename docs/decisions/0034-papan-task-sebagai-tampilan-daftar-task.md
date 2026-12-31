@@ -1,8 +1,8 @@
 # 0034. Papan task sebagai tampilan kedua daftar task
 
 Status: Diterima, diganti sebagian oleh [0037](0037-review-opsional-dan-urutan-papan-task.md),
-[0040](0040-halaman-tugas-papan-tim.md), [0056](0056-papan-dan-kartu.md), dan
-[0058](0058-dua-belas-pemangkasan-fitur.md)
+[0040](0040-halaman-tugas-papan-tim.md), [0056](0056-papan-dan-kartu.md),
+[0058](0058-dua-belas-pemangkasan-fitur.md), dan [0081](0081-bilah-samping-daftar-dan-pembaca.md)
 
 Bagian yang diganti: aturan memindahkan kartu (hanya transisi review) dan urutan kartu. Task tanpa
 review wajib kini bebas dipindah, kartu yang dilepas di Dalam review langsung diajukan, dan urutan

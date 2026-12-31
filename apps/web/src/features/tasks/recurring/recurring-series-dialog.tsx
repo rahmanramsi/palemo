@@ -23,6 +23,7 @@ import { PicAvatars } from "@/shared/display/pic-avatars";
 import { taskPriorityLabels } from "@/shared/display/task-priority";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
+import { endBeforeStart } from "@/shared/forms/date-order";
 import { FormField } from "@/shared/forms/form-field";
 import { SubmitButton } from "@/shared/forms/submit-button";
 import {
@@ -83,7 +84,7 @@ function SeriesFacts({ series }: { series: RecurringSeries }) {
   const endReason = useEndReasonLabel();
   const active = series.ended_at === null;
   const facts: DetailFactEntry[] = [
-    { label: t`Repeat`, value: ruleText(series, active) },
+    { label: t`Repeat`, value: ruleText(series) },
     {
       label: t`PIC`,
       value:
@@ -217,6 +218,7 @@ function SeriesEditForm({
                   onValueChange={(next) => field.handleChange(next.slice(0, PIC_MAX))}
                   onBlur={field.handleBlur}
                   placeholder={t`No PIC`}
+                  showOpenTasks
                   filters={{ division_id: series.division_id }}
                 />
               )}
@@ -268,7 +270,14 @@ function SeriesEditForm({
         </form.Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <form.Field name="end_date">
-            {(field) => <RuleDateField field={field} label={t`Ends`} min={series.start_date} />}
+            {(field) => (
+              <RuleDateField
+                field={field}
+                label={t`Ends`}
+                min={series.start_date}
+                minError={endBeforeStart}
+              />
+            )}
           </form.Field>
           <form.Field name="due_offset_days">
             {(field) => <DueOffsetField field={field} />}

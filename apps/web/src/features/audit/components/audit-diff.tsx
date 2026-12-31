@@ -72,11 +72,16 @@ function peopleText(
 }
 
 const NESTED_KEYS = ["checkin"] as const;
+const UNDO_STATE_KEY = "restore";
 const NUMBER_KEYS = new Set(["value"]);
 
 function flattenNested(side: Side): Side {
   if (side === null) return null;
   let out: Record<string, unknown> | null = null;
+  if (Object.hasOwn(side, UNDO_STATE_KEY)) {
+    out = { ...side };
+    delete out[UNDO_STATE_KEY];
+  }
   for (const key of NESTED_KEYS) {
     const nested = side[key];
     if (nested === null || typeof nested !== "object" || Array.isArray(nested)) continue;

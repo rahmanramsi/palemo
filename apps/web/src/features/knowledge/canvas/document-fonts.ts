@@ -23,9 +23,17 @@ import tinosExtBold from "@fontsource/tinos/files/tinos-latin-ext-700-normal.wof
 import tinosBoldItalic from "@fontsource/tinos/files/tinos-latin-700-italic.woff2?url";
 import tinosExtBoldItalic from "@fontsource/tinos/files/tinos-latin-ext-700-italic.woff2?url";
 
+import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
+import dmSansExt from "@fontsource-variable/dm-sans/files/dm-sans-latin-ext-wght-normal.woff2?url";
+
 import type { CanvasData, CanvasElement } from "@/features/knowledge/canvas/editor-library";
 
-type Face = { weight: "400" | "700"; style: "normal" | "italic"; latin: string; latinExt: string };
+type Face = {
+  weight: "400" | "700" | "100 1000";
+  style: "normal" | "italic";
+  latin: string;
+  latinExt: string;
+};
 
 const LATIN =
   "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
@@ -58,6 +66,13 @@ const SUBSTITUTES: Record<string, readonly Face[]> = {
 export const DEFAULT_DOCUMENT_FONT = "DM Sans Variable";
 export const DOCUMENT_FONTS = [...Object.keys(SUBSTITUTES), DEFAULT_DOCUMENT_FONT];
 
+const FACES: Record<string, readonly Face[]> = {
+  ...SUBSTITUTES,
+  [DEFAULT_DOCUMENT_FONT]: [
+    { weight: "100 1000", style: "normal", latin: dmSans, latinExt: dmSansExt },
+  ],
+};
+
 export type FontUse = { family: string; bold: boolean; italic: boolean; extended: boolean };
 
 function localName(family: string, { weight, style }: Face): string {
@@ -69,19 +84,19 @@ function localName(family: string, { weight, style }: Face): string {
 const registered = new Set<string>();
 
 function registerFamily(family: string) {
-  const faces = SUBSTITUTES[family];
+  const faces = FACES[family];
   if (!faces || registered.has(family)) return;
   registered.add(family);
   for (const face of faces) {
     const { weight, style } = face;
-    const local = `local("${localName(family, face)}")`;
+    const local = family in SUBSTITUTES ? `local("${localName(family, face)}"), ` : "";
     const files = [
       [face.latin, LATIN],
       [face.latinExt, LATIN_EXT],
     ] as const;
     for (const [url, unicodeRange] of files) {
       document.fonts.add(
-        new FontFace(family, `${local}, url("${url}") format("woff2")`, {
+        new FontFace(family, `${local}url("${url}") format("woff2")`, {
           weight,
           style,
           unicodeRange,

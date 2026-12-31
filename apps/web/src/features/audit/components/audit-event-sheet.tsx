@@ -7,14 +7,13 @@ import { isNotFoundError } from "@/api/client";
 import type { AuditEvent } from "@/api/generated/model/auditEvent";
 import { Button } from "@/components/ui/button";
 import {
-  AuditAction,
   AuditActor,
   AuditEntityLink,
   auditLinkTarget,
   AuditTime,
 } from "@/features/audit/components/audit-cells";
 import { AuditDiff } from "@/features/audit/components/audit-diff";
-import { entityNameOf, entityTypeLabel } from "@/features/audit/labels";
+import { actionLabel, entityNameOf, entityTypeLabel } from "@/features/audit/labels";
 import { ErrorState } from "@/shared/async/error-state";
 import { DetailSummary } from "@/shared/detail/detail-summary";
 import { CopyButton } from "@/shared/display/copy-button";
@@ -61,7 +60,7 @@ export default function AuditEventSheet({
       open={open}
       onClose={onClose}
       {...(finalFocus ? { finalFocus } : {})}
-      title={t`Audit event`}
+      title={event ? actionLabel(i18n, event.action) : t`Audit event`}
       description={event ? <AuditTime event={event} exact /> : undefined}
       className="data-[side=right]:sm:max-w-xl"
     >
@@ -69,9 +68,8 @@ export default function AuditEventSheet({
         {event ? (
           <>
             <DetailSummary
-              status={<AuditAction event={event} />}
               facts={[
-                { label: t`By`, value: <AuditActor event={event} /> },
+                { label: t`Person`, value: <AuditActor event={event} /> },
                 { label: t`Entity type`, value: entityTypeLabel(i18n, event.entity_type) },
                 ...(event.entity_id
                   ? [
@@ -108,7 +106,7 @@ export default function AuditEventSheet({
               </Button>
             ) : null}
             <section aria-labelledby="audit-changes-heading" className="grid gap-3">
-              <h2 id="audit-changes-heading" className="font-heading text-base font-semibold">
+              <h2 id="audit-changes-heading" className="font-heading text-sm font-semibold">
                 {t`Changes`}
               </h2>
               <AuditDiff event={event} />

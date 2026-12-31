@@ -37,7 +37,8 @@ const subscribe = (listener: () => void) => {
 };
 
 function useShellValue<K extends keyof ShellValues>(key: K): ShellValues[K] {
-  return useSyncExternalStore(subscribe, () => shell[key]);
+  const read = () => shell[key];
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 function usePublish<K extends keyof ShellValues>(key: K, value: ShellValues[K] | undefined) {

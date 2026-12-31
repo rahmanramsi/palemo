@@ -26,11 +26,11 @@ import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import type { FieldControlProps } from "@/shared/forms/form-field";
 import { RequiredMark } from "@/shared/forms/required";
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
-import { divisionNames, useDivisionLookup, type DivisionLookup } from "@/shared/lookups/divisions";
+import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ChipsDrawer } from "@/shared/pickers/chips-drawer";
 import { ComboboxDrawer } from "@/shared/pickers/combobox-drawer";
-import { OptionLabel } from "@/shared/pickers/option-label";
+import { PersonOption } from "@/shared/pickers/person-option";
 
 const Q_MAX = 100;
 const SUGGESTION_LIMIT = 20;
@@ -45,6 +45,7 @@ type CommonProps = {
   filters?: PeopleFilters;
   taskReadersOf?: string;
   hidden?: readonly string[];
+  showOpenTasks?: boolean;
   disabled?: boolean;
   placeholder?: string;
   onBlur?: () => void;
@@ -97,17 +98,6 @@ function usePeopleSuggestions(
     },
   );
   return taskId ? readers : people;
-}
-
-function PersonOption({
-  person,
-  lookup,
-}: {
-  person: UserSummary;
-  lookup: DivisionLookup | undefined;
-}) {
-  const detail = divisionNames(lookup, person.division_ids ?? []).join(", ");
-  return <OptionLabel label={person.name} detail={detail || undefined} />;
 }
 
 export function PeoplePicker(props: PeoplePickerProps) {
@@ -177,7 +167,11 @@ export function PeoplePicker(props: PeoplePickerProps) {
       <ComboboxList aria-busy={suggestions.isFetching || undefined}>
         {(person: UserSummary) => (
           <ComboboxItem key={person.id} value={person}>
-            <PersonOption person={person} lookup={divisions.data} />
+            <PersonOption
+              person={person}
+              lookup={divisions.data}
+              openTasks={props.showOpenTasks ? person.open_task_count : undefined}
+            />
           </ComboboxItem>
         )}
       </ComboboxList>

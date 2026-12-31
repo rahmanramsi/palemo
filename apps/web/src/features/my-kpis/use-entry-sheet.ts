@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  useEffect,
   useLayoutEffect,
   useReducer,
   useRef,
   useState,
   type ClipboardEvent,
+  type FocusEvent,
   type KeyboardEvent,
 } from "react";
 
@@ -27,13 +29,16 @@ import {
   saveEntries,
   type EntryEvidence,
   type EntryToSave,
+  type SavedEntry,
 } from "@/features/my-kpis/save-entries";
 import { invalidateAfterCheckins } from "@/features/objectives/checkins";
 import { useFormat } from "@/shared/lib/format";
 
 const ENTRY_INPUT = "input[data-entry-input]";
-const ENTRY_SECTION = "[data-entry-section]";
 const STAYS_IN_PLACE = "[data-entry-anchor]";
+const LIST_SCROLLER = "[data-list-scroll]";
+const LIST_ROW_LINK = "[data-list-key]";
+const READER_PANE = "[data-list-reader-pane]";
 
 function entryInputs(root: Element | null): HTMLInputElement[] {
   return root ? [...root.querySelectorAll<HTMLInputElement>(ENTRY_INPUT)] : [];
@@ -44,26 +49,33 @@ function inputOf(root: Element | null, key: string) {
 }
 
 function firstVisibleAnchor(root: Element | null, leaving: ReadonlySet<string>) {
-  const anchors = root ? [...root.querySelectorAll<HTMLElement>(STAYS_IN_PLACE)] : [];
-  return anchors.find((element) => {
+  const view = root?.querySelector(LIST_SCROLLER)?.getBoundingClientRect();
+  if (!root || !view) return undefined;
+  return [...root.querySelectorAll<HTMLElement>(STAYS_IN_PLACE)].find((element) => {
     if (leaving.has(element.dataset["entryAnchor"] ?? "")) return false;
     const { top, bottom } = element.getBoundingClientRect();
-    return bottom > 0 && top < window.innerHeight;
+    return bottom > view.top && top < view.bottom;
   });
 }
 
-export type SheetOutcome = { saved: number; failed: number };
+export function readerIsBesideList(root: Element | null): boolean {
+  const pane = root?.querySelector(READER_PANE);
+  if (!pane || pane.getClientRects().length === 0) return false;
+  return getComputedStyle(pane).position === "static";
+}
 
 export function useEntrySheet({
   due,
   others,
   onSaved,
   onNothingLeft,
+  onFollow,
 }: {
   due: readonly KpiWithObjective[];
   others: readonly KpiWithObjective[];
-  onSaved: (count: number) => void;
+  onSaved: (saved: readonly SavedEntry[]) => void;
   onNothingLeft: () => void;
+  onFollow: (target: EntryTarget) => boolean;
 }) {
   const { locale } = useFormat();
   const queryClient = useQueryClient();
@@ -84,6 +96,9 @@ export function useEntrySheet({
   } | null>(null);
 
   const focusNext = useRef<string | null>(null);
+  const followed = useRef<string | null>(null);
+  const [fillRequest, setFillRequest] = useState<{ key: string } | null>(null);
+  const unmetFill = useRef<string | null>(null);
 
   const early = others.flatMap((item) => {
     const target = earlyTarget(item);
@@ -107,7 +122,9 @@ export function useEntrySheet({
     if (!change || saving) return;
     settle.current = null;
     if (change.anchor?.isConnected) {
-      window.scrollBy({ top: change.anchor.getBoundingClientRect().top - change.top });
+      change.anchor
+        .closest(LIST_SCROLLER)
+        ?.scrollBy({ top: change.anchor.getBoundingClientRect().top - change.top });
     }
     if (change.failedKey) {
       const failed = inputOf(rootRef.current, change.failedKey);
@@ -135,6 +152,16 @@ export function useEntrySheet({
     const opener = openers.find((element) => element.dataset["entryOpen"] === key);
     (inputOf(root, key) ?? opener ?? entryInputs(root)[0])?.focus();
   }, [opened, drafts]);
+
+  useEffect(() => {
+    if (unmetFill.current === null) return;
+    const input = inputOf(rootRef.current, unmetFill.current);
+    if (!input || input.closest("[inert]")) return;
+    unmetFill.current = null;
+    input.closest(STAYS_IN_PLACE)?.scrollIntoView({ block: "nearest" });
+    input.scrollIntoView({ block: "nearest" });
+    input.focus({ preventScroll: true });
+  });
 
   const act = (action: EntryAction) => {
     if (action.type === "text") {
@@ -202,7 +229,7 @@ export function useEntrySheet({
         );
       },
     });
-    const savedKeys = saved.map((target) => target.key);
+    const savedKeys = saved.map(({ target }) => target.key);
     const anchor = firstVisibleAnchor(rootRef.current, new Set(savedKeys));
     const top = anchor?.getBoundingClientRect().top ?? 0;
     const changed = entries.length > 0 ? entries.map((entry) => entry.target.kpi) : [];
@@ -218,7 +245,7 @@ export function useEntrySheet({
     setOpened((prev) => new Set([...prev].filter((key) => !savedKeys.includes(key))));
     setFailedCount(failedKeys.size);
     setSaving(false);
-    if (saved.length > 0) onSaved(saved.length);
+    if (saved.length > 0) onSaved(saved);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -230,6 +257,14 @@ export function useEntrySheet({
       return;
     }
     if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === "Escape") {
+      const target = targets.find(({ key }) => key === input.dataset["entryInput"]);
+      if (!target || input.readOnly || input.value === "") return;
+      event.preventDefault();
+      event.stopPropagation();
+      act({ type: "text", target, text: "" });
+      return;
+    }
     const step = { Enter: 1, ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step === undefined) return;
     event.preventDefault();
@@ -257,7 +292,11 @@ export function useEntrySheet({
       if (target) dispatch({ type: "problem", target, problem: { kind: "several_columns" } });
       return;
     }
-    const inputs = entryInputs(input.closest(ENTRY_SECTION)).filter((el) => !el.readOnly);
+    const pastedInto = input.dataset["entryInput"] ?? "";
+    const sameGroup = opened.has(pastedInto);
+    const inputs = entryInputs(rootRef.current).filter(
+      (el) => !el.readOnly && opened.has(el.dataset["entryInput"] ?? "") === sameGroup,
+    );
     const below = inputs.slice(inputs.indexOf(input));
     let last = input;
     pasted.cells.slice(0, below.length).forEach((text, i) => {
@@ -272,8 +311,31 @@ export function useEntrySheet({
     last.focus();
   };
 
+  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const input = (event.target as Element).closest<HTMLInputElement>(ENTRY_INPUT);
+    const target = targets.find(({ key }) => key === input?.dataset["entryInput"]);
+    if (!target || !readerIsBesideList(rootRef.current)) return;
+    followed.current = onFollow(target) ? target.key : null;
+  };
+
+  const keepEntryFocus = () => {
+    const key = followed.current;
+    followed.current = null;
+    if (key === null || !document.activeElement?.closest(LIST_ROW_LINK)) return;
+    inputOf(rootRef.current, key)?.focus({ preventScroll: true });
+  };
+
   return {
     rootRef,
+    keepEntryFocus,
+    fillRequest,
+    fillIn: (key: string) => {
+      unmetFill.current = key;
+      setFillRequest({ key });
+    },
+    findInput: (key: string) => inputOf(rootRef.current, key) ?? null,
+    leavesForReader: (key: string, next: Element | null) =>
+      followed.current === key && next?.closest(LIST_ROW_LINK) != null,
     rows,
     earlyOf: (kpiId: string) => earlyByKpi.get(kpiId),
     isOpen: (key: string) => opened.has(key),
@@ -299,7 +361,7 @@ export function useEntrySheet({
     dirty: Object.values(drafts).some((draft) => isHeld(draft) && draft.phase !== "saved"),
     saving,
     save: () => void save(),
-    containerProps: { ref: rootRef, onKeyDown, onPaste },
+    containerProps: { ref: rootRef, onKeyDown, onPaste, onFocus },
   };
 }
 

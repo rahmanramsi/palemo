@@ -35,7 +35,7 @@ export function SkeletonCards({
   return (
     <div className="grid gap-2" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
-        <Skeleton key={i} className={cn("rounded-xl", pulse, cardClassName)} />
+        <Skeleton key={i} className={cn("rounded-lg", pulse, cardClassName)} />
       ))}
     </div>
   );

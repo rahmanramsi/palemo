@@ -15,11 +15,12 @@ import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
 import { taskQueryKey } from "@/features/tasks/queries";
+import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { expectsAttachmentUpload } from "@/features/tasks/attachments/attachment-space";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
-import { RelativeTime } from "@/shared/display/relative-time";
+import { PersonTime } from "@/shared/display/person-time";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { StoredFileRow } from "@/shared/uploads/stored-file-row";
@@ -110,7 +111,7 @@ function AttachmentItem({
   onDelete,
 }: {
   attachment: TaskAttachment;
-  onDelete: (attachment: TaskAttachment) => void;
+  onDelete: ((attachment: TaskAttachment) => void) | undefined;
 }) {
   return (
     <li className={`grid content-center ${rowHeightClass}`}>
@@ -118,16 +119,15 @@ function AttachmentItem({
         file={attachment.file}
         fileUrl={getGetTaskAttachmentFileUrl(attachment.task_id, attachment.id)}
         meta={
-          <span className="flex min-w-0 flex-1 basis-0 items-center gap-x-1.5">
-            <span aria-hidden="true">·</span>
-            <span className="min-w-0 truncate" title={attachment.uploaded_by.name}>
-              {attachment.uploaded_by.name}
-            </span>
-            <span aria-hidden="true">·</span>
-            <RelativeTime timestamp={attachment.created_at} className="shrink-0" />
+          <span className="@container/meta ms-1.5 flex min-w-0 flex-[1_1_4rem]">
+            <PersonTime
+              name={attachment.uploaded_by.name}
+              at={attachment.created_at}
+              className="@max-[4rem]/meta:flex-wrap @max-[4rem]/meta:[&>time]:shrink @max-[4rem]/meta:[&>time]:whitespace-normal"
+            />
           </span>
         }
-        onDelete={attachment.can_delete ? () => onDelete(attachment) : undefined}
+        onDelete={onDelete && attachment.can_delete ? () => onDelete(attachment) : undefined}
       />
     </li>
   );
@@ -137,6 +137,7 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
   const { t } = useLingui();
   const headingId = useId();
   const { me } = useSession();
+  const deletedTask = useTaskDeleted();
   const query = useListTaskAttachments(task.id);
   const refresh = useRefreshAttachments(task);
   const showError = useActionErrorToast();
@@ -155,7 +156,7 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
   const reserved = task.attachment_count;
   const reservesUpload = !data && expectsAttachmentUpload(task, me?.user.id ?? null);
   const retry = () => void query.refetch();
-  const uploadControl = data?.can_upload ? (
+  const uploadControl = deletedTask ? null : data?.can_upload ? (
     <UploadButton
       rules={data.limits}
       label={t`Add attachment`}
@@ -194,7 +195,7 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
       {query.error && !data && reserved > 0 ? (
         <AttachmentRowsFailed count={reserved} onRetry={retry} />
       ) : null}
-      {query.error && data ? (
+      {query.error && data && !deletedTask ? (
         <ErrorState title={t`Attachments couldn’t be loaded`} error={query.error} onRetry={retry} />
       ) : null}
       <UploadEntryList
@@ -206,18 +207,22 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
       {items.length > 0 ? (
         <ul className="grid divide-y" data-slot="task-attachment-list">
           {items.map((attachment) => (
-            <AttachmentItem key={attachment.id} attachment={attachment} onDelete={setDeleting} />
+            <AttachmentItem
+              key={attachment.id}
+              attachment={attachment}
+              onDelete={deletedTask ? undefined : setDeleting}
+            />
           ))}
         </ul>
       ) : null}
-      {deleting ? (
+      {deleting && !deletedTask ? (
         <ConfirmDialog
           open
           onOpenChange={(open) => {
             if (!open) setDeleting(null);
           }}
-          title={t`Delete ${deletingName}?`}
-          confirmLabel={t`Delete`}
+          title={t`Delete attachment “${deletingName}”?`}
+          confirmLabel={t`Delete attachment`}
           destructive
           pending={remove.isPending}
           onConfirm={() =>

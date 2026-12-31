@@ -1,55 +1,76 @@
 import { useLingui } from "@lingui/react/macro";
 import { XCircleIcon } from "lucide-react";
+import { useLayoutEffect, useState } from "react";
 
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
-import { DetailBanner } from "@/shared/detail/detail-banner";
-import { DetailSection } from "@/shared/detail/detail-section";
-import { useFormat } from "@/shared/lib/format";
-import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
+import { ClampedText } from "@/shared/display/clamped-text";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import { PersonTime } from "@/shared/display/person-time";
+import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
+
+const DESCRIPTION_LINES = 3;
+
+export function ProjectFullName({ name }: { name: string }) {
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const heading = document.getElementById(PAGE_HEADING_ID);
+    if (!heading) return;
+    const measure = () => setCut(heading.scrollWidth > heading.clientWidth + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(heading);
+    return () => observer.disconnect();
+  }, [name]);
+  if (!cut) return null;
+  return (
+    <p
+      aria-hidden="true"
+      dir="auto"
+      data-slot="project-full-name"
+      className="max-w-[65ch] text-lg/6 font-semibold [overflow-wrap:anywhere]"
+    >
+      {name}
+    </p>
+  );
+}
 
 export function ProjectDescription({ project }: { project: ProjectDetail }) {
   const { t } = useLingui();
   if (!project.description) return null;
   return (
-    <DetailSection id="project-description-heading" title={t`Description`}>
-      <p className="max-w-[65ch] text-sm [overflow-wrap:anywhere] whitespace-pre-line">
-        {project.description}
-      </p>
-    </DetailSection>
-  );
-}
-
-function useStatusDay(project: ProjectDetail) {
-  const format = useFormat();
-  const timeZone = useOrgTimeZone();
-  const at =
-    project.status === "completed"
-      ? (project.status_changed_at ?? project.completed_at)
-      : project.status_changed_at;
-  return at ? format.date(todayInZone(timeZone, new Date(at))) : null;
-}
-
-export function ProjectCompletedOn({ project }: { project: ProjectDetail }) {
-  const when = useStatusDay(project);
-  const by = project.status_changed_by?.name;
-  return (
-    <span className="grid gap-0.5">
-      <span className="font-numeric tabular-nums">{when ?? "–"}</span>
-      {by ? <span className="text-xs text-muted-foreground">{by}</span> : null}
-    </span>
+    <section aria-label={t`Description`}>
+      <ClampedText lines={3} className="text-sm">
+        <LazySafeMarkdown
+          className="text-sm/5 md:text-sm/5 [&_li+li]:mt-1 [&_ol]:block [&_p]:whitespace-pre-line [&_ul]:block"
+          fallbackLines={DESCRIPTION_LINES}
+        >
+          {project.description}
+        </LazySafeMarkdown>
+      </ClampedText>
+    </section>
   );
 }
 
 export function ProjectBanner({ project }: { project: ProjectDetail }) {
   const { t } = useLingui();
-  const when = useStatusDay(project);
   if (project.status !== "cancelled") return null;
-  const by = project.status_changed_by?.name;
-  const reason = project.status_reason;
   return (
-    <DetailBanner icon={XCircleIcon}>
-      {when && by ? t`Cancelled ${when} by ${by}` : when ? t`Cancelled ${when}` : t`Cancelled`}
-      {reason ? <span className="whitespace-pre-line"> · {reason}</span> : null}
-    </DetailBanner>
+    <div
+      data-slot="project-banner"
+      className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
+    >
+      <XCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <div className="grid min-w-0 flex-1 gap-1">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <span className="font-medium text-foreground">{t`Cancelled`}</span>
+          <PersonTime name={project.status_changed_by?.name} at={project.status_changed_at} />
+        </p>
+        {project.status_reason ? (
+          <ClampedText lines={3} className="text-sm">
+            {project.status_reason}
+          </ClampedText>
+        ) : null}
+      </div>
+    </div>
   );
 }

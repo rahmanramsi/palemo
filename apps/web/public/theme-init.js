@@ -3,7 +3,8 @@
   var storageKeys = {
     themeMode: "palemo-theme-mode",
     locale: "palemo-locale",
-    tabletPanel: "palemo-tablet-panel",
+    sidebar: "palemo-sidebar",
+    sidebarTablet: "palemo-tablet-panel",
     bootShell: "palemo-boot-shell",
   };
   function readPreference(key) {
@@ -30,27 +31,24 @@
     var isRecordPage =
       /^\/(tasks|reviews|knowledge|projects|kpis|objectives)\/(?!new\/?$)[^/]+\/?$/.test(path);
     root.setAttribute("data-boot-shape", isRecordPage ? "detail" : "list");
-    var lastShell = /^(admin|manager|staff):([01])([01])$/.exec(
-      readPreference(storageKeys.bootShell) || "",
-    );
-    var bootRole = lastShell ? lastShell[1] : "";
-    var hasOrgSpace = lastShell ? lastShell[2] === "1" : false;
-    var hasWork = lastShell ? lastShell[3] === "1" : true;
+    var lastMenu = /^(\d{1,2}):(\d{1,2}):(\d)$/.exec(readPreference(storageKeys.bootShell) || "");
+    var menuRows = lastMenu ? Number(lastMenu[1]) : 5;
+    var orgRows = lastMenu ? Number(lastMenu[2]) : 0;
+    var taskRows = lastMenu ? Number(lastMenu[3]) : 3;
     var isOrgPath =
-      hasOrgSpace &&
-      (/^\/(org|users|audit|overview|workload|division|objectives|kpis)(\/|$)/.test(path) ||
-        (bootRole === "admin" && /^\/platform(\/|$)/.test(path)));
-    var isWorkPath = hasWork && /^\/(tasks|inbox|projects)(\/|$)/.test(path);
-    if (isOrgPath) root.setAttribute("data-boot-panel", "org");
-    else if (isWorkPath) root.setAttribute("data-boot-panel", "work");
-    if (bootRole) root.setAttribute("data-boot-role", bootRole);
-    if (readPreference(storageKeys.tabletPanel) === "open")
-      root.setAttribute("data-boot-tablet-panel", "");
+      /^\/(org|users|audit|overview|workload|division|objectives|kpis|platform)(\/|$)/.test(path);
+    var openRows = /^\/tasks(\/|$)/.test(path) ? taskRows : isOrgPath ? orgRows : 0;
+    root.style.setProperty("--boot-menu-rows", String(menuRows));
+    root.style.setProperty("--boot-rows", String(menuRows + openRows));
+    var isDesktop = window.matchMedia("(min-width: 64rem)").matches;
+    var savedSidebar = readPreference(isDesktop ? storageKeys.sidebar : storageKeys.sidebarTablet);
+    var sidebarOpen = savedSidebar === "open" || (savedSidebar !== "closed" && isDesktop);
+    root.setAttribute("data-boot-sidebar", sidebarOpen ? "open" : "closed");
     var isDivisionPage =
       /^\/org\/divisions\/[^/]+\/?$/.test(path) || /^\/division(\/(members|kpis))?\/?$/.test(path);
     if (isDivisionPage) root.setAttribute("data-boot-page", "division");
   }
 
   var themeColorMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeColorMeta) themeColorMeta.setAttribute("content", dark ? "#111713" : "#f3f5f1");
+  if (themeColorMeta) themeColorMeta.setAttribute("content", dark ? "#0a0a0a" : "#ffffff");
 })();

@@ -5,12 +5,14 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewport,
   type Edge,
   type NodeTypes,
   type OnNodesChange,
 } from "@xyflow/react";
 import { ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 
 import type { Division } from "@/api/generated/model/division";
 import type { MissionSummaryItem } from "@/api/generated/model/missionSummaryItem";
@@ -45,6 +47,7 @@ import {
   useGoalMapMotion,
   type GoalMapReveal,
 } from "@/features/objectives/goal-map/use-goal-map-motion";
+import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
 export type GoalMapProps = {
@@ -59,9 +62,12 @@ export type GoalMapProps = {
   onAddMission?: (divisionId: string) => void;
   onAddObjective?: (missionId: string) => void;
   onAddKpi?: (objectiveId: string) => void;
-  onObjectiveClick?: (objectiveId: string) => void;
+  zoomSlot?: HTMLElement | null;
   className?: string | undefined;
 };
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 1.5;
 
 const nodeTypes: NodeTypes = { goal: GoalNode };
 
@@ -91,6 +97,41 @@ function isOutside(target: Element, container: Element | null): boolean {
     inner.left >= outer.right ||
     inner.bottom <= outer.top ||
     inner.top >= outer.bottom
+  );
+}
+
+function ZoomControls({ onZoomOut, onZoomIn }: { onZoomOut: () => void; onZoomIn: () => void }) {
+  const { t } = useLingui();
+  const format = useFormat();
+  const { zoom } = useViewport();
+  return (
+    <span className="flex items-center text-muted-foreground">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t`Zoom out`}
+        disabled={zoom <= MIN_ZOOM}
+        focusableWhenDisabled
+        onClick={onZoomOut}
+      >
+        <ZoomOutIcon aria-hidden="true" />
+      </Button>
+      <span className="w-11 text-center text-[0.8125rem] tabular-nums">
+        {format.percent(Math.round(zoom * 100))}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t`Zoom in`}
+        disabled={zoom >= MAX_ZOOM}
+        focusableWhenDisabled
+        onClick={onZoomIn}
+      >
+        <ZoomInIcon aria-hidden="true" />
+      </Button>
+    </span>
   );
 }
 
@@ -212,7 +253,6 @@ function GoalMapCanvas(props: GoalMapProps) {
     onAddMission: props.onAddMission,
     onAddObjective: props.onAddObjective,
     onAddKpi: props.onAddKpi,
-    onObjectiveClick: props.onObjectiveClick,
     onToggle: toggle,
     onFocus: (id, target) => {
       const byKeyboard = target.matches(":focus-visible");
@@ -236,32 +276,21 @@ function GoalMapCanvas(props: GoalMapProps) {
   };
 
   return (
-    <div className={cn("grid grid-rows-[auto_minmax(0,1fr)] gap-2", props.className)}>
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={t`Zoom out`}
-          onClick={() => zoomBy(flow.zoomOut)}
-        >
-          <ZoomOutIcon aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={t`Zoom in`}
-          onClick={() => zoomBy(flow.zoomIn)}
-        >
-          <ZoomInIcon aria-hidden="true" />
-        </Button>
-      </div>
+    <>
+      {props.zoomSlot
+        ? createPortal(
+            <ZoomControls
+              onZoomOut={() => zoomBy(flow.zoomOut)}
+              onZoomIn={() => zoomBy(flow.zoomIn)}
+            />,
+            props.zoomSlot,
+          )
+        : null}
       <div
         ref={containerRef}
         onScrollCapture={turnNativeScrollIntoPan}
         onWheelCapture={stopPan}
-        className="min-h-0 overflow-hidden rounded-xl border bg-muted/30"
+        className={cn("overflow-hidden rounded-lg border bg-muted/30", props.className)}
       >
         <GoalMapActionsContext value={actions}>
           <ReactFlow<GoalFlowNode, Edge>
@@ -272,8 +301,8 @@ function GoalMapCanvas(props: GoalMapProps) {
             onMoveStart={(event) => {
               if (event) stopPan();
             }}
-            minZoom={0.25}
-            maxZoom={1.5}
+            minZoom={MIN_ZOOM}
+            maxZoom={MAX_ZOOM}
             nodesDraggable={false}
             nodesConnectable={false}
             nodesFocusable={false}
@@ -288,7 +317,7 @@ function GoalMapCanvas(props: GoalMapProps) {
           />
         </GoalMapActionsContext>
       </div>
-    </div>
+    </>
   );
 }
 

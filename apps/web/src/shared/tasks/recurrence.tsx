@@ -1,3 +1,4 @@
+import type { MessageDescriptor } from "@lingui/core";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useStore, type AnyFieldApi } from "@tanstack/react-form";
@@ -22,23 +23,19 @@ export function useRecurrenceText() {
   const { t, i18n } = useLingui();
   return (rule: RecurrenceRule, active = true) => {
     const skip = rule.non_working_day_rule === "next_working_day";
-    let text: string;
-    if (rule.frequency === "daily") {
-      text = skip ? t`Repeats every weekday` : t`Repeats daily`;
-    } else if (rule.frequency === "weekly") {
+    let text = t`Daily`;
+    if (rule.frequency === "weekly") {
       const days = [...rule.weekdays]
         .sort((a, b) => a - b)
         .map((d) => weekdayName(i18n.locale, d))
         .join(", ");
-      text = t`Repeats weekly on ${days}`;
-    } else {
+      text = t`Weekly, ${days}`;
+    } else if (rule.frequency === "monthly") {
       const day = rule.month_day ?? 1;
-      text = t`Repeats monthly on day ${day}`;
+      text = t`Monthly, day ${day}`;
     }
-    const parts = [text];
-    if (skip && rule.frequency !== "daily") parts.push(t`Skips Saturday and Sunday`);
-    if (!active) parts.push(t`Ended`);
-    return parts.join(" · ");
+    const detail = active ? (skip ? t`Weekdays` : null) : t`Ended`;
+    return detail ? `${text} · ${detail}` : text;
   };
 }
 
@@ -176,11 +173,13 @@ export function RuleDateField({
   label,
   required = false,
   min,
+  minError,
 }: {
   field: AnyFieldApi;
   label: string;
   required?: boolean;
   min?: string | undefined;
+  minError?: MessageDescriptor | undefined;
 }) {
   return (
     <FormField choice field={field} label={label} required={required}>
@@ -188,7 +187,7 @@ export function RuleDateField({
         <DateField
           {...control}
           enterKeyHint="done"
-          {...(min ? { min } : {})}
+          {...(min ? { min, minError } : {})}
           value={field.state.value as string}
           onValueChange={field.handleChange}
           onBlur={field.handleBlur}

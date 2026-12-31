@@ -1,7 +1,7 @@
 import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
 import { openDetailInfo } from "../lib/detail";
-import { cellUnder } from "../lib/facts";
+import { cellUnder, definitionOf } from "../lib/facts";
 import { divisionsTable, expectHighestScoreFirst, readDivisionRows, type DivisionRow } from "../lib/overview";
 import { navDrawer, shellRoot } from "../lib/shell";
 import { startInDivision } from "../lib/division";
@@ -65,15 +65,16 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
   await j.step(2, `Buka ${DIVISION}: capaian KPI sama dengan baris tabel, dan ada KPI yang belum diisi`, async () => {
     await divisionsTable(page, year).getByRole("link", { name: DIVISION, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: `${DIVISION} performance` })).toBeVisible();
-    await expect(statTile("KPI achievement")).toContainText(operations!.achievement);
-    waiting = Number(((await waitingLink().textContent()) ?? "").trim());
+    await expect(definitionOf(main, "KPI achievement")).toContainText(operations!.achievement);
+    waiting = Number(((await waitingButton().textContent()) ?? "").trim());
     expect(waiting, "ada KPI yang belum diisi").toBeGreaterThan(0);
   });
 
-  await j.step(3, `"KPIs needing actuals": jumlah baris daftar sama dengan angkanya`, async () => {
-    await waitingLink().click();
+  await j.step(3, `"KPIs needing actuals" › View all: jumlah baris daftar sama dengan angkanya`, async () => {
+    await waitingButton().click();
+    await page.getByRole("menuitem", { name: "View all" }).click();
     await expect(main.getByRole("heading", { level: 1, name: DIVISION })).toBeVisible();
-    await expect(main.getByRole("button", { name: "Remove filter Period actual: Needs actual" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Filter, 1 active", exact: true })).toBeVisible();
     await main.getByRole("combobox", { name: "Rows per page" }).click();
     await page.getByRole("option", { name: "50", exact: true }).click();
     await j.settle(300);
@@ -115,18 +116,14 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
     await expectKpiCause();
   });
 
-  await j.step(5, "Muat ulang: Detail KPI sama dan Performance tetap aktif di panel Organization", async () => {
+  await j.step(5, "Muat ulang: Detail KPI sama dan Performance tetap aktif di submenu Organization", async () => {
     await j.reload();
     await expectKpiCause();
     await expectPerformanceActive();
   });
 
-  function statTile(label: string): Locator {
-    return main.getByText(label, { exact: true }).first().locator("xpath=../..");
-  }
-
-  function waitingLink(): Locator {
-    return main.getByText(/^KPIs needing actuals\s*\d+$/).getByRole("link");
+  function waitingButton(): Locator {
+    return main.getByRole("button", { name: /^KPIs needing actuals, \d+$/ });
   }
 
   function kpiItems(): Locator {
@@ -165,8 +162,6 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
   async function expectKpiCause() {
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
-    const more = main.getByRole("button", { name: "Show details" });
-    if (await more.isVisible()) await more.click();
     await openDetailInfo(main);
     const direction = ((await definition("Direction").textContent()) ?? "").trim();
     expect(direction).toMatch(/^(Higher|Lower) is better$/);
@@ -196,8 +191,8 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
   async function expectPerformanceActive() {
     const root = await shellRoot(j);
     const active = root.getByRole("navigation").locator('a[aria-current="page"]').filter({ visible: true });
-    await expect(active.filter({ hasText: /^Performance$/ }).first(), "nav tetap di Performance").toBeVisible();
-    await expect(active, "tepat satu item nav aktif").toHaveCount(1);
+    await expect(active.filter({ hasText: /^Performance$/ }).first(), "menu tetap di Performance").toBeVisible();
+    await expect(active, "tepat satu item menu yang menandai halaman ini").toHaveCount(1);
     if (j.isMobile) {
       await page.keyboard.press("Escape");
       await expect(navDrawer(page)).toBeHidden();

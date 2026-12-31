@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { openDivisionTab } from "./division";
 import { expect, type Journey } from "./journey";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -77,7 +78,7 @@ export async function addUser(j: Journey, user: NewUser): Promise<Locator> {
 }
 
 export function divisionTabs(page: Page): Locator {
-  return page.getByRole("main").getByRole("navigation", { name: "Divisi" });
+  return page.getByRole("main").getByRole("tablist", { name: "Divisi" });
 }
 
 export function divisionsList(page: Page): Locator {
@@ -90,12 +91,11 @@ export function memberRow(page: Page, name: string): Locator {
 }
 
 export async function openMembers(page: Page): Promise<void> {
-  await divisionTabs(page).getByRole("link", { name: "Anggota" }).click();
-  await expect(divisionTabs(page).getByRole("link", { name: "Anggota" })).toHaveAttribute("aria-current", "page");
+  await openDivisionTab(page, "Anggota");
 }
 
 export async function openTeams(page: Page): Promise<Locator> {
-  await divisionTabs(page).getByRole("link", { name: "Tim" }).click();
+  await openDivisionTab(page, "Tim");
   const teams = page.getByRole("main").getByRole("region", { name: "Tim" });
   await expect(teams).toBeVisible();
   return teams;
@@ -114,4 +114,18 @@ export async function openTeam(page: Page, team: string): Promise<Locator> {
 export async function signOut(j: Journey): Promise<void> {
   await j.account(/^(Keluar|Sign out)$/);
   await expect(j.page.getByRole("heading", { level: 1, name: /^(Sign in|Masuk)$/ })).toBeVisible();
+}
+
+export function auditEvents(page: Page): Locator {
+  const name = /^Peristiwa audit/;
+  return page.getByRole("table", { name }).or(page.getByRole("list", { name })).first();
+}
+
+export function auditRows(page: Page): Locator {
+  const events = auditEvents(page);
+  return events.getByRole("row").or(events.getByRole("listitem")).filter({ has: page.getByRole("link") });
+}
+
+export function auditDialog(page: Page): Locator {
+  return page.getByRole("dialog").filter({ has: page.getByRole("term").filter({ hasText: "ID entitas" }) });
 }

@@ -1,7 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
@@ -14,6 +15,7 @@ import { useDivisionArea } from "@/features/objectives/division-area";
 import { TaskDecisionBar, TaskDecisionProvider, useCanDecideTask } from "@/features/reviews";
 import { DecisionAnnouncement } from "@/features/reviews/components/decision-announcement";
 import {
+  pressTaskPrimaryAction,
   TaskPrimaryActions,
   useTaskOverflow,
   useTaskPrimaryAvailability,
@@ -21,13 +23,18 @@ import {
 import { TaskDetailMain, TaskInfo } from "@/features/tasks/components/task-detail-body";
 import { showOnBoards } from "@/features/tasks/board/board-cache";
 import { TaskBottomBar, TaskFrame } from "@/features/tasks/detail/task-frame";
+import { useMarkdownReady } from "@/features/tasks/detail/markdown-ready";
 import { TaskProperties } from "@/features/tasks/detail/task-properties";
 import { TaskSkeleton } from "@/features/tasks/detail/task-skeleton";
+import { TaskDeletedContext, useGoneTask, useTaskDeleted } from "@/features/tasks/detail/task-gone";
+import { withoutPermissions } from "@/features/tasks/detail/task-gone-model";
+import { useTaskShortcut } from "@/features/tasks/detail/use-task-shortcut";
 import { TaskTitleEditor } from "@/features/tasks/inline/task-title-editor";
 import { findKnownTask } from "@/features/tasks/known-task";
 import { useOpenedFromBack } from "@/features/tasks/opened-from";
 import { isTaskId, taskKeyOf, useTask, useTaskIdFromKey } from "@/features/tasks/queries";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import { DetailBanner } from "@/shared/detail/detail-banner";
 import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
 import {
   useDetailBarHeight,
@@ -132,12 +139,29 @@ function useContextCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: s
   };
 }
 
-function TaskLayout({ task }: { task: TaskDetail }) {
+function DeletedBand() {
   const { t } = useLingui();
+  return (
+    <div role="status" className="sticky top-(--shell-header-bar-h) z-20 mb-4">
+      <DetailBanner icon={Trash2Icon}>
+        <span className="font-medium text-foreground" data-task-deleted="">
+          {t({ message: "Task deleted", context: "band on an open task page" })}
+        </span>
+      </DetailBanner>
+    </div>
+  );
+}
+
+function TaskLayout({ task, band }: { task: TaskDetail; band: boolean }) {
+  const { t } = useLingui();
+  const gone = useTaskDeleted();
   const { crumbs, navArea } = useTaskCrumbs(task);
   const overflow = useTaskOverflow(task);
   const hasPrimary = useTaskPrimaryAvailability(task).any;
   const deciding = useCanDecideTask(task);
+  useTaskShortcut(() => {
+    if (!deciding) pressTaskPrimaryAction();
+  });
   const menuRef = useRef<HTMLButtonElement>(null);
   const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
   useDetailDocumentTitle(task.title, t`Tasks`);
@@ -151,7 +175,9 @@ function TaskLayout({ task }: { task: TaskDetail }) {
     name: task.context.division_name,
   }).at(-1);
   const queryClient = useQueryClient();
-  useEffect(() => showOnBoards(queryClient, task), [queryClient, task]);
+  useEffect(() => {
+    if (!gone) showOnBoards(queryClient, task);
+  }, [queryClient, task, gone]);
   return (
     <TaskFrame
       number={task.key}
@@ -160,7 +186,9 @@ function TaskLayout({ task }: { task: TaskDetail }) {
       actions={
         <>
           {hasPrimary ? <TaskPrimaryActions task={task} /> : null}
-          <DetailOverflowMenu actions={overflow.actions} variant="ghost" triggerRef={menuRef} />
+          {gone ? null : (
+            <DetailOverflowMenu actions={overflow.actions} variant="ghost" triggerRef={menuRef} />
+          )}
         </>
       }
       panel={
@@ -173,6 +201,7 @@ function TaskLayout({ task }: { task: TaskDetail }) {
     >
       {(panelFits) => (
         <>
+          {band ? <DeletedBand /> : null}
           <DecisionAnnouncement />
           <TaskDetailMain
             task={task}
@@ -206,12 +235,21 @@ export function TaskPage() {
   const query = useTask(taskId);
   const queryClient = useQueryClient();
   const known = findKnownTask(queryClient, param);
-  if (query.data && isTaskId(taskId)) {
+  const gone = useGoneTask(query.data, query.error);
+  const markdownReady = useMarkdownReady();
+  const task = useMemo(
+    () => (query.data && gone ? withoutPermissions(query.data) : query.data),
+    [query.data, gone],
+  );
+  if (task && isTaskId(taskId) && gone !== "revoked") {
+    if (!markdownReady) return <TaskSkeleton task={known} />;
     return (
-      <UnsavedTextGuard key={query.data.id}>
-        <TaskDecisionProvider task={query.data}>
-          <TaskLayout task={query.data} />
-        </TaskDecisionProvider>
+      <UnsavedTextGuard key={task.id}>
+        <TaskDeletedContext value={gone !== null}>
+          <TaskDecisionProvider task={task}>
+            <TaskLayout task={task} band={gone === "deleted"} />
+          </TaskDecisionProvider>
+        </TaskDeletedContext>
       </UnsavedTextGuard>
     );
   }

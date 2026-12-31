@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { createObjective, openMyDivision, startInDivision, toast } from "../lib/division";
+import { createObjective, expectObjectiveOpen, openMyDivision, startInDivision, toast } from "../lib/division";
 import { pickPeople } from "../lib/people";
 import { openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { personRow, readScore, readSetPreview, scoreKpiRow, type ScoreNumbers } from "../lib/scores";
@@ -34,7 +34,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     await main.getByRole("textbox", { name: "Target" }).fill("100");
     await pickPeople(j, main, "Person in charge", [PERSON]);
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+    await expectObjectiveOpen(page, objective);
     await j.account("Sign out");
   });
 

@@ -250,7 +250,7 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		ActionTelemetry:
 		return allow
 
-	case ActionTimeSelf, ActionKnowledgeList, ActionShareTargetList:
+	case ActionTimeSelf, ActionKnowledgeList, ActionShareTargetList, ActionSearch:
 		return allow
 	case ActionPublic:
 		return allow

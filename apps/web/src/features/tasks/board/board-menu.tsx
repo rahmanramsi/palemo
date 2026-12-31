@@ -8,7 +8,7 @@ import {
   SlidersHorizontalIcon,
   TagIcon,
 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,10 +20,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover } from "@/components/ui/popover";
 import type { BoardBarDialog } from "@/features/tasks/board/board-model";
+import { TaskFilterDialog, type TaskFilterPanel } from "@/features/tasks/filters/task-filter-bar";
 import { preloadRecurringSeries } from "@/features/tasks/recurring/recurring-series-dialogs";
-import { FilterPopoverContent } from "@/shared/data-table/filter-button";
 
 export function TaskBoardMenu({
   label,
@@ -38,38 +37,45 @@ export function TaskBoardMenu({
   showRejected: boolean;
   canManageLabels: boolean;
   canEditColumns?: boolean;
-  filter?: { count: number; panel: ReactNode } | undefined;
+  filter?: TaskFilterPanel | undefined;
   onDialog: (dialog: BoardBarDialog) => void;
   onRecurring?: () => void;
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const [filterOpen, setFilterOpen] = useState(false);
+  const name = label ?? t`More`;
+  const filtered = filter?.count ?? 0;
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
-            ref={triggerRef}
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="shrink-0 pointer-coarse:size-11"
-            aria-label={label ?? t`More`}
+            className="relative shrink-0 text-muted-foreground pointer-coarse:size-11"
+            aria-label={filtered ? t`${name}, ${filtered} filters active` : name}
             onPointerEnter={onRecurring ? preloadRecurringSeries : undefined}
             data-task-board-menu=""
           />
         }
       >
         <EllipsisIcon aria-hidden="true" />
+        {filtered ? (
+          <span
+            aria-hidden="true"
+            className="absolute end-1.5 top-1.5 size-2 rounded-full bg-mark"
+            data-task-filter-dot=""
+          />
+        ) : null}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         {filter ? (
           <>
             <DropdownMenuItem onClick={() => setFilterOpen(true)} data-task-filter-item="">
               <SlidersHorizontalIcon aria-hidden="true" />
-              {t`Filter`}
+              {t`Filter tasks`}
               {filter.count > 0 ? (
                 <Badge variant="secondary" className="ms-auto font-numeric tabular-nums">
                   {filter.count}
@@ -99,12 +105,12 @@ export function TaskBoardMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => onDialog("archive")} data-board-archive="">
           <ArchiveIcon aria-hidden="true" />
-          {t({ message: "Archive", context: "board archived cards" })}
+          {t`Open archive`}
         </DropdownMenuItem>
         {canManageLabels ? (
           <DropdownMenuItem onClick={() => onDialog("labels")} data-board-labels="">
             <TagIcon aria-hidden="true" />
-            {t`Labels`}
+            {t`Manage labels`}
           </DropdownMenuItem>
         ) : null}
         {canEditColumns ? (
@@ -116,7 +122,7 @@ export function TaskBoardMenu({
         {onRecurring ? (
           <DropdownMenuItem onClick={onRecurring} data-board-recurring="">
             <RepeatIcon aria-hidden="true" />
-            {t`Recurring`}
+            {t`Open recurring series`}
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
@@ -126,17 +132,7 @@ export function TaskBoardMenu({
   return (
     <>
       {menu}
-      <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-        <FilterPopoverContent
-          title={t`Filter tasks`}
-          align="end"
-          anchor={triggerRef}
-          finalFocus={triggerRef}
-          panelProps={{ "data-task-filter-panel": "" }}
-        >
-          {filter.panel}
-        </FilterPopoverContent>
-      </Popover>
+      <TaskFilterDialog filter={filter} open={filterOpen} onClose={() => setFilterOpen(false)} />
     </>
   );
 }

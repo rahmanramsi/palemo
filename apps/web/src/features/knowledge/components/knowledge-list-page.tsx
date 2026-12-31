@@ -1,324 +1,230 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, FileTextIcon, FileUpIcon, PlusIcon } from "lucide-react";
-import { useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { FileTextIcon } from "lucide-react";
+import { useState } from "react";
 
 import { isForbiddenError } from "@/api/client";
 import type { KnowledgeItem } from "@/api/generated/model/knowledgeItem";
 import { Forbidden } from "@/app/access-pages";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useActiveDivisionId } from "@/app/active-division";
 import { useKnowledgeAccess } from "@/features/knowledge/access";
-import { OpenCommentsBadge } from "@/features/knowledge/components/open-comments-badge";
 import {
-  DraftBadge,
-  KindBadge,
-  SharedCount,
-  KnowledgeLink,
+  OpenCommentsMark,
+  SharedCountMark,
   UpdatedAt,
 } from "@/features/knowledge/components/knowledge-cells";
-import { documentTemplates, templateLabels } from "@/features/knowledge/editor/templates";
-import { useNewDocument } from "@/features/knowledge/editor/use-new-document";
-import { WORD_EXTENSIONS } from "@/features/knowledge/editor/word-file";
 import {
+  KnowledgeFilterChips,
   knowledgeFilterKeys,
-  KnowledgeFilters,
+  KnowledgeSearchAndFilter,
 } from "@/features/knowledge/components/knowledge-filters";
-import { useKnowledgeList, useRecentKnowledge } from "@/features/knowledge/queries";
+import { KnowledgeReader } from "@/features/knowledge/components/knowledge-reader";
+import { NewDocumentButton } from "@/features/knowledge/components/new-document-button";
+import { useKnowledgeSelection } from "@/features/knowledge/components/use-knowledge-selection";
+import { knowledgeKindLabels } from "@/features/knowledge/labels";
+import { knowledgeSections } from "@/features/knowledge/list-model";
+import {
+  knowledgeListRoute,
+  prefetchKnowledgeItem,
+  useKnowledgeList,
+  useRecentKnowledge,
+} from "@/features/knowledge/queries";
 import { EmptyState } from "@/shared/async/empty-state";
-import { LoadingStatus } from "@/shared/async/skeletons";
-import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import { PageFrame } from "@/shared/components/page-frame";
-import { DataTable } from "@/shared/data-table/data-table";
+import { flattenPages } from "@/shared/data-table/load-more";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
-import { cn } from "@/shared/lib/utils";
+import { ListReader } from "@/shared/list-reader/list-reader";
+import { ListRow, RowIcon } from "@/shared/list-reader/list-row";
+import type { ListReaderGroup } from "@/shared/list-reader/types";
+import { useIsMobile } from "@/shared/overlays/use-media-query";
 
-function NewDocumentButton({ inBar = false }: { inBar?: boolean }) {
+function KnowledgeRow({ item, divisionId }: { item: KnowledgeItem; divisionId: string | null }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  const { start, importWord, cancelImport, pending } = useNewDocument();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const wordFile = useRef<HTMLInputElement>(null);
-  const importing = pending === "word";
-  const label = importing ? t`Importing…` : pending ? t`Creating…` : t`New document`;
+  const kind = i18n._(knowledgeKindLabels[item.kind]);
+  const source = item.division_id === divisionId ? item.author.name : item.division_name;
   return (
-    <>
-      {importing ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="pointer-coarse:h-11"
-          onClick={() => {
-            trigger.current?.focus();
-            cancelImport();
-          }}
-        >
-          {t`Cancel`}
-        </Button>
-      ) : null}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          ref={trigger}
-          render={
-            <Button
-              className={inBar ? barActionSizeClass : "pointer-coarse:h-11"}
-              aria-disabled={pending !== null || undefined}
-            />
-          }
-        >
-          {inBar ? (
-            <BarActionLabel icon={PlusIcon} label={label} />
-          ) : (
-            <>
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              {label}
-            </>
-          )}
-          <ChevronDownIcon
-            aria-hidden="true"
-            data-icon="inline-end"
-            className={cn(inBar && "max-sm:hidden")}
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {documentTemplates.map((template) => (
-            <DropdownMenuItem key={template} onClick={() => void start(template)}>
-              <FileTextIcon aria-hidden="true" />
-              {i18n._(templateLabels[template])}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => wordFile.current?.click()}>
-            <FileUpIcon aria-hidden="true" />
-            {t`Import Word file`}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <input
-        ref={wordFile}
-        type="file"
-        hidden
-        aria-hidden="true"
-        tabIndex={-1}
-        accept={WORD_EXTENSIONS.join(",")}
-        data-slot="word-file"
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) void importWord(file);
-        }}
-      />
-      {importing ? <LoadingStatus label={t`Importing…`} /> : null}
-    </>
+    <ListRow
+      lead={<RowIcon icon={FileTextIcon} />}
+      title={<span dir="auto">{item.title}</span>}
+      time={<UpdatedAt value={item.updated_at} />}
+      tag={item.status === "draft" ? t`Draft` : undefined}
+      snippet={
+        <>
+          {kind} · <bdi>{source}</bdi>
+        </>
+      }
+      state={
+        item.open_comment_count > 0 || item.shares_count > 0 ? (
+          <span className="inline-block space-x-2.5">
+            <SharedCountMark count={item.shares_count} />
+            <OpenCommentsMark count={item.open_comment_count} />
+          </span>
+        ) : undefined
+      }
+    />
   );
 }
 
-const recentCardClass = "h-[5.75rem] w-[min(16rem,75vw)] shrink-0 snap-start rounded-xl";
-
-function RecentDocuments() {
+function KnowledgeEmpty({ noDivision }: { noDivision: boolean }) {
   const { t } = useLingui();
-  const query = useRecentKnowledge();
-  const items = query.data?.items ?? [];
-  if (query.isSuccess && items.length === 0) return null;
+  const { canWrite } = useKnowledgeAccess();
+  const list = useListSearch();
+  const { q, kind, status, comments, source } = knowledgeListRoute.useSearch();
+  const clear = () => list.clearFilters(knowledgeFilterKeys);
+  if (noDivision) return <EmptyState kind="no-data" title={t`No division yet`} />;
+  if (q)
+    return <EmptyState kind="no-results" title={t`No results for “${q}”`} onClearFilters={clear} />;
+  if (source === "shared") return <EmptyState kind="no-data" title={t`No shared documents yet`} />;
+  if (kind || comments || (status && !canWrite))
+    return <EmptyState kind="no-results" onClearFilters={clear} />;
   return (
-    <section
-      aria-labelledby="knowledge-recent-heading"
-      className="grid min-w-0 gap-2"
-      data-slot="knowledge-recent"
-    >
-      <h2 id="knowledge-recent-heading" className="font-heading text-base font-semibold">
-        {t`Recently opened`}
-      </h2>
-      <div className="h-[6.5rem] min-w-0">
-        {query.isPending ? (
-          <ul className="flex h-full gap-2 overflow-hidden" aria-hidden="true">
-            {Array.from({ length: 6 }, (_, i) => (
-              <li key={i}>
-                <Skeleton className={recentCardClass} />
-              </li>
-            ))}
-          </ul>
-        ) : query.isError ? null : (
-          <ul className="flex h-full snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin]">
-            {items.map((k) => (
-              <li
-                key={k.id}
-                className={`${recentCardClass} relative grid min-w-0 grid-cols-1 content-between gap-1 overflow-hidden border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring`}
-              >
-                <KnowledgeLink item={k} stretched />
-                {k.status === "draft" ? (
-                  <span className="flex min-w-0 items-center">
-                    <DraftBadge />
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
+    <EmptyState
+      kind="no-data"
+      title={status ? t`No drafts` : t`No knowledge yet`}
+      action={canWrite ? <NewDocumentButton /> : undefined}
+    />
   );
+}
+
+function useSettled<T>(value: T, changing: boolean): T {
+  const [settled, setSettled] = useState(value);
+  if (!changing && settled !== value) setSettled(value);
+  return changing ? settled : value;
+}
+
+function useKnowledgeGroups(chosen: boolean) {
+  const { t } = useLingui();
+  const search = knowledgeListRoute.useSearch();
+  const { query, noDivision } = useKnowledgeList();
+  const recentQuery = useRecentKnowledge();
+  const recents = recentQuery.data?.items ?? [];
+  const recentOrder = useSettled(
+    recents.map((item) => item.id).join(),
+    chosen && recentQuery.isSuccess,
+  );
+  const narrowed = useSettled(
+    knowledgeFilterKeys.some((key) => search[key] !== undefined),
+    query.isPlaceholderData,
+  );
+  const documents = flattenPages(query.data);
+  const paging = query.hasNextPage
+    ? {
+        hasNextPage: true,
+        isFetchingNextPage: query.isFetchingNextPage,
+        isFetchNextPageError: query.isFetchNextPageError,
+        fetchNextPage: query.fetchNextPage,
+      }
+    : undefined;
+  const failed = query.isError && !query.data;
+  const { recent, others } =
+    narrowed || failed
+      ? { recent: [], others: documents }
+      : knowledgeSections(recents, documents, recentOrder.split(","));
+
+  const groups: ListReaderGroup<KnowledgeItem>[] = [];
+  if (recent.length > 0)
+    groups.push({
+      id: "recent",
+      label: t`Recently opened`,
+      count: recent.length,
+      items: recent,
+    });
+  if (others.length > 0 || paging)
+    groups.push({
+      id: "documents",
+      items: others,
+      ...(recent.length > 0
+        ? { label: t`Other documents`, count: paging ? undefined : others.length }
+        : {}),
+      ...(paging ? { paging } : {}),
+    });
+  return {
+    groups,
+    noDivision,
+    query: {
+      isPending: (query.isPending && !noDivision) || (!narrowed && recentQuery.isPending),
+      error: query.error,
+      refetch: query.refetch,
+      isPlaceholderData: query.isPlaceholderData,
+    },
+  };
 }
 
 export function KnowledgeListPage() {
   const { t } = useLingui();
+  const queryClient = useQueryClient();
   const access = useKnowledgeAccess();
-  const list = useListSearch();
-  useRememberListSearch();
-  const { search, query, noDivision } = useKnowledgeList();
-  const rowKeyResultSet = query.isPlaceholderData
-    ? "previous"
-    : [
-        search.source,
-        search.q,
-        search.kind,
-        search.status,
-        search.comments,
-        search.cursor,
-        search.limit,
-      ].join("|");
-  const drafts = search.status === "draft";
-  const showDivision = search.source === "shared";
+  const divisionId = useActiveDivisionId() ?? null;
+  const phone = useIsMobile();
+  const search = knowledgeListRoute.useSearch();
+  const { selected, chosen } = useKnowledgeSelection();
+  const { groups, noDivision, query } = useKnowledgeGroups(chosen);
+  useRememberListSearch(knowledgeFilterKeys);
 
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;
 
-  const writeButton = <NewDocumentButton />;
-  const q = search.q;
-  const empty = q ? (
-    <EmptyState
-      kind="no-results"
-      title={t`No results for “${q}”`}
-      onClearFilters={() => list.clearFilters(knowledgeFilterKeys)}
-    />
-  ) : search.source === "shared" ? (
-    <EmptyState kind="no-data" title={t`No shared documents yet`} />
-  ) : search.kind || search.comments || (drafts && !access.canWrite) ? (
-    <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(knowledgeFilterKeys)} />
-  ) : drafts ? (
-    <EmptyState
-      kind="no-data"
-      title={t`No drafts`}
-      action={access.canWrite ? writeButton : undefined}
-    />
-  ) : (
-    <EmptyState
-      kind="no-data"
-      title={t`No knowledge yet`}
-      action={access.canWrite ? writeButton : undefined}
+  const tools = (
+    <KnowledgeSearchAndFilter
+      showDrafts={access.canWrite}
+      {...(phone ? {} : { className: "w-84" })}
     />
   );
+  const hasChips = knowledgeFilterKeys.some((key) => key !== "q" && search[key] !== undefined);
+  const chips = hasChips ? <KnowledgeFilterChips /> : null;
+  const newDocument = access.canWrite ? (
+    <NewDocumentButton placement={phone ? "floating" : "bar"} />
+  ) : null;
 
   return (
-    <PageFrame title={t`Knowledge`} actions={access.canWrite ? <NewDocumentButton inBar /> : null}>
-      <RecentDocuments />
-      <KnowledgeFilters showDrafts={access.canWrite} />
-      {noDivision ? (
-        <EmptyState kind="no-data" title={t`No division yet`} />
-      ) : (
-        <DataTable<KnowledgeItem>
-          cardsBelow="container"
-          caption={t`Knowledge`}
-          errorTitle={t`Knowledge couldn’t be loaded`}
-          query={query}
-          getRowKey={(k) => `${rowKeyResultSet}:${k.id}`}
-          paginationLabel={t`Knowledge pages`}
-          columns={[
-            {
-              id: "title",
-              header: t`Title`,
-              rowHeader: true,
-              minWidth: "14rem",
-              cell: (k) => (
-                <span className="flex min-w-0 items-start gap-2">
-                  <KnowledgeLink item={k} />
-                  {k.status === "draft" ? <DraftBadge /> : null}
-                  <OpenCommentsBadge count={k.open_comment_count} />
-                </span>
-              ),
-            },
-            {
-              id: "kind",
-              header: t`Kind`,
-              width: "7rem",
-              grow: 9,
-              skeletonWidth: "4rem",
-              cell: (k) => <KindBadge kind={k.kind} />,
-            },
-            ...(showDivision
-              ? [
-                  {
-                    id: "division",
-                    header: t`Division`,
-                    width: "9rem",
-                    grow: 14,
-                    className: "wrap-anywhere",
-                    skeletonWidth: "6rem",
-                    cell: (k: KnowledgeItem) => <span dir="auto">{k.division_name}</span>,
-                  },
-                ]
-              : []),
-            {
-              id: "author",
-              header: t`Created by`,
-              width: "9rem",
-              grow: 15,
-              className: "wrap-anywhere",
-              skeletonWidth: "6rem",
-              cell: (k) => <span dir="auto">{k.author.name}</span>,
-            },
-            {
-              id: "shared",
-              header: t`Sharing`,
-              width: "8.5rem",
-              grow: 13,
-              skeletonWidth: "6rem",
-              cell: (k) => <SharedCount count={k.shares_count} />,
-            },
-            {
-              id: "updated",
-              header: t`Updated`,
-              width: "7.5rem",
-              grow: 11,
-              skeletonWidth: "5rem",
-              cell: (k) => <UpdatedAt value={k.updated_at} />,
-            },
-          ]}
-          renderCard={(k) => (
-            <div className="relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-              <div className="flex min-w-0 items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <KnowledgeLink item={k} stretched />
-                </div>
-                <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                  {k.status === "draft" ? <DraftBadge /> : null}
-                  <OpenCommentsBadge count={k.open_comment_count} />
-                  <KindBadge kind={k.kind} />
-                </span>
-              </div>
-              <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {showDivision ? `${k.division_name} · ` : null}
-                  {k.author.name}
-                </span>
-                <SharedCount count={k.shares_count} />
-                <UpdatedAt value={k.updated_at} className="relative z-10" />
-              </p>
+    <PageFrame
+      title={t`Knowledge`}
+      body="fill"
+      controls={phone ? null : tools}
+      actions={phone ? null : newDocument}
+    >
+      <ListReader<KnowledgeItem>
+        name="knowledge"
+        scrollKey={knowledgeFilterKeys.map((key) => search[key] ?? "").join("|")}
+        listLabel={t`Knowledge`}
+        readerLabel={t`Document`}
+        groups={groups}
+        getKey={(item) => item.id}
+        linkTo={(item) =>
+          phone
+            ? { to: "/knowledge/$id", params: { id: item.id } }
+            : { to: "/knowledge", search: { ...search, doc: item.id } }
+        }
+        renderRow={(item) => <KnowledgeRow item={item} divisionId={divisionId} />}
+        selectedKey={selected}
+        closeTo={{ to: "/knowledge", search: { ...search, doc: undefined } }}
+        query={query}
+        empty={<KnowledgeEmpty noDivision={noDivision} />}
+        errorTitle={t`Knowledge couldn’t be loaded`}
+        tools={
+          phone ? (
+            <div className="grid gap-2 pt-2">
+              {tools}
+              {chips}
             </div>
-          )}
-          cardSkeletonClassName="h-[5.5rem]"
-          empty={empty}
-        />
-      )}
+          ) : chips ? (
+            <div className="pt-2">{chips}</div>
+          ) : null
+        }
+        phoneAction={newDocument}
+        autoSelectFirst
+        onPrefetch={(id) => prefetchKnowledgeItem(queryClient, id)}
+      >
+        {selected ? (
+          <KnowledgeReader
+            id={selected}
+            listed={groups.flatMap((group) => group.items).find((item) => item.id === selected)}
+          />
+        ) : null}
+      </ListReader>
     </PageFrame>
   );
 }

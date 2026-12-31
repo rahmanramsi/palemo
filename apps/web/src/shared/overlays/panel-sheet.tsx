@@ -58,7 +58,7 @@ export function PanelSheet({
           className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
         >
           <SheetHeader className="shrink-0 pe-14">
-            <SheetTitle className="font-heading text-lg font-semibold">{title}</SheetTitle>
+            <SheetTitle className="font-heading text-base font-semibold">{title}</SheetTitle>
             {description ? <SheetDescription>{description}</SheetDescription> : null}
           </SheetHeader>
           {body}
@@ -68,9 +68,9 @@ export function PanelSheet({
   }
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent {...focus} className="data-[swipe-axis=y]:[--drawer-content-max-height:85dvh]">
+      <DrawerContent {...focus} className="data-[swipe-axis=y]:[--drawer-content-max-height:92dvh]">
         <DrawerHeader className="relative pe-14 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-          <DrawerTitle className="font-heading text-lg font-semibold">{title}</DrawerTitle>
+          <DrawerTitle className="font-heading text-base font-semibold">{title}</DrawerTitle>
           {description ? (
             <DrawerDescription className="line-clamp-2">{description}</DrawerDescription>
           ) : null}

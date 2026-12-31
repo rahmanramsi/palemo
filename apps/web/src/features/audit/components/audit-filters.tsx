@@ -15,15 +15,15 @@ import {
   type AuditFilterValues,
 } from "@/features/audit/schemas";
 import { ALL_CHOICE_INPUT_CLASS } from "@/shared/forms/all-choice";
+import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import { FieldErrorMessage } from "@/shared/forms/field-error-message";
 import { ControlErrorScope } from "@/shared/forms/form-field";
-import type { FilterChip } from "@/shared/data-table/filter-chips";
-import { ListToolbar } from "@/shared/data-table/list-toolbar";
+import { FilterBar, type FilterBarField } from "@/shared/data-table/filter-bar";
+import { RemovableChip } from "@/shared/data-table/filter-chip";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { DateRangeField } from "@/features/audit/components/date-range-field";
 import { SelectControl } from "@/shared/forms/select-field";
-import { useFormat } from "@/shared/lib/format";
 import { LazyPeoplePicker } from "@/shared/pickers/lazy-people-picker";
 
 export const auditFilterKeys = ["entity_type", "entity_id", "actor_id", "from", "to"] as const;
@@ -48,12 +48,15 @@ function FilterField({
   error: string | undefined;
   children: ReactNode | ((errorId: string | undefined) => ReactNode);
 }) {
+  const labelHidden = useFilterLabelsHidden();
   const [controlError, setControlError] = useState<string | null>(null);
   const shown = error ?? controlError ?? undefined;
   const errorId = `${id}-error`;
   return (
     <Field data-invalid={shown ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className={labelHidden ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
       <div className="flex min-w-0 items-center gap-1">
         <div className="grid min-w-0 flex-1">
           <ControlErrorScope value={setControlError}>
@@ -84,7 +87,6 @@ export function AuditFilters({
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  const format = useFormat();
   const list = useListSearch();
   const applied = useAuditFilterValues();
   const userId = auditRoute.useSearch().user_id;
@@ -124,88 +126,108 @@ export function AuditFilters({
     });
   };
 
-  const day = (value: string) => (value ? format.date(value) : "");
-  const range = `${day(applied.from)} – ${day(applied.to)}`.trim();
+  const typeLabel = t`Entity type`;
+  const personLabel = t`Person`;
+  const dateLabel = t`Date`;
   const userLabel = t`User`;
-  const chips: FilterChip[] = [
-    ...(userId ? [{ key: "user_id", name: userLabel, value: userName }] : []),
-    ...(applied.entity_type
-      ? [
-          {
-            key: "entity_type",
-            clears: ["entity_type", "entity_id"],
-            name: t`Entity type`,
-            value: i18n._(entityTypeLabels[applied.entity_type]),
-          },
-        ]
-      : []),
-    ...(applied.entity_id
-      ? [{ key: "entity_id", name: t`Entity`, value: entityLabel ?? t`Selected entity` }]
-      : []),
-    ...(applied.actor_id ? [{ key: "actor_id", name: t`By`, value: actorName }] : []),
-    ...(applied.from || applied.to
-      ? [{ key: "from", clears: ["from", "to"], name: t`Date`, value: range }]
-      : []),
+  const entityText = entityLabel ?? t`Selected entity`;
+  const fields: FilterBarField[] = [
+    {
+      key: "entity_type",
+      active: applied.entity_type !== "",
+      width: "w-52",
+      control: (inline) => (
+        <FilterField id={ids.type} label={typeLabel} error={typeError}>
+          <SelectControl
+            id={ids.type}
+            value={draft.entity_type}
+            allLabel={t`All types`}
+            {...(inline ? { inlineLabel: typeLabel } : {})}
+            options={knownEntityTypes.map((type) => ({
+              value: type,
+              label: i18n._(entityTypeLabels[type]),
+            }))}
+            onValueChange={(value) => choose({ entity_type: value ?? "", entity_id: "" })}
+            aria-invalid={typeError ? true : undefined}
+            aria-describedby={typeError ? `${ids.type}-error` : undefined}
+          />
+        </FilterField>
+      ),
+    },
+    {
+      key: "actor_id",
+      active: applied.actor_id !== "",
+      width: "w-52",
+      control: (inline) => (
+        <LazyPeoplePicker
+          label={personLabel}
+          value={actor}
+          onValueChange={(next) =>
+            choose({ actor_id: next?.id ?? "", actorName: next?.name ?? "" })
+          }
+          placeholder={inline ? personLabel : t`Anyone`}
+          {...(inline ? {} : { className: ALL_CHOICE_INPUT_CLASS })}
+        />
+      ),
+    },
+    {
+      key: "from",
+      active: applied.from !== "" || applied.to !== "",
+      width: "w-64",
+      control: (inline) => (
+        <FilterField
+          id={ids.range}
+          label={dateLabel}
+          help={t`Range up to ${MAX_RANGE_DAYS} days`}
+          error={rangeError}
+        >
+          {(errorId) => (
+            <DateRangeField
+              id={ids.range}
+              value={{ from: draft.from, to: draft.to }}
+              onChange={(range) => choose(range)}
+              invalid={Boolean(rangeError)}
+              describedBy={errorId}
+              title={dateLabel}
+              {...(inline ? { emptyText: dateLabel } : {})}
+            />
+          )}
+        </FilterField>
+      ),
+    },
   ];
+  const chips =
+    userId || applied.entity_id ? (
+      <>
+        {userId ? (
+          <span className="flex max-w-full min-w-0 items-center gap-1">
+            <RemovableChip
+              text={`${userLabel}: ${userName}`}
+              removeLabel={t`Remove user filter`}
+              onRemove={() => list.clearFilters(["user_id"])}
+            />
+            <HelpPopover label={userLabel}>
+              {t`Events about this user and events by this user`}
+            </HelpPopover>
+          </span>
+        ) : null}
+        {applied.entity_id ? (
+          <RemovableChip
+            text={entityText}
+            title={entityText}
+            removeLabel={t`Remove entity filter`}
+            onRemove={() => list.clearFilters(["entity_id"])}
+          />
+        ) : null}
+      </>
+    ) : null;
 
   return (
-    <ListToolbar
+    <FilterBar
       label={t`Filter audit events`}
-      help={
-        userId ? (
-          <HelpPopover label={userLabel}>
-            {t`Events about this user and events by this user`}
-          </HelpPopover>
-        ) : null
-      }
-      filter={{
-        title: t`Filter audit events`,
-        chips,
-        fields: (
-          <>
-            <FilterField id={ids.type} label={t`Entity type`} error={typeError}>
-              <SelectControl
-                id={ids.type}
-                value={draft.entity_type}
-                allLabel={t`All types`}
-                options={knownEntityTypes.map((type) => ({
-                  value: type,
-                  label: i18n._(entityTypeLabels[type]),
-                }))}
-                onValueChange={(value) => choose({ entity_type: value ?? "" })}
-                aria-invalid={typeError ? true : undefined}
-                aria-describedby={typeError ? `${ids.type}-error` : undefined}
-              />
-            </FilterField>
-            <LazyPeoplePicker
-              label={t`By`}
-              value={actor}
-              onValueChange={(next) =>
-                choose({ actor_id: next?.id ?? "", actorName: next?.name ?? "" })
-              }
-              placeholder={t`Anyone`}
-              className={ALL_CHOICE_INPUT_CLASS}
-            />
-            <FilterField
-              id={ids.range}
-              label={t`Date`}
-              help={t`Range up to ${MAX_RANGE_DAYS} days`}
-              error={rangeError}
-            >
-              {(errorId) => (
-                <DateRangeField
-                  id={ids.range}
-                  value={{ from: draft.from, to: draft.to }}
-                  onChange={(range) => choose(range)}
-                  invalid={Boolean(rangeError)}
-                  describedBy={errorId}
-                  title={t`Date`}
-                />
-              )}
-            </FilterField>
-          </>
-        ),
-      }}
+      fields={fields}
+      chips={chips}
+      onClear={() => list.clearFilters(auditClearKeys)}
     />
   );
 }

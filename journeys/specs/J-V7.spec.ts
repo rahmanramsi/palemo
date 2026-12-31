@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { decidedRows, decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, showDecided } from "../lib/supervisor-reviews";
+import { decidedRows, decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, reviewEntry, showDecided } from "../lib/supervisor-reviews";
 import { boardCard, expectNotOpen, expectTasksPage, laneCard, openTaskDetail, searchTasks, showAssignedToMe, showRejected, taskSearch } from "../lib/tasks";
 
 const STAFF_EMAIL = "w2staff-coordsmoke-1796962515@palemo.test";
@@ -10,14 +10,14 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
   const submitNote = "JRN mohon review";
   const reason = "JRN di luar lingkup divisi";
   const main = page.getByRole("main");
-  const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
   await j.login("staff", { as: STAFF_LABEL, email: STAFF_EMAIL });
 
-  await j.step(1, "Staff membuat task JRN lalu mengajukan review", async () => {
+  await j.step(1, "Staff membuat task JRN yang wajib review lalu mengajukannya", async () => {
     await main.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+    await dialog.getByRole("checkbox", { name: "Requires review" }).check();
     await dialog.getByRole("button", { name: "Choose date" }).click();
     await page.getByRole("button", { name: /^Today, / }).click();
     await dialog.getByRole("button", { name: "Create task" }).click();
@@ -82,16 +82,14 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
     await expect(laneCard(page, "Rejected", title)).toHaveCount(1);
     await openTaskDetail(page, title);
     await expect(main.getByText("Rejected", { exact: true }).first()).toBeVisible();
-    await expect(main.getByText(new RegExp(`^Rejected ${today}.* by Dev Supervisor$`))).toBeVisible();
-    const history = main.getByRole("region", { name: "Review history" });
-    await expect(history.getByText(/Submission\s*Rejected/)).toBeVisible();
-    await expect(history.getByText(reason)).toBeVisible();
+    await expect(main.getByRole("note").filter({ hasText: "Rejected" })).toContainText("Dev Supervisor");
+    await expect(reviewEntry(page, reason)).toContainText("Rejected");
     await expect(main.getByRole("button", { name: /Resubmit for review|Submit for review/ })).toHaveCount(0);
   });
 
   await j.step(9, "Muat ulang: status dan alasan tetap", async () => {
     await j.reload();
-    await expect(main.getByText(new RegExp(`^Rejected ${today}.* by Dev Supervisor$`))).toBeVisible();
-    await expect(main.getByRole("region", { name: "Review history" }).getByText(reason)).toBeVisible();
+    await expect(main.getByRole("note").filter({ hasText: "Rejected" })).toContainText("Dev Supervisor");
+    await expect(reviewEntry(page, reason)).toBeVisible();
   });
 });

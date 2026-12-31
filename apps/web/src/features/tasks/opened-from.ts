@@ -1,6 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
 import { useLocation, useRouter, type AnyRouter, type HistoryState } from "@tanstack/react-router";
-import type { MouseEvent } from "react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useWorkViewLabels } from "@/features/tasks/work-views/labels";
@@ -19,7 +18,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-export type TaskBack = DetailCrumb & { onClick?: (event: MouseEvent<HTMLAnchorElement>) => void };
+export type TaskBack = DetailCrumb;
 
 const isBoardPath = (pathname: string) =>
   pathname === "/tasks" || /^\/projects\/[^/]+$/.test(pathname);

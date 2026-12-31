@@ -34,6 +34,7 @@ export type SelectControlProps<T extends string> = Partial<FieldControlProps> & 
   options: readonly SelectOption<T>[];
   onValueChange: (value: T | undefined) => void;
   allLabel?: string | undefined;
+  inlineLabel?: string | undefined;
   placeholder?: string | undefined;
   numeric?: boolean | undefined;
   disabled?: boolean | undefined;
@@ -52,6 +53,7 @@ export function SelectControl<T extends string>({
   options,
   onValueChange,
   allLabel,
+  inlineLabel,
   placeholder,
   numeric = false,
   disabled,
@@ -78,12 +80,24 @@ export function SelectControl<T extends string>({
         className={cn(
           "w-full",
           numeric && "font-numeric tabular-nums",
-          allLabel !== undefined && "data-placeholder:text-foreground!",
+          allLabel !== undefined &&
+            inlineLabel === undefined &&
+            "data-placeholder:text-foreground!",
           className,
         )}
       >
-        <SelectValue placeholder={allLabel ?? placeholder}>
-          {(v: T | null) => (v ? labelOf(v) : (allLabel ?? placeholder))}
+        <SelectValue placeholder={inlineLabel ?? allLabel ?? placeholder}>
+          {(v: T | null) => {
+            if (!v) return inlineLabel ?? allLabel ?? placeholder;
+            const text = inlineLabel ? `${inlineLabel}: ${labelOf(v)}` : labelOf(v);
+            return inlineLabel ? (
+              <span className="truncate" title={text}>
+                {text}
+              </span>
+            ) : (
+              text
+            );
+          }}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -107,6 +121,7 @@ export function SearchableSelectControl<T extends string>({
   options,
   onValueChange,
   allLabel,
+  inlineLabel: _inlineLabel,
   placeholder,
   numeric = false,
   disabled,
@@ -227,6 +242,7 @@ export function SelectField<T extends string>({
   options,
   onChange,
   allLabel,
+  inlineLabel,
   numeric = false,
   searchable = false,
   loading,
@@ -239,6 +255,7 @@ export function SelectField<T extends string>({
   options: readonly SelectOption<T>[];
   onChange: (value: T | undefined) => void;
   allLabel?: string;
+  inlineLabel?: string;
   numeric?: boolean;
   searchable?: boolean;
   loading?: boolean;
@@ -254,6 +271,7 @@ export function SelectField<T extends string>({
       options={options}
       onValueChange={onChange}
       allLabel={allLabel}
+      inlineLabel={inlineLabel}
       numeric={numeric}
       loading={loading}
     />

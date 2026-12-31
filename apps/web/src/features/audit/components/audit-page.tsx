@@ -1,5 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
+import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
 import { Suspense, useRef } from "react";
 
@@ -20,35 +21,41 @@ import { EmptyState } from "@/shared/async/empty-state";
 import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
+import { cn } from "@/shared/lib/utils";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const AuditEventSheet = lazyWithRetry(
   () => import("@/features/audit/components/audit-event-sheet"),
 );
 
-const stretchedButton =
-  "text-start font-medium underline-offset-4 outline-none hover:underline focus-visible:underline after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid";
+const stretchedLink =
+  "text-start font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid";
 
-function OpenEventButton({
+function EventLink({
   event,
   onOpen,
   className,
 }: {
   event: AuditEvent;
-  onOpen: (id: string, trigger: HTMLElement) => void;
+  onOpen: (trigger: HTMLElement) => void;
   className?: string;
 }) {
   const { i18n } = useLinguiRuntime();
   const label = actionLabel(i18n, event.action);
   return (
-    <button
-      type="button"
+    <Link
+      from="/audit"
+      to="."
+      search={(prev) => ({ ...prev, event: event.id })}
+      state={(prev) => ({ ...prev, palemoOverlay: "event" })}
+      resetScroll={false}
       aria-haspopup="dialog"
-      onClick={(e) => onOpen(event.id, e.currentTarget)}
-      className={className ? `${stretchedButton} ${className}` : stretchedButton}
+      title={label}
+      onClick={(e) => onOpen(e.currentTarget)}
+      className={cn(stretchedLink, className)}
     >
       {label === event.action ? <code className="text-sm break-all">{label}</code> : label}
-    </button>
+    </Link>
   );
 }
 
@@ -75,9 +82,8 @@ export function AuditPage() {
     return <Forbidden embedded requestId={query.error.requestId} />;
 
   const hasFilters = auditClearKeys.some((k) => Boolean(search[k]));
-  const open = (id: string, trigger: HTMLElement) => {
+  const rememberTrigger = (trigger: HTMLElement) => {
     openedFrom.current = trigger;
-    overlay.open(id);
   };
 
   return (
@@ -89,6 +95,7 @@ export function AuditPage() {
       {valid ? (
         <DataTable<AuditEvent>
           cardsBelow="container"
+          narrow="rows"
           caption={t`Audit events, newest first`}
           errorTitle={t`Audit log couldn’t be loaded`}
           query={query}
@@ -101,8 +108,7 @@ export function AuditPage() {
               header: t`Time`,
               width: "9rem",
               grow: 12,
-              rowHeader: true,
-              className: "whitespace-nowrap",
+              className: "whitespace-nowrap text-muted-foreground",
               skeletonWidth: "6rem",
               cell: (e) => (
                 <span className="relative z-10">
@@ -112,7 +118,7 @@ export function AuditPage() {
             },
             {
               id: "actor",
-              header: t`By`,
+              header: t`Person`,
               width: "9rem",
               grow: 18,
               skeletonWidth: "7rem",
@@ -120,11 +126,14 @@ export function AuditPage() {
             },
             {
               id: "action",
+              rowHeader: true,
               header: t`Event`,
               width: "12rem",
               grow: 26,
               skeletonWidth: "7rem",
-              cell: (e) => <OpenEventButton event={e} onOpen={open} />,
+              cell: (e) => (
+                <EventLink event={e} onOpen={rememberTrigger} className="line-clamp-2" />
+              ),
             },
             {
               id: "entity",
@@ -134,21 +143,23 @@ export function AuditPage() {
             },
           ]}
           renderCard={(e) => (
-            <div className="relative grid gap-2 rounded-xl border bg-card p-3 text-sm">
-              <div className="grid min-w-0 gap-0.5">
-                <OpenEventButton event={e} onOpen={open} className="after:rounded-xl" />
+            <div className="relative grid grid-cols-1 gap-0.5 px-4 py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <EventLink event={e} onOpen={rememberTrigger} className="min-w-0 flex-1" />
                 <AuditTime
                   event={e}
-                  className="relative z-10 w-fit text-xs text-muted-foreground"
+                  className="relative z-10 shrink-0 text-[0.8125rem] text-muted-foreground"
                 />
               </div>
-              <AuditActor event={e} />
-              <div className="min-w-0 text-muted-foreground">
+              <div className="min-w-0 text-[0.8125rem] text-muted-foreground">
                 <AuditEntity event={e} />
+              </div>
+              <div className="min-w-0 text-[0.8125rem] text-muted-foreground">
+                <AuditActor event={e} />
               </div>
             </div>
           )}
-          cardSkeletonClassName="h-[7.75rem]"
+          cardSkeletonClassName="h-[5.75rem]"
           empty={
             hasFilters ? (
               <EmptyState
@@ -164,7 +175,7 @@ export function AuditPage() {
       ) : (
         <div
           role="status"
-          className="flex max-w-3xl items-start gap-2 rounded-xl border border-dashed border-input px-4 py-6 text-sm"
+          className="flex max-w-3xl items-start gap-2 rounded-lg border bg-card px-4 py-6 text-sm"
         >
           <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
           <div className="grid gap-1">

@@ -23,6 +23,7 @@ export type DivisionSelectControlProps = Partial<FieldControlProps> & {
   detailOf?: ((divisionId: string) => string | undefined) | undefined;
   permission?: keyof DivisionPermissions | undefined;
   allLabel?: string | undefined;
+  inlineLabel?: string | undefined;
   placeholder?: string | undefined;
   disabled?: boolean | undefined;
   onBlur?: (() => void) | undefined;

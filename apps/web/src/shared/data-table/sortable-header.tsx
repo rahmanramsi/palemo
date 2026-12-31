@@ -21,7 +21,7 @@ export function SortableHeader({
     <button
       type="button"
       onClick={() => sort.onChange(columnId, nextDir)}
-      className="-mx-1.5 inline-flex min-h-6 items-center gap-1 rounded-lg px-1.5 py-0.5 font-medium hover:bg-muted pointer-coarse:min-h-11"
+      className="-mx-1.5 inline-flex min-h-6 items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-muted pointer-coarse:min-h-11"
     >
       {children}
       <Icon aria-hidden="true" className={active ? "size-3.5" : "size-3.5 text-muted-foreground"} />

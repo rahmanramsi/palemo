@@ -720,6 +720,27 @@ FROM old
 WHERE t.tenant_id = @tenant_id AND t.id = old.id AND t.archived_with_parent
 RETURNING t.id, t.version;
 
+-- name: RearchiveSubtasksOfParent :many
+WITH old AS (
+    SELECT s.id
+    FROM tasks s
+    JOIN audit_events a ON a.tenant_id = s.tenant_id AND a.entity_type = 'task' AND a.entity_id = s.id
+    WHERE s.tenant_id = @tenant_id AND s.parent_task_id = @parent_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
+      AND a.action = 'task.unarchive' AND a.actor_id = @actor_id::uuid AND a.created_at = @unarchived_at
+      AND a.after ->> 'with_parent' = 'true'
+      AND a.after ->> 'version' = s.version::text
+    ORDER BY s.id
+    FOR UPDATE OF s
+)
+UPDATE tasks t
+SET archived_at = @archived_at::timestamptz,
+    archived_by = @archived_by::uuid,
+    archived_with_parent = true,
+    version = t.version + 1
+FROM old
+WHERE t.tenant_id = @tenant_id AND t.id = old.id AND t.archived_at IS NULL
+RETURNING t.id, t.version;
+
 -- name: TaskSubtaskParentRef :one
 SELECT t.division_id, t.created_by
 FROM tasks t

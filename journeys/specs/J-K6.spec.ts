@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { entryInput, openMyKpis, otherKpi, saveEntries, toFillIn } from "../lib/my-kpis";
+import { entryInput, openKpi, openMyKpis, otherKpi, saveEntries, toFillIn } from "../lib/my-kpis";
 import { shellRoot } from "../lib/shell";
 import { openTasks, taskFilters } from "../lib/tasks";
 
@@ -14,8 +14,7 @@ test("J-K6 To fill in: isi realisasi yang jatuh tempo", { tag: "@mobile" }, asyn
 
   await j.step(1, `Siapkan data: "${kpi}" tanpa realisasi ${emptied.join(" dan ")}`, async () => {
     await openMyKpis(j);
-    await main.getByRole("link", { name: kpi, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    await openKpi(page, kpi);
     const showAll = page.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();
     for (const period of emptied) {

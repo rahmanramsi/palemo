@@ -1,14 +1,13 @@
 import { useLingui } from "@lingui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useRouter } from "@tanstack/react-router";
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 
 import { useRealtimeConnection } from "@/app/realtime/use-realtime";
 import { installSessionSync } from "@/app/session-sync";
 import { InboxAnnouncer } from "@/app/shell/inbox-unread";
-import { railTileFallback } from "@/app/shell/rail-tile";
-import { RailAccountMenu } from "@/app/shell/lazy-menus";
 import { useRememberVisits } from "@/app/shell/recent-pages/use-remember-visits";
+import { RecordSheet } from "@/app/shell/record-sheet";
 import { ShellFrame } from "@/app/shell/shell-frame";
 import {
   useAreaLabel,
@@ -17,12 +16,6 @@ import {
   usePublishDisplayedArea,
   useTitleOverride,
 } from "@/app/shell/use-page-title";
-import { WorkPanel } from "@/app/shell/work-panel";
-import { SidebarTimer } from "@/features/time-tracking/shell";
-import { lazyWithRetry } from "@/shared/lib/lazy";
-
-const ActiveDivisionPicker = lazyWithRetry(() => import("@/app/shell/active-division-picker"));
-const ActiveDivisionTile = lazyWithRetry(() => import("@/app/shell/rail-division-tile"));
 
 export function AppShell() {
   const queryClient = useQueryClient();
@@ -33,28 +26,9 @@ export function AppShell() {
   useRememberVisits();
   return (
     <>
-      <ShellFrame
-        divisionPicker={
-          <Suspense fallback={railTileFallback}>
-            <ActiveDivisionPicker />
-          </Suspense>
-        }
-        divisionTile={
-          <Suspense fallback={railTileFallback}>
-            <ActiveDivisionTile />
-          </Suspense>
-        }
-        timer={
-          SidebarTimer ? (
-            <Suspense fallback={null}>
-              <SidebarTimer />
-            </Suspense>
-          ) : null
-        }
-        account={<RailAccountMenu />}
-        workPanel={<WorkPanel />}
-      >
+      <ShellFrame>
         <Outlet />
+        <RecordSheet />
       </ShellFrame>
       <InboxAnnouncer />
     </>

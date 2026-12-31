@@ -78,7 +78,9 @@ function DecidedText({ decided }: { decided: DecidedReview }) {
         >
           {doneText(decided.decision, decided.taskTitle)}
         </Link>{" "}
-        <span className="font-normal text-muted-foreground">{t`${remaining} remaining`}</span>
+        {remaining > 0 ? (
+          <span className="font-normal text-muted-foreground">{t`${remaining} remaining`}</span>
+        ) : null}
       </span>
     </>
   );

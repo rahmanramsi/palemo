@@ -1,6 +1,6 @@
 import { taskStatusControl } from "../lib/detail";
 import { expect, test } from "../lib/journey";
-import { decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue } from "../lib/supervisor-reviews";
+import { decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, reviewEntry } from "../lib/supervisor-reviews";
 import { expectNotOpen, expectTasksPage, findMyTask, laneCard, openTaskDetail } from "../lib/tasks";
 
 test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async ({ j, page }) => {
@@ -9,7 +9,7 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   const revisionNote = "JRN lengkapi angka";
   const resubmitNote = "JRN angka sudah dilengkapi";
   const main = page.getByRole("main");
-  const history = main.getByRole("region", { name: "Review history" });
+  const history = main.getByRole("region", { name: "Conversation" });
 
   async function signOut() {
     await j.account("Sign out");
@@ -29,10 +29,11 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
 
   await j.login("staff");
 
-  await j.step(1, "Staff membuat task JRN dan mengajukan review, lalu keluar", async () => {
+  await j.step(1, "Staff membuat task JRN yang wajib review dan mengajukannya, lalu keluar", async () => {
     await main.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+    await dialog.getByRole("checkbox", { name: "Requires review" }).check();
     await dialog.getByRole("button", { name: "Choose date" }).click();
     await page.getByRole("button", { name: /^Today, / }).click();
     await dialog.getByRole("button", { name: "Create task" }).click();
@@ -54,6 +55,7 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
     await expect(main.getByRole("button", { name: "Request revision" })).toBeEnabled();
     await main.getByRole("button", { name: "Request revision" }).click();
     await expect(decisionAnnouncement(page, `Revision requested for “${title}”`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
     await signOut();
   });
 
@@ -70,8 +72,8 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
     await confirm.getByRole("textbox", { name: "Note for the reviewer" }).fill(resubmitNote);
     await confirm.getByRole("button", { name: /^(Resubmit|Submit) for review$/ }).click();
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: In review");
-    await expect(main.getByText(/^Submitted .+ by Dev Staff$/)).toBeVisible();
-    await expect(history.getByText("Submission #2", { exact: true })).toBeVisible();
+    const banner = main.getByRole("note").filter({ hasText: "Submission #2" });
+    await expect(banner).toContainText("Dev Staff");
     await expect(history.getByText(resubmitNote)).toBeVisible();
     await signOut();
   });
@@ -115,10 +117,10 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   async function expectDoneWithFullHistory() {
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: Done");
     await expect(main.getByRole("button", { name: "Resubmit for review" })).toHaveCount(0);
-    await expect(main.getByText(/^Approved .+ by Dev Supervisor$/)).toBeVisible();
-    await expect(history.getByText(/Submission #1\s*Revision requested/)).toBeVisible();
-    await expect(history.getByText(revisionNote)).toBeVisible();
-    await expect(history.getByText(/Submission #2\s*Approved/)).toBeVisible();
-    await expect(history.getByText(resubmitNote)).toBeVisible();
+    await expect(main.getByRole("note").filter({ hasText: "Approved" })).toContainText("Dev Supervisor");
+    await expect(reviewEntry(page, "Submission #1")).toContainText("Revision requested");
+    await expect(reviewEntry(page, "Submission #1")).toContainText(revisionNote);
+    await expect(reviewEntry(page, "Submission #2")).toContainText("Approved");
+    await expect(reviewEntry(page, "Submission #2")).toContainText(resubmitNote);
   }
 });

@@ -21,6 +21,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/httpx"
 	"github.com/palemo/palemo/api/internal/progress"
 	"github.com/palemo/palemo/api/internal/reviewroute"
+	"github.com/palemo/palemo/api/internal/tasknum"
 	"github.com/palemo/palemo/api/internal/tasks"
 )
 
@@ -98,6 +99,7 @@ type Review struct {
 	TaskPICs           []uuid.UUID
 	TaskReviewers      []uuid.UUID
 	TaskHasDescription bool
+	Unread             bool
 }
 
 func (s *Service) kpiYearClosed(year pgtype.Int2, live pgtype.Bool) bool {
@@ -178,7 +180,7 @@ func (s *Service) detailFrom(r ctxRow) Review {
 	rv.TaskPICs, rv.TaskReviewers = r.TaskPicIds, r.TaskReviewerIds
 	rv.TaskHasDescription = r.TaskHasDescription
 	t := &tasks.Task{
-		ID: r.TaskID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, KpiID: r.KpiID, KpiName: textPtr(r.KpiName),
+		ID: r.TaskID, Number: r.TaskNumber, Key: tasknum.Key(r.TaskPrefix, r.TaskNumber), Priority: r.TaskPriority, DivisionID: r.DivisionID, DivisionName: r.DivisionName, KpiID: r.KpiID, KpiName: textPtr(r.KpiName),
 		ObjectiveID: r.ObjectiveID, ObjectiveName: textPtr(r.ObjectiveName), ProjectID: r.ProjectID,
 		ProjectName: textPtr(r.ProjectName), ProjectStatus: textPtr(r.ProjectStatus), Title: r.TaskTitle, DueDate: datePtr(r.TaskDueDate), AssigneeID: r.TaskAssigneeID,
 	}
@@ -567,19 +569,17 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 			return err
 		}
 		if err := audit.Record(ctx, tx, audit.Event{Action: "task.review_decision", EntityType: audit.EntityTask, EntityID: rv.TaskID,
-			Before: taskAudit(t.Status, t.Version, t.CompletedAt.Valid),
+			Before: decisionAudit(reviewID, t),
 			After:  taskAudit(taskStatus, nv, taskStatus == tasks.StatusDone)}); err != nil {
-			return err
-		}
-		if err := collab.EmitStatusChanged(ctx, tx, s.Events, p.TenantID, rv.TaskID, &p.UserID, t.Status, taskStatus); err != nil {
 			return err
 		}
 		pics, err := qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: p.TenantID, ID: rv.TaskID})
 		if err != nil {
 			return err
 		}
-		if err := collab.Emit(ctx, tx, s.Events, collab.Event{TenantID: p.TenantID, Kind: collab.EventReviewDecided, TaskID: rv.TaskID,
-			SourceID: reviewID, ActorID: &p.UserID, UserIDs: collab.Added(nil, append(pics, rv.SubmittedBy.ID)), Decision: newStatus}); err != nil {
+		if err := collab.EmitReviewDecided(ctx, tx, s.Events, collab.Event{TenantID: p.TenantID, TaskID: rv.TaskID,
+			SourceID: reviewID, ActorID: &p.UserID, UserIDs: collab.Added(nil, append(pics, rv.SubmittedBy.ID)), Decision: newStatus},
+			t.Status, taskStatus); err != nil {
 			return err
 		}
 		if taskStatus == tasks.StatusDone || taskStatus == tasks.StatusRejected {

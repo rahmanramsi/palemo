@@ -55,6 +55,55 @@ sebagai paragraf permanen di layar utama.
   [Microsoft headings](https://learn.microsoft.com/en-us/style-guide/scannable-content/headings).
 - **Status**: V
 
+## Label ringkas
+
+Aturan ini berlaku untuk teks yang dibuat aplikasi, dalam `en` dan `id`. Isi yang ditulis user tidak
+diubah. Pesan keadaan dan error tetap berbentuk `Fakta · Aksi`
+([Pesan](ui-messages.md#teks-kosong-error-konfirmasi-dan-toast)), dan item menu mengikuti
+[Label menu](ui-messages.md#label-menu).
+
+| Jangan | Lakukan |
+|---|---|
+| Hari ini 08.10 oleh Rina Putri · Menunggu 0 menit | **Pengajuan ke-1** / Rina Putri · Hari ini 08.10 |
+| Revisi diminta Kemarin 17.05 oleh Dedi Saputra | **Revisi diminta** / Dedi Saputra · Kemarin 17.05 |
+| Diperbarui 9 Mar 15.42 oleh Rina Putri | **Diperbarui** / Rina Putri · 9 Mar 15.42 |
+| OPS-12 · Review diminta · Rina Putri · 2 lainnya | OPS-12 · Review diminta, avatar Rina Putri, `+2` |
+| Berulang setiap bulan pada tanggal 5 · Melewati Sabtu dan Minggu | **Berulang** / Bulanan, tanggal 5 · Hari kerja |
+
+### Satu baris, satu orang, satu waktu
+
+- **Lakukan**: tulis peristiwa sebagai judul atau label, lalu `‹nama› · ‹waktu›`. Berlaku untuk
+  pengajuan, keputusan, revisi, pembatalan, penyelesaian, versi dokumen, pembaruan, dan pencatat
+  realisasi. Pakai `PersonTime` (`src/shared/display/person-time.tsx`).
+- **Jangan**: `by` / `oleh`; peristiwa, orang, dan waktu dalam satu kalimat.
+- **Cek**: cari `by ` dan `oleh ` di katalog teks. Tidak ada yang menghubungkan waktu dengan nama.
+- **Status**: Aturan proyek
+
+### Waktu disebut sekali
+
+- **Lakukan**: tampilkan waktu peristiwa saja. Di Antrean review, tulis jam pengajuan pada hari yang
+  sama, lalu lamanya mulai satu hari (`4 days` / `4 hari`), di kolom atau tab yang sudah berlabel
+  **Menunggu**. Lamanya bercetak tebal mulai 2 hari.
+- **Jangan**: lama menunggu di samping waktu pengajuan; nilai nol seperti `0 minutes` / `0 menit`.
+- **Cek**: baca setiap baris yang memuat waktu. Hanya ada satu waktu per peristiwa.
+- **Status**: Aturan proyek
+
+### Paling banyak satu titik tengah per baris
+
+- **Lakukan**: tampilkan orang sebagai avatar tanpa menulis namanya lagi, dan sisanya sebagai angka
+  (`+2`). Nama aksesibel tetap memuat nama dan jumlah lengkap.
+- **Jangan**: tiga fakta atau lebih yang dirangkai dengan titik tengah.
+- **Cek**: hitung `·` di setiap baris. Periksa nama aksesibel baris yang memakai avatar.
+- **Status**: Aturan proyek
+
+### Properti adalah label dan nilai
+
+- **Lakukan**: `Repeats` / `Berulang` sebagai label, dan `Monthly, day 5 · Weekdays` / `Bulanan, tanggal
+  5 · Hari kerja` sebagai nilai.
+- **Jangan**: nilai yang mengulang labelnya, atau kalimat yang menjelaskan aturan pengulangan.
+- **Cek**: tutup labelnya lalu baca nilainya. Kata di label tidak muncul lagi.
+- **Status**: Aturan proyek
+
 ## Penjelasan sistem bukan teks permanen
 
 ### Aturan sistem di tooltip, popover, atau halaman bantuan
@@ -159,8 +208,8 @@ sebagai paragraf permanen di layar utama.
 ### Tenggat absolut, aktivitas lampau relatif
 
 - **Lakukan**: `Due Dec 12, 2026` / `Tenggat 12 Des 2026`, boleh ditambah konteks seperti `Overdue
-  by 2 days` / `Terlambat 2 hari`. Aktivitas `3 hours ago` / `3 jam lalu` sebagai teks biasa
-  tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Format dan ambangnya ada di
+  by 2 days` / `Terlambat 2 hari`. Aktivitas `Today 8:10 AM` / `Hari ini 08.10` atau `3 hours ago` /
+  `3 jam lalu` sebagai teks biasa tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Format dan ambangnya ada di
   [Bahasa, tanggal, dan angka](#bahasa-tanggal-dan-angka).
 - **Jangan**: tenggat yang hanya relatif tanpa tanggal; `2026-12-09 14:05:37` di baris daftar;
   `12/10/2026`.
@@ -260,7 +309,7 @@ memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 | `i18n.date()` dan `i18n.number()` Lingui sudah deprecated. Panggil `Intl` langsung dengan `i18n.locale`. | `useFormat()` di `src/shared/lib/format.ts`: `number`, `percent`, `date`, `dateTime`, `relative`, dan lainnya, dengan formatter di-cache per locale dan zona. | [Lingui core reference](https://lingui.dev/ref/core) | V |
 | Tanggal dan jam ditampilkan di zona waktu organisasi (`/me.tenant.timezone`), bukan zona browser. | `src/shared/lib/org-date.ts` (`useOrgTimeZone`, `todayInZone`). Tanggal bisnis (`YYYY-MM-DD`) ditampilkan tanpa pergeseran zona. | — | Aturan proyek |
 | Jangan menulis format tanggal dan angka dengan tangan. Jam `id` memakai 24 jam (h23), `en` 12 jam. | Lihat contoh di bawah tabel. | Intl (uji lokal di Bun) | V |
-| Tanggal relatif untuk peristiwa yang baru terjadi; absolut untuk yang perlu tepat atau sudah lebih dari 7 hari. Pakai `<time datetime>`. | Tenggat selalu absolut, ditambah konteks ("hari ini", "terlambat 2 hari"). Lama menunggu review relatif. Log audit selalu absolut. `RelativeTime` (`src/shared/lib/relative-age.ts`, diuji di `tests/`) hanya memakai bentuk numerik di bawah 7 hari kalender (zona organisasi): < 1 menit "baru saja" / "just now", lalu "5 menit lalu", "3 jam lalu", "kemarin", "2 hari lalu". Mulai 7 hari: tanggal ("8 Des"; tahun hanya bila beda tahun: "13 Des 2025"). Tidak pernah "kemarin dulu" atau "lusa" (`Intl.RelativeTimeFormat` `numeric: "auto"` menghasilkannya di `id`). `RelativeTime` adalah teks biasa tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Lama menunggu review memakai satuan yang sama dengan waktu relatif lain, dari satu fungsi. | [Cloudscape timestamps](https://cloudscape.design/patterns/general/timestamps/). Ambang 7 hari: P | S |
+| Tanggal relatif untuk peristiwa yang baru terjadi; absolut untuk yang perlu tepat atau sudah lebih dari 7 hari. Pakai `<time datetime>`. | Tenggat selalu absolut, ditambah konteks ("hari ini", "terlambat 2 hari"). Lama menunggu review mengikuti [Waktu disebut sekali](#waktu-disebut-sekali). Peristiwa bernama memakai `format.moment`: "Hari ini 08.10", "Kemarin 17.05", lalu "9 Mar 15.42". Log audit selalu absolut. `RelativeTime` (`src/shared/lib/relative-age.ts`, diuji di `tests/`) hanya memakai bentuk numerik di bawah 7 hari kalender (zona organisasi): < 1 menit "baru saja" / "just now", lalu "5 menit lalu", "3 jam lalu", "kemarin", "2 hari lalu". Mulai 7 hari: tanggal ("8 Des"; tahun hanya bila beda tahun: "13 Des 2025"). Tidak pernah "kemarin dulu" atau "lusa" (`Intl.RelativeTimeFormat` `numeric: "auto"` menghasilkannya di `id`). `RelativeTime` adalah teks biasa tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). | [Cloudscape timestamps](https://cloudscape.design/patterns/general/timestamps/). Ambang 7 hari: P | S |
 | Waktu absolut lewat `title` tidak cukup, karena tidak bisa dibuka di layar sentuh atau dengan keyboard. | Di detail dan riwayat, tampilkan waktu absolut sebagai teks kecil di samping teks relatif. `title` hanya tambahan. | NN/g tooltip, WCAG 1.4.13 | V |
 | Konten dari API (nama, catatan) tidak diterjemahkan. Kode error dipetakan ke pesan. | Pemetaan kode problem hanya di `src/api/problem-messages.ts`. | — | Aturan proyek |
 | `lang` di `<html>` mengikuti locale aktif. | Diatur oleh `public/theme-init.js` sebelum render pertama dan oleh `src/app/i18n.ts` saat bahasa berganti. Pembaca layar dan `hyphens: auto` membutuhkannya. | — | V |

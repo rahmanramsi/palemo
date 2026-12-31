@@ -20,7 +20,7 @@ export function YearProjects({
     <Link
       to="/projects/$projectId"
       params={{ projectId: p.id }}
-      className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline"
+      className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3"
     >
       {p.name}
     </Link>

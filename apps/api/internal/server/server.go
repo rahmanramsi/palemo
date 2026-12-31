@@ -246,7 +246,7 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 				p = ratelimit.Comment
 			case uploadOpsRateLimitedTogether[pol.OperationID]:
 				p = ratelimit.Upload
-			case pol.OperationID == "listMentionCandidates":
+			case pol.OperationID == "listMentionCandidates" || pol.OperationID == "search":
 				p = ratelimit.Search
 			case pol.Action == authz.ActionDashboardOverview || pol.Action == authz.ActionDashboardDivision,
 				importOpsRateLimitedAsExpensive[pol.OperationID]:
