@@ -11,6 +11,8 @@ tidak ada registry. Alasannya ada di [0078](../decisions/0078-paket-production-d
 
 Batas memori: `palemo` 1,5 GB, `postgres` 512 MB, `seaweedfs` 512 MB.
 
+Server butuh Docker Compose 2.39 atau lebih baru; periksa dengan `docker compose version`. Versi lama menolak `build.provenance`.
+
 ## Buat aplikasi di Dokploy
 
 1. Buat layanan **Compose** dengan tipe **Docker Compose** (bukan Stack; Stack tidak bisa membangun image).

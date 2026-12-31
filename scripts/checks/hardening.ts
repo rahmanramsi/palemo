@@ -46,9 +46,8 @@ const rootStages = new Set(["database"]);
 
 function compose(): any {
   const run = spawnSync(
-    "docker",
+    join(root, ".bin/docker-compose"),
     [
-      "compose",
       "-p",
       "palemo",
       "-f",
@@ -63,7 +62,7 @@ function compose(): any {
     ],
     { cwd: root, encoding: "utf8" },
   );
-  if (run.status !== 0) throw new Error(`docker compose config: ${run.stderr || run.error}`);
+  if (run.status !== 0) throw new Error(`docker-compose config: ${run.stderr || run.error}`);
   return JSON.parse(run.stdout);
 }
 

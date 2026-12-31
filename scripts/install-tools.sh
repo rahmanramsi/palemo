@@ -59,7 +59,7 @@ install_tool() {
 }
 
 if [ $# -eq 0 ]; then
-	set -- golangci-lint actionlint zizmor shellcheck gitleaks osv-scanner trivy
+	set -- golangci-lint actionlint zizmor shellcheck gitleaks osv-scanner trivy docker-compose
 fi
 for tool in "$@"; do
 	install_tool "$tool"

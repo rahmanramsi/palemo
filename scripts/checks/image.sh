@@ -7,7 +7,7 @@ bun="${BUN:-bun}"
 project="palemo_check_image"
 work="$(mktemp -d)"
 env_file="$work/production.env"
-compose() { docker compose -p "$project" -f compose.production.yaml --env-file "$env_file" "$@"; }
+compose() { .bin/docker-compose -p "$project" -f compose.production.yaml --env-file "$env_file" "$@"; }
 cleanup() {
 	status=$?
 	if [ "$status" -ne 0 ] && [ -f "$env_file" ]; then compose logs --tail 40 || true; fi

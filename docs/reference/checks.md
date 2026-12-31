@@ -34,7 +34,7 @@ Daftar pemeriksaan ada di [`scripts/checks/run.ts`](../../scripts/checks/run.ts)
 
 ## Paket production
 
-- `repo:hardening` memeriksa hasil `docker compose config`. Hanya kunci Compose yang tercantum yang boleh dipakai, jadi `ports`,
+- `repo:hardening` memeriksa hasil `docker-compose config`. Hanya kunci Compose yang tercantum yang boleh dipakai, jadi `ports`,
   `privileged`, dan `devices` ditolak. Setiap layanan wajib membuang semua capability, memakai `no-new-privileges`, root
   filesystem baca-saja, batas proses dan memori, volume bernama, serta jaringan internal `data`. Pengecualian per layanan
   ada di `reviewed` di [`scripts/checks/hardening.ts`](../../scripts/checks/hardening.ts).

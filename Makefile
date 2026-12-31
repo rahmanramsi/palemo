@@ -2,6 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 BUN ?= $(if $(wildcard .bin/bun),$(CURDIR)/.bin/bun,bun)
 export BUN
+export PATH := $(CURDIR)/.bin:$(PATH)
 
 .PHONY: help
 help:
@@ -41,7 +42,7 @@ check: ## Sebelum push: check-fast, check-web, check-supply, check-api
 
 .PHONY: check-image
 check-image: ## Bangun dan pindai image, lalu naikkan Compose production dari volume kosong; butuh Docker
-	@scripts/install-tools.sh trivy
+	@scripts/install-tools.sh trivy docker-compose
 	@scripts/checks/image.sh
 
 .PHONY: check-red

@@ -27,8 +27,8 @@ func TestTasksOfAClosedYearKeepTheKpiResult(t *testing.T) {
 		"manager": f.addUser(t, f.tenant, "m@example.test", "manager"), "admin": f.admin}
 	f.addMember(t, f.tenant, div, users["staff"], "staff")
 	f.addMember(t, f.tenant, div, users["supervisor"], "supervisor")
-	pastKpi := f.seedKPI(t, f.tenant, div, f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year()-1, "Last year"), f.admin, nil)
-	openKpi := f.seedKPI(t, f.tenant, div, f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year(), "This year"), f.admin, nil)
+	pastKpi := f.seedKPI(t, f.tenant, div, f.seedObjective(t, f.tenant, div, f.admin, currentYear()-1, "Last year"), f.admin, nil)
+	openKpi := f.seedKPI(t, f.tenant, div, f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "This year"), f.admin, nil)
 	task := func(kpi, by uuid.UUID, status string, parent *uuid.UUID) uuid.UUID {
 		id := uuid.NewV7()
 		f.exec(t, f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, kpi_id, title, status, completed_at, parent_task_id, created_by, assignee_id, number)

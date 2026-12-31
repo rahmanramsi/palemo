@@ -46,11 +46,6 @@ function migrationBase(): string | undefined {
 
 const shellScripts = () => repoFiles().filter((path) => path.endsWith(".sh"));
 
-const withoutCompose = () =>
-  spawnSync("docker", ["compose", "version"]).status === 0
-    ? undefined
-    : "docker compose is not installed";
-
 const fast: Check[] = [
   make("comments"),
   make("fmt", "fmt-check"),
@@ -120,8 +115,7 @@ const fast: Check[] = [
     name: "repo:compose",
     cwd: ".",
     command: [
-      "docker",
-      "compose",
+      tool("docker-compose"),
       "-f",
       "compose.production.yaml",
       "--env-file",
@@ -129,13 +123,11 @@ const fast: Check[] = [
       "config",
       "--quiet",
     ],
-    skip: withoutCompose,
   },
   {
     name: "repo:hardening",
     cwd: ".",
     command: [bun, "scripts/checks/hardening.ts", "compose"],
-    skip: withoutCompose,
   },
   {
     name: "repo:dockerfile",

@@ -662,7 +662,7 @@ const cases: Case[] = [
     command: [
       "bash",
       "-c",
-      '! "$0" scripts/checks/hardening.ts images | grep "^image-cache redis:latest"',
+      'images="$("$0" scripts/checks/hardening.ts images)" && ! grep "^image-cache redis:latest" <<<"$images"',
       bun,
     ],
     expect: /image-cache redis:latest/,
