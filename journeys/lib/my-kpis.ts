@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectPanel, goalTab, sidePanel } from "./division";
+import { closePanel, expectPanel, goalTab, sidePanel } from "./division";
 import { cellUnder } from "./facts";
-import { expect, type Journey } from "./journey";
+import { expect, isPhone, type Journey } from "./journey";
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -79,9 +79,17 @@ function entryControls(page: Page, kpi: string) {
   };
 }
 
-export async function hasActualToFill(page: Page, kpi: string): Promise<boolean> {
+export async function ensureActualToFill(page: Page, kpi: string): Promise<void> {
+  await expect(kpiRow(page, kpi)).toBeVisible();
   const { oldest, early } = entryControls(page, kpi);
-  return (await oldest.or(early).count()) > 0;
+  if ((await oldest.or(early).count()) > 0) return;
+  const panel = await openKpi(page, kpi);
+  await panel.getByRole("button", { name: /^Edit actual for / }).last().click();
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: /^Value/ }) });
+  await dialog.getByRole("button", { name: "Delete actual" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete actual" }).click();
+  await expect(page.getByRole("dialog"), "hanya panel KPI yang masih terbuka").toHaveCount(isPhone(page) ? 1 : 0);
+  await closePanel(page);
 }
 
 export async function openEntry(page: Page, kpi: string): Promise<{ input: Locator; row: Locator; period: string }> {

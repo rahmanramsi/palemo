@@ -8,7 +8,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0001](0001-mission-id-wajib-saat-membuat-objective.md) | `mission_id` wajib saat membuat objective | Diterima |
 | [0002](0002-if-match-pada-hapus.md) | `If-Match` pada hapus | Diterima, diganti sebagian oleh 0055 dan 0058 |
 | [0003](0003-rollback-migrasi-000037.md) | Rollback migrasi 000037 tidak mengembalikan byte dokumen ke PostgreSQL | Diterima |
-| [0004](0004-mundurkan-created-at-kpi-salinan-uji.md) | Mundurkan `created_at` KPI pada salinan uji journey | Diterima |
+| [0004](0004-mundurkan-created-at-kpi-salinan-uji.md) | Mundurkan `created_at` KPI pada salinan uji journey | Diganti oleh 0098 |
 | [0005](0005-unit-test-web-hanya-logika-murni.md) | Unit test web hanya untuk logika murni | Diterima |
 | [0006](0006-penulisan-ulang-tanpa-migrasi.md) | Palemo adalah penulisan ulang tanpa migrasi | Diterima, diganti sebagian oleh 0079 |
 | [0007](0007-http-dengan-net-http-standar.md) | HTTP dengan `net/http` standar | Diterima |
@@ -45,7 +45,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md) | Kartu cepat, label, kolom kustom, dan arsip di papan task | Diterima, diganti sebagian oleh 0053, 0055, 0056, dan 0059 |
 | [0039](0039-filter-urutan-task-di-daftar-dan-papan.md) | Filter dan urutan task yang sama di daftar dan papan | Diterima, diganti sebagian oleh 0040 dan 0056 |
 | [0040](0040-halaman-tugas-papan-tim.md) | Halaman Tugas sebagai papan tim | Diterima, diganti sebagian oleh 0050, 0051, 0056, 0058, 0081, dan 0090 |
-| [0041](0041-pembaruan-langsung-lewat-sse.md) | Pembaruan langsung lewat SSE | Diterima, diganti sebagian oleh 0055, diperluas oleh 0092 |
+| [0041](0041-pembaruan-langsung-lewat-sse.md) | Pembaruan langsung lewat SSE | Diterima, diganti sebagian oleh 0055 dan 0107, diperluas oleh 0092 |
 | [0042](0042-notifikasi-in-app.md) | Notifikasi in-app | Diterima, diganti sebagian oleh 0050, 0051, 0058, dan 0081 |
 | [0043](0043-komentar-follow-dan-mention-task.md) | Komentar, follow, dan @mention di task | Diterima, diganti sebagian oleh 0052 |
 | [0044](0044-lampiran-task-dan-layanan-berkas.md) | Lampiran task dan layanan berkas bersama | Diterima, diganti sebagian oleh 0058 |
@@ -99,6 +99,20 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0092](0092-dokumen-pengetahuan-memakai-tiptap.md) | Dokumen Pengetahuan memakai Tiptap | Diterima |
 | [0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md) | Pengetahuan: daftar tabel dan dokumen di dalam aplikasi | Diterima |
 | [0094](0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md) | Komentar pembaca dan versi saat penulis berganti | Diterima |
+| [0095](0095-baseline-migrasi.md) | Satu baseline menggantikan migrasi lama | Diterima |
+| [0096](0096-login-dev-di-luar-migrasi.md) | Login dev di luar migrasi | Diterima |
+| [0097](0097-aturan-migrasi-production.md) | Aturan migrasi di production | Diterima |
+| [0098](0098-data-journey-dari-baseline-dan-seed.md) | Data journey dari baseline dan seed | Diterima |
+| [0099](0099-pagar-otomatis-tiga-lapis.md) | Pagar otomatis tiga lapis | Diterima |
+| [0100](0100-percobaan-ulang-memeriksa-hak.md) | Percobaan ulang memeriksa hak saat ini | Diterima |
+| [0101](0101-uji-beban-dan-anggaran-kueri.md) | Uji beban dan anggaran kueri dari repo | Diterima |
+| [0102](0102-angka-runtime-di-log-api.md) | Angka runtime di log API | Diterima |
+| [0103](0103-kueri-direncanakan-menurut-parameter.md) | Kueri direncanakan menurut parameternya | Diterima |
+| [0104](0104-supervisor-membaca-nilai-dari-pekerjaan-yang-dihitung.md) | Supervisor membaca nilai orang dari pekerjaan yang dihitung | Diterima |
+| [0105](0105-hak-baca-dokumen-terbit-mengikuti-divisi.md) | Hak baca dokumen terbit mengikuti divisi | Diterima |
+| [0106](0106-permintaan-ditolak-cepat-saat-database-penuh.md) | Permintaan ditolak cepat saat database penuh | Diterima |
+| [0107](0107-muat-ulang-selektif-setelah-sinyal.md) | Muat ulang selektif setelah sinyal | Diterima |
+| [0108](0108-satu-permintaan-untuk-papan.md) | Satu permintaan untuk semua kolom papan | Diterima |
 
 ## Tambah keputusan
 

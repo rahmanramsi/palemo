@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -150,9 +149,9 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 	otherDiv := f.seedDivision(t, other, "Secret")
 	otherMission := f.seedMission(t, other, otherDiv, 1, "Secret mission", false)
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
-	otherObj := f.seedObjective(t, other, otherDiv, otherAdmin, time.Now().Year(), "Secret objective")
+	otherObj := f.seedObjective(t, other, otherDiv, otherAdmin, currentYear(), "Secret objective")
 	staffC, supBC := f.login(t, staff), f.login(t, supB)
-	year := strconv.Itoa(time.Now().Year())
+	year := strconv.Itoa(currentYear())
 
 	create := func(div uuid.UUID, mission string) *httptest.ResponseRecorder {
 		body := `{"division_id":"` + div.String() + `","year":` + year + `,"name":"Obj"`

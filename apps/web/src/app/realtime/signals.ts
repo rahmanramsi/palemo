@@ -1,3 +1,5 @@
+import type { Me } from "@/api/generated/model/me";
+
 export type Signal =
   | { kind: "task"; id: string }
   | { kind: "comments"; id: string }
@@ -47,7 +49,6 @@ const REVIEWS = `${API}/me/reviews`;
 const PROJECTS = `${API}/projects`;
 const PEOPLE = `${API}/people`;
 const PINS = `${API}/me/pins`;
-const TASK_LISTS = new Set([TASKS, REVIEWS]);
 
 function idOf(data: string): string | null {
   try {
@@ -179,6 +180,20 @@ export function showsProjectCounts(queryKey: readonly unknown[]): boolean {
   );
 }
 
+export function showsReviewCounts(queryKey: readonly unknown[]): boolean {
+  const path = pathOf(queryKey);
+  return path === ME || path === `${NOTIFICATIONS}/unread-count`;
+}
+
+export function countsReviews(me: Me | undefined): boolean {
+  if (!me) return false;
+  return (
+    me.tenant_role !== null ||
+    me.pending_reviews_count > 0 ||
+    me.memberships.some(({ role }) => role === "supervisor")
+  );
+}
+
 export function showsPins(queryKey: readonly unknown[]): boolean {
   return pathOf(queryKey) === PINS;
 }
@@ -232,17 +247,8 @@ export function mayChangeTaskTotals(batch: Batch): boolean {
   return batch.live || batch.tasks.size > 0;
 }
 
-const FIRST_FLUSH_MS = 250;
-const FLUSH_GAP_MS = 3_000;
-const SEARCH_FLUSH_GAP_MS = 8_000;
-
 export function searchesTasks(queryKey: readonly unknown[]): boolean {
   return pathOf(queryKey) === TASKS && Boolean(paramsOf(queryKey)["q"]);
-}
-
-export function flushDelay(sinceLastFlush: number, searching: boolean): number {
-  const gap = searching ? SEARCH_FLUSH_GAP_MS : FLUSH_GAP_MS;
-  return Math.max(FIRST_FLUSH_MS, gap - sinceLastFlush);
 }
 
 export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => boolean {
@@ -250,11 +256,8 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
   const prefixes: string[] = [];
   if (batch.live) prefixes.push(...LIVE_PREFIXES);
   if (batch.inbox) prefixes.push(NOTIFICATIONS, SNOOZES);
-  if (batch.live || batch.inbox || batch.tasks.size > 0) exact.add(ME);
-  if (batch.tasks.size > 0) {
-    exact.add(`${NOTIFICATIONS}/unread-count`);
-    for (const path of TASK_LISTS) exact.add(path);
-  }
+  if (batch.live || batch.inbox) exact.add(ME);
+  if (batch.tasks.size > 0) exact.add(REVIEWS);
   for (const id of batch.tasks) {
     exact.add(`${API}/tasks/${id}`);
     exact.add(`${API}/tasks/${id}/activity`);

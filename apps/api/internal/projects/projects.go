@@ -12,6 +12,7 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/authz"
+	"github.com/palemo/palemo/api/internal/org"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/httpx"
@@ -636,6 +637,9 @@ func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version in
 			pics = append(pics, a.IsPIC)
 		}
 		if len(ids) > 0 {
+			if err := org.HoldMembership(ctx, qq, p.TenantID, cur.DivisionID); err != nil {
+				return err
+			}
 			ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: p.TenantID, UserIds: ids, DivisionID: cur.DivisionID})
 			if err != nil {
 				return err

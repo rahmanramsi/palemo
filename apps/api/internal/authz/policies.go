@@ -158,8 +158,8 @@ var Policies = map[string]Policy{
 	"listDivisionMembers":       {Pattern: "GET /divisions/{division_id}/members", Action: ActionDivisionRead, Resource: ResDivisionPath, Scope: ScopeDivision},
 	"putDivisionMember":         {Pattern: "PUT /divisions/{division_id}/members/{user_id}", Action: ActionDivisionMemberManage, Resource: ResHandler, Scope: ScopeTenant},
 	"deleteDivisionMember":      {Pattern: "DELETE /divisions/{division_id}/members/{user_id}", Action: ActionDivisionMemberManage, Resource: ResHandler, Scope: ScopeTenant},
-	"archiveDivision":           {Pattern: "POST /divisions/{division_id}/archive", Action: ActionDivisionArchive, Resource: ResDivisionPath, Scope: ScopeTenant},
-	"unarchiveDivision":         {Pattern: "POST /divisions/{division_id}/unarchive", Action: ActionDivisionArchive, Resource: ResDivisionPath, Scope: ScopeTenant},
+	"archiveDivision":           {Pattern: "POST /divisions/{division_id}/archive", Action: ActionDivisionArchive, Resource: ResHandler, Scope: ScopeTenant},
+	"unarchiveDivision":         {Pattern: "POST /divisions/{division_id}/unarchive", Action: ActionDivisionArchive, Resource: ResHandler, Scope: ScopeTenant},
 	"getDivisionMissionSummary": {Pattern: "GET /divisions/{division_id}/mission-summary", Action: ActionDivisionRead, Resource: ResDivisionPath, Scope: ScopeDivision},
 	"listTeams":                 {Pattern: "GET /teams", Action: ActionTeamList, Scope: ScopeTenant},
 	"createTeam":                {Pattern: "POST /teams", Action: ActionTeamCreate, Resource: ResHandler, Scope: ScopeTenant},
@@ -217,6 +217,7 @@ var Policies = map[string]Policy{
 	"setProjectPeople":    {Pattern: "PUT /projects/{project_id}/people", Action: ActionProjectSetPeople, Resource: ResHandler, Scope: ScopeDivision},
 
 	"listTasks":     {Pattern: "GET /tasks", Action: ActionTaskList, Resource: ResDivisionQuery, Scope: ScopeDivision},
+	"getTaskBoard":  {Pattern: "GET /tasks/board", Action: ActionTaskList, Resource: ResDivisionQuery, Scope: ScopeDivision},
 	"createTask":    {Pattern: "POST /tasks", Action: ActionTaskCreate, Resource: ResHandler, Scope: ScopeDivision},
 	"getTask":       {Pattern: "GET /tasks/{task_id}", Action: ActionTaskRead, Resource: ResHandler, Scope: ScopeDivision},
 	"getTaskByKey":  {Pattern: "GET /tasks/by-key", Action: ActionTaskRead, Resource: ResDivisionQuery, Scope: ScopeDivision},

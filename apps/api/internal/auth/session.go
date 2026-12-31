@@ -27,8 +27,6 @@ import (
 
 const CookieName = cookies.SessionName
 
-const DevLoginGrantSQL = `GRANT EXECUTE ON FUNCTION auth_dev_login_lookup(text) TO palemo_app`
-
 const (
 	tokenBytes  = 32
 	tokenLength = 43
@@ -109,6 +107,7 @@ type Service struct {
 	cfg    Config
 	logger *slog.Logger
 	now    func() time.Time
+	entry  entryGate
 }
 
 func NewService(pool *pgxpool.Pool, cfg Config, logger *slog.Logger) *Service {

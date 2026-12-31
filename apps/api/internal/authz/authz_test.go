@@ -221,7 +221,9 @@ func TestDecide(t *testing.T) {
 		{"supervisor starts timer on others' task", supA, ActionTimeStart, inA, Deny, CodeTimerNotAssignee},
 
 		{"shared reader reads knowledge", staffA, ActionKnowledgeRead, Resource{DivisionID: divB, IsShared: true}, Allow, ""},
-		{"creator outside division reads own knowledge", staffNone, ActionKnowledgeRead, Resource{DivisionID: divB, IsCreator: true}, Allow, ""},
+		{"creator outside division no longer reads published knowledge", staffNone, ActionKnowledgeRead, Resource{DivisionID: divB, IsCreator: true}, Hide, ""},
+		{"creator outside division no longer edits published knowledge", staffNone, ActionKnowledgeWrite, Resource{DivisionID: divB, IsCreator: true}, Hide, ""},
+		{"creator outside division reads own draft", staffNone, ActionKnowledgeRead, Resource{DivisionID: divB, IsCreator: true, PrivateDraft: true}, Allow, ""},
 		{"unshared knowledge hidden", staffA, ActionKnowledgeRead, inB, Hide, ""},
 		{"private draft hidden from admin", admin, ActionKnowledgeRead, Resource{DivisionID: divA, PrivateDraft: true}, Hide, ""},
 		{"shared reader cannot write", staffA, ActionKnowledgeWrite, Resource{DivisionID: divB, IsShared: true}, Deny, CodeForbidden},

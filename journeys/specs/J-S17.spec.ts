@@ -28,6 +28,7 @@ test("J-S17 Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan noti
   const main = page.getByRole("main");
   let second: SecondUser | undefined;
   let sup: Page;
+  let unreadAtStart = 0;
 
   try {
     await j.login("staff");
@@ -35,6 +36,7 @@ test("J-S17 Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan noti
     await j.step(1, "Staff: Create task untuk diri sendiri", async () => {
       await expectTasksPage(page);
       await createOwnTask(page, title);
+      unreadAtStart = await bellUnread(j);
     });
 
     await j.step(2, "Supervisor (jendela kedua): Tasks › buka task › komentar dengan @Dev Staff", async () => {
@@ -49,7 +51,9 @@ test("J-S17 Membaca, menandai belum dibaca, mengarsipkan, dan mengembalikan noti
       await expect(panelRows(panel).first().getByRole("link")).toHaveAccessibleName(new RegExp(`^${escapeRe(title)} Unread\\b`));
       await expect(panel.getByRole("link", { name: "View all", exact: true })).toBeVisible();
       await closeNotifications(j);
-      expect(await bellUnread(j), "lonceng menghitung yang belum dibaca").toBeGreaterThan(0);
+      await expect
+        .poll(() => bellUnread(j), { message: "lonceng menghitung yang belum dibaca", timeout: LIVE_UPDATE_TIMEOUT_MS })
+        .toBe(unreadAtStart + 1);
     });
 
     await j.step(4, "Klik baris task di lonceng: Task detail terbuka dan baris tidak lagi belum dibaca", async () => {

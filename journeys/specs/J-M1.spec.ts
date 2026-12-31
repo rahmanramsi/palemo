@@ -1,3 +1,4 @@
+import { completedMonths } from "../lib/calendar";
 import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
 import { openDetailInfo } from "../lib/detail";
@@ -41,6 +42,7 @@ function parseTrend(label: string): Trend {
 }
 
 test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@mobile" }, async ({ j, page }) => {
+  test.skip(completedMonths().length < 3, "KPI bertren yang belum diisi butuh tiga bulan selesai di tahun ini");
   await j.login("manager");
   await startInDivision(j, "Operations");
   const main = page.getByRole("main");

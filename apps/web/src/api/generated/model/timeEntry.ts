@@ -31,7 +31,10 @@
 export interface TimeEntry {
   id: string;
   task_id: string;
-  /** @maxLength 200 */
+  /**
+     * Empty when the caller can no longer read the task.
+     * @maxLength 200
+     */
   task_title: string;
   user_id: string;
   /** @maxLength 35 */

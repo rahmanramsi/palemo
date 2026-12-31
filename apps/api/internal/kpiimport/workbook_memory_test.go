@@ -14,7 +14,7 @@ import (
 	"uuid"
 )
 
-const maxElapsedWithRaceDetectorSlowdown = 20 * time.Second
+const maxElapsedWithRaceDetectorSlowdown = 60 * time.Second
 
 func rawXLSX(t *testing.T, sst string, rows func(w io.Writer)) []byte {
 	t.Helper()

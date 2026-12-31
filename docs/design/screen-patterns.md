@@ -30,8 +30,9 @@ di [0040](../decisions/0040-halaman-tugas-papan-tim.md), [0081](../decisions/008
   menampilkan **Coba lagi**.
 - **Pintasan**: **C** membuat task, **/** ke pencarian, **J** dan **K** berpindah baris atau kartu. Pintasan
   tidak berlaku saat mengetik.
-- Setiap kolom papan memuat datanya sendiri lewat `GET /tasks?sort=board&status=…`, 50 kartu per halaman,
-  dengan `division_id` divisi aktif
+- Halaman pertama semua kolom papan dimuat lewat satu `GET /tasks/board`, 50 kartu per kolom
+  ([0108](../decisions/0108-satu-permintaan-untuk-papan.md)). Halaman berikutnya dimuat per kolom lewat
+  `GET /tasks?sort=board&status=…`. Keduanya memakai `division_id` divisi aktif
   ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)).
 - Tenggat terlambat ditandai dengan ikon dan teks; merah hanya tambahan.
 

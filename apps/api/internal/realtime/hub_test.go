@@ -98,21 +98,39 @@ func TestHubDeliversKnowledgeOnlyToReaders(t *testing.T) {
 	}
 }
 
-func TestHubResyncsOnlyTheUserWhoLostAccess(t *testing.T) {
+func TestHubReadsAccessAgainOnlyForTheUserWhoLostIt(t *testing.T) {
 	hub := realtime.NewHub()
 	tenant, div := uuid.NewV7(), uuid.NewV7()
 	removed, _ := hub.Register(staff(tenant, div), uuid.NewV7())
 	colleague, _ := hub.Register(staff(tenant, div), uuid.NewV7())
-	hub.Dispatch(realtime.Signal{Kind: "access", TenantID: tenant, UserID: removed.UserID})
-	if evs := drain(removed); len(evs) != 1 || evs[0].Name != realtime.EventResync || evs[0].Data != "{}" {
-		t.Fatalf("removed member got %+v", evs)
+	mustRecheck := func(c *realtime.Conn) bool {
+		select {
+		case <-c.AccessChanged():
+			return true
+		default:
+			return false
+		}
 	}
-	if evs := drain(colleague); len(evs) != 0 {
+	task := realtime.Signal{Kind: "task", TenantID: tenant, DivisionID: div, ID: uuid.NewV7()}
+	hub.Dispatch(realtime.Signal{Kind: "access", TenantID: tenant, UserID: removed.UserID})
+	hub.Dispatch(task)
+	if evs := drain(removed); len(evs) != 0 {
+		t.Fatalf("signals before the access was read again: %+v", evs)
+	}
+	if evs := drain(colleague); len(evs) != 1 {
 		t.Fatalf("colleague got %+v", evs)
 	}
-	hub.Dispatch(realtime.Signal{Kind: "access", TenantID: uuid.NewV7(), UserID: removed.UserID})
+	if !mustRecheck(removed) || mustRecheck(colleague) {
+		t.Fatal("only the user whose access changed must be read again")
+	}
+	removed.SetPrincipal(staff(tenant, uuid.NewV7()))
+	hub.Dispatch(task)
 	if evs := drain(removed); len(evs) != 0 {
-		t.Fatalf("access signal of another tenant delivered: %+v", evs)
+		t.Fatalf("signals of the division after removal: %+v", evs)
+	}
+	hub.Dispatch(realtime.Signal{Kind: "access", TenantID: uuid.NewV7(), UserID: removed.UserID})
+	if mustRecheck(removed) {
+		t.Fatal("access signal of another tenant delivered")
 	}
 }
 

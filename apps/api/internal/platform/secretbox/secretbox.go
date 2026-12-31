@@ -1,6 +1,7 @@
 package secretbox
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -25,8 +26,9 @@ var ErrDecrypt = errors.New("secretbox: cannot decrypt value")
 var ErrUnknownKey = errors.New("secretbox: value sealed with an unknown key id")
 
 type key struct {
-	id   string
-	aead cipher.AEAD
+	id              string
+	aead            cipher.AEAD
+	oneByteRepeated bool
 }
 
 type Keyring struct {
@@ -62,7 +64,7 @@ func ParseKeyring(s string) (*Keyring, error) {
 		if err != nil {
 			return nil, fmt.Errorf("secretbox: key %q: %w", id, err)
 		}
-		kr.keys = append(kr.keys, key{id: id, aead: aead})
+		kr.keys = append(kr.keys, key{id: id, aead: aead, oneByteRepeated: bytes.Count(raw, raw[:1]) == KeySize})
 	}
 	return kr, nil
 }
@@ -86,6 +88,18 @@ func (k *Keyring) IDs() []string {
 		out[i] = x.id
 	}
 	return out
+}
+
+func (k *Keyring) GuessableID() (string, bool) {
+	if k == nil {
+		return "", false
+	}
+	for _, x := range k.keys {
+		if x.oneByteRepeated {
+			return x.id, true
+		}
+	}
+	return "", false
 }
 
 func (k *Keyring) PrimaryID() string {

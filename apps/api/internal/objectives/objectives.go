@@ -824,6 +824,9 @@ func (s *Service) SetPeople(ctx context.Context, id uuid.UUID, version int32, pe
 		if err := checkVersion(version, lock.Version); err != nil {
 			return err
 		}
+		if err := org.HoldMembership(ctx, qq, p.TenantID, lock.DivisionID); err != nil {
+			return err
+		}
 		before, err := qq.DeleteObjectivePeople(ctx, q.DeleteObjectivePeopleParams{TenantID: p.TenantID, ObjectiveID: id})
 		if err != nil {
 			return err

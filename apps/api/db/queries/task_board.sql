@@ -36,11 +36,11 @@ FROM (
     ORDER BY t.board_rank, t.id
     LIMIT @row_limit
 ) t
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+CROSS JOIN LATERAL (SELECT x.id, x.tenant_id, x.name, x.objective_id, x.division_id, x.pic_id, x.deleted_at FROM (SELECT 1) one LEFT JOIN kpis x ON x.tenant_id = t.tenant_id AND x.id = t.kpi_id LIMIT 1) k
+CROSS JOIN LATERAL (SELECT x.name, x.year, x.deleted_at FROM (SELECT 1) one LEFT JOIN objectives x ON x.tenant_id = k.tenant_id AND x.id = k.objective_id LIMIT 1) o
+CROSS JOIN LATERAL (SELECT x.name, x.status FROM (SELECT 1) one LEFT JOIN projects x ON x.tenant_id = t.tenant_id AND x.id = t.project_id LIMIT 1) p
+CROSS JOIN LATERAL (SELECT x.display_name, x.tenant_role FROM (SELECT 1) one LEFT JOIN users x ON x.tenant_id = t.tenant_id AND x.id = t.assignee_id LIMIT 1) u
+CROSS JOIN LATERAL (SELECT x.role FROM (SELECT 1) one LEFT JOIN division_members x ON x.tenant_id = t.tenant_id AND x.division_id = t.division_id AND x.user_id = t.assignee_id LIMIT 1) adm
 ORDER BY t.board_rank, t.id;
 
 -- name: ListTasksByRankBefore :many
@@ -81,11 +81,11 @@ FROM (
     ORDER BY t.board_rank DESC, t.id DESC
     LIMIT @row_limit
 ) t
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+CROSS JOIN LATERAL (SELECT x.id, x.tenant_id, x.name, x.objective_id, x.division_id, x.pic_id, x.deleted_at FROM (SELECT 1) one LEFT JOIN kpis x ON x.tenant_id = t.tenant_id AND x.id = t.kpi_id LIMIT 1) k
+CROSS JOIN LATERAL (SELECT x.name, x.year, x.deleted_at FROM (SELECT 1) one LEFT JOIN objectives x ON x.tenant_id = k.tenant_id AND x.id = k.objective_id LIMIT 1) o
+CROSS JOIN LATERAL (SELECT x.name, x.status FROM (SELECT 1) one LEFT JOIN projects x ON x.tenant_id = t.tenant_id AND x.id = t.project_id LIMIT 1) p
+CROSS JOIN LATERAL (SELECT x.display_name, x.tenant_role FROM (SELECT 1) one LEFT JOIN users x ON x.tenant_id = t.tenant_id AND x.id = t.assignee_id LIMIT 1) u
+CROSS JOIN LATERAL (SELECT x.role FROM (SELECT 1) one LEFT JOIN division_members x ON x.tenant_id = t.tenant_id AND x.division_id = t.division_id AND x.user_id = t.assignee_id LIMIT 1) adm
 ORDER BY t.board_rank DESC, t.id DESC;
 
 -- name: TaskLockBoardRanks :exec

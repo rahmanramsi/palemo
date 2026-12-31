@@ -1,7 +1,8 @@
 # 0041. Pembaruan langsung lewat SSE
 
 Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md). Diperluas oleh
-[0092](0092-dokumen-pengetahuan-memakai-tiptap.md) dengan `knowledge.changed` dan `knowledge.comments`
+[0092](0092-dokumen-pengetahuan-memakai-tiptap.md) dengan `knowledge.changed` dan `knowledge.comments`. Jarak muat ulang,
+cadangan, dan sambung ulang di bagian Klien diganti oleh [0107](0107-muat-ulang-selektif-setelah-sinyal.md)
 
 Berbeda dari [riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian C, SSE dipakai sejak
 awal dan polling menjadi cadangan.
@@ -80,19 +81,18 @@ pembuat). Payload jauh di bawah batas 8.000 byte. Trigger `sessions` mengirim si
 ### Klien
 
 - Satu `EventSource` per tab (`src/app/realtime`), dibuka di shell aplikasi setelah sesi siap.
-- Event dikumpulkan lalu diterapkan sebagai satu invalidasi berpredikat. Pengambilan ulang pertama terjadi
-  setelah 250 ms. Berikutnya berjarak minimal 3 detik, atau 8 detik selama papan yang sedang dicari terbuka,
-  karena pencarian dibatasi lebih ketat. Hanya query yang aktif yang diambil ulang.
-- Jumlah tugas di proyek diambil ulang paling sering setiap 30 detik. Sematan diambil ulang hanya bila task
+- Event dikumpulkan lalu diterapkan sekaligus. Hanya query yang aktif yang diambil ulang. Jarak dan pilihan daftarnya
+  ada di [0107](0107-muat-ulang-selektif-setelah-sinyal.md).
+- Jumlah tugas di proyek diambil ulang paling sering setiap 60 detik. Sematan diambil ulang hanya bila task
   yang disematkan berubah.
 - KPI, divisi, dan kinerja tidak mengirim sinyal. Halamannya memuat data saat dibuka dan saat
   jendela kembali fokus.
 - Selama kartu papan diseret, `holdRealtimeUpdates()` menahan invalidasi sampai kartu dilepas atau
   batal, agar kartu tidak melompat.
 - Cadangan: bila stream gagal tiga kali berturut-turut atau ditutup permanen (mis. `401`, `429`),
-  klien beralih ke polling 60 detik saat tab terlihat dan pengambilan ulang saat jendela fokus. Klien
-  mencoba stream lagi setiap 2 menit; bila berhasil, klien mengirim `resync` lokal dan menghentikan
-  polling.
+  klien beralih ke polling saat tab terlihat dan pengambilan ulang saat jendela fokus
+  ([0107](0107-muat-ulang-selektif-setelah-sinyal.md)). Bila stream berhasil lagi, klien mengirim `resync` lokal dan
+  menghentikan polling.
 
 ## Alternatif yang ditolak
 

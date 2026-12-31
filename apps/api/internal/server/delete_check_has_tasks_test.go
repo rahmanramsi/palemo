@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"uuid"
@@ -29,7 +28,7 @@ func TestDeleteCheckHasTasksMatchesDeleteGuard(t *testing.T) {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO objectives (id, tenant_id, division_id, year, name, created_by, mission_id) VALUES ($1, $2, $3, $4, 'O', $5, `+firstMissionSQL+`)`,
-			objective, f.tenant, div, time.Now().Year(), f.admin); err != nil {
+			objective, f.tenant, div, currentYear(), f.admin); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO kpis (id, tenant_id, division_id, objective_id, name, baseline, target, actual_source, weight, created_by)

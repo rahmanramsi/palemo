@@ -54,8 +54,9 @@ func TestSecurePolicyKeepsHostPrefixAndSecureOutsideLocalHTTP(t *testing.T) {
 		cookies.Onboarding: "__Host-palemo_onboarding",
 	}
 	cases := map[string]cookies.Policy{
-		"zero value":            {},
-		"production https":      policyBuiltLikeMain(t, map[string]string{"APP_ENV": "production", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example"}),
+		"zero value": {},
+		"production https": policyBuiltLikeMain(t, map[string]string{"APP_ENV": "production", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example",
+			"PALEMO_SECRET_KEYS": "k1:" + strings.Repeat("Ab", 21) + "A="}),
 		"test https":            policyBuiltLikeMain(t, map[string]string{"APP_ENV": "test", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example"}),
 		"test no origin":        policyBuiltLikeMain(t, map[string]string{"APP_ENV": "test"}),
 		"development https":     policyBuiltLikeMain(t, map[string]string{"APP_ENV": "development", "PALEMO_PUBLIC_ORIGIN": "https://localhost:8443"}),

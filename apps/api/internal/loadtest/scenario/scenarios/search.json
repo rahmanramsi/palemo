@@ -1,0 +1,62 @@
+{
+  "description": "Dua tab per orang mencari di papan selagi papan ramai",
+  "seed": "palemo",
+  "roles": {
+    "staff": {
+      "active": 20,
+      "steps": {
+        "board_search": 100
+      }
+    },
+    "supervisor": {
+      "active": 3,
+      "steps": {
+        "board": 30,
+        "review": 20,
+        "task": 20,
+        "division": 10,
+        "workload": 8,
+        "inbox": 7,
+        "my_kpis": 5
+      }
+    }
+  },
+  "pause_seconds": 8,
+  "write_every_seconds": 10,
+  "writes": {
+    "move": 35,
+    "update": 25,
+    "comment": 15,
+    "create": 8,
+    "read_inbox": 8,
+    "timer": 4,
+    "checkin": 3,
+    "submit": 2
+  },
+  "idle_streams": 20,
+  "one_division": true,
+  "phases": [
+    {
+      "name": "warmup",
+      "seconds": 30,
+      "rate": 1
+    },
+    {
+      "name": "searching",
+      "seconds": 150,
+      "rate": 1,
+      "judge": true
+    }
+  ],
+  "limits": {
+    "read_p95_ms": 300,
+    "write_p95_ms": 500,
+    "p99_ms": 1000,
+    "error_percent": 0.1,
+    "signal_p95_ms": 1000,
+    "too_many": 0,
+    "memory_mb": 1536,
+    "growth_percent": 10
+  },
+  "tabs": 2
+}

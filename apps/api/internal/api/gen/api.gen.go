@@ -2165,6 +2165,30 @@ func (e ListTasksParamsDue) Valid() bool {
 	}
 }
 
+// Defines values for GetTaskBoardParamsDue.
+const (
+	GetTaskBoardParamsDueNone    GetTaskBoardParamsDue = "none"
+	GetTaskBoardParamsDueOverdue GetTaskBoardParamsDue = "overdue"
+	GetTaskBoardParamsDueToday   GetTaskBoardParamsDue = "today"
+	GetTaskBoardParamsDueWeek    GetTaskBoardParamsDue = "week"
+)
+
+// Valid indicates whether the value is a known member of the GetTaskBoardParamsDue enum.
+func (e GetTaskBoardParamsDue) Valid() bool {
+	switch e {
+	case GetTaskBoardParamsDueNone:
+		return true
+	case GetTaskBoardParamsDueOverdue:
+		return true
+	case GetTaskBoardParamsDueToday:
+		return true
+	case GetTaskBoardParamsDueWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTaskFeedParamsKind.
 const (
 	ListTaskFeedParamsKindActivity ListTaskFeedParamsKind = "activity"
@@ -5786,6 +5810,24 @@ type TaskAttachmentList struct {
 	Limits    UploadLimits     `json:"limits"`
 }
 
+// TaskBoard defines model for TaskBoard.
+type TaskBoard struct {
+	Lanes []TaskBoardLane `json:"lanes"`
+}
+
+// TaskBoardLane defines model for TaskBoardLane.
+type TaskBoardLane struct {
+	// BoardColumnId The requested column; null for a lane by status.
+	BoardColumnId nullable.Nullable[uuid.UUID] `json:"board_column_id"`
+	Items         []Task                       `json:"items"`
+
+	// NextCursor Cursor for the next page of this lane with `listTasks`; null when the lane is complete.
+	NextCursor nullable.Nullable[string] `json:"next_cursor"`
+
+	// Status In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).
+	Status TaskStatus `json:"status"`
+}
+
 // TaskComment defines model for TaskComment.
 type TaskComment struct {
 	// Author Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
@@ -6318,8 +6360,10 @@ type TimeEntry struct {
 	Id              uuid.UUID                    `json:"id"`
 	StartedAt       time.Time                    `json:"started_at"`
 	TaskId          uuid.UUID                    `json:"task_id"`
-	TaskTitle       string                       `json:"task_title"`
-	UserId          uuid.UUID                    `json:"user_id"`
+
+	// TaskTitle Empty when the caller can no longer read the task.
+	TaskTitle string    `json:"task_title"`
+	UserId    uuid.UUID `json:"user_id"`
 }
 
 // TimeEntryList defines model for TimeEntryList.
@@ -7791,6 +7835,48 @@ type CreateTaskParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// GetTaskBoardParams defines parameters for GetTaskBoard.
+type GetTaskBoardParams struct {
+	// DivisionId The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization's id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.
+	DivisionId ScopeDivisionId `form:"division_id" json:"division_id"`
+
+	// Status Lanes by status; repeat the parameter for more than one. Duplicates are ignored. Exactly one of `status` and `board_column_id` is required (400 `invalid_parameter` otherwise).
+	Status *[]TaskStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// BoardColumnId Lanes by custom project board column (`GET /projects/{id}/board-columns`); repeat the parameter for more than one. Requires `project_id` of the same project (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). Duplicates → 400 `invalid_parameter`.
+	BoardColumnId *[]uuid.UUID `form:"board_column_id,omitempty" json:"board_column_id,omitempty"`
+
+	// ProjectId Only tasks of this project.
+	ProjectId *uuid.UUID `form:"project_id,omitempty" json:"project_id,omitempty"`
+
+	// AssigneeId Only tasks assigned to this user.
+	AssigneeId *uuid.UUID `form:"assignee_id,omitempty" json:"assignee_id,omitempty"`
+
+	// Unassigned As in `listTasks`.
+	Unassigned *bool `form:"unassigned,omitempty" json:"unassigned,omitempty"`
+
+	// Open As in `listTasks`, for every lane except `done` and `rejected`.
+	Open *bool `form:"open,omitempty" json:"open,omitempty"`
+
+	// Followed As in `listTasks`.
+	Followed *bool `form:"followed,omitempty" json:"followed,omitempty"`
+
+	// LabelId Only tasks with this label.
+	LabelId *uuid.UUID `form:"label_id,omitempty" json:"label_id,omitempty"`
+
+	// Due Due window, as in `listTasks`.
+	Due *GetTaskBoardParamsDue `form:"due,omitempty" json:"due,omitempty"`
+
+	// Q Task number or title search, as in `listTasks` (1–200 characters after trimming; 400 `invalid_parameter` otherwise).
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Limit Cards per lane.
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetTaskBoardParamsDue defines parameters for GetTaskBoard.
+type GetTaskBoardParamsDue string
+
 // GetTaskByKeyParams defines parameters for GetTaskByKey.
 type GetTaskByKeyParams struct {
 	// DivisionId The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization's id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.
@@ -8767,6 +8853,9 @@ type ServerInterface interface {
 	// CreateTask Create a task (KPI, project or standalone) in any status
 	// (POST /tasks)
 	CreateTask(w http.ResponseWriter, r *http.Request, params CreateTaskParams)
+	// GetTaskBoard Get the first page of several board lanes at once
+	// (GET /tasks/board)
+	GetTaskBoard(w http.ResponseWriter, r *http.Request, params GetTaskBoardParams)
 	// GetTaskByKey Get a task by its number (route resolver)
 	// (GET /tasks/by-key)
 	GetTaskByKey(w http.ResponseWriter, r *http.Request, params GetTaskByKeyParams)
@@ -17012,6 +17101,182 @@ func (siw *ServerInterfaceWrapper) CreateTask(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetTaskBoard operation middleware
+func (siw *ServerInterfaceWrapper) GetTaskBoard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTaskBoardParams
+
+	// ------------- Required query parameter "division_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "division_id", r.URL.Query(), &params.DivisionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "division_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "division_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "board_column_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "board_column_id", r.URL.Query(), &params.BoardColumnId, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "board_column_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "board_column_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "project_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "project_id", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "project_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "assignee_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "assignee_id", r.URL.Query(), &params.AssigneeId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assignee_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignee_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "unassigned" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "unassigned", r.URL.Query(), &params.Unassigned, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "unassigned"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unassigned", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "open" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "open", r.URL.Query(), &params.Open, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "open"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "open", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "followed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "followed", r.URL.Query(), &params.Followed, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "followed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "followed", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label_id", r.URL.Query(), &params.LabelId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "due" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "due", r.URL.Query(), &params.Due, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "due"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "due", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTaskBoard(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTaskByKey operation middleware
 func (siw *ServerInterfaceWrapper) GetTaskByKey(w http.ResponseWriter, r *http.Request) {
 
@@ -19222,6 +19487,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project_id}/people", wrapper.SetProjectPeople)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks", wrapper.ListTasks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks", wrapper.CreateTask)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/board", wrapper.GetTaskBoard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/by-key", wrapper.GetTaskByKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/tasks/{task_id}", wrapper.DeleteTask)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/{task_id}", wrapper.GetTask)
@@ -64268,6 +64534,276 @@ func (response CreateTask503ApplicationProblemPlusJSONResponse) VisitCreateTaskR
 	return err
 }
 
+type GetTaskBoardRequestObject struct {
+	Params GetTaskBoardParams
+}
+
+type GetTaskBoardResponseObject interface {
+	VisitGetTaskBoardResponse(w http.ResponseWriter) error
+}
+
+type GetTaskBoard200ResponseHeaders struct {
+	XRequestId string
+}
+
+type GetTaskBoard200JSONResponse struct {
+	Body    TaskBoard
+	Headers GetTaskBoard200ResponseHeaders
+}
+
+func (response GetTaskBoard200JSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard400ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard401ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard403ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard404ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard422ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard429ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard500ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaskBoard503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaskBoard503ApplicationProblemPlusJSONResponse) VisitGetTaskBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetTaskByKeyRequestObject struct {
 	Params GetTaskByKeyParams
 }
@@ -77001,6 +77537,9 @@ type StrictServerInterface interface {
 	// CreateTask Create a task (KPI, project or standalone) in any status
 	// (POST /tasks)
 	CreateTask(ctx context.Context, request CreateTaskRequestObject) (CreateTaskResponseObject, error)
+	// GetTaskBoard Get the first page of several board lanes at once
+	// (GET /tasks/board)
+	GetTaskBoard(ctx context.Context, request GetTaskBoardRequestObject) (GetTaskBoardResponseObject, error)
 	// GetTaskByKey Get a task by its number (route resolver)
 	// (GET /tasks/by-key)
 	GetTaskByKey(ctx context.Context, request GetTaskByKeyRequestObject) (GetTaskByKeyResponseObject, error)
@@ -81552,6 +82091,32 @@ func (sh *strictHandler) CreateTask(w http.ResponseWriter, r *http.Request, para
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateTaskResponseObject); ok {
 		if err := validResponse.VisitCreateTaskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTaskBoard operation middleware
+func (sh *strictHandler) GetTaskBoard(w http.ResponseWriter, r *http.Request, params GetTaskBoardParams) {
+	var request GetTaskBoardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTaskBoard(ctx, request.(GetTaskBoardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTaskBoard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTaskBoardResponseObject); ok {
+		if err := validResponse.VisitGetTaskBoardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

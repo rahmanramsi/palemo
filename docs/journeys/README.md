@@ -65,12 +65,12 @@ tebal di atas. Pertahankan format ini saat menambah journey.
   - Divisi **Operations** (misi 3 "Layanan andal") punya KPI seed dengan PIC staff atau
     supervisor: "Tiket selesai tepat waktu", "Inspeksi keselamatan dilakukan", "Volume permintaan
     layanan" (hanya dipantau), "Skor kepuasan pelanggan", dan "Laporan audit internal selesai".
-  - **Business Development 2027** hanya dibaca atau dipratinjau; impor tidak pernah dikonfirmasi ke
+  - **Business Development** tahun depan hanya dibaca atau dipratinjau; impor tidak pernah dikonfirmasi ke
     divisi itu. Journey impor mengimpor ke divisi JRN yang dibuat journey itu sendiri.
   - Record yang dibuat journey diberi awalan **JRN**. `‹waktu›` di nama data uji adalah cap waktu
     saat journey berjalan, agar nama tidak bentrok antar-run.
-  - Database uji adalah salinan `palemo_v2_journeys`, yang di-reset sebelum semua journey dijalankan.
-    Database dev (`palemo_v2`, API di port 8081) tidak dipakai. `reset-db.sh` menjalankan devseed
+  - Database uji adalah `palemo_journeys`, yang dibuat ulang sebelum semua journey dijalankan.
+    Database dev (API di port 8081) tidak dipakai. `reset-db.sh` menjalankan devseed dan journeyseed
     (divisi **Finance**, Dev Supervisor sebagai staff di Finance, Dev Admin sebagai staff di
     Operations) dan menyimpan **Operations** sebagai divisi aktif keempat akun dev, sehingga setiap
     journey mulai di Operations. Journey manager memilih sendiri Operations lewat **Switch division**

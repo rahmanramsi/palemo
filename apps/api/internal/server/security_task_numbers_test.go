@@ -142,7 +142,7 @@ func TestTaskNumbersFromKpiImport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	year := time.Now().Year()
+	year := currentYear()
 	div := f.seedDivision(t, f.tenant, "BD")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	f.seedSupervisor(t, f.tenant, div, sup, f.admin)

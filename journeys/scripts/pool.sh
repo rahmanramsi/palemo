@@ -2,8 +2,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-C=palemo_v2_postgres
-TPL=palemo_v2_journeys_tpl
+source "$HERE/scripts/db.sh"
+TPL=palemo_journeys_tpl
 BASE_PORT=8100
 MAX_WORKERS=6
 BIN="$HERE/.bin/palemo-api-pool"
@@ -20,11 +20,9 @@ die() { echo "pool: $*" >&2; exit 1; }
 field() { [[ -f "$2" ]] && sed -n "s/^$1=//p" "$2" | head -1 || true; }
 alive() { local p; for p in ${1//,/ }; do [[ "$p" =~ ^[0-9]+$ ]] && kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
 describe() { echo "thread $(field thread "$1"), pid $(field pid "$1"), started $(field started "$1")"; }
-psql_pg() { docker exec -e PGOPTIONS=--client-min-messages=warning "$C" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
-db_name() { echo "palemo_v2_journeys_$1"; }
+db_name() { echo "palemo_journeys_$1"; }
 port_of() { echo $((BASE_PORT + $1)); }
 api_pids() { local f p=""; for f in "$RUNDIR"/api-*.pid; do [[ -f "$f" ]] && p="$p${p:+,}$(cat "$f")"; done; echo "$p"; }
-db_exists() { [[ "$(docker exec "$C" psql -U postgres -Atc "SELECT 1 FROM pg_database WHERE datname='$1'")" == 1 ]]; }
 
 workers_from() {
   local n="${1:-${JOURNEY_WORKERS:-4}}"
@@ -68,21 +66,9 @@ stop_apis() {
   done
 }
 
-drop_db() {
-  psql_pg -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$1' AND pid<>pg_backend_pid()" >/dev/null
-  psql_pg -c "DROP DATABASE IF EXISTS $1"
-}
-
 prepare_template() {
-  if [[ "${1:-}" == fresh ]] || ! db_exists "$TPL"; then
-    JOURNEYS_DB="$TPL" JOURNEYS_SKIP_OBJECTS=1 "$HERE/scripts/reset-db.sh"
-  else
-    ( set -a; source "$ROOT/apps/api/.env"; set +a
-      url="$(printf '%s' "$MIGRATE_DATABASE_URL" | sed -E 's#^(postgres(ql)?://[^/]+/)palemo_v2([?].*)?$#\1'"$TPL"'\3#')"
-      case "$url" in */"$TPL"|*/"$TPL"\?*) ;; *) echo "refusing: migrate URL not swapped" >&2; exit 1;; esac
-      cd "$ROOT/apps/api"; ./.bin/migrate -path db/migrations -database "$url" up 2>&1 | sed -E 's#://[^@]*@#://***@#g' )
-  fi
-  psql_pg -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$TPL' AND pid<>pg_backend_pid()" >/dev/null
+  JOURNEYS_DB="$TPL" JOURNEYS_SKIP_OBJECTS=1 "$HERE/scripts/reset-db.sh"
+  disconnect_db "$TPL"
 }
 
 clone_db() {
@@ -93,9 +79,9 @@ clone_db() {
   psql_pg -d "$db" -c "ANALYZE"
 }
 
-seed_objects() {
-  ( set -a; source "$ROOT/apps/api/.env"; set +a
-    JOURNEYS_DB="$TPL" JOURNEYS_OBJECT_PREFIX="journeys/w$1" bun "$HERE/scripts/seed-objects.ts" )
+clear_objects() {
+  ( set -a; source "$JOURNEYS_ENV_FILE"; set +a
+    JOURNEYS_OBJECT_PREFIX="journeys/w$1" bun "$HERE/scripts/clear-objects.ts" )
 }
 
 start_api() {
@@ -103,12 +89,7 @@ start_api() {
   port="$(port_of "$i")"; db="$(db_name "$i")"
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then die "port $port is already in use"; fi
   (
-    set -a; source "$ROOT/apps/api/.env"; set +a
-    swap() { sed -E 's#^(postgres(ql)?://[^/]+/)palemo_v2([?].*)?$#\1'"$db"'\3#'; }
-    export DATABASE_URL="$(printf '%s' "$DATABASE_URL" | swap)"
-    export MIGRATE_DATABASE_URL="$(printf '%s' "$MIGRATE_DATABASE_URL" | swap)"
-    case "$DATABASE_URL" in */"$db"|*/"$db"\?*) ;; *) echo "refusing: DB URL not swapped" >&2; exit 1;; esac
-    case "$MIGRATE_DATABASE_URL" in */"$db"|*/"$db"\?*) ;; *) echo "refusing: DB URL not swapped" >&2; exit 1;; esac
+    use_journey_db "$db"
     export PALEMO_OBJECT_STORE_PREFIX="journeys/w$i"
     export DB_MAX_CONNS="${POOL_DB_MAX_CONNS:-6}"
     export HTTP_ADDR="127.0.0.1:$port" PALEMO_PUBLIC_ORIGIN="http://localhost:$port" WEB_DIST_DIR="$webdist"
@@ -126,9 +107,7 @@ wait_ready() {
 }
 
 cmd_up() {
-  local n fresh=""
-  for a in "$@"; do case "$a" in --fresh-tpl) fresh=fresh ;; *) n="$a" ;; esac; done
-  n="$(workers_from "${n:-}")"
+  local n; n="$(workers_from "${1:-}")"
   run_is_live && die "a journey run is active ($(describe "$RUNLOCK")); wait for it to finish"
   take_lock "$n"
   stop_apis
@@ -136,13 +115,13 @@ cmd_up() {
   local src="$HERE/.web-dist"; [[ "${JOURNEYS_WEB_DIST:-}" == prod ]] && src="$ROOT/apps/web/dist"
   [[ -f "$src/index.html" ]] || "$HERE/scripts/api.sh" web
   rsync -a --delete "$src/" "$RUNDIR/web/"
-  prepare_template "$fresh"
+  prepare_template
   local i pids=()
   for (( i = 0; i < MAX_WORKERS; i++ )); do
     if (( i < n )); then clone_db "$i"; else drop_db "$(db_name "$i")"; fi
   done
-  for (( i = 0; i < n; i++ )); do seed_objects "$i" & pids+=($!); done
-  for p in "${pids[@]}"; do wait "$p" || die "object seeding failed"; done
+  for (( i = 0; i < n; i++ )); do clear_objects "$i" & pids+=($!); done
+  for p in "${pids[@]}"; do wait "$p" || die "clearing objects failed"; done
   for (( i = 0; i < n; i++ )); do start_api "$i"; done
   wait_ready "$n"
   write_lock "$(api_pids)" "$n"
@@ -181,7 +160,8 @@ cmd_status() {
 cmd_run() {
   [[ "${1:-}" == -- ]] && shift
   if ! [[ -f "$LOCK" && "$(field thread "$LOCK")" == "$THREAD" ]] || ! lock_is_live; then cmd_up; fi
-  export JOURNEY_WORKERS="$(field workers "$LOCK")"
+  JOURNEY_WORKERS="$(field workers "$LOCK")"
+  export JOURNEY_WORKERS
   cd "$HERE" && exec npx playwright test "$@"
 }
 
@@ -190,5 +170,5 @@ case "${1:-status}" in
   down) shift; cmd_down "$@" ;;
   status) cmd_status ;;
   run) shift; cmd_run "$@" ;;
-  *) die "usage: pool.sh up [N] [--fresh-tpl] | down [--all] [--force] | status | run [-- PLAYWRIGHT_ARGS]" ;;
+  *) die "usage: pool.sh up [N] | down [--all] [--force] | status | run [-- PLAYWRIGHT_ARGS]" ;;
 esac

@@ -185,7 +185,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	case f.Range != nil:
 		order = orderRange
 	case f.Board:
-		order = "board_rank_id"
+		order = boardOrder
 	case needsFilteredQuery(f):
 		order = filteredOrder(f)
 	case f.KpiID != nil:
@@ -197,64 +197,12 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	if generic {
 		order = "filtered:" + order
 	}
-	filters := pagination.Filters{
-		"division_id": divisionID.String(), "kpi_id": optID(f.KpiID), "project_id": optID(f.ProjectID),
-		"assignee_id": optID(f.AssigneeID),
-	}
-	if len(f.Statuses) > 0 {
-		filters["status"] = statusKey(f.Statuses)
-	}
-	if f.NoProject {
-		filters["no_project"] = "true"
-	}
-	if f.Standalone != nil {
-		filters["standalone"] = strconv.FormatBool(*f.Standalone)
-	}
-	if f.Q != nil {
-		filters["q"] = *f.Q
-	}
 	today := s.Today()
+	fh := pagination.FilterHash("tasks:"+order, cursorFilters(f, today))
 	dueTo := posInf
 	if f.Overdue {
 		dueTo = overdueTo(today)
-		filters["overdue"] = "true"
-		filters["due_to"] = dueKey(dueTo)
 	}
-	if f.Open {
-		filters["open"] = "true"
-	}
-	if f.LabelID != nil {
-		filters["label_id"] = f.LabelID.String()
-	}
-	if f.Archived != nil {
-		filters["archived"] = strconv.FormatBool(*f.Archived)
-	}
-	if f.ColumnID != nil {
-		filters["board_column_id"] = f.ColumnID.String()
-	}
-	if f.Unassigned {
-		filters["unassigned"] = "true"
-	}
-	if f.Range != nil {
-		filters["range_from"], filters["range_to"] = dueKey(pgDate(f.Range.From)), dueKey(pgDate(f.Range.To))
-		filters["include_subtasks"] = strconv.FormatBool(f.IncludeSubtasks)
-	}
-	if f.ParentID != nil {
-		filters["parent_id"] = f.ParentID.String()
-	}
-	var follower *uuid.UUID
-	if f.Followed {
-		filters["followed"] = "true"
-		follower = &p.UserID
-	}
-	dueFrom, windowTo := negInf, posInf
-	if f.Due != "" {
-		dueFrom, windowTo = dueWindow(f.Due, pgDate(today))
-		filters["due"] = f.Due
-		filters["due_from"] = dueKey(dueFrom)
-		filters["due_window_to"] = dueKey(windowTo)
-	}
-	fh := pagination.FilterHash("tasks:"+order, filters)
 	empty := (f.KpiID != nil && f.ProjectID != nil) ||
 		(f.Standalone != nil && *f.Standalone && (f.KpiID != nil || f.ProjectID != nil))
 	var status pgtype.Text
@@ -291,7 +239,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 		if err != nil {
 			return err
 		}
-		if f.LabelID != nil && order != "board_rank_id" && !generic {
+		if f.LabelID != nil && order != boardOrder && !generic {
 			if ts, err = labelCandidates(ctx, qq, p.TenantID, *f.LabelID, ts); err != nil {
 				return err
 			}
@@ -313,7 +261,6 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 			}
 			statuses = []string{col.status}
 		}
-		byArchived, archived := f.Archived != nil, f.Archived != nil && *f.Archived
 		filtered := filtered || ts.text
 		var key func(r taskRow) ([]string, uuid.UUID)
 		var resolve pagination.KeysetResolve
@@ -323,39 +270,8 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 		}
 		switch {
 		case generic:
-		case order == "board_rank_id":
-			key = func(r taskRow) ([]string, uuid.UUID) { return []string{r.BoardRank}, r.ID }
-			fetch = func(after []string, id uuid.UUID, limit int32, backward bool) ([]taskRow, error) {
-				rank := ""
-				if after != nil {
-					if len(after) != 1 {
-						return nil, pagination.ErrInvalidCursor
-					}
-					rank = after[0]
-				}
-				if backward {
-					rs, err := qq.ListTasksByRankBefore(ctx, q.ListTasksByRankBeforeParams{TenantID: p.TenantID,
-						Statuses: statuses, OnlyOpen: onlyOpen, ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
-						DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
-						ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, NoProject: f.NoProject, ByStandalone: f.Standalone != nil, Standalone: standalone,
-						OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
-						ByColumn: col.by, ColumnID: col.id, DefaultColumnID: col.defaultID, ByArchived: byArchived, Archived: archived,
-						ByLabel: f.LabelID != nil, LabelID: f.LabelID, ByFollowed: f.Followed, FollowerID: follower,
-						Unassigned: f.Unassigned, DueFrom: dueFrom, DueTo: windowTo,
-						BeforeRank: rank, BeforeID: id, RowLimit: limit})
-					return convRows(rs, func(r q.ListTasksByRankBeforeRow) taskRow { return taskRow(r) }), err
-				}
-				rs, err := qq.ListTasksByRank(ctx, q.ListTasksByRankParams{TenantID: p.TenantID,
-					Statuses: statuses, OnlyOpen: onlyOpen, ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
-					DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
-					ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, NoProject: f.NoProject, ByStandalone: f.Standalone != nil, Standalone: standalone,
-					OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
-					ByColumn: col.by, ColumnID: col.id, DefaultColumnID: col.defaultID, ByArchived: byArchived, Archived: archived,
-					ByLabel: f.LabelID != nil, LabelID: f.LabelID, ByFollowed: f.Followed, FollowerID: follower,
-					Unassigned: f.Unassigned, DueFrom: dueFrom, DueTo: windowTo,
-					AfterRank: rank, AfterID: id, RowLimit: limit})
-				return convRows(rs, func(r q.ListTasksByRankRow) taskRow { return taskRow(r) }), err
-			}
+		case order == boardOrder:
+			key, fetch = rankKeyset(ctx, qq, listArgs(f, p, divisionID, ts, today), statuses, col, f.Archived)
 		case order == "due_id":
 			key = func(r taskRow) ([]string, uuid.UUID) { return []string{dueKey(r.DueDate)}, r.ID }
 			fetch = func(after []string, id uuid.UUID, limit int32, backward bool) ([]taskRow, error) {
@@ -496,9 +412,5 @@ func loadColumnFilter(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID
 	if project == nil || *project != c.ProjectID {
 		return boardColumnFilter{}, fieldNotFound("board_column_id")
 	}
-	f := boardColumnFilter{by: true, id: c.ID, defaultID: uuid.Nil(), status: c.Category}
-	if c.IsDefault.Bool {
-		f.defaultID = c.ID
-	}
-	return f, nil
+	return columnFilter(c.ID, c.Category, c.IsDefault.Bool), nil
 }

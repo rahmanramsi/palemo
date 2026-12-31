@@ -89,6 +89,20 @@ func (s *Service) requireKpiAction(ctx context.Context, qq *q.Queries, p authz.P
 	}))
 }
 
+func (s *Service) requireOpenKpiYear(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID) error {
+	k, err := qq.TaskKpiParent(ctx, q.TaskKpiParentParams{TenantID: p.TenantID, ID: kpiID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if progress.IsPastYear(int(k.Year), s.Today()) && !p.IsAdmin() {
+		return authz.Decision{Effect: authz.Deny, Code: authz.CodeObjectiveYearClosed}.Err()
+	}
+	return nil
+}
+
 func requireKpiTaskRemove(ctx context.Context, qq *q.Queries, p authz.Principal, cur q.LockTaskRow, today time.Time) error {
 	k, err := qq.TaskKpiParent(ctx, q.TaskKpiParentParams{TenantID: p.TenantID, ID: *cur.KpiID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -458,6 +472,11 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 	var t Task
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
+		if in.SetAssignee || in.SetAssignees || in.SetReviewers {
+			if err := holdMembersBeforeTaskToKeepLockOrder(ctx, qq, p.TenantID, id); err != nil {
+				return err
+			}
+		}
 		newParent, err := s.lockNewParent(ctx, qq, p, id, in)
 		if err != nil {
 			return err
@@ -546,6 +565,12 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 				if err := s.requireKpiAction(ctx, qq, p, authz.ActionTaskLinkKpi, *k, &cur.DivisionID); err != nil {
 					return err
 				}
+			}
+		}
+		leavesOrJoinsKpiTotal := in.SetParent && !sameID(in.ParentTaskID, cur.ParentTaskID) && sameID(m.KpiID, cur.KpiID) && cur.KpiID != nil
+		if leavesOrJoinsKpiTotal {
+			if err := s.requireOpenKpiYear(ctx, qq, p, *cur.KpiID); err != nil {
+				return err
 			}
 		}
 		if m.ProjectID != nil && !sameID(m.ProjectID, cur.ProjectID) {

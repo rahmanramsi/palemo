@@ -49,6 +49,7 @@ export function SidebarTimer() {
   const { t } = useLingui();
   const { entry, seconds, stop, isPending, container, liveRegion } = useShellTimer();
   if (!entry) return liveRegion;
+  const title = entry.task_title || t`Task unavailable`;
   return (
     <>
       {liveRegion}
@@ -62,7 +63,7 @@ export function SidebarTimer() {
         <Link
           to="/tasks/$taskId"
           params={{ taskId: entry.task_id }}
-          title={entry.task_title}
+          title={title}
           className="press flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:max-lg:min-h-8 md:max-lg:flex-none md:max-lg:justify-center"
         >
           <TimerIcon
@@ -73,7 +74,7 @@ export function SidebarTimer() {
             data-sidebar-wide-only=""
             className="grid min-w-0 flex-1 leading-tight md:max-lg:sr-only"
           >
-            <span className="truncate text-xs">{entry.task_title}</span>
+            <span className="truncate text-xs">{title}</span>
             <ElapsedClock
               seconds={seconds}
               className="text-sm font-semibold text-sidebar-active-foreground"

@@ -121,31 +121,31 @@ func person(ctx context.Context, qs *q.Queries, c clock, sub subject, year int) 
 		return Person{}, err
 	}
 	maySet := authz.Can(c.p, authz.ActionPersonalScoreSet, authz.Resource{UserID: sub.ID, OnlyScoreSetter: onlySetter})
-	locked, err := loadLocked(ctx, qs, c.p.TenantID, year, []uuid.UUID{sub.ID})
+	rows, err := loadYearRows(ctx, qs, c, sub.ID, year)
 	if err != nil {
 		return Person{}, err
 	}
-	if l, ok := locked[sub.ID]; ok {
+	seesEverything := sub.self || c.p.SeesAllDivisions()
+	if !seesEverything {
+		sub.supervised = rows.divisionsWithCountedWork(sub.ID, sub.supervised)
+		if len(sub.supervised) == 0 {
+			return Person{}, apperr.ErrNotFound
+		}
+	}
+	if l := rows.locked; l != nil {
 		out.KPIAverage, out.ProjectPoints, out.CalculatedScore, out.Score = &l.KPIAverage, l.ProjectPoints, &l.CalculatedScore, &l.FinalScore
 		out.AdjustmentReason, out.SetBy, out.SetAt, out.MissingPeriods = l.AdjustmentReason, &l.SetBy, &l.SetAt, l.MissingPeriods
 		out.SelfSet, out.CanUnlock = l.SelfSet, mayUnlock
-		if out.KPIs, out.Projects, err = loadLockedRows(ctx, qs, c.p, l.ID); err != nil {
-			return Person{}, err
-		}
+		out.KPIs, out.Projects = rows.kpis, rows.projects
 	} else {
-		kpis, projects, err := loadPersonRows(ctx, qs, c, sub.ID, year)
-		if err != nil {
-			return Person{}, err
-		}
-		calc := calculate(sub.ID, kpis, projects, out.EntryClosed)
+		calc := calculate(sub.ID, rows.kpis, rows.projects, out.EntryClosed)
 		out.KPIAverage, out.ProjectPoints, out.CalculatedScore, out.Score = calc.KPIAverage, calc.ProjectPoints, calc.Score, calc.Score
 		out.MissingPeriods, out.KPIs, out.Projects = calc.MissingPeriods, calc.KPIs, calc.Projects
-		if final := calculate(sub.ID, kpis, projects, true); maySet && c.settable(year) && final.Score != nil {
+		if final := calculate(sub.ID, rows.kpis, rows.projects, true); maySet && c.settable(year) && final.Score != nil {
 			out.IfSet = &SetPreview{Fingerprint: final.Fingerprint(), KPIAverage: *final.KPIAverage, Score: *final.Score,
 				UnfilledKPIs: final.UnfilledKPIs, ZeroPeriods: final.ZeroPeriods}
 		}
 	}
-	seesEverything := sub.self || c.p.SeesAllDivisions()
 	if !seesEverything {
 		out.summarizeOtherDivisions(sub.supervised)
 	}
@@ -213,6 +213,39 @@ func (out *Person) summarizeOtherDivisions(visible []uuid.UUID) {
 	}
 }
 
+type yearRows struct {
+	locked   *Locked
+	kpis     []KPI
+	projects []Project
+}
+
+func loadYearRows(ctx context.Context, qs *q.Queries, c clock, userID uuid.UUID, year int) (yearRows, error) {
+	l, locked, err := lockedScore(ctx, qs, c, userID, year)
+	if err != nil {
+		return yearRows{}, err
+	}
+	if locked {
+		kpis, projects, err := loadLockedRows(ctx, qs, c.p, l.ID)
+		return yearRows{locked: &l, kpis: kpis, projects: projects}, err
+	}
+	kpis, projects, err := loadPersonRows(ctx, qs, c, userID, year)
+	return yearRows{kpis: kpis, projects: projects}, err
+}
+
+func (r yearRows) divisionsWithCountedWork(userID uuid.UUID, among []uuid.UUID) []uuid.UUID {
+	kpis, projects := r.kpis, r.projects
+	if r.locked == nil {
+		calc := calculate(userID, kpis, projects, false)
+		kpis, projects = calc.KPIs, calc.Projects
+	}
+	return slices.DeleteFunc(slices.Clone(among), func(d uuid.UUID) bool { return !countsIn(d, kpis, projects) })
+}
+
+func countsIn(divisionID uuid.UUID, kpis []KPI, projects []Project) bool {
+	return slices.ContainsFunc(kpis, func(k KPI) bool { return k.Division.ID == divisionID }) ||
+		slices.ContainsFunc(projects, func(p Project) bool { return p.Division.ID == divisionID })
+}
+
 func loadPersonRows(ctx context.Context, qs *q.Queries, c clock, userID uuid.UUID, year int) ([]KPI, []Project, error) {
 	only := rowScope{people: []uuid.UUID{userID}}
 	kpis, err := loadKPIs(ctx, qs, c, year, only)
@@ -261,7 +294,15 @@ func (s *Service) Check(ctx context.Context, userID uuid.UUID, in CheckInput) (P
 	return s.change(ctx, userID, in.Year, decision{action: authz.ActionPersonalScoreCheck, division: in.DivisionID},
 		func(tx pgx.Tx, c clock, sub subject, year int) error {
 			qs := q.New(tx)
-			if !slices.Contains(sub.divisions, in.DivisionID) {
+			checkable := sub.divisions
+			if !c.p.SeesAllDivisions() {
+				rows, err := loadYearRows(ctx, qs, c, sub.ID, year)
+				if err != nil {
+					return err
+				}
+				checkable = rows.divisionsWithCountedWork(sub.ID, checkable)
+			}
+			if !slices.Contains(checkable, in.DivisionID) {
 				return apperr.ErrNotFound
 			}
 			if err := requireUnlocked(ctx, qs, c, sub.ID, year); err != nil {
@@ -395,6 +436,9 @@ func (s *Service) Unlock(ctx context.Context, userID uuid.UUID, in UnlockInput) 
 		})
 }
 
+const sqlOneDecisionPerPersonAndYearAtATime = `
+SELECT pg_advisory_xact_lock(hashtextextended('personal_score:' || $1::uuid || ':' || $2::uuid || ':' || $3::integer, 0))`
+
 type decision struct {
 	action          authz.Action
 	division        uuid.UUID
@@ -442,6 +486,9 @@ func (s *Service) change(ctx context.Context, userID uuid.UUID, year int32, d de
 			}
 		}
 		if err := authz.Require(ctx, d.action, authz.Resource{UserID: sub.ID, DivisionID: d.division, OnlyScoreSetter: onlySetter}); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, sqlOneDecisionPerPersonAndYearAtATime, c.p.TenantID, sub.ID, y); err != nil {
 			return err
 		}
 		if err := fnBuildingItsOwnQueriesToKeepDevLoginOutOfProdBinary(tx, c, sub, y); err != nil {

@@ -202,8 +202,12 @@ func purgeTenant(ctx context.Context, d WorkerDeps, tenantID uuid.UUID, now time
 			Before: pgtype.Timestamptz{Time: now.Add(-DeletedTaskGrace), Valid: true}, RowLimit: purgeBatch * purgeBatchesPerRun}); err != nil {
 			return err
 		}
-		_, err := qq.ReleaseUnclaimedKpiEvidenceFiles(ctx, q.ReleaseUnclaimedKpiEvidenceFilesParams{TenantID: tenantID,
+		unclaimed, err := qq.LockUnclaimedKpiEvidenceFiles(ctx, q.LockUnclaimedKpiEvidenceFilesParams{TenantID: tenantID,
 			Before: pgtype.Timestamptz{Time: now.Add(-UnclaimedUploadGrace), Valid: true}, RowLimit: purgeBatch * purgeBatchesPerRun})
+		if err != nil || len(unclaimed) == 0 {
+			return err
+		}
+		_, err = qq.ReleaseUnclaimedKpiEvidenceFiles(ctx, q.ReleaseUnclaimedKpiEvidenceFilesParams{TenantID: tenantID, Ids: unclaimed})
 		return err
 	}); err != nil {
 		return 0, err

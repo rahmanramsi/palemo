@@ -23,8 +23,8 @@ import {
 } from "@/features/tasks/board/board-pages";
 import { dueOf, overlaps, startOfTask } from "@/features/tasks/calendar/calendar-layout";
 import { taskFilterParams, type TaskFilters } from "@/features/tasks/filters/filter-model";
+import { TIMELINE_SUFFIX } from "@/shared/lib/task-list-kinds";
 
-const TIMELINE_SUFFIX = "timeline";
 const UNDATED_SUFFIX = "undated";
 export const CHUNK_DAYS = 26 * 7;
 export const TIMELINE_PAGE_SIZE = 100;

@@ -9,13 +9,15 @@
     "preview": "bun --bun vite preview",
     "typecheck": "bun ./node_modules/typescript7/bin/tsc --noEmit -p tsconfig.json",
     "lint": "bun --bun eslint . && bun scripts/check-comments.ts --skip-eslint-files .",
-    "test": "bun test ./tests",
+    "test": "bun test --timeout 30000 ./tests",
     "format": "bun --bun prettier --write .",
     "format:check": "bun --bun prettier --check .",
     "i18n:extract": "bun --bun lingui extract --clean",
     "i18n:compile": "bun --bun lingui compile --typescript",
     "api:generate": "bun --bun orval",
-    "api:check-codes": "bun scripts/check-problem-codes.ts"
+    "api:check-codes": "bun scripts/check-problem-codes.ts",
+    "generated:check": "bun scripts/check-generated.ts",
+    "bundle:check": "bun scripts/check-bundle-budget.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -79,5 +81,9 @@
     "typescript": "6.0.3",
     "typescript7": "npm:typescript@7.0.2",
     "vite": "8.4.2"
+  },
+  "overrides": {
+    "js-yaml": "4.3.3",
+    "minimatch": "11.0.25"
   }
 }

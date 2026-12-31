@@ -382,6 +382,60 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 		Headers: gen.ListTasks200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
+func (h *TaskHandlers) GetTaskBoard(ctx context.Context, req gen.GetTaskBoardRequestObject) (gen.GetTaskBoardResponseObject, error) {
+	pr := req.Params
+	limit := tasks.MaxBoardLaneLimit
+	if pr.Limit != nil {
+		if *pr.Limit < 1 || *pr.Limit > tasks.MaxBoardLaneLimit {
+			return nil, errParam("limit", "limit must be between 1 and 50.")
+		}
+		limit = int(*pr.Limit)
+	}
+	in := taskFilterIn{divisionID: pr.DivisionId, projectID: pr.ProjectId, assigneeID: pr.AssigneeId, label: pr.LabelId, open: pr.Open,
+		unassigned: pr.Unassigned, followed: pr.Followed, status: pr.Status, q: pr.Q}
+	if pr.Due != nil {
+		d := string(*pr.Due)
+		in.due, in.dueValid = &d, pr.Due.Valid()
+	}
+	f, err := taskFilter(in)
+	if err != nil {
+		return nil, err
+	}
+	var columns []uuid.UUID
+	if pr.BoardColumnId != nil {
+		columns = *pr.BoardColumnId
+	}
+	if (len(f.Statuses) == 0) == (len(columns) == 0) {
+		return nil, errParam("status", "Exactly one of status and board_column_id is required.")
+	}
+	if len(columns) > 0 && f.ProjectID == nil {
+		return nil, errParam("board_column_id", "board_column_id requires project_id.")
+	}
+	if len(columns) > tasks.MaxBoardLanes || repeats(columns) {
+		return nil, errParam("board_column_id", "board_column_id must be 1 to 12 different columns.")
+	}
+	lanes, err := h.taskSvc(ctx).Board(ctx, f, columns, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]gen.TaskBoardLane, 0, len(lanes))
+	for _, lane := range lanes {
+		next, _ := pageCursors(lane.Page)
+		out = append(out, gen.TaskBoardLane{Status: gen.TaskStatus(lane.Status), BoardColumnId: nullableOf(lane.ColumnID),
+			Items: tasksOut(ctx, lane.Page.Items), NextCursor: next})
+	}
+	return gen.GetTaskBoard200JSONResponse{Body: gen.TaskBoard{Lanes: out},
+		Headers: gen.GetTaskBoard200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func repeats(ids []uuid.UUID) bool {
+	seen := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		seen[id] = struct{}{}
+	}
+	return len(seen) < len(ids)
+}
+
 func (h *TaskHandlers) CreateTask(ctx context.Context, req gen.CreateTaskRequestObject) (gen.CreateTaskResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody

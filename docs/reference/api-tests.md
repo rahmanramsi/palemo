@@ -10,7 +10,7 @@ runtime, sehingga RLS ikut diuji.
 
 - `internal/platform/testdb` membangun database template sekali per set migrasi
   (`palemo_test_tpl_HASH`, sebagai owner). Template dipakai ulang antar-run dan dibangun ulang saat
-  migrasi berubah.
+  migrasi berubah. File dijalankan seperti oleh golang-migrate, termasuk `CREATE INDEX CONCURRENTLY`.
 - Setiap tes mendapat klon `CREATE DATABASE … TEMPLATE …` sendiri yang dihapus di `t.Cleanup`,
   sehingga tes aman untuk `t.Parallel()`.
 - Port `5432` ditolak.
@@ -60,6 +60,37 @@ Tes keamanan inti mencakup hal berikut:
   `no-store`, tanpa header CORS, `413`, `403` lintas origin, deadline handler menjadi
   `503 timeout`, pemetaan SQLSTATE timeout tanpa teks SQL, dan penolakan member JSON yang tidak
   dikenal.
+
+### Sapuan semua operasi
+
+Tes berikut membaca operasi langsung dari `openapi.yaml`, sehingga operasi baru tanpa harapan tertulis membuat tes gagal.
+
+| Tes | Yang diperiksa |
+|---|---|
+| `TestStaticPermissionMatrixCatalog` | Setiap operasi punya baris di `mxRows`. Tidak memerlukan database. |
+| `TestPermissionMatrix` | Hasil setiap operasi untuk sepuluh pelaku, anonim, dan akun nonaktif: status, header, audit, percobaan ulang, dan data yang tidak boleh tampil. Penolakan tidak boleh mengubah database. |
+| `TestStaticEveryMutationIsSafeToRepeat` | Setiap mutasi memakai `Idempotency-Key` atau `If-Match`, atau tercantum dengan alasan. |
+| `TestControlsOnEveryOperation` | Kelas rate limit, batas body, asal request, dan jawaban saat handler gagal. |
+| `TestAChildIsNeverFoundUnderAnotherParent` | Route dengan dua id menolak anak milik induk lain. |
+
+Untuk operasi baru:
+
+1. Tambahkan baris di `internal/server/security_matrix_cases_test.go`. Empat kolom berarti staff, supervisor, manager, dan admin
+   divisi itu; pelaku lain harus mendapat `404`. Sepuluh kolom menulis semua pelaku menurut urutan `mxActorNames`.
+2. Tambahkan operasi ke satu kelas di `ctRateClasses`, dan ke `ctBodyLimits` bila batas body bukan 64 KiB.
+3. Tulis harapan dari kontrak, bukan dari jawaban API saat ini.
+
+### Invarian database
+
+`internal/securitytest/invariants_test.go` membaca katalog Postgres: tabel tanpa RLS, fungsi `SECURITY DEFINER`, hak
+`palemo_app`, FK tanpa `tenant_id`, kolom id tanpa FK, trigger append-only, dan view. Setiap pengecualian punya alasan di file
+itu. Hak dibandingkan dengan `testdata/privileges.txt`. Setelah meninjau perubahan hak, tulis ulang snapshot:
+
+```sh
+UPDATE_PRIVILEGE_SNAPSHOT=1 go test -run TestPrivilegesMatchTheReviewedSnapshot ./internal/securitytest
+```
+
+Ancaman yang dijaga setiap tes ada di [Model ancaman](../explanation/threat-model.md).
 
 ## Benchmark RLS
 

@@ -67,6 +67,54 @@ func (q *Queries) GetBoardColumn(ctx context.Context, arg GetBoardColumnParams) 
 	return i, err
 }
 
+const getBoardColumns = `-- name: GetBoardColumns :many
+SELECT c.id, c.project_id, c.category,
+       NOT EXISTS (
+           SELECT 1 FROM project_board_columns c2
+           WHERE c2.tenant_id = c.tenant_id AND c2.project_id = c.project_id
+             AND c2.category = c.category AND c2.position < c.position
+       )::boolean AS is_default
+FROM project_board_columns c
+WHERE c.tenant_id = $1 AND c.id = ANY($2::uuid[])
+`
+
+type GetBoardColumnsParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+type GetBoardColumnsRow struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Category  string
+	IsDefault pgtype.Bool
+}
+
+func (q *Queries) GetBoardColumns(ctx context.Context, arg GetBoardColumnsParams) ([]GetBoardColumnsRow, error) {
+	rows, err := q.db.Query(ctx, getBoardColumns, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetBoardColumnsRow{}
+	for rows.Next() {
+		var i GetBoardColumnsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Category,
+			&i.IsDefault,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertBoardColumn = `-- name: InsertBoardColumn :one
 INSERT INTO project_board_columns (tenant_id, project_id, name, category, position, created_by)
 VALUES ($1, $2, $3, $4, $5, $6)

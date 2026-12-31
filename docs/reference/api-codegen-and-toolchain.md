@@ -7,7 +7,7 @@ dipin di `api`.
 
 | Sumber | Konfigurasi | Output | Target |
 |---|---|---|---|
-| `db/migrations` + `db/queries/*.sql` | `sqlc.yaml` | `internal/platform/db/q` | `sqlc-generate`, `sqlc-vet`, `sqlc-diff` |
+| `db/migrations`, `internal/auth/devlogindb/dev_login.sql`, dan `db/queries/*.sql` | `sqlc.yaml` | `internal/platform/db/q` | `sqlc-generate`, `sqlc-vet`, `sqlc-diff` |
 | `openapi.yaml` | `oapi-codegen.yaml` | `internal/api/gen/api.gen.go` | `openapi-generate`, `openapi-diff`, `openapi-validate` |
 
 Jangan mengubah file hasil generate. golangci-lint melewatinya (`exclusions.generated: strict`).
@@ -59,7 +59,7 @@ lapisan kedua yang menangkap yang lolos.
 | staticcheck | `v0.8.2` (2026.2.2) | `tools.mod` → `make staticcheck` |
 | govulncheck | `v1.11.0` | `tools.mod` → `make vuln` |
 | kin-openapi | `v0.154.0` | `tools.mod` → `make openapi-validate` |
-| golangci-lint | `v2.16.0` | binary rilis di `.bin/`, SHA-256 diverifikasi (`scripts/install-golangci-lint.sh`) |
+| golangci-lint | `v2.16.0` | binary rilis di `.bin/` root repo, SHA-256 dari [`scripts/tools.lock`](../../scripts/tools.lock) |
 | vacuum | `v0.43.0` | `tools.mod` → `make openapi-lint` (build pertama ±1 menit, lalu di-cache) |
 | oasdiff | `v1.43.0` | `tools.mod` → `make openapi-breaking` |
 

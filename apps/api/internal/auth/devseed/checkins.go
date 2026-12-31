@@ -11,6 +11,8 @@ import (
 	"github.com/palemo/palemo/api/internal/kpiperiod"
 )
 
+const trendPeriods = 2
+
 const seedMissionID = "0193f0d2-7a3c-7000-8000-00000000d301"
 
 type seedKPI struct {
@@ -128,7 +130,8 @@ func seedCheckins(ctx context.Context, tx pgx.Tx) (string, error) {
 			}
 			nKPI++
 			f := kpiperiod.Frequency(k.freq)
-			done := kpiperiod.Completed(f, year, today) - k.overdueTrailingPeriods
+			completed := kpiperiod.Completed(f, year, today)
+			done := completed - min(k.overdueTrailingPeriods, max(1, completed-trendPeriods))
 			for i, p := range kpiperiod.Periods(f, year) {
 				if i >= done || i >= len(k.values) {
 					break

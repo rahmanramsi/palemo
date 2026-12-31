@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/palemo/palemo/api/internal/platform/clientip"
 	"github.com/palemo/palemo/api/internal/platform/httpx"
 )
 
@@ -49,7 +50,12 @@ func CrossOrigin(trustedOrigins []string, cookielessServerToServerPatterns ...st
 	return func(next http.Handler) http.Handler { return cop.Handler(next) }, nil
 }
 
-func APISecurityHeaders() Middleware {
+const (
+	strictTransport = "max-age=31536000"
+	noDeviceAccess  = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=()"
+)
+
+func SecurityHeaders(ips *clientip.Resolver) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
@@ -57,6 +63,10 @@ func APISecurityHeaders() Middleware {
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 			h.Set("Cross-Origin-Resource-Policy", "same-origin")
+			h.Set("Permissions-Policy", noDeviceAccess)
+			if r.TLS != nil || (ips.PeerTrusted(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
+				h.Set("Strict-Transport-Security", strictTransport)
+			}
 			next.ServeHTTP(w, r)
 		})
 	}

@@ -1,0 +1,41 @@
+title = "Palemo"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "palemo-secret-keys"
+description = "Kunci enkripsi Palemo (PALEMO_SECRET_KEYS)"
+regex = '''\b[A-Za-z0-9_-]{1,32}:([A-Za-z0-9+/]{43}=)(?:[^A-Za-z0-9+/=]|$)'''
+secretGroup = 1
+entropy = 4
+
+  [[rules.allowlists]]
+  description = "Checksum modul Go"
+  regexTarget = "line"
+  regexes = ['''\bv\d+\.\d+\.\d+\S* h1:[A-Za-z0-9+/]{43}=''']
+
+[[rules]]
+id = "postgres-url-password"
+description = "Password di URL PostgreSQL"
+regex = '''(?i)\bpostgres(?:ql)?://[^\s:/@'"`]+:([^\s@/'"`$%{}<>]{16,})@'''
+secretGroup = 1
+entropy = 3
+keywords = ["postgres://", "postgresql://"]
+
+[[allowlists]]
+description = "Checksum modul Go"
+condition = "AND"
+paths = ['''(^|/)tools\.sum$''']
+regexes = ['''^[A-Za-z0-9+/]{43}=$''']
+
+[[allowlists]]
+description = "Nilai uji berurutan dan contoh yang jelas bukan rahasia"
+regexes = [
+  '''^(tok-)?(0123456789abcdef)+$''',
+  '''^(ABCDEF0123456789)+$''',
+  '''^YOUR_API_KEY$''',
+  '''^palemo_owner_dev$''',
+  '''^libk5crypto3$''',
+  '''^web/src/api/generated$''',
+]

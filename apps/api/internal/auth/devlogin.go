@@ -34,7 +34,7 @@ func (s *Service) DevLogin(ctx context.Context, r *http.Request, enabled bool, e
 	if err != nil {
 		return Identity{}, "", err
 	}
-	id, err := s.load(ctx, u.TenantID, u.UserID, uuid.Nil(), false)
+	id, err := s.load(ctx, s.pool, u.TenantID, u.UserID, uuid.Nil(), false)
 	if err != nil {
 		return Identity{}, "", err
 	}

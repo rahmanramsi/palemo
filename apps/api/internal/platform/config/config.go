@@ -202,6 +202,10 @@ func Load(getenv func(string) string) (*Config, error) {
 			p.fail(fmt.Sprintf("TRUSTED_PROXY_CIDRS entry %q must be a CIDR (e.g. 10.0.0.0/8) or an IP address", cidr))
 			continue
 		}
+		if pfx.Bits() == 0 {
+			p.fail(fmt.Sprintf("TRUSTED_PROXY_CIDRS entry %q trusts every address; list only the proxy", cidr))
+			continue
+		}
 		c.TrustedProxyCIDRs = append(c.TrustedProxyCIDRs, pfx.Masked())
 	}
 
@@ -228,6 +232,17 @@ func Load(getenv func(string) string) (*Config, error) {
 		p.fail("PALEMO_SECRET_KEYS: " + err.Error())
 	}
 	c.SecretKeys = kr
+	if c.Env == EnvProduction {
+		if strings.TrimSpace(getenv("PALEMO_PUBLIC_ORIGIN")) == "" {
+			p.fail("PALEMO_PUBLIC_ORIGIN is required in production")
+		}
+		if strings.TrimSpace(getenv("PALEMO_SECRET_KEYS")) == "" {
+			p.fail("PALEMO_SECRET_KEYS is required in production")
+		}
+		if id, guessable := kr.GuessableID(); guessable {
+			p.fail(fmt.Sprintf("PALEMO_SECRET_KEYS key %q is not random; generate it with: openssl rand -base64 32", id))
+		}
+	}
 	switch m := PKCEMode(strings.ToLower(p.str("PALEMO_OIDC_PKCE", string(PKCEAuto)))); m {
 	case PKCEAuto, PKCEOff:
 		c.OIDCPKCE = m

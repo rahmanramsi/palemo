@@ -1,6 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { expectPanel } from "../lib/division";
-import { noteAndEvidence, openEntry, openKpi, openMyKpis, saveEntries } from "../lib/my-kpis";
+import { ensureActualToFill, noteAndEvidence, openEntry, openKpi, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { cameraPhotoFile, chooseFiles, pdfFile } from "../lib/files";
 
 test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j, page }) => {
@@ -14,6 +14,7 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
 
   await j.step(1, `Dari beranda buka My KPIs, isi "${kpi}" dan buka Note and evidence`, async () => {
     await openMyKpis(j);
+    await ensureActualToFill(page, kpi);
     const entry = await openEntry(page, kpi);
     await entry.input.fill("4");
     await noteAndEvidence(page, kpi, entry.period).click();

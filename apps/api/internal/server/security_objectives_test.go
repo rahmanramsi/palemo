@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -88,7 +87,7 @@ func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	div := f.seedDivision(t, other, "Secret")
-	year := time.Now().Year()
+	year := currentYear()
 	obj := f.seedObjective(t, other, div, otherAdmin, year, "Secret objective")
 	kpi := f.seedKPI(t, other, div, obj, otherAdmin, nil)
 	ownDiv := f.seedDivision(t, f.tenant, "Own")
@@ -144,7 +143,7 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	f.seedSupervisor(t, f.tenant, divA, supA, f.admin)
 	f.seedSupervisor(t, f.tenant, divB, supB, f.admin)
 	f.seedSupervisor(t, f.tenant, divB, supBMemberA, f.admin)
-	year := time.Now().Year()
+	year := currentYear()
 	objA := f.seedObjective(t, f.tenant, divA, f.admin, year, "Grow A")
 	objB := f.seedObjective(t, f.tenant, divB, f.admin, year, "Grow B")
 	kpiA := f.seedKPI(t, f.tenant, divA, objA, f.admin, &staff)
@@ -231,7 +230,7 @@ func TestPastYearObjectiveReadOnlyExceptAdmin(t *testing.T) {
 	div := f.seedDivision(t, f.tenant, "A")
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	mgrC := f.login(t, mgr)
-	past := time.Now().Year() - 1
+	past := currentYear() - 1
 	obj := f.seedObjective(t, f.tenant, div, f.admin, past, "Last year")
 	kpi := f.seedKPI(t, f.tenant, div, obj, f.admin, nil)
 	o := "/api/v1/objectives/" + obj.String()
@@ -257,7 +256,7 @@ func TestKpiWeightsMustTotal100(t *testing.T) {
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 
 	div := f.seedDivision(t, f.tenant, "A")
-	obj := f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year(), "Grow")
+	obj := f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "Grow")
 	o := "/api/v1/objectives/" + obj.String()
 	var ids []string
 	for range 3 {

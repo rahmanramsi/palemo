@@ -45,12 +45,12 @@ func TestGapsObjectiveDivisionNameAndTeamFlags(t *testing.T) {
 	f.seedTeam(t, f.tenant, divA, "Team A", staff)
 	f.seedTeam(t, f.tenant, divB, "Team B", otherStaff)
 	f.seedSupervisor(t, f.tenant, divA, sup, f.admin)
-	obj := f.seedObjective(t, f.tenant, divA, f.admin, 2026, "Grow")
+	obj := f.seedObjective(t, f.tenant, divA, f.admin, currentYear(), "Grow")
 
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	otherDiv := f.seedDivision(t, other, "Theirs")
-	otherObj := f.seedObjective(t, other, otherDiv, otherAdmin, 2026, "Theirs")
+	otherObj := f.seedObjective(t, other, otherDiv, otherAdmin, currentYear(), "Theirs")
 
 	for _, who := range []struct {
 		name   string

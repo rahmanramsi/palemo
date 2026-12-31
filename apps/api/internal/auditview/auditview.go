@@ -102,7 +102,8 @@ func refID(s string) (uuid.UUID, bool) {
 	return id, true
 }
 
-func withRefs(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, es []Event) error {
+func withRefs(ctx context.Context, tx pgx.Tx, p authz.Principal, es []Event) error {
+	qq, tenantID := q.New(tx), p.TenantID
 	per := make([][]uuid.UUID, len(es))
 	all := []uuid.UUID{}
 	seen := map[uuid.UUID]bool{}
@@ -125,6 +126,10 @@ func withRefs(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, es []Event
 		refType string
 		id      uuid.UUID
 	}
+	drafts, err := draftsOfOthers(ctx, tx, p, all)
+	if err != nil {
+		return err
+	}
 	names := map[uuid.UUID]Ref{}
 	nameByTypedID := map[typedID]string{}
 	if len(all) > 0 {
@@ -133,6 +138,9 @@ func withRefs(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, es []Event
 			return err
 		}
 		for _, r := range rows {
+			if drafts[r.ID] {
+				continue
+			}
 			nameByTypedID[typedID{r.RefType, r.ID}] = r.Name
 			if _, uuidV7AlreadyNamedByAnotherTable := names[r.ID]; !uuidV7AlreadyNamedByAnotherTable {
 				names[r.ID] = Ref{Type: r.RefType, Name: r.Name}
@@ -141,6 +149,7 @@ func withRefs(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, es []Event
 	}
 	for i := range es {
 		e := &es[i]
+		hideDraftTitle(p, e, drafts)
 		if e.EntityID != nil {
 			if n, ok := nameByTypedID[typedID{e.EntityType, *e.EntityID}]; ok {
 				e.EntityName = &n
@@ -307,7 +316,7 @@ func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (paginat
 			return err
 		}
 		out = pagination.MapPage(page, eventFrom)
-		return withRefs(ctx, qq, p.TenantID, out.Items)
+		return withRefs(ctx, tx, p, out.Items)
 	})
 	return out, err
 }
@@ -354,7 +363,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Event, error) {
 		}
 		out = eventFrom(row(r))
 		es := []Event{out}
-		if err := withRefs(ctx, q.New(tx), p.TenantID, es); err != nil {
+		if err := withRefs(ctx, tx, p, es); err != nil {
 			return err
 		}
 		out = es[0]

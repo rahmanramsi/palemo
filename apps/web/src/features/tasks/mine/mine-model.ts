@@ -6,8 +6,9 @@ import type { MyTaskPlace } from "@/api/generated/model/myTaskPlace";
 import type { Task } from "@/api/generated/model/task";
 import { BOARD_PAGE_SIZE, placementAt, type Placement } from "@/features/tasks/board/board-model";
 import { taskFilterParams, type TaskFilters } from "@/features/tasks/filters/filter-model";
+import { MINE_SUFFIX } from "@/shared/lib/task-list-kinds";
 
-export const MINE_SUFFIX = "my-groups";
+export { MINE_SUFFIX };
 
 export const mineGroups = [
   "new",

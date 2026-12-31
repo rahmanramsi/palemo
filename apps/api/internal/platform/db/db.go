@@ -5,11 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/palemo/palemo/api/internal/platform/apperr"
 )
 
 type PoolConfig struct {
@@ -25,7 +29,7 @@ type PoolConfig struct {
 
 var errParseURLWithoutEchoingPassword = errors.New("parse DATABASE_URL: invalid connection string")
 
-var ErrPrivilegedRole = errors.New("database role is superuser or has BYPASSRLS; the API must connect as the non-owner application role")
+var ErrPrivilegedRole = errors.New("database role can bypass row level security (superuser, BYPASSRLS, or owner of the database or a table, directly or through a role it belongs to); the API must connect as the non-owner application role")
 
 func NewPool(ctx context.Context, c PoolConfig) (*pgxpool.Pool, error) {
 	pc, err := pgxpool.ParseConfig(c.URL)
@@ -42,6 +46,7 @@ func NewPool(ctx context.Context, c PoolConfig) (*pgxpool.Pool, error) {
 	}
 	rp := pc.ConnConfig.RuntimeParams
 	rp["application_name"] = "palemo-api"
+	PlanPerParameters(pc.ConnConfig)
 	for name, d := range map[string]time.Duration{
 		"statement_timeout":                   c.StatementTimeout,
 		"lock_timeout":                        c.LockTimeout,
@@ -72,6 +77,10 @@ func NewPool(ctx context.Context, c PoolConfig) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+func PlanPerParameters(c *pgx.ConnConfig) {
+	c.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
+}
+
 func connectTimeout(c PoolConfig) time.Duration {
 	if c.ConnectTimeout > 0 {
 		return c.ConnectTimeout
@@ -79,15 +88,24 @@ func connectTimeout(c PoolConfig) time.Duration {
 	return 5 * time.Second
 }
 
+const sqlRoleCanEscapeRowSecurity = `
+SELECT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_roles r
+    WHERE pg_has_role(current_user, r.oid, 'MEMBER')
+      AND (r.rolsuper OR r.rolbypassrls
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d WHERE d.datname = current_database() AND d.datdba = r.oid)
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspname = 'public' AND n.nspowner = r.oid)
+        OR EXISTS (SELECT 1 FROM pg_catalog.pg_class c
+                   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname = 'public' AND c.relowner = r.oid)))`
+
 func verifyRuntimeRole(ctx context.Context, pool *pgxpool.Pool) error {
-	var super, bypass bool
-	err := pool.QueryRow(ctx,
-		`SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = current_user`,
-	).Scan(&super, &bypass)
-	if err != nil {
+	var privileged bool
+	if err := pool.QueryRow(ctx, sqlRoleCanEscapeRowSecurity).Scan(&privileged); err != nil {
 		return fmt.Errorf("verify database role: %w", err)
 	}
-	if super || bypass {
+	if privileged {
 		return ErrPrivilegedRole
 	}
 	return nil
@@ -118,7 +136,7 @@ func InTx(ctx context.Context, b Beginner, fn func(pgx.Tx) error) error {
 func inTx(ctx context.Context, b Beginner, fn func(pgx.Tx) error) (err error) {
 	tx, err := b.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return ConnectionLost(ctx, true, fmt.Errorf("begin tx: %w", err))
 	}
 	committed := false
 	defer func() {
@@ -132,13 +150,44 @@ func inTx(ctx context.Context, b Beginner, fn func(pgx.Tx) error) (err error) {
 		}
 	}()
 	if err := fn(tx); err != nil {
-		return err
+		return ConnectionLost(ctx, tx.Conn().IsClosed(), err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit tx: %w", err)
+		return commitFailure(ctx, fmt.Errorf("commit tx: %w", err))
 	}
 	committed = true
 	return nil
+}
+
+func ConnectionLost(ctx context.Context, closed bool, err error) error {
+	if err == nil || !closed || ctx.Err() != nil || errors.Is(err, context.Canceled) || endedByOwnTimeout(err) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", apperr.ErrDatabaseLost, err)
+}
+
+func commitFailure(ctx context.Context, err error) error {
+	refused, answered := errors.AsType[*pgconn.PgError](err)
+	definitelyRolledBack := errors.Is(err, pgx.ErrTxCommitRollback) || answered && !serverStopping(refused.Code)
+	if definitelyRolledBack || errors.Is(ctx.Err(), context.Canceled) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", apperr.ErrOutcomeUnknown, err)
+}
+
+const (
+	sqlstateIdleInTxTimeout    = "25P03"
+	sqlstateTransactionTimeout = "25P04"
+	sqlstateClassOperatorStop  = "57P"
+)
+
+func endedByOwnTimeout(err error) bool {
+	refused, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && (refused.Code == sqlstateIdleInTxTimeout || refused.Code == sqlstateTransactionTimeout)
+}
+
+func serverStopping(sqlstate string) bool {
+	return strings.HasPrefix(sqlstate, sqlstateClassOperatorStop)
 }
 
 func SetLocalStatementTimeout(ctx context.Context, tx pgx.Tx, d time.Duration) error {

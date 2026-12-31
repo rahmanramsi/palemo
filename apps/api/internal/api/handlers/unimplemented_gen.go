@@ -616,6 +616,10 @@ func (Unimplemented) CreateTask(context.Context, gen.CreateTaskRequestObject) (g
 	return nil, notImplemented("CreateTask")
 }
 
+func (Unimplemented) GetTaskBoard(context.Context, gen.GetTaskBoardRequestObject) (gen.GetTaskBoardResponseObject, error) {
+	return nil, notImplemented("GetTaskBoard")
+}
+
 func (Unimplemented) GetTaskByKey(context.Context, gen.GetTaskByKeyRequestObject) (gen.GetTaskByKeyResponseObject, error) {
 	return nil, notImplemented("GetTaskByKey")
 }

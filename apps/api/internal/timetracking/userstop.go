@@ -11,7 +11,25 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 )
 
-const ReasonUserDeactivated = "user_deactivated"
+const (
+	ReasonUserDeactivated       = "user_deactivated"
+	ReasonDivisionMemberRemoved = "division_member_removed"
+)
+
+const sqlRunsTimerInDivision = `
+SELECT EXISTS (SELECT 1
+               FROM time_entries e
+               JOIN tasks t ON t.tenant_id = e.tenant_id AND t.id = e.task_id
+               WHERE e.tenant_id = $1 AND e.user_id = $2 AND e.ended_at IS NULL AND t.division_id = $3)`
+
+func StopMemberTimer(ctx context.Context, tx pgx.Tx, tenantID, divisionID, userID uuid.UUID) error {
+	var runsHere bool
+	if err := tx.QueryRow(ctx, sqlRunsTimerInDivision, tenantID, userID, divisionID).Scan(&runsHere); err != nil || !runsHere {
+		return err
+	}
+	_, err := StopUserTimer(ctx, tx, tenantID, userID, ReasonDivisionMemberRemoved)
+	return err
+}
 
 func StopUserTimer(ctx context.Context, tx pgx.Tx, tenantID, userID uuid.UUID, reason string) (int, error) {
 	rs, err := q.New(tx).TimeStopForUser(ctx, q.TimeStopForUserParams{TenantID: tenantID, UserID: userID})

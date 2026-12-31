@@ -1,3 +1,4 @@
+import { completedMonths } from "../lib/calendar";
 import { expect, test, type Role } from "../lib/journey";
 import { goalItems, goalKpiRow, groupGoals, openGoals, openPanelPage, switchDivision } from "../lib/division";
 import { openKpi, openMyKpis } from "../lib/my-kpis";
@@ -6,7 +7,7 @@ import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTasks } from "../lib/tasks";
 
 const PREPARED_KPI = "Laporan audit internal selesai";
-const PERIODS_TO_EMPTY = ["Oct 2026", "Nov 2026"];
+const PERIODS_TO_EMPTY = completedMonths().slice(-2);
 const ACCOUNT_BY_PIC: Record<string, Role> = { "Dev Staff": "staff", "Dev Supervisor": "supervisor" };
 
 const inTwoDays = () => {
@@ -19,6 +20,7 @@ const inTwoDays = () => {
 };
 
 test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", async ({ j, page }) => {
+  test.skip(PERIODS_TO_EMPTY.length === 0, "Belum ada bulan yang selesai di tahun ini, jadi belum ada realisasi yang jatuh tempo");
   const title = j.uid("tindak lanjut V4");
   const due = inTwoDays();
   const main = page.getByRole("main");

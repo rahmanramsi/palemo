@@ -16,7 +16,7 @@ rules:
       !query.name.startsWith("Global") && query.sql.matches("(?i)\\bOR\\b")
 sql:
   - engine: postgresql
-    schema: db/migrations
+    schema: [db/migrations, internal/auth/devlogindb/dev_login.sql]
     queries: db/queries
     rules:
       - tenant-where

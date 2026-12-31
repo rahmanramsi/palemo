@@ -35,6 +35,16 @@ SELECT c.id, c.project_id, c.name, c.category, c.position,
 FROM project_board_columns c
 WHERE c.tenant_id = @tenant_id AND c.id = @id;
 
+-- name: GetBoardColumns :many
+SELECT c.id, c.project_id, c.category,
+       NOT EXISTS (
+           SELECT 1 FROM project_board_columns c2
+           WHERE c2.tenant_id = c.tenant_id AND c2.project_id = c.project_id
+             AND c2.category = c.category AND c2.position < c.position
+       )::boolean AS is_default
+FROM project_board_columns c
+WHERE c.tenant_id = @tenant_id AND c.id = ANY(@ids::uuid[]);
+
 -- name: TaskSetBoardColumn :exec
 UPDATE tasks
 SET board_column_id = sqlc.narg(board_column_id)

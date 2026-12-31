@@ -142,7 +142,7 @@ func (s *Service) Active(ctx context.Context) (*Entry, *time.Time, error) {
 		e := Entry{ID: r.ID, UserID: r.UserID, TaskID: r.TaskID, TaskTitle: r.TaskTitle, StartedAt: ts(r.StartedAt),
 			EndedAt: tsPtr(r.EndedAt), AutoClosed: r.AutoClosed, CreatedAt: ts(r.CreatedAt)}
 		out, now = &e, tsPtr(r.ServerTime)
-		return nil
+		return blankUnreadableTitle(ctx, tx, p, out)
 	})
 	return out, now, err
 }
@@ -218,7 +218,7 @@ func (s *Service) Stop(ctx context.Context) (Entry, error) {
 		}
 		if closed != nil {
 			out = *closed
-			return nil
+			return blankUnreadableTitle(ctx, tx, p, &out)
 		}
 		r, err := qq.TimeStop(ctx, q.TimeStopParams{TenantID: p.TenantID, UserID: p.UserID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -228,6 +228,9 @@ func (s *Service) Stop(ctx context.Context) (Entry, error) {
 			return err
 		}
 		out = entryFrom(entryRow(r))
+		if err := blankUnreadableTitle(ctx, tx, p, &out); err != nil {
+			return err
+		}
 		return audit.Record(ctx, tx, audit.Event{Action: "time_entry.stop", EntityType: audit.EntityTimeEntry, EntityID: out.ID,
 			Before: audit.Fields{"ended_at": nil},
 			After:  audit.Fields{"ended_at": out.EndedAt.Format(time.RFC3339Nano), "duration_seconds": durField(out)}})

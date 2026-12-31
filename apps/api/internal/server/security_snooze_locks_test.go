@@ -85,7 +85,7 @@ func TestSnoozeDueSoonWaitsForTheSnoozeLock(t *testing.T) {
 	f := e.f
 	ctx := context.Background()
 	f.exec(t, f.tenant, `DELETE FROM notifications`)
-	date := time.Now().UTC().Format(time.DateOnly)
+	date := jakartaToday().Format(time.DateOnly)
 	task := e.standaloneTask(t, e.divA, &e.staffC)
 	f.exec(t, f.tenant, `UPDATE tasks SET due_date = $2::date WHERE id = $1`, task, date)
 	f.exec(t, f.tenant, `INSERT INTO task_assignees (tenant_id, task_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,

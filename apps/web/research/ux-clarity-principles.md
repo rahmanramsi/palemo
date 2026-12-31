@@ -242,7 +242,7 @@ Batas verifikasi:
   kolom tabel diurutkan menurut prioritas untuk ponsel
   ([Penerapan per layar](../../../docs/design/data-tables.md#penerapan-per-layar)), merah bukan untuk lama menunggu
   atau beban kerja.
-- **Bertentangan**: bagian [Divisi, objective, KPI, dan editor bobot](../../../docs/design/screen-patterns.md#divisi-objective-kpi-dan-editor-bobot)
+- **Bertentangan**: bagian [Tujuan, objective, KPI, dan editor bobot](../../../docs/design/screen-patterns.md#tujuan-objective-kpi-dan-editor-bobot)
   menetapkan 10 kolom KPI (nama, satuan, nilai awal, target, realisasi, capaian %, bobot %,
   penanggung jawab, sumber realisasi, risiko), sedangkan tabel
   [Penerapan per layar](../../../docs/design/data-tables.md#penerapan-per-layar) menetapkan 8 kolom tanpa satuan dan
@@ -288,7 +288,7 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Satu navigasi utama per breakpoint](../../../docs/design/navigation.md#satu-bilah-samping-di-setiap-lebar)
+- **Sudah**: [Satu navigasi utama per breakpoint](../../../docs/design/navigation.md#rel-dan-panel-yang-sama-di-setiap-lebar)
   dengan `aria-current`, [Sidebar dua level dan breadcrumb di level ketiga](../../../docs/design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga),
   [Lebar navigasi terbatas](../../../docs/design/navigation.md#lebar-navigasi-terbatas) (sidebar sekarang 5–8
   item per role di `src/app/navigation.ts`, dalam batas 10),

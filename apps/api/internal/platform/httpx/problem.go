@@ -106,6 +106,9 @@ func WriteError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 	p := ProblemFor(err)
 	if logger != nil {
 		switch {
+		case p.isTemporarilyUnavailable():
+			logger.WarnContext(r.Context(), "service unavailable", slog.Int("status", p.Status), slog.String("code", p.Code),
+				slog.String("route", r.Pattern), slog.String("error", err.Error()))
 		case p.isOperationalTimeout():
 			logger.WarnContext(r.Context(), "request timed out", slog.Int("status", p.Status), slog.String("code", p.Code),
 				slog.String("route", r.Pattern), slog.String("error", err.Error()))
@@ -137,8 +140,14 @@ func ProblemFor(err error) Problem {
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return NewProblem(http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "Request body is too large.")
 	}
+	if p, ok := unavailableProblem(err); ok {
+		return p
+	}
 	if p, ok := timeoutProblem(err); ok {
 		return p
+	}
+	if isUnstorableText(err) {
+		return NewProblem(http.StatusUnprocessableEntity, CodeValidation, "The text contains characters that cannot be stored.")
 	}
 
 	switch {
@@ -178,6 +187,10 @@ func ProblemFor(err error) Problem {
 		}
 	}
 	return NewProblem(status, code, detail)
+}
+
+func (p Problem) isTemporarilyUnavailable() bool {
+	return p.RetryAfter > 0 && p.Code == CodeUnavailable
 }
 
 func (p Problem) isOperationalTimeout() bool { return p.RetryAfter > 0 }

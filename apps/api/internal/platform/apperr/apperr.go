@@ -17,6 +17,10 @@ var (
 	ErrUnsupportedMedia = errors.New("unsupported media type")
 	ErrUnavailable      = errors.New("service unavailable")
 	ErrLengthRequired   = errors.New("length required")
+
+	ErrOverloaded     = errors.New("too many requests are waiting for a database connection")
+	ErrDatabaseLost   = errors.New("database unreachable")
+	ErrOutcomeUnknown = errors.New("connection lost while saving")
 )
 
 type Error struct {

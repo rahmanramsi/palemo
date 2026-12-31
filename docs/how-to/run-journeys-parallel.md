@@ -10,7 +10,7 @@ terlihat oleh worker lain:
 
 | Sumber daya | Nilai untuk worker `i` |
 |---|---|
-| Database | `palemo_v2_journeys_i`, klon dari template `palemo_v2_journeys_tpl` |
+| Database | `palemo_journeys_i`, klon dari template `palemo_journeys_tpl` |
 | API | `http://localhost:810i` (port `8100` + `i`), binary `.bin/palemo-api-pool` |
 | Prefix object store | `journeys/wi/` |
 | Log API | `pool/api-810i.log` di `JOURNEYS_OUT` |
@@ -19,7 +19,7 @@ Fixture `baseURL` di `lib/journey.ts` memilih port dari `testInfo.parallelIndex`
 pekerjaan per file spec. Satu spec selalu berjalan utuh di satu worker, sedangkan proyek `desktop` dan
 `mobile` dari spec yang sama bisa berjalan di worker berbeda.
 
-Mode pool tidak memakai port `8098` dan database `palemo_v2_journeys`. Karena itu, `scripts/api.sh`
+Mode pool tidak memakai port `8098` dan database `palemo_journeys`. Karena itu, `scripts/api.sh`
 tetap bisa dipakai untuk run satu worker di saat yang sama.
 
 ## Jalankan semua journey di pool
@@ -33,15 +33,11 @@ Jalankan perintah berikut dari `journeys`:
    ```
 
    Perintah ini mengambil lock pool, membangun binary API sekali, dan menyalin build web ke
-   `.bin/pool/web`. Lalu template `palemo_v2_journeys_tpl` disiapkan:
-
-   - Bila template belum ada, template dibuat dengan `scripts/reset-db.sh` (restore, penyesuaian KPI,
-     dan migrasi).
-   - Bila template sudah ada, hanya migrasi baru yang dijalankan.
-   - Tambahkan `--fresh-tpl` untuk membuat ulang template.
+   `.bin/pool/web`. Lalu template `palemo_journeys_tpl` dibuat ulang dengan `scripts/reset-db.sh`
+   (migrasi dan seed, beberapa detik).
 
    Setiap worker lalu mendapat database baru dari template (`CREATE DATABASE … TEMPLATE …`, beberapa
-   detik), dokumen knowledge di prefix-nya, dan API-nya sendiri.
+   detik), prefix object store yang kosong, dan API-nya sendiri.
 
 2. Jalankan journey. `JOURNEY_WORKERS` harus sama dengan atau lebih kecil dari `N`:
 

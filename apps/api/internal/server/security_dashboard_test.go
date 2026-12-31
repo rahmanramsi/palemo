@@ -4,7 +4,6 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/palemo/palemo/api/internal/api/gen"
 	"github.com/palemo/palemo/api/internal/api/handlers"
@@ -25,7 +24,7 @@ func TestDashboardSupervisorSeesOnlySupervisedDivisions(t *testing.T) {
 	f.seedSupervisor(t, f.tenant, divA, supA, f.admin)
 	f.seedSupervisor(t, f.tenant, divA, supAMemberB, f.admin)
 	f.seedTeam(t, f.tenant, divB, "Team B", supAMemberB)
-	year := time.Now().Year()
+	year := currentYear()
 	f.seedObjective(t, f.tenant, divA, f.admin, year, "Grow A")
 	f.seedObjective(t, f.tenant, divB, f.admin, year, "Grow B")
 	supC, supXC := f.login(t, supA), f.login(t, supAMemberB)

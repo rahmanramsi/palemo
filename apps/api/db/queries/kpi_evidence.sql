@@ -77,13 +77,20 @@ WHERE f.tenant_id = @tenant_id
   AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = f.tenant_id AND e.file_id = f.id)
 FOR UPDATE OF f;
 
+-- name: LockUnclaimedKpiEvidenceFiles :many
+SELECT f.id
+FROM stored_files f
+WHERE f.tenant_id = @tenant_id
+  AND f.purpose = 'kpi_evidence'
+  AND f.deleted_at IS NULL
+  AND f.created_at < @before::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = f.tenant_id AND e.file_id = f.id)
+LIMIT @row_limit
+FOR UPDATE OF f SKIP LOCKED;
+
 -- name: ReleaseUnclaimedKpiEvidenceFiles :execrows
 UPDATE stored_files f SET deleted_at = now()
 WHERE f.tenant_id = @tenant_id
-  AND f.id IN (SELECT x.id FROM stored_files x
-               WHERE x.tenant_id = @tenant_id
-                 AND x.purpose = 'kpi_evidence'
-                 AND x.deleted_at IS NULL
-                 AND x.created_at < @before::timestamptz
-                 AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = x.tenant_id AND e.file_id = x.id)
-               LIMIT @row_limit);
+  AND f.id = ANY(@ids::uuid[])
+  AND f.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = f.tenant_id AND e.file_id = f.id);

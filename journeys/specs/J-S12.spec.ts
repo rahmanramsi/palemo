@@ -1,4 +1,5 @@
 import type { Locator } from "@playwright/test";
+import { endOfYear } from "../lib/calendar";
 import { expect, test } from "../lib/journey";
 import { expectActiveNav } from "../lib/shell";
 import {
@@ -22,6 +23,7 @@ import {
 test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman", async ({ j, page }) => {
   await j.login("staff");
   const title = `${j.uid("filter S12")} ${j.project}`;
+  const project = j.uid("project S12");
   const main = page.getByRole("main");
   const dialog = page.getByRole("dialog", { name: "Create task" });
   const card = () => laneCard(page, "To do", title);
@@ -34,7 +36,12 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
   };
   const param = (key: string) => new URL(page.url()).searchParams.get(key);
 
-  await j.step(1, "Beranda › Tasks › Create task tanpa tenggat", async () => {
+  await j.step(1, "Projects › Create project di bilah samping; Tasks › Create task tanpa tenggat", async () => {
+    await j.nav("Create project");
+    await main.getByRole("textbox", { name: /^Project name/ }).fill(project);
+    await main.getByRole("textbox", { name: /^End date/ }).fill(endOfYear());
+    await main.getByRole("button", { name: "Create project" }).click();
+    await expect(main.getByRole("heading", { level: 1, name: project })).toBeVisible();
     await openTasks(j);
     await expectActiveNav(j, "Tasks");
     await main.getByRole("button", { name: "Create task" }).click();

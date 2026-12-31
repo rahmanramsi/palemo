@@ -20,7 +20,9 @@ di `journeys`. Cara menjalankan uji ada di [README journeys](../../journeys/READ
 | `JOURNEYS_LOCK` | `.run.lock` di direktori output bawaan | Path file lock pool. |
 | `FFMPEG_THREADS` | `2` dalam mode pool, kosong tanpa pool | Jumlah thread `ffmpeg` untuk konversi MP4. Kosong berarti default `ffmpeg`. |
 | `POOL_DB_MAX_CONNS` | `6` | Batas koneksi database per API pool (`DB_MAX_CONNS`). |
-| `JOURNEYS_DB` | `palemo_v2_journeys` | Nama database untuk `scripts/reset-db.sh`. Harus berawalan `palemo_v2_journeys`. |
+| `JOURNEYS_DB` | `palemo_journeys` | Nama database untuk `scripts/reset-db.sh`: `palemo_journeys` atau `palemo_journeys_AKHIRAN`. |
+| `JOURNEYS_PG_CONTAINER` | `palemo_v2_postgres` | Container PostgreSQL tempat database uji dibuat. |
+| `JOURNEYS_ENV_FILE` | `apps/api/.env` | File konfigurasi yang dibaca skrip. Nama databasenya selalu diganti. |
 
 ## Proyek Playwright
 
@@ -41,15 +43,17 @@ Salinan ini diperlukan karena build produksi `apps/web/dist` tidak memuat formul
 
 ## Database dan object store uji
 
-`scripts/reset-db.sh` membuat ulang `palemo_v2_journeys` dari dump `palemo_v2`:
+`scripts/reset-db.sh` membuat ulang `palemo_journeys` dari nol ([0098](../decisions/0098-data-journey-dari-baseline-dan-seed.md)):
 
-- Database `palemo_v2` hanya dibaca lewat `pg_dump` dan tidak pernah diubah.
-- Dump di `/tmp/palemo_v2.dump` di dalam container dipakai ulang. `--fresh` mengambil dump baru.
-- Setelah restore, `created_at` KPI di salinan uji dimundurkan ke 1 Januari tahun objective-nya, bila
-  tanggal itu sudah lewat. Dengan begitu, KPI seed bisa terlambat realisasinya.
-- Skrip lalu menjalankan `scripts/seed-objects.ts`. Semua objek di prefix uji (`journeys/`) dihapus,
-  lalu dokumen knowledge yang dirujuk salinan database disalin dari kunci dev ke prefix itu. Objek dev
-  hanya dibaca.
+1. Database lama dihapus dan dibuat ulang, lalu semua migrasi dijalankan.
+2. `internal/auth/devseed` mengisi tenant **Palemo Dev**, akun dev, dan KPI Operations.
+3. `internal/auth/journeyseed` menambah akun, divisi, tugas, review, dan catatan yang dipakai journey. Perintah ini hanya
+   menerima database `palemo_journeys` atau `palemo_journeys_AKHIRAN`.
+4. Integrasi Ecopa diisi dengan nilai palsu lewat `ecopa dev-configure`, bila `PALEMO_SECRET_KEYS` terisi. J-A8
+   membutuhkannya.
+5. `scripts/clear-objects.ts` menghapus semua objek di prefix uji (`journeys/`).
+
+Database dev dan objek dev tidak dibaca dan tidak diubah.
 
 ## Tempo rekaman
 

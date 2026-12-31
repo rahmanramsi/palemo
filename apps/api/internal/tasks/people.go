@@ -123,9 +123,20 @@ func indexedErr(code, field string, i int, detail string) error {
 	return e
 }
 
+func holdMembersBeforeTaskToKeepLockOrder(ctx context.Context, qq *q.Queries, tenantID, taskID uuid.UUID) error {
+	ref, err := qq.TaskSubtaskParentRef(ctx, q.TaskSubtaskParentRefParams{TenantID: tenantID, ID: taskID})
+	if err != nil {
+		return notFoundIfNoRows(err)
+	}
+	return org.HoldMembership(ctx, qq, tenantID, ref.DivisionID)
+}
+
 func checkAssignees(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, ids []uuid.UUID, field string) error {
 	if len(ids) == 0 {
 		return nil
+	}
+	if err := org.HoldMembership(ctx, qq, tenantID, divisionID); err != nil {
+		return err
 	}
 	ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: tenantID, DivisionID: divisionID, UserIds: ids})
 	if err != nil {
@@ -154,6 +165,9 @@ func checkReviewers(ctx context.Context, qq *q.Queries, p authz.Principal, divis
 	}
 	if i := slices.Index(ids, p.UserID); i >= 0 && !slices.Contains(current, p.UserID) {
 		return indexedErr(CodeReviewerIsSelf, "reviewer_ids", i, "You cannot add yourself as a reviewer. Someone else has to choose you.")
+	}
+	if err := org.HoldMembership(ctx, qq, p.TenantID, divisionID); err != nil {
+		return err
 	}
 	ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: p.TenantID, DivisionID: divisionID, UserIds: ids})
 	if err != nil {

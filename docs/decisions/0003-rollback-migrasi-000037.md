@@ -40,4 +40,4 @@ byte dokumen kini ada di object storage.
 - Rollback sampai sebelum `000036` ditolak setelah ada dokumen yang hanya tersimpan di object
   storage.
 - Up `000037` atau down `000036` yang ditolak meninggalkan database berstatus dirty. Langkah
-  pemulihannya ada di [Siapkan object storage dokumen Knowledge](../how-to/object-storage.md#database-yang-tertahan-sebelum-000037).
+  pemulihannya ada di [Siapkan object storage dokumen Knowledge](../how-to/object-storage.md#dokumen-dari-sebelum-baseline).

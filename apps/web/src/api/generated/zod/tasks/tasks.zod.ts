@@ -1027,6 +1027,243 @@ export const CreateTaskResponse = zod.object({
 })
 
 /**
+ * Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set.
+ * @summary Get the first page of several board lanes at once
+ */
+export const getTaskBoardQueryDivisionIdMax = 36;
+
+export const getTaskBoardQueryStatusMin = 1;
+export const getTaskBoardQueryStatusMax = 7;
+
+export const getTaskBoardQueryBoardColumnIdItemMax = 36;
+
+export const getTaskBoardQueryBoardColumnIdMin = 1;
+export const getTaskBoardQueryBoardColumnIdMax = 12;
+
+export const getTaskBoardQueryProjectIdMax = 36;
+
+export const getTaskBoardQueryAssigneeIdMax = 36;
+
+export const getTaskBoardQueryLabelIdMax = 36;
+
+export const getTaskBoardQueryQMin = 1;
+export const getTaskBoardQueryQMax = 200;
+
+export const getTaskBoardQueryLimitDefault = 50;
+export const getTaskBoardQueryLimitMin = 1;
+export const getTaskBoardQueryLimitMax = 50;
+
+
+
+export const GetTaskBoardQueryParams = zod.object({
+  "division_id": zod.uuid().max(getTaskBoardQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
+  "status": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).min(getTaskBoardQueryStatusMin).max(getTaskBoardQueryStatusMax).optional().describe('Lanes by status; repeat the parameter for more than one. Duplicates are ignored. Exactly one of `status` and `board_column_id` is required (400 `invalid_parameter` otherwise).'),
+  "board_column_id": zod.array(zod.uuid().max(getTaskBoardQueryBoardColumnIdItemMax)).min(getTaskBoardQueryBoardColumnIdMin).max(getTaskBoardQueryBoardColumnIdMax).optional().describe('Lanes by custom project board column (`GET /projects/{id}/board-columns`); repeat the parameter for more than one. Requires `project_id` of the same project (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). Duplicates → 400 `invalid_parameter`.'),
+  "project_id": zod.uuid().max(getTaskBoardQueryProjectIdMax).optional().describe('Only tasks of this project.'),
+  "assignee_id": zod.uuid().max(getTaskBoardQueryAssigneeIdMax).optional().describe('Only tasks assigned to this user.'),
+  "unassigned": zod.boolean().optional().describe('As in `listTasks`.'),
+  "open": zod.boolean().optional().describe('As in `listTasks`, for every lane except `done` and `rejected`.'),
+  "followed": zod.boolean().optional().describe('As in `listTasks`.'),
+  "label_id": zod.uuid().max(getTaskBoardQueryLabelIdMax).optional().describe('Only tasks with this label.'),
+  "due": zod.enum(['today', 'overdue', 'week', 'none']).optional().describe('Due window, as in `listTasks`.'),
+  "q": zod.string().min(getTaskBoardQueryQMin).max(getTaskBoardQueryQMax).optional().describe('Task number or title search, as in `listTasks` (1–200 characters after trimming; 400 `invalid_parameter` otherwise).'),
+  "limit": zod.int().min(getTaskBoardQueryLimitMin).max(getTaskBoardQueryLimitMax).default(getTaskBoardQueryLimitDefault).describe('Cards per lane.')
+})
+
+export const getTaskBoardResponseLanesItemBoardColumnIdMax = 36;
+
+export const getTaskBoardResponseLanesItemItemsItemParentOneKeyMin = 3;
+export const getTaskBoardResponseLanesItemItemsItemParentOneKeyMax = 27;
+
+
+export const getTaskBoardResponseLanesItemItemsItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskBoardResponseLanesItemItemsItemParentOneTitleMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemMyPlaceVersionMin = 1;
+export const getTaskBoardResponseLanesItemItemsItemMyPlaceVersionMax = 2147483647;
+
+export const getTaskBoardResponseLanesItemItemsItemTitleMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemDescriptionMax = 10000;
+
+export const getTaskBoardResponseLanesItemItemsItemPriorityDefault = `normal`;
+export const getTaskBoardResponseLanesItemItemsItemNumberMin = 1;
+export const getTaskBoardResponseLanesItemItemsItemNumberMax = 9007199254740991;
+
+export const getTaskBoardResponseLanesItemItemsItemKeyMin = 3;
+export const getTaskBoardResponseLanesItemItemsItemKeyMax = 27;
+
+
+export const getTaskBoardResponseLanesItemItemsItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskBoardResponseLanesItemItemsItemAssigneeOneNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemAssigneeOneDivisionIdsMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemAssigneeOneTeamsItemNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemAssigneeOneTeamsMax = 20;
+
+export const getTaskBoardResponseLanesItemItemsItemAssigneeOneOpenTaskCountMin = 0;
+export const getTaskBoardResponseLanesItemItemsItemAssigneeOneOpenTaskCountMax = 2147483647;
+
+export const getTaskBoardResponseLanesItemItemsItemAssigneesItemNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemAssigneesMax = 10;
+
+export const getTaskBoardResponseLanesItemItemsItemStartDateMax = 10;
+
+export const getTaskBoardResponseLanesItemItemsItemDueDateMax = 10;
+
+export const getTaskBoardResponseLanesItemItemsItemPositionMin = 0;
+export const getTaskBoardResponseLanesItemItemsItemPositionMax = 1000000;
+
+export const getTaskBoardResponseLanesItemItemsItemAttachmentCountMin = 0;
+export const getTaskBoardResponseLanesItemItemsItemAttachmentCountMax = 1000;
+
+export const getTaskBoardResponseLanesItemItemsItemContextKpiNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemContextObjectiveNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemContextProjectNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemContextDivisionNameMax = 200;
+
+export const getTaskBoardResponseLanesItemItemsItemCompletedAtMax = 35;
+
+export const getTaskBoardResponseLanesItemItemsItemVersionMin = 1;
+export const getTaskBoardResponseLanesItemItemsItemVersionMax = 2147483647;
+
+export const getTaskBoardResponseLanesItemItemsItemCreatedAtMax = 35;
+
+export const getTaskBoardResponseLanesItemItemsItemUpdatedAtMax = 35;
+
+export const getTaskBoardResponseLanesItemItemsItemPermissionsMoveTargetsMax = 6;
+
+export const getTaskBoardResponseLanesItemItemsItemLabelsItemIdMax = 36;
+
+export const getTaskBoardResponseLanesItemItemsItemLabelsItemNameMax = 40;
+
+export const getTaskBoardResponseLanesItemItemsItemLabelsMax = 10;
+
+export const getTaskBoardResponseLanesItemItemsItemBoardColumnIdMax = 36;
+
+export const getTaskBoardResponseLanesItemItemsItemArchivedAtMax = 35;
+
+export const getTaskBoardResponseLanesItemItemsItemParentTaskIdMax = 36;
+
+export const getTaskBoardResponseLanesItemItemsItemSubtaskProgressDoneMin = 0;
+export const getTaskBoardResponseLanesItemItemsItemSubtaskProgressDoneMax = 2147483647;
+
+export const getTaskBoardResponseLanesItemItemsItemSubtaskProgressTotalMin = 0;
+export const getTaskBoardResponseLanesItemItemsItemSubtaskProgressTotalMax = 2147483647;
+
+export const getTaskBoardResponseLanesItemItemsMax = 50;
+
+export const getTaskBoardResponseLanesItemNextCursorMax = 512;
+
+export const getTaskBoardResponseLanesMax = 12;
+
+
+
+export const GetTaskBoardResponse = zod.object({
+  "lanes": zod.array(zod.object({
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "board_column_id": zod.uuid().max(getTaskBoardResponseLanesItemBoardColumnIdMax).nullable().describe('The requested column; null for a lane by status.'),
+  "items": zod.array(zod.object({
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(getTaskBoardResponseLanesItemItemsItemParentOneKeyMin).max(getTaskBoardResponseLanesItemItemsItemParentOneKeyMax).regex(getTaskBoardResponseLanesItemItemsItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(getTaskBoardResponseLanesItemItemsItemParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(getTaskBoardResponseLanesItemItemsItemMyPlaceVersionMin).max(getTaskBoardResponseLanesItemItemsItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(getTaskBoardResponseLanesItemItemsItemTitleMax),
+  "description": zod.string().max(getTaskBoardResponseLanesItemItemsItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(getTaskBoardResponseLanesItemItemsItemPriorityDefault),
+  "number": zod.int().min(getTaskBoardResponseLanesItemItemsItemNumberMin).max(getTaskBoardResponseLanesItemItemsItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(getTaskBoardResponseLanesItemItemsItemKeyMin).max(getTaskBoardResponseLanesItemItemsItemKeyMax).regex(getTaskBoardResponseLanesItemItemsItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskBoardResponseLanesItemItemsItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskBoardResponseLanesItemItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskBoardResponseLanesItemItemsItemAssigneeOneTeamsItemNameMax)
+})).max(getTaskBoardResponseLanesItemItemsItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(getTaskBoardResponseLanesItemItemsItemAssigneeOneOpenTaskCountMin).max(getTaskBoardResponseLanesItemItemsItemAssigneeOneOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskBoardResponseLanesItemItemsItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getTaskBoardResponseLanesItemItemsItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(getTaskBoardResponseLanesItemItemsItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(getTaskBoardResponseLanesItemItemsItemDueDateMax).nullable(),
+  "position": zod.int().min(getTaskBoardResponseLanesItemItemsItemPositionMin).max(getTaskBoardResponseLanesItemItemsItemPositionMax),
+  "attachment_count": zod.int().min(getTaskBoardResponseLanesItemItemsItemAttachmentCountMin).max(getTaskBoardResponseLanesItemItemsItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(getTaskBoardResponseLanesItemItemsItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(getTaskBoardResponseLanesItemItemsItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(getTaskBoardResponseLanesItemItemsItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(getTaskBoardResponseLanesItemItemsItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(getTaskBoardResponseLanesItemItemsItemCompletedAtMax).nullable(),
+  "version": zod.int().min(getTaskBoardResponseLanesItemItemsItemVersionMin).max(getTaskBoardResponseLanesItemItemsItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(getTaskBoardResponseLanesItemItemsItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(getTaskBoardResponseLanesItemItemsItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(getTaskBoardResponseLanesItemItemsItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(getTaskBoardResponseLanesItemItemsItemLabelsItemIdMax),
+  "name": zod.string().max(getTaskBoardResponseLanesItemItemsItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(getTaskBoardResponseLanesItemItemsItemLabelsMax),
+  "board_column_id": zod.uuid().max(getTaskBoardResponseLanesItemItemsItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getTaskBoardResponseLanesItemItemsItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(getTaskBoardResponseLanesItemItemsItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(getTaskBoardResponseLanesItemItemsItemSubtaskProgressDoneMin).max(getTaskBoardResponseLanesItemItemsItemSubtaskProgressDoneMax),
+  "total": zod.int().min(getTaskBoardResponseLanesItemItemsItemSubtaskProgressTotalMin).max(getTaskBoardResponseLanesItemItemsItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(getTaskBoardResponseLanesItemItemsMax),
+  "next_cursor": zod.string().max(getTaskBoardResponseLanesItemNextCursorMax).nullable().describe('Cursor for the next page of this lane with `listTasks`; null when the lane is complete.')
+})).max(getTaskBoardResponseLanesMax)
+})
+
+/**
  * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
  * @summary Get a task by its number (route resolver)
  */
@@ -4422,7 +4659,7 @@ export const ListMentionCandidatesResponse = zod.object({
 })
 
 /**
- * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
+ * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const submitTaskPathTaskIdMax = 36;
@@ -4971,7 +5208,7 @@ export const SubmitTaskResponse = zod.object({
 })
 
 /**
- * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` or `rejected` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
  * @summary Move a task on the board
  */
 export const moveTaskPathTaskIdMax = 36;

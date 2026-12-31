@@ -122,3 +122,41 @@ func TestNewPoolEnforcesSessionTimeoutsEvenWithoutRoleDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestPoolPlansEveryQueryForItsParameters(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool, err := db.NewPool(ctx, db.PoolConfig{URL: testdb.New(t).AppURL(), MaxConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	const generic = `SELECT coalesce(sum(generic_plans), 0)::bigint FROM pg_prepared_statements WHERE $1::boolean`
+	var plans int64
+	for range 12 {
+		if err := pool.QueryRow(ctx, generic, true).Scan(&plans); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if plans != 0 {
+		t.Fatalf("%d executions reused a plan made without looking at the parameters", plans)
+	}
+}
+
+func TestNewPoolRefusesRolesThatCanEscapeRowSecurity(t *testing.T) {
+	t.Parallel()
+	d := testdb.New(t)
+	open := func(url string) error {
+		pool, err := db.NewPool(t.Context(), db.PoolConfig{URL: url, MaxConns: 1})
+		if err == nil {
+			pool.Close()
+		}
+		return err
+	}
+	if err := open(d.AppURL()); err != nil {
+		t.Errorf("application role: %v", err)
+	}
+	if err := open(d.Owner.Config().ConnString()); !errors.Is(err, db.ErrPrivilegedRole) {
+		t.Errorf("owner of the tables = %v, want ErrPrivilegedRole", err)
+	}
+}

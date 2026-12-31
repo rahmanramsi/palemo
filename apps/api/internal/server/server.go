@@ -154,7 +154,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		middleware.RecordRoute(router.Pattern),
 		middleware.AccessLog(logger),
 		middleware.Recover(logger),
-		middleware.APISecurityHeaders(),
+		middleware.SecurityHeaders(o.ClientIP),
 		middleware.NoStore(APIBasePath, "/auth/ecopa", EcopaWebhookPath, OIDCBackchannelPath),
 		middleware.BodyLimitRoutes(o.MaxBodyBytes, router.Pattern, rawBodyLimits(o.UploadMaxBytes)),
 		middleware.RequireJSONExcept(router.Pattern, rawBodyRoutes(), APIBasePath),
@@ -179,7 +179,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		}
 	}
 	rootRoutesAnsweredWithProblemNotIndexHTML := []string{"/auth", "/oidc", "/webhooks", LivezPath, ReadyzPath}
-	spa := web.Wrap(router, router.Pattern, web.Options{Dir: o.WebDistDir, Logger: logger, ClientIP: o.ClientIP, APIPrefix: "/api",
+	spa := web.Wrap(router, router.Pattern, web.Options{Dir: o.WebDistDir, Logger: logger, APIPrefix: "/api",
 		Reserved: rootRoutesAnsweredWithProblemNotIndexHTML})
 	return middleware.Chain(spa, mws...), nil
 }
@@ -242,7 +242,10 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 			case pol.OperationID == "getEcopaOnboarding" || pol.OperationID == "createEcopaWorkspace":
 				p, key = ratelimit.SSO, byIP
 			case listOpsRateLimitedAsSearchWhenQueried[pol.OperationID] && r.URL.Query().Has("q"):
-				p = ratelimit.Search
+				if ratelimit.CheckFirst(w, r, l, ratelimit.Search, ratelimit.Default, key(r), searchedText(pol.OperationID, r)) {
+					next.ServeHTTP(w, r)
+				}
+				return
 			}
 			if ratelimit.Check(w, r, l, p, key(r)) {
 				next.ServeHTTP(w, r)
@@ -251,14 +254,21 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 	}
 }
 
+func searchedText(operation string, r *http.Request) string {
+	asked := r.URL.Query()
+	return strings.Join([]string{operation, r.URL.Path, asked.Get("division_id"),
+		strings.ToLower(strings.Join(strings.Fields(asked.Get("q")), " "))}, "\x00")
+}
+
 var commentOpsRateLimitedTogether = map[string]bool{"createTaskComment": true, "updateTaskComment": true,
 	"createKnowledgeComment": true, "createKnowledgeCommentReply": true, "updateKnowledgeComment": true}
 
 var uploadOpsRateLimitedTogether = map[string]bool{"createTaskAttachment": true, "createKpiCheckinEvidenceFile": true,
-	"createKpiEvidenceUpload": true, "addKnowledgeDocumentMedia": true, "importKnowledge": true}
+	"createKpiEvidenceUpload": true, "addKnowledgeDocumentMedia": true, "importKnowledge": true,
+	"putKnowledgeDocument": true}
 
 var listOpsRateLimitedAsSearchWhenQueried = map[string]bool{"listPeople": true, "listUsers": true, "listKnowledge": true,
-	"listTasks": true, "listShareTargets": true, "listMyAssignedTasks": true, "getProjectTimeline": true}
+	"listSharedKnowledge": true, "listTasks": true, "getTaskBoard": true, "listShareTargets": true, "listMyAssignedTasks": true, "getProjectTimeline": true}
 
 func checkPolicies(patterns []string) error {
 	ix := authz.NewPolicyIndex(APIBasePath)
@@ -476,10 +486,26 @@ func registerEcopaRoot(router *httpx.Router, o Options) {
 			f(w, r)
 		})
 	}
-	router.Handle("GET "+EcopaRedirectPath, wrap(ratelimit.SSO, 0, false, h.EcopaLoginRedirect))
-	router.Handle("GET "+EcopaCallbackPath, wrap(ratelimit.SSO, 0, false, h.EcopaLoginCallback))
+	router.Handle("GET "+EcopaRedirectPath, wrap(ratelimit.SSORedirect, 0, false, h.EcopaLoginRedirect))
+	router.Handle("GET "+EcopaCallbackPath, wrap(ratelimit.SSOCallback, 0, false, limitFailedLogins(o.Limiter, ips, h.EcopaLoginCallback)))
 	router.Handle("POST "+EcopaWebhookPath, wrap(ratelimit.Webhook, ecopaWebhookMaxBody, true, h.EcopaWebhook))
 	router.Handle("POST "+OIDCBackchannelPath, wrap(ratelimit.OIDCLogout, oidcBackchannelMaxBody, true, h.OIDCBackchannelLogout))
+}
+
+func limitFailedLogins(l *ratelimit.Limiter, ips *clientip.Resolver, callback http.HandlerFunc) http.HandlerFunc {
+	if l == nil {
+		return callback
+	}
+	byIP := ratelimit.ByIP(ips)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if ratelimit.Blocked(w, r, l, ratelimit.SSOFailure, byIP(r)) {
+			return
+		}
+		callback(w, r)
+		if strings.HasPrefix(w.Header().Get("Location"), handlers.LoginErrorLocation) {
+			l.Allow(ratelimit.SSOFailure, byIP(r))
+		}
+	}
 }
 
 type notConfiguredEcopa struct{}

@@ -9,12 +9,12 @@
 - **Langkah:**
   1. Goals › "More" › "Edit vision and missions": tambahkan " JRN" ke visi, "Add mission"
      "JRN misi ‹waktu›", lalu "Save" sekali.
-  2. Ganti Year di bar atas ke 2027.
+  2. Ganti Year di bar atas ke tahun depan.
   3. Menu baris misi baru › "Add objective": nama "JRN objective ‹waktu›", "Add objective"; buka objective
      itu dari daftar.
   4. Muat ulang, lalu buka Goals lagi.
-- **Kriteria berhasil:** visi baru tampil di "About division"; misi baru tampil bernomor di daftar dan di panelnya; dialog objective sudah berisi Year 2027 dan misi baru; setelah dibuat,
-  objective tampil di daftar dan di bawah misi itu pada tahun 2027; setelah muat ulang semuanya tetap.
+- **Kriteria berhasil:** visi baru tampil di "About division"; misi baru tampil bernomor di daftar dan di panelnya; dialog objective sudah berisi Year tahun depan dan misi baru; setelah dibuat,
+  objective tampil di daftar dan di bawah misi itu pada tahun itu; setelah muat ulang semuanya tetap.
 - **Data:** Operations (visi/misi diubah di DB salinan).
 - **Ponsel (360×780):** tidak
 
@@ -80,7 +80,7 @@
   lembar supaya tidak ada KPI yang terlambat.
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals (dengan angka) › tab My KPIs (di ponsel lewat "Open navigation").
 - **Langkah:**
-  1. Siapkan data di Goals › My KPIs: hapus realisasi Oct 2026 dan Nov 2026 KPI itu.
+  1. Siapkan data di Goals › My KPIs: hapus realisasi dua bulan terakhir yang sudah selesai dari KPI itu.
   2. Buka Tasks, lalu ruang Strategy. Goals dan tab My KPIs menampilkan angka. Buka tab itu untuk melihat
      "To fill in".
   3. Isi setiap baris, pindah dengan Enter, lalu "Save ‹n› actuals" sekali.
@@ -89,7 +89,8 @@
   bar papannya tidak punya tombol KPI; angka di menu Goals dan di tab My KPIs sama dengan jumlah baris "To fill in", dan
   periode yang terlewat punya baris sendiri; setelah disimpan KPI pindah ke "Other KPIs" dan tidak ada
   isian tersisa; tetap setelah muat ulang; angka di menu Goals hilang.
-- **Data:** "Laporan audit internal selesai" (terlambat, PIC supervisor).
+- **Data:** "Laporan audit internal selesai" (terlambat, PIC supervisor). Dilewati di bulan Januari, karena belum ada bulan
+  yang selesai di tahun berjalan.
 - **Ponsel (360×780):** ya
 
 ## J-K11 — Mewajibkan bukti hasil KPI lalu memberi umpan balik realisasi ke PIC
@@ -171,8 +172,8 @@
   menugaskan tindak lanjut ke PIC-nya supaya realisasinya lengkap sebelum periode ditutup.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Siapkan data: Goals › My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
-     Nov 2026 lewat "Edit" › "Delete actual" bila sudah terisi.
+  1. Siapkan data: Goals › My KPIs › "Laporan audit internal selesai"; hapus realisasi dua bulan
+     terakhir yang sudah selesai lewat "Edit" › "Delete actual" bila sudah terisi.
   2. Goals (pilih Operations lewat "Switch division" bila perlu) › "Group" › "No grouping" ›
      "Filter" › "Needs actual".
   3. Buka "Laporan audit internal selesai" › "Open page"; baca PIC, tanda realisasi yang belum diisi, dan grafik tren.
@@ -181,12 +182,13 @@
   5. Muat ulang halaman KPI, lalu buka task itu dari bagian Tasks.
   6. PIC membuka Tasks › "Assigned to me" dan mencari judul task (keluar dan masuk sebagai PIC bila
      PIC bukan supervisor sendiri).
-- **Kriteria berhasil:** Oct 2026 dan Nov 2026 menampilkan "Record actual"; daftar hanya berisi KPI
+- **Kriteria berhasil:** kedua bulan itu menampilkan "Record actual"; daftar hanya berisi KPI
   dengan "Actual overdue" atau "Actual due" dan memuat KPI yang disiapkan; setelah muat ulang task
   tampil di bagian Tasks KPI dengan penerima PIC dan tenggatnya, dan judulnya membuka Detail task; PIC melihat kartu task di kolom To do papan Tasks
   dengan asal "KPI ‹nama KPI›" dan tenggat yang sama.
 - **Data:** KPI seed Operations "Laporan audit internal selesai" (PIC Dev Supervisor). Langkah 1
-  mengembalikan Oct dan Nov 2026 ke keadaan seed (tanpa realisasi) setelah J-K6 mengisinya; task JRN baru.
+  mengosongkan lagi realisasi yang diisi J-K6; task JRN baru. Dilewati di bulan Januari, karena belum ada bulan yang
+  selesai di tahun berjalan.
 - **Ponsel (360×780):** tidak
 
 ## J-V5 — Menetapkan anggota dan reviewer project lalu review masuk ke reviewer yang ditunjuk

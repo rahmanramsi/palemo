@@ -133,10 +133,23 @@ skrip di image `postgres`, yang mengisi data ke skema hasil migrasi.
    ```
 
    Skrip menolak bila versi migrasinya berbeda atau `palemo` masih terhubung. Bila gagal, data lama tidak berubah.
+   Skrip butuh ruang kosong di volume database untuk salinan cadangan dan isinya. Semua sesi dihapus, jadi setiap orang
+   harus masuk lagi.
 
 4. Pulihkan volume `object_store_data`. Tombol **Restore** di **Volume Backups** menolak volume yang masih dipakai
    container, jadi hapus container `seaweedfs` lebih dulu (`docker rm CONTAINER_SEAWEEDFS`), lalu volumenya.
-5. Tekan **Deploy**, lalu buka satu dokumen Knowledge dan satu lampiran.
+5. Sebelum aplikasi dibuka, samakan akun nonaktif. Akun yang dinonaktifkan setelah cadangan dibuat menjadi aktif lagi.
+   Tampilkan akun aktif di hasil pemulihan, lalu bandingkan dengan daftar pengguna di Ecopa:
+
+   ```sh
+   docker exec CONTAINER_POSTGRES psql -U postgres -d palemo_v2 \
+     -c "SELECT tenant_id, email FROM users WHERE deactivated_at IS NULL AND identity_status = 'active'
+         AND app_access_status = 'active' ORDER BY 1, 2"
+   ```
+
+   Cabut akses Palemo di Ecopa untuk akun yang seharusnya nonaktif, supaya akun itu tidak bisa masuk. Nonaktifkan juga
+   di Palemo setelah aplikasi berjalan.
+6. Tekan **Deploy**, lalu buka satu dokumen Knowledge dan satu lampiran.
 
 Setelah dipulihkan ke database baru, objek lama yang yatim tidak lagi dibersihkan otomatis; lihat
 [Pembersih objek yatim](object-storage.md#pembersih-objek-yatim).

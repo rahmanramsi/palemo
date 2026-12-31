@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -43,7 +42,7 @@ func TestDeleteMonitoringKpiKeepsWeights(t *testing.T) {
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 
 	div := f.seedDivision(t, f.tenant, "Ops")
-	obj := f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year(), "Grow")
+	obj := f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "Grow")
 	o := "/api/v1/objectives/" + obj.String()
 	create := func(body string) string {
 		t.Helper()
@@ -107,7 +106,7 @@ func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	div := f.seedDivision(t, f.tenant, "Ops")
 	pic := f.addUser(t, f.tenant, "pic@example.test", "staff")
 	f.seedTeam(t, f.tenant, div, "Ops Team", pic)
-	obj := f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year(), "Grow")
+	obj := f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "Grow")
 	kpi := f.seedKPI(t, f.tenant, div, obj, f.admin, &pic)
 	path := "/api/v1/kpis/" + kpi.String()
 	audits := func() int {
@@ -139,7 +138,7 @@ func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	other := f.db.SeedTenant(t, "Other")
 	oAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	oDiv := f.seedDivision(t, other, "X")
-	oObj := f.seedObjective(t, other, oDiv, oAdmin, time.Now().Year(), "O")
+	oObj := f.seedObjective(t, other, oDiv, oAdmin, currentYear(), "O")
 	oKpi := f.seedKPI(t, other, oDiv, oObj, oAdmin, nil)
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+oKpi.String(), f.cookie, `{"name":"Revenue"}`, "1")),
 		http.StatusNotFound, httpx.CodeNotFound)

@@ -182,7 +182,7 @@ describe("review queue waiting time", () => {
     });
 
   test("a long wait is bold with screen reader text and no hourglass or help", async () => {
-    const html = await queue(73);
+    const html = await queue(72);
     expect(html).toContain("Task a");
     expect(html.match(/font-medium text-foreground">3 days</g)).toHaveLength(2);
     expect(html).toContain('<span class="sr-only">(2 days or longer)</span>');

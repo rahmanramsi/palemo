@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/palemo/palemo/api/internal/api/gen"
@@ -18,7 +17,7 @@ func TestMissionSummaryCountsMatchTheLists(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	year := time.Now().Year()
+	year := currentYear()
 
 	divA, divB := f.seedDivision(t, f.tenant, "A"), f.seedDivision(t, f.tenant, "B")
 	supB := f.addUser(t, f.tenant, "supb@example.test", "supervisor")

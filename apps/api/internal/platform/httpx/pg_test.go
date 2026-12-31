@@ -44,3 +44,12 @@ func TestTimeoutErrorsAreRetryableAndNeverLeakPostgresMessageOrSQL(t *testing.T)
 		}
 	}
 }
+
+func TestUnstorableTextIsAValidationErrorWithoutPostgresDetails(t *testing.T) {
+	for _, code := range []string{"22021", "22P05"} {
+		p := httpx.ProblemFor(fmt.Errorf("insert: %w", &pgconn.PgError{Code: code, Message: "invalid byte sequence for encoding"}))
+		if p.Status != http.StatusUnprocessableEntity || p.Code != httpx.CodeValidation || strings.Contains(p.Detail, "byte sequence") {
+			t.Errorf("%s = %+v", code, p)
+		}
+	}
+}

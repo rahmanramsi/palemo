@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -83,7 +82,7 @@ type originalImportEnv struct {
 func newOriginalImportEnv(t *testing.T) *originalImportEnv {
 	t.Helper()
 	f := newFixture(t)
-	e := &originalImportEnv{f: f, h: f.handler(t, handlers.New(f.deps()), server.Options{}), year: time.Now().UTC().Year() + 1}
+	e := &originalImportEnv{f: f, h: f.handler(t, handlers.New(f.deps()), server.Options{}), year: currentYear() + 1}
 	e.div = f.seedDivision(t, f.tenant, "Bakery")
 	e.manager = f.addUser(t, f.tenant, "manager@example.test", "manager")
 	e.supervisor = f.addUser(t, f.tenant, "supervisor@example.test", "supervisor")

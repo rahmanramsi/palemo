@@ -1,7 +1,7 @@
 # 0064. canvas-editor menggantikan Wordcraft
 
 Status: Diganti oleh [0092](0092-dokumen-pengetahuan-memakai-tiptap.md). Diterima 2026-12-24, dan diterapkan
-dengan migrasi `000087`, yang menghapus isi dokumen lama ([rincian](../how-to/object-storage.md#dokumen-lama-dihapus-oleh-000087)).
+dengan migrasi `000087`, yang menghapus isi dokumen lama ([rincian](../how-to/object-storage.md#dokumen-dari-sebelum-baseline)).
 
 Mengganti [0036](0036-dokumen-knowledge-langsung-di-editor.md) pada bagian editor, format dokumen, dan
 penguncian mode baca. Satu layar dengan mode Viewing dan Editing tetap berlaku.

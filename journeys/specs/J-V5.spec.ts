@@ -1,3 +1,4 @@
+import { endOfYear } from "../lib/calendar";
 import type { Page } from "@playwright/test";
 import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
@@ -21,7 +22,7 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
   await j.step(1, "Projects › Create project: project JRN di Operations", async () => {
     await j.nav("Projects");
     await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
-    await main.getByRole("link", { name: "Create project" }).click();
+    await main.getByRole("link", { name: "Create project" }).first().click();
     const division = page.getByRole("combobox", { name: /^Division/ });
     await expect(division.or(main.getByText("Division", { exact: true })).first()).toBeVisible();
     if (await division.count()) {
@@ -34,7 +35,7 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
       await expect(main).toContainText(/Division\s*Operations/);
     }
     await page.getByRole("textbox", { name: /^Project name/ }).fill(project);
-    await page.getByRole("textbox", { name: /^End date/ }).fill("12/31/2026");
+    await page.getByRole("textbox", { name: /^End date/ }).fill(endOfYear());
     await main.getByRole("button", { name: "Create project" }).click();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
   });

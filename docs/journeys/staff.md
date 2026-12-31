@@ -259,7 +259,8 @@
   ulang.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Navigasi › Tasks; "Create task"; isi judul "JRN filter S12 ‹waktu›" tanpa tenggat; "Create task".
+  1. Bilah samping › "Create project"; buat project JRN. Navigasi › Tasks; "Create task"; isi judul "JRN filter S12
+     ‹waktu›" tanpa tenggat; "Create task".
   2. Ketik judul di "Search".
   3. "Filter" › Due "Due today", lalu "Filter" › Due "No due date".
   4. Bilah samping › Tasks › "Assigned to me"; Tasks › "All tasks".
@@ -325,7 +326,8 @@
   mengisi realisasi supaya atasan bisa memeriksa dasar angka itu di riwayat periode.
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals › My KPIs.
 - **Langkah:**
-  1. Ruang Strategy › Goals › My KPIs › isi "Inspeksi keselamatan dilakukan" dengan nilai 4; buka ikon klip.
+  1. Ruang Strategy › Goals › My KPIs › isi "Inspeksi keselamatan dilakukan" dengan nilai 4; buka ikon klip. Bila semua
+     periodenya terisi, hapus dulu realisasi terakhirnya.
   2. Di "Evidence" tekan "Add link"; isi "Link" dengan alamat laporan dan "Label (optional)" dengan
      "Laporan inspeksi"; tekan "Add link".
   3. "Add file" dan pilih "Berita acara inspeksi.pdf".
@@ -467,7 +469,7 @@
   1. Supervisor: Knowledge › "New document"; judul "JRN dok tanya ‹waktu›"; Enter; ketik dua kalimat; "Publish" ›
      "Publish".
   2. Staff: Knowledge › cari judulnya › buka; pilih kalimat kedua (klik tiga kali).
-  3. "Comment"; ketik pertanyaan; "Send".
+  3. "Comment"; ketik pertanyaan; "Send". Di ponsel komentar baru tampil di "Comments"; tutup lagi.
   4. Supervisor, tanpa memuat ulang: "More actions" › "Comments"; ketik satu kalimat lagi di dokumen; "Reply" di
      komentar; ketik jawaban; "Reply".
   5. Staff: muat ulang; "More actions" › "Comments"; "Resolve".

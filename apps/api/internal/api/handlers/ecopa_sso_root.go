@@ -21,6 +21,8 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/httpx"
 )
 
+const LoginErrorLocation = "/login?error="
+
 const (
 	OIDCBindingCookie = cookies.OIDCBindingName
 	loginStateTTL     = 10 * time.Minute
@@ -69,7 +71,7 @@ func redirect(w http.ResponseWriter, location string) {
 }
 
 func redirectLoginError(w http.ResponseWriter, code string) {
-	redirect(w, "/login?error="+url.QueryEscape(code))
+	redirect(w, LoginErrorLocation+url.QueryEscape(code))
 }
 
 func (h *EcopaRootHandlers) rp() *oidcrp.RP {
@@ -80,6 +82,11 @@ func (h *EcopaRootHandlers) rp() *oidcrp.RP {
 }
 
 func (h *EcopaRootHandlers) internalError(w http.ResponseWriter, r *http.Request, msg string, err error) {
+	if p := httpx.ProblemFor(err); p.Status == http.StatusServiceUnavailable {
+		h.Logger.WarnContext(r.Context(), msg, slog.String("error", err.Error()))
+		httpx.WriteProblem(w, r, p)
+		return
+	}
 	h.Logger.ErrorContext(r.Context(), msg, slog.String("error", err.Error()))
 	writeRootProblem(w, r, http.StatusInternalServerError, httpx.CodeInternal, "An unexpected error occurred.")
 }

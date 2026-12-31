@@ -88,6 +88,9 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   mengubahnya. Membukanya memerlukan alasan. Tidak ada yang memeriksa atau membuka nilainya sendiri. Menetapkan nilai
   sendiri hanya boleh bagi satu-satunya admin atau manager aktif di organisasi. Ini diperiksa di transaksi yang sama
   setelah mengunci perubahan peran, diperiksa lagi oleh trigger database, dan ditandai `self_set` di halaman dan audit.
+- **Akses supervisor ke nilai orang** ([0104](../decisions/0104-supervisor-membaca-nilai-dari-pekerjaan-yang-dihitung.md)):
+  hanya bila nilai tahun itu menghitung KPI atau proyek divisinya. Untuk nilai yang sudah ditetapkan, rincian
+  tersimpan yang menentukan. Tanpa itu halaman nilainya `404`, dan orangnya tidak ada di daftar **Orang** supervisor.
 - **Catatan supervisor** di nilai dibaca oleh orang itu sendiri (dengan nama dan tanggal), supervisor divisi itu,
   manager, dan admin.
 - **Capaian per bulan** di Kinerja divisi (`internal/dashboard/months.go`): dihitung dari satu query realisasi. Nilai
@@ -113,9 +116,13 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   disimpan dengan statusnya, sehingga membuka kembali project mengembalikannya ke daftar terbuka.
   `GET /me/tasks?state=closed` memuat task `done` dan `rejected` milik pemanggil, urut `updated_at`
   terbaru (indeks `tasks_assignee_closed_idx`).
+- **Hak baca dokumen terbit** mengikuti divisi dan pembagian, bukan penulisnya. Draf hanya untuk penulisnya, dan judul
+  draf orang lain tidak tampil di audit ([0105](../decisions/0105-hak-baca-dokumen-terbit-mengikuti-divisi.md)).
+- **Timer saat keluar dari divisi**: timer pada task divisi itu berhenti (`division_member_removed`). Catatan waktu tetap milik
+  orangnya, tetapi `task_title` kosong untuk task yang tidak lagi bisa ia baca.
 - **Aktivitas user di audit**: `GET /audit?user_id=` (admin) memuat event dengan entitas user
   itu atau aktor user itu, tenant-scoped, tanpa menambah nama atau email ke item audit.
-- **Draf knowledge dan sesi editor** (migrasi `000039`): knowledge berstatus `draft` hanya terbaca
+- **Draf knowledge dan sesi editor**: knowledge berstatus `draft` hanya terbaca
   oleh pembuatnya. RLS tetap hanya tenant, jadi aturan ini ditegakkan di authz Go
   (`knowledge.PrivateDraft`) dan di setiap query baca, termasuk `knowledge_refs.sql`, dengan
   `NOT (status = 'draft' AND author_id <> user)`. Simpan otomatis menulis working copy
@@ -173,7 +180,8 @@ menyalakan tanda.
 - **KPI**: `PATCH` memeriksa `ActionTaskLinkKpi` untuk KPI lama dan baru. Membuat task, sub-task, atau seri
   berulang di bawah KPI memakai aksi yang sama: anggota divisi, manager, dan admin
   (`KpiPermissions.can_create_tasks`). Menghapus task di bawah KPI memakai `ActionTaskDelete`: pembuat,
-  supervisor divisi, manager, dan admin. Untuk KPI objective tahun lalu, semuanya hanya untuk admin
+  supervisor divisi, manager, dan admin. Untuk KPI objective tahun lalu, semuanya, dan memasang atau melepas
+  task induk, hanya untuk admin
   (`403 objective_year_closed`). Target KPI tetap memakai `ActionKpiWrite`, dan realisasinya
   `ActionKpiUpdateActual`.
 - **KPI yang diukur dari task**: task induk yang dibuat atau dihapus anggota ikut dihitung. `tasks_done`
@@ -263,7 +271,7 @@ dengan `undo_move: true` dan status sebelumnya (`reviews.requireOwnMoveToDone`).
 ## Kelompok pribadi di Ditugaskan ke saya
 
 `GET /me/assigned-tasks` dan `PUT /me/assigned-tasks/{task_id}/place` menyimpan rencana kerja pribadi
-([0089](../decisions/0089-kelompok-pribadi-tugas.md), migrasi `000097`, `internal/tasks/my_places.go`).
+([0089](../decisions/0089-kelompok-pribadi-tugas.md), `internal/tasks/my_places.go`).
 
 - **Isi**: task dan sub-task terbuka yang PIC-nya pemanggil, tidak diarsip, dan di luar project tertutup, untuk satu
   divisi. Kelompoknya `new`, `today`, `next_week`, dan `later`.
@@ -312,11 +320,11 @@ dengan `undo_move: true` dan status sebelumnya (`reviews.requireOwnMoveToDone`).
 ## Review opsional dan papan task
 
 Keputusan lengkapnya ada di [0037](../decisions/0037-review-opsional-dan-urutan-papan-task.md).
-Bagian ini mencatat aturan implementasi (migrasi `000043`).
+Bagian ini mencatat aturan implementasi.
 
 - **Review wajib**: hanya `tasks.review_required` yang menentukan. Project dan objective tidak punya
   setelan ini, dan pindah project atau KPI tidak mengubahnya
-  ([0062](../decisions/0062-perlu-review-hanya-di-task.md), migrasi `000086`).
+  ([0062](../decisions/0062-perlu-review-hanya-di-task.md)).
 - **Mengubah tanda task**: menyalakan butuh `ActionTaskUpdate`. Mematikan butuh
   `ActionTaskTurnOffReview` (pembuat, supervisor divisi, manager, atau admin; tidak pernah PIC task itu,
   termasuk yang menjadi PIC di permintaan yang sama), atau pemanggil sama dengan
@@ -341,27 +349,19 @@ Bagian ini mencatat aturan implementasi (migrasi `000043`).
   disembunyikan dari diff field di Aktivitas. Rank di atas 1.000 karakter menghasilkan
   `409 board_order_exhausted`. `GET /tasks?sort=board` mengurutkan menurut `(board_rank, id)` dengan
   semua filter kecuali `overdue`.
-- **Backfill `000043`**: berjalan per tenant (`set_config('app.tenant_id', …)`) dengan trigger
-  `updated_at` dimatikan. `review_required = true` untuk task berstatus `review`, `revision`, `done`,
-  atau `rejected`, task dengan baris review, atau task dengan `task_reviewers`; selain itu `false`.
-  `review_required_by` kosong untuk semua baris lama, jadi PIC tidak bisa mematikannya. Project dan
-  objective bernilai `false`. `board_rank` lama = `'0' || lpad(<nomor urut>, 12, '0') || 'V'` menurut
-  `(position, created_at, id)` per tenant, sehingga task lama tampil sebelum task baru.
 
 ## Papan task bebas dan review
 
 Keputusan lengkapnya ada di [0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md),
 dengan prinsip dari [Kepentingan setiap peran](role-interests.md): papan task tidak pernah menahan
-Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`).
+Staff. Bagian ini mencatat aturan implementasi.
 
 - **Status task**: `todo`, `in_progress`, `review`, `done`, dan `rejected`. Status `revision` tidak ada
   lagi. [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) menambah Backlog dan Terhambat
-  (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Migrasi `000056` memindahkan task `revision` lama ke `in_progress` per tenant dengan trigger
-  `updated_at` dimatikan, menaikkan `version`, dan mengisi `revision_requested_at` dari keputusan
-  revisi terakhir.
+  (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)).
 - **Perpindahan**: `reviews.Service.moveStatus` mengizinkan setiap status tujuan bagi pemegang
-  `ActionTaskMove`. Pindah ke atau dari `done` di bawah KPI objective tahun lalu hanya untuk admin
-  (`403 objective_year_closed`). Project yang selesai atau dibatalkan menolak dengan
+  `ActionTaskMove`. Pindah ke atau dari `done` atau `rejected` di bawah KPI objective tahun lalu hanya untuk
+  admin (`403 objective_year_closed`), karena keduanya mengubah hitungan KPI. Mengajukan task `rejected` sama. Project yang selesai atau dibatalkan menolak dengan
   `409 project_closed`.
 - **Pindah ke `review`**: bila belum ada review `pending`, server mengajukan review dengan catatan
   kosong (`task.submit`, `review.submit`). Bila sudah ada, status diganti dan review itu dipakai lagi.
@@ -406,7 +406,7 @@ Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`
 
 ## Task terbuka dan progres
 
-Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) dan [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Status, task terbuka, dan kartu cepat di semua kolom sudah diterapkan (migrasi `000061`: check status tujuh nilai, fungsi `task_is_open(status)`, dan index parsial `tasks_assignee_open_idx` serta `tasks_due_open_idx` yang memakai fungsi itu). Migrasi yang mengganti isi `task_is_open` wajib membuat ulang kedua index itu dalam migrasi yang sama.
+Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) dan [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Status, task terbuka, dan kartu cepat di semua kolom sudah diterapkan (check status tujuh nilai, fungsi `task_is_open(status)`, dan index parsial `tasks_assignee_open_idx` serta `tasks_due_open_idx` yang memakai fungsi itu). Migrasi yang mengganti isi `task_is_open` wajib membuat ulang kedua index itu dalam migrasi yang sama.
 
 - **Status**: Backlog, Belum dikerjakan (`todo`), Sedang dikerjakan (`in_progress`), Dalam review
   (`review`), Terhambat, Selesai (`done`), dan Ditolak (`rejected`), dengan urutan ini untuk kolom
@@ -423,7 +423,7 @@ Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-da
   sub-task terbuka yang terlambat masuk angka terlambat **Ringkasan tim** (`collab_team_digest`,
   `collab_manager_digest`). Aturannya ada di satu fungsi SQL `IMMUTABLE` atas induk task,
   `task_in_due_scope(p_parent_task_id uuid)`, yang dipakai semua query pengingat tenggat dan ringkasan
-  harian; sejak migrasi `000074_subtask_due_reminders` isinya `true`. **Hitungan terlambat**: filter `overdue` dan `due`, **Task terlambat**, **Beban kerja**, dan hitungan lain tidak
+  harian; isinya `true`. **Hitungan terlambat**: filter `overdue` dan `due`, **Task terlambat**, **Beban kerja**, dan hitungan lain tidak
   memakai fungsi ini dan tetap hanya task induk. Sub-task tidak tampil di daftar mana pun selain
   daftar sub-task satu induk (`parent_id`), dan daftar itu menolak `overdue` dan `due` (`400`).
 - **Progres**: pembilang tetap `task_counts_done`. Task Ditolak tidak masuk pembilang maupun penyebut;
@@ -438,7 +438,7 @@ Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-da
   tenggat**).
 - **Implementasi**: fungsi SQL `task_is_open(status)` untuk semua query task
   terbuka dan fungsi SQL penyebut progres `task_counts_total(p_status text) RETURNS boolean`
-  (`IMMUTABLE`, migrasi `000062_progress_denominator`) di samping `task_counts_done`; keduanya hanya menghitung
+  (`IMMUTABLE`) di samping `task_counts_done`; keduanya hanya menghitung
   task induk. Bila definisi berubah, ubah fungsinya lewat migrasi baru.
 
 ## Sub-task
@@ -477,7 +477,7 @@ dan datanya tidak dimigrasikan.
 ## Kartu cepat, label, kolom kustom, dan arsip
 
 Keputusan lengkapnya ada di [0038](../decisions/0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md).
-Bagian ini mencatat aturan implementasi (migrasi `000044`).
+Bagian ini mencatat aturan implementasi.
 
 - **Kartu cepat**: `POST /tasks` dengan `status` (`todo`, `in_progress`, `done`) atau
   `board_column_id`. `done` diterima juga untuk task yang wajib review (lihat
@@ -523,7 +523,7 @@ Bagian ini mencatat aturan implementasi (migrasi `000044`).
 Keputusan lengkapnya ada di [0041](../decisions/0041-pembaruan-langsung-lewat-sse.md),
 [0042](../decisions/0042-notifikasi-in-app.md), dan
 [0043](../decisions/0043-komentar-follow-dan-mention-task.md). Bagian ini mencatat aturan
-implementasi (migrasi `000048`).
+implementasi.
 
 - **Tabel**: `task_comments`, `task_comment_revisions`, `task_comment_mentions`, `task_followers`, dan
   `notifications`. Semuanya memakai RLS `ENABLE` dan `FORCE` dengan kebijakan `tenant_isolation`.
@@ -570,8 +570,7 @@ implementasi (migrasi `000048`).
 
 Keputusan lengkapnya ada di [0044](../decisions/0044-lampiran-task-dan-layanan-berkas.md),
 [0045](../decisions/0045-bukti-realisasi-kpi.md), dan [0091](../decisions/0091-berkas-tempel-jadi-lampiran.md)
-(berkas yang ditempel memakai jalur unggah yang sama). Bagian ini mencatat aturan implementasi (migrasi
-`000049` sampai `000051`).
+(berkas yang ditempel memakai jalur unggah yang sama). Bagian ini mencatat aturan implementasi.
 
 - **Tabel**: `stored_files`, `tenant_file_usage`, `task_attachments`, dan `kpi_checkin_evidence`.
   Semuanya memakai RLS `ENABLE` dan `FORCE` dengan kebijakan `tenant_isolation`.
@@ -604,7 +603,7 @@ Keputusan lengkapnya ada di [0044](../decisions/0044-lampiran-task-dan-layanan-b
 ## Tenggat dan tugas berulang
 
 Keputusan lengkapnya ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md). Bagian ini
-mencatat aturan implementasi (migrasi `000053`).
+mencatat aturan implementasi.
 
 - **Tabel**: `recurring_series` dengan RLS `ENABLE` dan `FORCE`. Kolom `tasks.recurring_series_id` dan
   `tasks.occurrence_date` terisi atau kosong bersamaan (`tasks_occurrence_check`), dengan unique index
@@ -627,7 +626,7 @@ mencatat aturan implementasi (migrasi `000053`).
 ## Digest tim, feedback realisasi, bukti wajib, dan pengikut
 
 Keputusan lengkapnya ada di [0047](../decisions/0047-digest-feedback-bukti-wajib-dan-pengikut.md).
-Bagian ini mencatat aturan implementasi (migrasi `000054`).
+Bagian ini mencatat aturan implementasi.
 
 - **Tabel**: `kpi_checkin_feedback` dengan RLS `ENABLE` dan `FORCE`, `GRANT SELECT, INSERT` saja
   untuk `palemo_app`, dan cascade dari `kpi_checkins`. Kolom baru `kpis.evidence_required`,
@@ -661,7 +660,7 @@ Bagian ini mencatat aturan implementasi (migrasi `000054`).
 Keputusannya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) dan
 [0086](../decisions/0086-rel-dan-ruang.md).
 
-- **Jenis**: `task`, `project`, dan `knowledge` (migrasi `000098`). Ketiganya berbagi satu urutan dan satu batas 100 per
+- **Jenis**: `task`, `project`, dan `knowledge`. Ketiganya berbagi satu urutan dan satu batas 100 per
   user per divisi.
 - **Dokumen**: semua yang boleh dibaca pemanggil, juga yang dibagikan dari divisi lain. Sematannya milik divisi di
   `division_id`.

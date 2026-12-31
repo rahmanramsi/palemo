@@ -48,9 +48,43 @@ Untuk memulihkannya, lakukan langkah berikut dari `api`:
 4. Perbaiki file migrasi, lalu jalankan `make migrate-up`. Jangan mengubah migrasi yang sudah
    diterapkan di lingkungan bersama; tambahkan migrasi baru.
 
-Ganti `N` dengan versi yang dirty dan `NAMA_TABEL` dengan tabel yang diperiksa. Database
-yang tertahan di `000036`/`000037` atau di `000087` punya langkah sendiri di
-[Siapkan object storage dokumen Knowledge](object-storage.md#dokumen-lama-dihapus-oleh-000087).
+Ganti `N` dengan versi yang dirty dan `NAMA_TABEL` dengan tabel yang diperiksa. Bila baseline sendiri yang gagal di
+database kosong, hapus database itu dan buat ulang dengan `make db-create DB=NAMA`.
+
+### Indeks tertinggal `INVALID`
+
+`CREATE INDEX CONCURRENTLY` yang gagal meninggalkan indeks yang tidak dipakai query tetapi tetap dirawat setiap
+penulisan. Versinya juga tercatat dirty.
+
+1. Cari indeksnya:
+
+   ```sql
+   SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+   ```
+
+2. Perbaiki penyebabnya, mis. baris ganda untuk indeks unik.
+3. Hapus sebagai `palemo_owner`: `DROP INDEX CONCURRENTLY NAMA_INDEKS`.
+4. Jalankan `make migrate-force V=N-1`, lalu `make migrate-up`.
+
+### Migrasi berhenti dengan `lock timeout`
+
+Sesi lain menahan tabel lebih dari 30 detik. Cari sesi itu di `pg_stat_activity`, tunggu sampai selesai, lalu pulihkan
+status dirty dan jalankan lagi.
+
+### Database lebih tua dari baseline
+
+`make migrate-up` hanya mengenal versi 101 ke atas. Database di versi yang lebih lama berhenti dengan
+`no migration found for version …`.
+
+- Tanpa data yang perlu disimpan: buat database baru dengan `make db-create DB=palemo_dev`, arahkan `DATABASE_URL` dan
+  `MIGRATE_DATABASE_URL` ke sana, lalu jalankan `make migrate-up` dan `make seed-dev`.
+- Dengan data: cadangkan database, terapkan migrasi dari commit `0471778` sampai versi 101, lalu kembali ke versi kode
+  ini. `make migrate-up` lalu menjawab `no change`.
+
+### API berhenti dengan `the database has a dev login function`
+
+API dengan `APP_ENV=production` tersambung ke database yang pernah diisi `make seed-dev`. Pakai database yang hanya
+dibangun dari `db/migrations`. Jangan memakai database dev untuk production.
 
 ### `curl` ke deep link SPA mendapat `404`
 
@@ -93,10 +127,10 @@ Perintah di bagian ini dijalankan dari `journeys`. Variabel dan lokasi log ada d
 Aplikasi uji menyajikan build produksi. Jalankan `scripts/api.sh web`, lalu `scripts/api.sh stop` dan
 `scripts/api.sh start` tanpa `JOURNEYS_WEB_DIST=prod`.
 
-### `scripts/api.sh start` berhenti dengan "refusing: DB URL not swapped"
+### Skrip berhenti dengan "refusing: database URL not switched"
 
-`DATABASE_URL` atau `MIGRATE_DATABASE_URL` di `apps/api/.env` tidak berakhiran database `palemo_v2`.
-Akibatnya, skrip tidak bisa mengarahkannya ke `palemo_v2_journeys`. Perbaiki nama database di file itu.
+`DATABASE_URL` atau `MIGRATE_DATABASE_URL` di `apps/api/.env` bukan URL PostgreSQL yang menyebut nama database.
+Akibatnya, skrip tidak bisa mengarahkannya ke `palemo_journeys`. Perbaiki URL di file itu.
 
 ### Mode pool gagal dengan "journey pool belongs to another run"
 
@@ -114,11 +148,6 @@ Run Playwright lain sedang memakai pool. Tunggu run itu selesai, atau jalankan u
 
 Baca log `api-8098.log` di `JOURNEYS_OUT`. Untuk mode pool, baca `pool/api-PORT.log` dan jalankan
 `scripts/pool.sh status`.
-
-### Error tabel tidak ada setelah reset
-
-Dump `/tmp/palemo_v2.dump` dibuat sebelum migrasi terbaru dijalankan di `palemo_v2`. Ambil dump baru
-dengan `scripts/reset-db.sh --fresh`.
 
 ### Perubahan web tidak terlihat di uji
 

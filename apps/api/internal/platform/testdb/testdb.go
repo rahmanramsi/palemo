@@ -214,9 +214,6 @@ func migrations() ([]migration, string, error) {
 			return nil, "", err
 		}
 		name := filepath.Base(p)
-		if strings.Contains(strings.ToUpper(string(b)), "CONCURRENTLY") {
-			return nil, "", fmt.Errorf("%s: CONCURRENTLY migrations are not supported by testdb yet", name)
-		}
 		fmt.Fprintf(h, "%s\x00%d\x00", name, len(b))
 		h.Write(b)
 		out = append(out, migration{name: name, sql: string(b)})

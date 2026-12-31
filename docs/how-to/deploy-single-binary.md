@@ -6,10 +6,6 @@ Palemo di server, pakai [Deploy dengan Dokploy](deploy-dokploy.md).
 
 ## Bangun biner produksi
 
-Bila database berisi dokumen Pengetahuan dari sebelum migrasi `000099`, cadangkan database dan bucket sebelum
-menerapkan migrasi. Migrasi itu mengosongkan isi dokumen lama; lihat
-[Dokumen lama dikosongkan oleh `000099`](object-storage.md#dokumen-lama-dikosongkan-oleh-000099).
-
 Jalankan langkah berikut:
 
 1. Bangun aplikasi web dari `web`:

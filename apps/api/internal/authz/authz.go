@@ -292,7 +292,8 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		if r.PrivateDraft && !r.IsCreator {
 			return hide
 		}
-		if !p.CanReadDivision(r.DivisionID) && !r.IsCreator && !r.IsShared {
+		ownDraft := r.PrivateDraft && r.IsCreator
+		if !p.CanReadDivision(r.DivisionID) && !ownDraft && !r.IsShared {
 			return hide
 		}
 		if a != ActionKnowledgeWrite {

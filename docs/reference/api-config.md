@@ -14,10 +14,10 @@ Nilai dev ada di `apps/api/.env.example`. Bila `.env` tidak ada, target `make` m
 | `APP_ENV` | wajib | `development`, `test`, atau `production`. |
 | `HTTP_ADDR` | `127.0.0.1:8081` | Alamat listen. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, atau `error`. |
-| `DATABASE_URL` | wajib | Koneksi runtime sebagai `palemo_app` (bukan owner, `NOBYPASSRLS`). API menolak start sebagai superuser atau role `BYPASSRLS`. |
+| `DATABASE_URL` | wajib | Koneksi runtime sebagai `palemo_app` (bukan owner, `NOBYPASSRLS`). API menolak start bila role itu, atau role yang memuatnya, superuser, `BYPASSRLS`, atau pemilik database, schema, atau tabel. |
 | `MIGRATE_DATABASE_URL` | — | Koneksi `palemo_owner`. Hanya dipakai target migrasi dan tes, tidak pernah oleh API. |
 | `TRUSTED_ORIGINS` | kosong | Daftar `scheme://host[:port]` dipisah koma yang diizinkan `http.CrossOriginProtection`, mis. server dev Vite. Di produksi hanya `https`. |
-| `TRUSTED_PROXY_CIDRS` | kosong | Daftar CIDR atau IP reverse proxy yang header `X-Forwarded-For`, `X-Forwarded-Proto` (untuk HSTS), dan `X-Request-Id`-nya dipercaya. Bila kosong, IP klien adalah peer TCP dan `X-Request-Id` selalu dibuat baru. |
+| `TRUSTED_PROXY_CIDRS` | kosong | Daftar CIDR atau IP reverse proxy yang header `X-Forwarded-For`, `X-Forwarded-Proto` (untuk HSTS), dan `X-Request-Id`-nya dipercaya. Bila kosong, IP klien adalah peer TCP dan `X-Request-Id` selalu dibuat baru. Rentang yang mencakup semua alamat (`/0`) ditolak. |
 | `DB_MAX_CONNS` | `10` | 1–200. |
 | `DB_STATEMENT_TIMEOUT` | `5s` | Dikirim sebagai RuntimeParams pool, lapisan kedua setelah `ALTER ROLE palemo_app SET …` di `deploy/postgres`. |
 | `DB_LOCK_TIMEOUT` | `2s` | Harus lebih kecil dari `DB_STATEMENT_TIMEOUT`. |
@@ -37,8 +37,8 @@ Nilai dev ada di `apps/api/.env.example`. Bila `.env` tidak ada, target `make` m
 | `WEB_DIST_DIR` | `../web/dist` | Direktori build SPA, relatif terhadap direktori kerja `api`. Bila tidak ada, API mencatat peringatan dan path non-API membalas `404`. |
 | `SESSION_IDLE_TIMEOUT` | `60m` | Batas idle sesi (1 menit–24 jam). |
 | `SESSION_ABSOLUTE_TIMEOUT` | `12h` | Batas absolut sesi (1 menit–30 hari), tidak boleh lebih kecil dari batas idle. |
-| `PALEMO_PUBLIC_ORIGIN` | lihat `.env.example` | Origin publik aplikasi, dipakai integrasi Ecopa. |
-| `PALEMO_SECRET_KEYS` | lihat `.env.example` | Kunci enkripsi rahasia integrasi. Ini rahasia: jangan pernah di-commit atau dicatat di log. |
+| `PALEMO_PUBLIC_ORIGIN` | lihat `.env.example` | Origin publik aplikasi, dipakai integrasi Ecopa. Wajib di produksi. |
+| `PALEMO_SECRET_KEYS` | lihat `.env.example` | Kunci enkripsi rahasia integrasi. Ini rahasia: jangan pernah di-commit atau dicatat di log. Wajib di produksi, dan kunci yang semua byte-nya sama ditolak. |
 | `PALEMO_OIDC_PKCE` | `auto` | `auto` mengirim PKCE bila discovery IdP mengiklankannya; `off` tanpa PKCE. |
 | `PALEMO_ECOPA_ALLOW_INSECURE_HTTP` | `false` | Mengizinkan origin dan URL Ecopa `http`. Ditolak di luar development. |
 | `PALEMO_DB_OWNER_URL` | `MIGRATE_DATABASE_URL` | Koneksi owner untuk subperintah CLI `ecopa`. |
@@ -73,5 +73,5 @@ Untuk memasang ulang setelan ini di volume dev yang sudah ada, jalankan skrip ad
 dari `api`:
 
 ```sh
-docker exec -i palemo_v2_postgres psql -U postgres -d palemo_v2 < deploy/postgres/admin/app-role-timeouts.sql
+docker exec -i palemo_v2_postgres psql -U postgres -d palemo_dev < deploy/postgres/admin/app-role-timeouts.sql
 ```

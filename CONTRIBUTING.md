@@ -18,6 +18,29 @@ Palemo. Cara menjalankan aplikasi ada di [README](README.md).
 Aturan lengkap keamanan dan performa ada di
 [`specs/05-security-performance-standards.md`](specs/05-security-performance-standards.md). Penjelasan modelnya ada di [Arsitektur](ARCHITECTURE.md).
 
+## Pagar otomatis
+
+Jalankan dari root repo:
+
+| Kapan | Perintah | Butuh |
+|---|---|---|
+| Sekali, dan setelah dependensi berubah | `make install` | Jaringan |
+| Sebelum commit | `make check-fast` | - |
+| Sebelum push | `make check` | Postgres dari `apps/api/compose.yaml`, jaringan |
+| Setelah mengubah `Dockerfile`, Compose, atau image | `make check-image` | Docker, jaringan |
+| Setelah mengubah pagar | `make check-red` | Jaringan |
+
+- `make check-fast ONLY="web:lint api:vet"` menjalankan sebagian pemeriksaan.
+- `make hooks-install` memasang hook git: `check-fast` sebelum commit dan `check` sebelum push. Hook berlaku untuk semua
+  worktree repo ini. `make hooks-remove` melepasnya.
+- GitHub Actions menjalankan target yang sama untuk setiap pull request dan push ke `v2` atau `main`, termasuk
+  `check-image`.
+- Pagar yang merah diperbaiki, bukan dilonggarkan. Celah dependensi yang belum punya perbaikan dicatat sebagai
+  [pengecualian bertanggal](docs/reference/checks.md#pengecualian).
+- Pagar baru datang bersama cacat buatan di `scripts/checks/red.ts`.
+
+Isi setiap lapis ada di [Pagar otomatis](docs/reference/checks.md).
+
 ## API (`apps/api/`)
 
 ### Gerbang verifikasi API
@@ -28,7 +51,7 @@ Jalankan dari `apps/api/`:
 make check
 ```
 
-`make check` adalah CI lokal. Isinya: pemeriksaan tanpa komentar (`make comments`), `gofmt`, `go vet`,
+`make check` di `apps/api/` menjalankan semua pemeriksaan API. Isinya: pemeriksaan tanpa komentar (`make comments`), `gofmt`, `go vet`,
 golangci-lint, govulncheck, `sqlc vet` dan `sqlc diff`, validasi, lint, dan breaking check OpenAPI, diff
 kode hasil generate, dan `go test -race` dengan dan tanpa tag `devlogin`.
 
@@ -37,6 +60,9 @@ Target tes lain:
 | Perintah | Fungsi |
 |---|---|
 | `make test-security` | Tes keamanan inti saja (`internal/securitytest` dan `internal/server`), dengan dan tanpa tag. |
+| `make migrations-lint` | Aturan migrasi: lock, indeks, isolasi tenant, hak, dan file yang sudah dirilis ([Tulis migrasi](docs/how-to/write-migration.md#aturan-lint-migrasi)). |
+| `make test-unit` | Tes paket yang tidak memakai database, tanpa race. |
+| `make test-static` | Tes `TestStatic*` di paket yang memakai database. Tes ini tidak boleh membutuhkan database. |
 | `make test-devlogin` | Tes keamanan dengan tag `devlogin` (login dev `404` di luar `APP_ENV=development`). |
 | `make fuzz` | Menjalankan `FuzzDecodeJSON` selama `FUZZTIME` (default 20 detik). |
 | `make fuzz-cursor` | Menjalankan `FuzzDecodeCursor` selama `FUZZTIME`. |
@@ -51,9 +77,10 @@ storage tes, dan cakupan tes ada di [Tes API](docs/reference/api-tests.md).
 
 ### Penjaga kontrak API
 
-- **Katalog RLS** (`securitytest`): setiap tabel `public` yang punya `tenant_id` (ditambah
-  `tenants`) punya RLS aktif, dipaksa, dan punya policy. Pengecualian hanya `sessions` dan
-  `schema_migrations`.
+- **Katalog database** (`securitytest`): setiap tabel `public` punya RLS aktif, dipaksa, dan punya policy, atau tercantum
+  dengan alasan. Hak `palemo_app` sama dengan `testdata/privileges.txt`.
+- **Matriks izin** (`internal/server/security_matrix_cases_test.go`): setiap operasi di kontrak punya hasil yang diharapkan
+  untuk setiap peran. Cara menambah baris ada di [Tes API](docs/reference/api-tests.md#sapuan-semua-operasi).
 - **Paritas route dan OpenAPI** (`internal/server/routes_test.go`): pola mux yang terdaftar sama
   persis dengan operasi di kontrak. Setiap `operationId` dilayani handler atau tercantum di
   `internal/server/testdata/unimplemented-operations*.txt`. Semua operasi saat ini sudah
@@ -115,9 +142,9 @@ Jalankan dari `apps/web/`, sebanding dengan perubahan:
 | Perubahan | Perintah |
 |---|---|
 | TypeScript | `bun run typecheck`, `bun run lint`, dan `bun run test` |
-| Teks UI | `bun run i18n:extract`, lalu periksa bahwa string baru punya terjemahan `id` |
-| Kontrak API | `bun run api:generate`, lalu `bun run api:check-codes` |
-| Dependensi, konfigurasi Vite, entry point, routing, atau code splitting | `bun run build` |
+| Teks UI | `bun run i18n:extract`, isi terjemahan `id`, `bun run i18n:compile`, lalu `bun run generated:check` |
+| Kontrak API | `bun run api:generate`, lalu `bun run api:check-codes` dan `bun run generated:check` |
+| Dependensi, konfigurasi Vite, entry point, routing, atau code splitting | `make check-web` dari root: build production dan anggaran bundel |
 | Layar | Checklist manual di [Checklist review](docs/design/review-checklist.md#checklist-review) dan journey Playwright di [`journeys/`](journeys/README.md) |
 
 Unit test di `apps/web/tests/` (`bun run test`) hanya menguji logika murni; alasannya ada di
@@ -151,7 +178,7 @@ Pola per kebutuhan ada di [`apps/web/src/shared/README.md`](apps/web/src/shared/
 - Perubahan spec hanya menambah atau mengubah file di `journeys/specs/`. Ubah `journeys/lib/`,
   konfigurasi Playwright, dan `journeys/scripts/` dalam perubahan terpisah, karena semua spec bergantung
   padanya.
-- Spec harus lulus `bash scripts/lint-goto.sh` dan `npx tsc --noEmit -p .` (dijalankan dari
+- Spec harus lulus `bash scripts/lint-goto.sh` dan `bun run typecheck` (dijalankan dari
   `journeys/`).
 - Kriteria berhasil tidak boleh dilemahkan agar spec lulus. Bila tujuan hanya tercapai lewat URL,
   kontrol tersembunyi, atau teks yang menyesatkan, biarkan journey gagal dan catat sebagai cacat aplikasi.
@@ -163,7 +190,7 @@ Aturan penulisan spec ada di [Tulis spec journey](docs/how-to/write-journey-spec
 
 Periksa butir berikut sebelum perubahan dianggap selesai:
 
-- Gerbang verifikasi bagian yang berubah lulus (`make check`, pemeriksaan web, atau spec journey).
+- `make check` lulus, dan spec journey yang terdampak lulus bila layar berubah.
 - Checklist keamanan dan performa di `specs/05-security-performance-standards.md` sudah dievaluasi.
 - Perubahan kontrak API: baseline OpenAPI hanya diperbarui untuk breaking change yang disengaja.
 - Perubahan layar: [Checklist review UI](docs/design/review-checklist.md#checklist-review) dan journey role yang

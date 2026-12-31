@@ -240,8 +240,8 @@ func (f *fixture) dsInvolve(t *testing.T, h http.Handler, division, x, peer, sta
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		ctx := context.Background()
 		mission := `(SELECT m.id FROM division_missions m WHERE m.tenant_id = $2 AND m.division_id = $3 ORDER BY m.position LIMIT 1)`
-		if _, err := tx.Exec(ctx, `INSERT INTO objectives (id, tenant_id, division_id, year, name, created_by, mission_id) VALUES ($1, $2, $3, 2026, 'O', $4, `+mission+`), ($5, $2, $3, 2026, 'O2', $4, `+mission+`)`,
-			objective, f.tenant, division, f.admin, objective2); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO objectives (id, tenant_id, division_id, year, name, created_by, mission_id) VALUES ($1, $2, $3, $6, 'O', $4, `+mission+`), ($5, $2, $3, $6, 'O2', $4, `+mission+`)`,
+			objective, f.tenant, division, f.admin, objective2, currentYear()); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO projects (id, tenant_id, division_id, name, start_date, finish_date, created_by) VALUES ($1, $2, $3, 'P', current_date, current_date + 30, $4)`,

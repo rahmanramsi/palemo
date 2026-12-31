@@ -2,7 +2,7 @@
 
 Status: Mandatory repository requirement  
 Applies to: frontend, API, workers, database, integrations, migrations, simulation data, and AI-generated changes  
-Last updated: 2026-07-24
+Last updated: 2027-01-01
 
 ## 1. Purpose
 
@@ -108,34 +108,41 @@ Use checks proportional to risk. At minimum:
 
 - Frontend: TypeScript check and production build; test changed interactions and light/dark contrast where relevant.
 - Backend: syntax/static checks and endpoint tests for success, validation, authorization, tenant isolation, and idempotency where applicable.
-- Database: migration up/down review, constraints/index review, and query-plan inspection for significant queries.
+- Database: migration review (the baseline has no down path; later migrations do), constraints/index review, and query-plan inspection for significant queries.
 - Security-sensitive content: test unsafe HTML/Markdown/URL/file cases.
 - Performance-sensitive work: test with realistic volume, not only empty or tiny fixtures; record before/after measurements for regressions or optimizations.
 
 ## 5. Security and Performance Feature Checklist
 
+Automated gates cover part of this list; [`docs/reference/checks.md`](../docs/reference/checks.md) describes them. `make check-fast` runs before a commit, `make check` before a push, and GitHub Actions repeats both and adds `make check-image`. A green gate does not replace the items marked for a person.
+
+- **Auto**: a gate fails when the rule is broken.
+- **Partly**: a gate catches the common mistakes; a person checks the rest.
+- **Person**: no gate covers it.
+
 Before declaring a change complete, explicitly evaluate:
 
 ### Security
 
-- [ ] Backend authentication and authorization are enforced.
-- [ ] All tenant-owned queries and relationships are tenant-scoped.
-- [ ] Input limits and safe output rendering are defined.
-- [ ] Mutation is idempotent/transactional where required.
-- [ ] Audit event coverage is appropriate and contains no secrets.
-- [ ] Cross-tenant, forbidden-role, and invalid-input cases are tested.
-- [ ] Upload, URL, rich content, export, and integration risks are handled when present.
-- [ ] Simulation cleanup cannot delete real records.
+- [ ] **Partly** — Backend authentication and authorization are enforced. Gate: every `operationId` has a policy and server tests cover roles. Person: the policy is the right one.
+- [ ] **Partly** — All tenant-owned queries and relationships are tenant-scoped. Gate: `api:sqlc-vet`, `api:migrations-lint`, RLS tests. Person: joins and subqueries.
+- [ ] **Partly** — Input limits and safe output rendering are defined. Gate: `api:openapi-lint`, `web:lint`, body limit tests. Person: the limits fit the feature.
+- [ ] **Partly** — Mutation is idempotent/transactional where required. Gate: idempotency tests. Person: transaction boundaries.
+- [ ] **Partly** — Audit event coverage is appropriate and contains no secrets. Gate: every audit action has a label. Person: the recorded values.
+- [ ] **Partly** — Cross-tenant, forbidden-role, and invalid-input cases are tested. Gate: `make check-api`. Person: new behaviour has its own case.
+- [ ] **Person** — Upload, URL, rich content, export, and integration risks are handled when present.
+- [ ] **Person** — Simulation cleanup cannot delete real records.
+- [ ] **Auto** — No secrets in the repository, vulnerable dependencies, or licences outside the approved list. Gate: `repo:secrets`, `make check-supply`, `make check-image`. Person: the reason in every exception.
 
 ### Performance
 
-- [ ] Reads and payloads are bounded or paginated.
-- [ ] No N+1 queries or avoidable per-row database calls were introduced.
-- [ ] Necessary indexes and query plans were considered.
-- [ ] Loading, error, retry, and stale-request behavior is clear.
-- [ ] Large-list/editor behavior was tested with realistic fake data.
-- [ ] Initial bundle and render cost were checked; heavy features are lazy-loaded where appropriate.
-- [ ] Typecheck, relevant tests, and production build pass without new unexplained warnings.
+- [ ] **Partly** — Reads and payloads are bounded or paginated. Gate: `api:openapi-lint`. Person: actual payload size.
+- [ ] **Partly** — No N+1 queries or avoidable per-row database calls were introduced. Gate: query budgets per operation in `make check-api`. Person: raising a budget.
+- [ ] **Partly** — Necessary indexes and query plans were considered. Gate: `api:migrations-lint`; `make load-budgets` is manual. Person: indexes for new filters.
+- [ ] **Person** — Loading, error, retry, and stale-request behavior is clear.
+- [ ] **Person** — Large-list/editor behavior was tested with realistic fake data.
+- [ ] **Partly** — Initial bundle and render cost were checked; heavy features are lazy-loaded where appropriate. Gate: `make check-web`. Person: render cost.
+- [ ] **Auto** — Typecheck, relevant tests, and production build pass without new unexplained warnings. Gate: `make check`.
 
 ## 6. AI implementation protocol
 

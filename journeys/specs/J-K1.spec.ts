@@ -1,5 +1,8 @@
+import { currentYear } from "../lib/calendar";
 import { aboutDivision, chooseDivisionMenu, closeAboutDivision, addObjectiveDialog, chooseYear, closePanel, expectObjectiveOpen, goalRow, objectivePanel, openGoals, openMission, revealGoal } from "../lib/division";
 import { expect, test } from "../lib/journey";
+
+const YEAR = currentYear() + 1;
 
 test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async ({ j, page }) => {
   await j.login("supervisor");
@@ -35,13 +38,13 @@ test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async (
     await expectVisionAndMission();
   });
 
-  await j.step(2, "Ganti Year di bar atas ke 2027", async () => {
-    await chooseYear(page.getByRole("main"), 2027);
+  await j.step(2, `Ganti Year di bar atas ke ${YEAR}`, async () => {
+    await chooseYear(page.getByRole("main"), YEAR);
   });
 
   await j.step(3, "Baris misi baru › Add objective: Year dan Mission sudah terisi; objective tampil di daftar, lalu buka", async () => {
     const dialog = await addObjectiveDialog(page, mission);
-    await expect(dialog.getByRole("combobox", { name: /^Year/ })).toHaveText(/2027/);
+    await expect(dialog.getByRole("combobox", { name: /^Year/ })).toHaveText(new RegExp(String(YEAR)));
     await expect(dialog.getByRole("combobox", { name: /^Mission/ })).toHaveValue(new RegExp(mission));
     await dialog.getByRole("textbox", { name: /^Objective name/ }).fill(objective);
     await dialog.getByRole("button", { name: "Add objective" }).click();
@@ -52,14 +55,14 @@ test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async (
     await expect(objectivePanel(page).getByRole("link", { name: mission, exact: true })).toBeVisible();
   });
 
-  await j.step(4, "Muat ulang, lalu buka Goals lagi: misi, visi, objective 2027 tetap", async () => {
+  await j.step(4, `Muat ulang, lalu buka Goals lagi: misi, visi, objective ${YEAR} tetap`, async () => {
     await j.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
     await expectObjectiveOpen(page, objective);
-    await expect(page.getByRole("combobox", { name: "Year" })).toHaveText(/2027/);
+    await expect(page.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(String(YEAR)));
     await openGoals(j);
     await expectVisionAndMission();
-    await chooseYear(page.getByRole("main"), 2027);
+    await chooseYear(page.getByRole("main"), YEAR);
     await revealGoal(page, goalRow(page, objective));
   });
 });

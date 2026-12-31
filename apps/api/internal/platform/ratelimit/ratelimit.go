@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"container/heap"
+	"crypto/sha256"
 	"math"
 	"net/http"
 	"strconv"
@@ -27,6 +28,9 @@ var (
 	Search          = Policy{Name: "search", Quota: 120, Window: time.Minute}
 	Unauthenticated = Policy{Name: "unauthenticated", Quota: 120, Window: time.Minute}
 	SSO             = Policy{Name: "sso", Quota: 60, Window: time.Minute}
+	SSORedirect     = Policy{Name: "sso_redirect", Quota: 300, Window: time.Minute}
+	SSOCallback     = Policy{Name: "sso_callback", Quota: 300, Window: time.Minute}
+	SSOFailure      = Policy{Name: "sso_failure", Quota: 60, Window: time.Minute}
 	Webhook         = Policy{Name: "webhook", Quota: 6000, Window: time.Minute}
 	OIDCLogout      = Policy{Name: "oidc_logout", Quota: 1200, Window: time.Minute}
 	Comment         = Policy{Name: "comment", Quota: 30, Window: time.Minute}
@@ -102,21 +106,45 @@ func New(o Options) *Limiter {
 
 func (l *Limiter) Allow(p Policy, key string) Decision {
 	now := l.now()
-	k := windowKey(p, key)
-
 	l.mu.Lock()
 	defer l.mu.Unlock()
-
 	l.dropExpired(now)
+	return l.charge(p, key, now)
+}
+
+func (l *Limiter) AllowFirst(p, repeats Policy, key, request string) Decision {
+	now := l.now()
+	digest := sha256.Sum256([]byte(key + "\x00" + request))
+	seen := p.Name + "\x00seen\x00" + string(digest[:])
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.dropExpired(now)
+	if _, repeated := l.entries[seen]; repeated {
+		return l.charge(repeats, key, now)
+	}
+	d := l.charge(p, key, now)
+	if d.Allowed {
+		l.track(seen, now, p.Window)
+	}
+	return d
+}
+
+func (l *Limiter) track(k string, now time.Time, lasts time.Duration) *window {
+	if len(l.entries) >= l.maxKeys {
+		l.evictSoonestExpiring()
+	}
+	e := &window{key: k, start: now, expires: now.Add(lasts)}
+	l.entries[k] = e
+	heap.Push(&l.byExp, e)
+	return e
+}
+
+func (l *Limiter) charge(p Policy, key string, now time.Time) Decision {
+	k := windowKey(p, key)
 	e, ok := l.entries[k]
 	switch {
 	case !ok:
-		if len(l.entries) >= l.maxKeys {
-			l.evictSoonestExpiring()
-		}
-		e = &window{key: k, start: now, expires: now.Add(p.Window)}
-		l.entries[k] = e
-		heap.Push(&l.byExp, e)
+		e = l.track(k, now, p.Window)
 	case !now.Before(e.expires):
 		e.start, e.expires, e.count = now, now.Add(p.Window), 0
 		heap.Fix(&l.byExp, e.heapIndex)
@@ -181,7 +209,14 @@ func (d Decision) RetryAfter() int {
 }
 
 func Check(w http.ResponseWriter, r *http.Request, l *Limiter, p Policy, key string) bool {
-	d := l.Allow(p, key)
+	return answer(w, r, l.Allow(p, key))
+}
+
+func CheckFirst(w http.ResponseWriter, r *http.Request, l *Limiter, p, repeats Policy, key, request string) bool {
+	return answer(w, r, l.AllowFirst(p, repeats, key, request))
+}
+
+func answer(w http.ResponseWriter, r *http.Request, d Decision) bool {
 	d.SetHeaders(w.Header())
 	if d.Allowed {
 		return true

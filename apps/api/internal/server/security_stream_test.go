@@ -20,8 +20,9 @@ import (
 
 type streamEnv struct {
 	*collabEnv
-	srv *httptest.Server
-	hub *realtime.Hub
+	srv    *httptest.Server
+	hub    *realtime.Hub
+	stream *realtime.Stream
 }
 
 func newStreamEnv(t *testing.T) *streamEnv {
@@ -38,7 +39,7 @@ func newStreamEnv(t *testing.T) *streamEnv {
 	t.Cleanup(srv.Close)
 	t.Cleanup(hub.CloseAll)
 	waitFor(t, func() bool { return listenerUp(e.f) })
-	return &streamEnv{collabEnv: e, srv: srv, hub: hub}
+	return &streamEnv{collabEnv: e, srv: srv, hub: hub, stream: stream}
 }
 
 func listenerUp(f *fixture) bool {

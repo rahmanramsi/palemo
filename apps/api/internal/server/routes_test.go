@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,8 +20,13 @@ import (
 const specFile = "../../openapi.yaml"
 
 type specOp struct {
-	id      string
-	pattern string
+	id              string
+	pattern         string
+	success         []int
+	idempotencyKey  bool
+	ifMatch         bool
+	ifMatchOptional bool
+	hasBody         bool
 }
 
 var (
@@ -30,7 +36,25 @@ var (
 	reOpID     = regexp.MustCompile(`^      operationId: (\w+)$`)
 	reAnyOpID  = regexp.MustCompile(`^\s+operationId:`)
 	reTopLevel = regexp.MustCompile(`^\S`)
+	reSuccess  = regexp.MustCompile(`^        "([23]\d\d)":`)
 )
+
+func (op *specOp) read(line string) {
+	switch line {
+	case `        - $ref: "#/components/parameters/IdempotencyKey"`:
+		op.idempotencyKey = true
+	case `        - $ref: "#/components/parameters/IfMatch"`:
+		op.ifMatch = true
+	case `        - $ref: "#/components/parameters/IfMatchOptional"`:
+		op.ifMatchOptional = true
+	case "      requestBody:":
+		op.hasBody = true
+	}
+	if m := reSuccess.FindStringSubmatch(line); m != nil {
+		status, _ := strconv.Atoi(m[1])
+		op.success = append(op.success, status)
+	}
+}
 
 func loadSpecOps(t *testing.T) []specOp {
 	t.Helper()
@@ -73,6 +97,8 @@ func loadSpecOps(t *testing.T) []specOp {
 		case reOpID.MatchString(line) && method != "":
 			ops = append(ops, specOp{id: reOpID.FindStringSubmatch(line)[1], pattern: method + " " + server + path})
 			method = ""
+		case len(ops) > 0:
+			ops[len(ops)-1].read(line)
 		}
 	}
 	if err := sc.Err(); err != nil {

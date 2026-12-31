@@ -97,7 +97,7 @@ Jalankan langkah berikut dari `api`:
 
    ```sh
    ( set -a; . ./.env; set +a
-     TENANT_ID=$(docker exec palemo_v2_postgres psql -U postgres -d palemo_v2 -Atc \
+     TENANT_ID=$(docker exec palemo_v2_postgres psql -U postgres -d palemo_dev -Atc \
        "select id from tenants where name = 'Palemo Dev'")
      go run ./cmd/api ecopa link-tenant --tenant-id "$TENANT_ID" --organization-id 1
      go run ./cmd/api ecopa status )

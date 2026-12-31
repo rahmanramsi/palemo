@@ -1,3 +1,4 @@
+import { completedMonths } from "../lib/calendar";
 import { closePanel, goalTab } from "../lib/division";
 import { expect, openSpacePanel, test } from "../lib/journey";
 import { entryInput, expectMyKpis, openKpi, openMyKpis, otherKpi, saveEntries, toFillIn } from "../lib/my-kpis";
@@ -5,9 +6,10 @@ import { closeNav } from "../lib/shell";
 import { openTasks, taskFilters } from "../lib/tasks";
 
 test("J-K6 To fill in: isi realisasi yang jatuh tempo", { tag: "@mobile" }, async ({ j, page }) => {
+  test.skip(completedMonths().length === 0, "Belum ada bulan yang selesai di tahun ini, jadi belum ada realisasi yang jatuh tempo");
   await j.login("supervisor", { as: "PIC KPI (Supervisor)" });
   const kpi = "Laporan audit internal selesai";
-  const emptied = ["Oct 2026", "Nov 2026"];
+  const emptied = completedMonths().slice(-2);
   const main = page.getByRole("main");
   const inputs = toFillIn(page).getByRole("textbox", { name: /^Actual for / });
   const goalsLink = async () => (await openSpacePanel(page, "Strategy")).getByRole("link", { name: /^Goals(,|$)/ });

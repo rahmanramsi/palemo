@@ -211,8 +211,8 @@ func (s *Store) SetSecret(ctx context.Context, db q.DBTX, key string, plaintext 
 	return q.New(s.on(db)).GlobalUpsertEcopaConfig(ctx, q.GlobalUpsertEcopaConfigParams{Name: key, Value: val})
 }
 
-func (s *Store) ProfileURL(ctx context.Context) (string, bool) {
-	v, err := s.Load(ctx, nil)
+func (s *Store) ProfileURL(ctx context.Context, db q.DBTX) (string, bool) {
+	v, err := s.Load(ctx, db)
 	if err != nil || !v.On() || v.EcopaURL == "" {
 		return "", false
 	}

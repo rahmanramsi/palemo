@@ -26,7 +26,9 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 | [Konfigurasi API](reference/api-config.md) | Variabel lingkungan API dan timeout role `palemo_app`. |
 | [Perilaku HTTP API](reference/api-http-behavior.md) | Rantai middleware, probe, timeout, error, cache, paginasi, dan kontrak khusus. |
 | [Kode yang dihasilkan dan toolchain API](reference/api-codegen-and-toolchain.md) | sqlc, oapi-codegen, aturan tenant, dan versi tool. |
+| [Pagar otomatis](reference/checks.md) | Isi setiap lapis pemeriksaan, perkakas yang dipin, pengecualian, dan CI. |
 | [Tes API](reference/api-tests.md) | Database tes, object storage tes, dan cakupan tes keamanan inti. |
+| [Uji beban dan anggaran kinerja](reference/load-tests.md) | Perintah, data sintetis, skenario, batas lulus, dan anggaran kueri. |
 | [Konvensi database](reference/db-conventions.md) | Migrasi, konvensi skema, grant, RLS, dan data append-only. |
 | [Klien API dan build web](reference/web-client-and-build.md) | Klien API, CSP, bundle, cache query, dan toolchain web. |
 | [Pola bersama web](reference/web-shared-patterns.md) | Layar daftar, form, overlay, dan state async. |
@@ -41,6 +43,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 |---|---|
 | [Arsitektur](../ARCHITECTURE.md) | Codemap, batas lapisan, dan invariant. |
 | [Model keamanan tenant](explanation/tenant-security-model.md) | Konteks request, principal, RLS, audit, dan data pribadi. |
+| [Model ancaman](explanation/threat-model.md) | Aset, pelaku, batas kepercayaan, dan tes yang membuktikan setiap kontrol. |
 | [Kepentingan setiap peran](explanation/role-interests.md) | Kebutuhan Staff, Supervisor, Manager, dan Admin, serta prinsip bahwa papan tidak menahan pekerjaan Staff. |
 | [Aturan domain](explanation/domain-rules.md) | Check-in KPI, pekerjaan terbuka, draf dan komentar knowledge, serta batas impor dan dokumen. |
 | [Konkurensi dan urutan lock](explanation/concurrency-and-locks.md) | Urutan lock dan pemeriksaan ulang untuk penulisan yang menyentuh banyak baris. |

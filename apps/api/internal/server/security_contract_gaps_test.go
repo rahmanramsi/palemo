@@ -107,7 +107,7 @@ func TestActivityRefNamesFollowReadRules(t *testing.T) {
 	})
 	missionB := f.seedMission(t, f.tenant, divB, 2, "Hidden mission text", false)
 	missionA := f.seedMission(t, f.tenant, divA, 2, strings.Repeat("m", 300), false)
-	deletedObj := f.seedObjective(t, f.tenant, divA, f.admin, 2026, "Deleted objective")
+	deletedObj := f.seedObjective(t, f.tenant, divA, f.admin, currentYear(), "Deleted objective")
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE objectives SET deleted_at = now() WHERE id = $1`, deletedObj)
 		return err
@@ -202,7 +202,7 @@ func TestObjectiveActivityVersionFollowsKpis(t *testing.T) {
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	div := f.seedDivision(t, f.tenant, "Ops")
-	obj := f.seedObjective(t, f.tenant, div, f.admin, 2026, "Grow")
+	obj := f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "Grow")
 	kpi := f.seedKPI(t, f.tenant, div, obj, f.admin, nil)
 	type detail struct {
 		Version         int   `json:"version"`

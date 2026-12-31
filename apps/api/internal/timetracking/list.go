@@ -119,7 +119,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, cursor *string, limit 
 			return err
 		}
 		out = pagination.MapPage(page, entryFrom)
-		return nil
+		return blankUnreadableTitles(ctx, tx, p, out.Items)
 	})
 	return out, err
 }

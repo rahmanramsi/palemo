@@ -8,6 +8,7 @@ import {
   type BoardLane,
   type BoardScope,
 } from "@/features/tasks/board/board-model";
+import { firstLanePage } from "@/features/tasks/board/lane-pages";
 import type { TaskFilters } from "@/features/tasks/filters/filter-model";
 import { nextCursorParam } from "@/shared/data-table/load-more";
 
@@ -20,7 +21,9 @@ export function useLane(scope: BoardScope, lane: BoardLane, filters: TaskFilters
   return useInfiniteQuery({
     queryKey: laneKey(scope, lane, filters),
     queryFn: ({ pageParam, signal }) =>
-      listTasks({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
+      pageParam
+        ? listTasks({ ...params, cursor: pageParam }, { signal })
+        : firstLanePage(scope, lane, filters, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
     enabled: enabled && Boolean(scope.division_id),

@@ -505,6 +505,7 @@ func dsCases() map[string]dsCase {
 		"deleteProject":              plain(4, http.MethodDelete, func(_ *dsWorld, s dsSet) string { return proj(s) }),
 		"setProjectPeople":           match(0, http.MethodPut, func(_ *dsWorld, s dsSet) string { return proj(s) + "/people" }, "projects", func(s dsSet) uuid.UUID { return s.project }, `{"people":[]}`),
 		"listTasks":                  get(func(w *dsWorld, _ dsSet) string { return "/api/v1/tasks" + q(w) }),
+		"getTaskBoard":               get(func(w *dsWorld, _ dsSet) string { return "/api/v1/tasks/board" + q(w) + "&status=todo&status=done" }),
 		"createTask":                 idem(0, http.MethodPost, func(*dsWorld, dsSet) string { return "/api/v1/tasks" }, func(w *dsWorld, _ dsSet) string { return `{"division_id":"` + id(w.divA) + `","title":"New"}` }),
 		"getTask":                    get(func(_ *dsWorld, s dsSet) string { return task(s) }),
 		"getTaskByKey":               get(func(w *dsWorld, s dsSet) string { return "/api/v1/tasks/by-key" + q(w) + "&key=" + w.taskKey(s.task) }),

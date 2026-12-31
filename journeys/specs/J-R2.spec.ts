@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { completedMonths } from "../lib/calendar";
 import { peopleOf } from "../lib/facts";
 import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
@@ -28,6 +29,7 @@ function shown(utc: number): string {
 }
 
 test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, page }) => {
+  test.skip(completedMonths().length === 0, "Belum ada bulan yang selesai di tahun ini, jadi belum ada realisasi yang jatuh tempo");
   await j.login("manager");
   await startInDivision(j, "Operations");
   const main = page.getByRole("main");

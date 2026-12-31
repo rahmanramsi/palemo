@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/palemo/palemo/api/internal/api/handlers"
@@ -306,7 +305,7 @@ func TestEveryKpiPICMayFillActuals(t *testing.T) {
 	s2 := f.addUser(t, f.tenant, "s2@example.test", "staff")
 	s3 := f.addUser(t, f.tenant, "s3@example.test", "staff")
 	f.seedTeam(t, f.tenant, div, "Team", s1, s2, s3)
-	obj := f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year(), "O")
+	obj := f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "O")
 	kpi := f.seedKPI(t, f.tenant, div, obj, f.admin, &s1)
 	kp := "/api/v1/kpis/" + kpi.String()
 	v := etagOf(t, do(h, req(http.MethodGet, kp, f.cookie, "")))
@@ -320,7 +319,7 @@ func TestEveryKpiPICMayFillActuals(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &k); err != nil || len(k.Pics) != 2 || k.Pics[0].ID != s1.String() || !k.Pics[0].IsPrimary {
 		t.Fatalf("pics = %+v %v", k.Pics, err)
 	}
-	january := `{"period_start":"` + strconv.Itoa(time.Now().Year()) + `-01-01","value":5}`
+	january := `{"period_start":"` + strconv.Itoa(currentYear()) + `-01-01","value":5}`
 	if w := do(h, idemReq(http.MethodPost, kp+"/checkins", f.login(t, s2), january)); w.Code != http.StatusCreated {
 		t.Fatalf("secondary PIC actual = %d %s", w.Code, w.Body)
 	}

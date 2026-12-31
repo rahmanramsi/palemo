@@ -16,7 +16,7 @@ docker compose up -d seaweedfs
 docker compose ps seaweedfs
 ```
 
-- Image dipin dengan tag dan digest (`chrislusf/seaweedfs:4.57@sha256:…`) dan dijalankan sebagai
+- Image dipin dengan tag dan digest (`chrislusf/seaweedfs:4.60@sha256:…`) dan dijalankan sebagai
   `weed server -s3`. Data disimpan di volume bernama `palemo_v2_seaweedfs`.
 - Hanya port S3 yang dipublikasikan, dan hanya di `127.0.0.1:58333`. Master, volume, dan filer
   tetap di jaringan compose.
@@ -120,53 +120,10 @@ Job River `knowledge_document_orphan_cleanup` berjalan setiap jam (dan saat star
 - Bila database dipindahkan dengan dump/restore, identitasnya berubah dan objek lama tidak lagi
   dibersihkan oleh job (aman, tetapi bisa menyisakan objek yatim).
 
-## Dokumen lama dikosongkan oleh `000099`
+## Dokumen dari sebelum baseline
 
-Migrasi `000099` mengosongkan isi semua dokumen Pengetahuan yang dibuat sebelum format Tiptap: versi, working copy,
-komentar, dan daftar gambarnya. Item, akses, bukti KPI, sematan, dan riwayat audit tetap ada. Dokumen lama tidak dikonversi
-([0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)).
-
-Untuk mempertahankan isinya:
-
-1. Cadangkan database dan bucket.
-2. Dengan API versi lama, unduh setiap dokumen sebagai DOCX (`GET /knowledge/{knowledge_id}/document`).
-3. Isi `PALEMO_OBJECT_STORE_ORPHAN_CLEANUP=off` selama pemindahan.
-4. Hentikan API, terapkan migrasi, lalu jalankan API versi baru.
-5. Impor DOCX itu ke dokumen yang sama lewat **⋯** › **Impor file Word**.
-
-Riwayat versi tidak ikut kembali. Jumlah yang dikosongkan ditulis sebagai `WARNING` di log PostgreSQL.
-
-## Dokumen lama dihapus oleh `000087`
-
-Migrasi `000087_knowledge_canvas_documents_delete_word_documents` menghapus isi semua dokumen Knowledge yang
-dibuat sebelumnya, yaitu dokumen Word dan Markdown.
-
-**Cadangkan database dan bucket sebelum menerapkannya** bila Anda masih membutuhkan dokumen itu. Tidak ada
-cara lain untuk mengembalikannya.
-
-| Dihapus | Tetap ada |
-|---|---|
-| Semua versi dokumen Word, termasuk versi bernama | Item Knowledge: judul, jenis, status, divisi, pembuat, dan tanggal |
-| Semua working copy (sesi penyuntingan) | Pengguna dan divisi yang mendapat akses |
-| Semua teks Markdown (`body_markdown`) | Tautan bukti check-in KPI ke item itu |
-| Komentar di dalam dokumen Word | Riwayat audit dan daftar terakhir dibuka |
-| Teks lama di pencarian | Judul di pencarian |
-
-- Item yang isinya dihapus menjadi dokumen kosong, dan versi barisnya naik satu. Draf yang menjadi kosong
-  mengikuti aturan draf kosong biasa: draf itu dihapus saat pembuatnya menutupnya tanpa menulis apa pun.
-- Jumlah yang dihapus ditulis sebagai `WARNING` di log PostgreSQL. Migrasi tidak menulis baris audit.
-- Objek di bucket tidak langsung dihapus. Job
-  [pembersih objek yatim](#pembersih-objek-yatim) menghapusnya saat API start dan setiap jam, bila berumur
-  lebih dari 2 jam, paling banyak 1000 objek per run. Objek tanpa tanda owner database ini tidak dihapus.
-  Matikan `PALEMO_OBJECT_STORE_ORPHAN_CLEANUP` sebelum menerapkan migrasi bila Anda ingin menahan objek lama.
-- Migrasi mengunci tabel Knowledge. Hentikan API atau jalankan saat sepi. Bila kunci tidak didapat dalam 5
-  detik, migrasi gagal tanpa mengubah apa pun, tetapi versi 87 tercatat dirty. Jalankan
-  `make migrate-force V=86`, lalu `make migrate-up`.
-- Rollback mengembalikan struktur lama tanpa isi. Rollback menolak (`check_violation`) selama masih ada
-  versi, working copy, komentar, atau gambar canvas.
-
-### Database yang tertahan sebelum `000037`
-
-`000037` menolak database yang masih menyimpan byte dokumen di PostgreSQL. Perintah
-`palemo-api knowledge migrate-documents` yang disebut di pesan errornya sudah dihapus. Buat ulang database
-development itu.
+Skema awal ([0095](../decisions/0095-baseline-migrasi.md)) hanya mengenal dokumen berformat Tiptap. Migrasi yang
+mengosongkan dokumen Word, Markdown, dan canvas sudah tidak ada di repo. Database yang masih memuat dokumen seperti itu
+naik dulu ke versi 101 dengan kode lama
+([Pemecahan masalah](troubleshooting.md#database-lebih-tua-dari-baseline)); isi dokumen lamanya dikosongkan di sana,
+jadi cadangkan database dan bucket lebih dulu.

@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/xuri/excelize/v2"
 
@@ -67,7 +66,7 @@ func TestKpiImportTakesAktualAsTheActualOfAYearlyKpi(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	year := time.Now().UTC().Year()
+	year := currentYear()
 	ys := strconv.Itoa(year)
 	div := f.seedDivision(t, f.tenant, "BD")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")

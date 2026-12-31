@@ -13,6 +13,7 @@ import {
   rowLink,
   snoozeRow,
   supervisorComments,
+  bellUnread,
   tabUnread,
   toast,
 } from "../lib/new-inbox";
@@ -26,6 +27,7 @@ test("J-S20 Menunda task dari Notifications dan dari Detail task", async ({ j, p
   const main = page.getByRole("main");
   let second: SecondUser | undefined;
   let sup: Page;
+  let unreadAtStart = 0;
   let unreadBefore = 0;
 
   const returnsAt = (when: string) => inboxRow(page, title).locator("time").filter({ hasText: `Returns ${momentText(when)}`, visible: true });
@@ -36,6 +38,7 @@ test("J-S20 Menunda task dari Notifications dan dari Detail task", async ({ j, p
     await j.step(1, "Staff: Create task untuk diri sendiri", async () => {
       await expectTasksPage(page);
       await createOwnTask(page, title);
+      unreadAtStart = await bellUnread(j);
     });
 
     await j.step(2, "Supervisor (jendela kedua): Tasks › buka task › komentar dengan @Dev Staff", async () => {
@@ -51,7 +54,8 @@ test("J-S20 Menunda task dari Notifications dan dari Detail task", async ({ j, p
       const row = inboxRow(page, title);
       await expect(row).toHaveCount(1, { timeout: LIVE_UPDATE_TIMEOUT_MS });
       await expect(rowLink(row)).toHaveAccessibleName(/\bUnread\b/);
-      unreadBefore = await tabUnread(page);
+      await expect.poll(() => tabUnread(page), { timeout: LIVE_UPDATE_TIMEOUT_MS }).toBe(unreadAtStart + 1);
+      unreadBefore = unreadAtStart + 1;
       oneHour = await snoozeRow(row, title, "1 hour");
       await expect(inboxRow(page, title)).toHaveCount(0);
       await expect.poll(() => tabUnread(page)).toBe(unreadBefore - 1);

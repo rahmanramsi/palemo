@@ -31,3 +31,25 @@ export async function pickCalendarDay(page: Page, iso: string): Promise<void> {
   }
   await day.click();
 }
+
+export function currentYear(): number {
+  return Number(isoToday().slice(0, 4));
+}
+
+export function endOfYear(): string {
+  return `12/31/${currentYear()}`;
+}
+
+export function completedMonths(): string[] {
+  const year = currentYear();
+  const month = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short" });
+  return Array.from(
+    { length: Number(isoToday().slice(5, 7)) - 1 },
+    (_, i) => `${month.format(new Date(Date.UTC(year, i, 1)))} ${year}`,
+  );
+}
+
+export function latestQuarterWithActual(): string {
+  const running = Math.ceil(Number(isoToday().slice(5, 7)) / 3);
+  return `Q${Math.max(1, running - 1)} ${currentYear()}`;
+}

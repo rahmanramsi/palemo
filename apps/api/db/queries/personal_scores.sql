@@ -86,6 +86,16 @@ WHERE p.tenant_id = @tenant_id
       BETWEEN make_date(@year::integer, 1, 1) AND make_date(@year::integer, 12, 31)
   AND r.outcome IS NOT NULL
   AND p.division_id = coalesce(sqlc.narg(division_id)::uuid, p.division_id)
+  AND NOT (sqlc.narg(user_ids)::uuid[] IS NOT NULL AND NOT p.id = ANY(ARRAY(
+      SELECT t.project_id
+      FROM task_assignees ta
+      JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+      WHERE ta.tenant_id = @tenant_id AND ta.user_id = ANY(sqlc.narg(user_ids)::uuid[]) AND t.project_id IS NOT NULL
+      UNION
+      SELECT t.project_id
+      FROM task_former_assignees fa
+      JOIN tasks t ON t.tenant_id = fa.tenant_id AND t.id = fa.task_id
+      WHERE fa.tenant_id = @tenant_id AND fa.user_id = ANY(sqlc.narg(user_ids)::uuid[]) AND t.project_id IS NOT NULL)))
   AND NOT (sqlc.narg(user_ids)::uuid[] IS NOT NULL AND NOT w.ids && sqlc.narg(user_ids)::uuid[])
 ORDER BY due_date, p.name, p.id
 LIMIT @row_limit;

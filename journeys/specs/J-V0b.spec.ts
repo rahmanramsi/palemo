@@ -1,3 +1,4 @@
+import { latestQuarterWithActual } from "../lib/calendar";
 import { openGoals, openObjective, openPanelPage } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { expect, test } from "../lib/journey";
@@ -9,7 +10,8 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
   const objectiveBar = page.getByRole("main").getByRole("complementary", { name: "Details" }).getByRole("progressbar", { name: "Achievement", exact: true });
   const kpiBar = page.getByRole("progressbar", { name: `Achievement of ${kpiName}` });
   const periods = page.getByRole("table", { name: "Periods" });
-  const q3 = periods.getByRole("row", { name: /^Q3 2026/ });
+  const quarter = latestQuarterWithActual();
+  const row = periods.getByRole("row", { name: new RegExp(`^${quarter}`) });
   let objectiveBefore = "";
   let kpiBefore = "";
   let actualBefore = "";
@@ -29,19 +31,19 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
     await openKpiPage();
     await expect(kpiBar).toHaveAttribute("aria-valuetext", /%/);
     kpiBefore = (await kpiBar.getAttribute("aria-valuetext")) ?? "";
-    actualBefore = ((await (await cellUnder(periods, q3, "Actual to date")).textContent()) ?? "").trim();
+    actualBefore = ((await (await cellUnder(periods, row, "Actual to date")).textContent()) ?? "").trim();
   });
 
-  await j.step(2, "Tabel Periods: Edit actual Q3 2026, ubah nilainya, simpan", async () => {
-    await page.getByRole("button", { name: "Edit actual for Q3 2026" }).click();
+  await j.step(2, `Tabel Periods: Edit actual ${quarter}, ubah nilainya, simpan`, async () => {
+    await page.getByRole("button", { name: `Edit actual for ${quarter}` }).click();
     const dialog = page.getByRole("dialog", { name: "Edit actual" });
     const value = dialog.getByRole("textbox", { name: /^Value/ });
     newValue = (await value.inputValue()) === "3.7" ? "4.4" : "3.7";
     await value.fill(newValue);
     await dialog.getByRole("button", { name: "Save actual" }).click();
     await expect(dialog).toBeHidden();
-    await expect(await cellUnder(periods, q3, "Actual")).toContainText(`${newValue} skor`);
-    await expect(await cellUnder(periods, q3, "Actual to date")).not.toHaveText(actualBefore);
+    await expect(await cellUnder(periods, row, "Actual")).toContainText(`${newValue} skor`);
+    await expect(await cellUnder(periods, row, "Actual to date")).not.toHaveText(actualBefore);
     await expect(kpiBar).not.toHaveAttribute("aria-valuetext", kpiBefore);
     await expect(page.getByRole("img", { name: "Actual to date and expected value per period" })).toBeVisible();
   });
@@ -57,7 +59,7 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
     await expect(objectiveBar).not.toHaveAttribute("aria-valuetext", objectiveBefore);
     const objectiveAfter = await objectiveBar.getAttribute("aria-valuetext");
     await openKpiPage();
-    await expect(await cellUnder(periods, q3, "Actual")).toContainText(`${newValue} skor`);
+    await expect(await cellUnder(periods, row, "Actual")).toContainText(`${newValue} skor`);
     await expect(kpiBar).not.toHaveAttribute("aria-valuetext", kpiBefore);
     expect(objectiveAfter).not.toBe(objectiveBefore);
   });

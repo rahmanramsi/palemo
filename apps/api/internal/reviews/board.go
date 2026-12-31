@@ -199,7 +199,7 @@ func (s *Service) moveStatus(ctx context.Context, tx pgx.Tx, qq *q.Queries, p au
 	if kind == tasks.MoveNone {
 		return nil
 	}
-	if target == tasks.StatusDone || t.Status == tasks.StatusDone {
+	if authz.TaskStatusClosed(target) || authz.TaskStatusClosed(t.Status) {
 		if err := s.approveYearOpen(ctx, qq, p, t.KpiID); err != nil {
 			return err
 		}

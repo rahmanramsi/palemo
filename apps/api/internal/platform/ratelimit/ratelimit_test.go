@@ -132,3 +132,37 @@ func BenchmarkAllowBelowCap(b *testing.B) {
 		lim.Allow(ratelimit.Default, "actor"+strconv.Itoa(i%1000))
 	}
 }
+
+func TestARepeatedRequestIsChargedToTheWiderPolicy(t *testing.T) {
+	t.Parallel()
+	clk := &clock{t: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)}
+	lim := ratelimit.New(ratelimit.Options{Now: clk.now})
+	narrow := ratelimit.Policy{Name: "narrow", Quota: 2, Window: time.Minute}
+	wide := ratelimit.Policy{Name: "wide", Quota: 3, Window: time.Minute}
+	ask := func(actor, text string) string {
+		d := lim.AllowFirst(narrow, wide, actor, text)
+		if !d.Allowed {
+			return d.Policy.Name + " refused"
+		}
+		return d.Policy.Name
+	}
+	for i, step := range []struct{ actor, text, want string }{
+		{"a", "x", "narrow"}, {"a", "x", "wide"}, {"a", "y", "narrow"}, {"b", "x", "narrow"},
+		{"a", "z", "narrow refused"}, {"a", "z", "narrow refused"}, {"a", "y", "wide"}, {"a", "x", "wide"}, {"a", "x", "wide refused"},
+	} {
+		if got := ask(step.actor, step.text); got != step.want {
+			t.Errorf("step %d: %s asks %s = %s, want %s", i+1, step.actor, step.text, got, step.want)
+		}
+	}
+	tracked := lim.Len()
+	for i := range 50 {
+		ask("a", "flood "+strconv.Itoa(i))
+	}
+	if lim.Len() != tracked {
+		t.Errorf("refused requests are remembered: %d keys, had %d", lim.Len(), tracked)
+	}
+	clk.add(time.Minute)
+	if got := ask("a", "x"); got != "narrow" {
+		t.Errorf("next window = %s, want narrow", got)
+	}
+}

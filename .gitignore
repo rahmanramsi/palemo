@@ -7,3 +7,4 @@ tmp/
 .codex/
 .gocache/
 /EXECUTION.md
+/.bin/

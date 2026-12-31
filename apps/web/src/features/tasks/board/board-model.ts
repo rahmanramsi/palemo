@@ -1,4 +1,5 @@
 import type { BoardColumn } from "@/api/generated/model/boardColumn";
+import type { GetTaskBoardParams } from "@/api/generated/model/getTaskBoardParams";
 import type { ListTasksParams } from "@/api/generated/model/listTasksParams";
 import type { Task } from "@/api/generated/model/task";
 import type { TaskCreateStatus } from "@/api/generated/model/taskCreateStatus";
@@ -225,6 +226,15 @@ export function laneParams(
     ...(lane.columnId ? { board_column_id: lane.columnId } : { status: [lane.status] }),
     ...(hidesArchived(lane.status) ? { archived: false } : { ...openWorkOnly(scope) }),
     sort: "board",
+    limit: BOARD_PAGE_SIZE,
+  };
+}
+
+export function boardParams(scope: BoardScope, filters: TaskFilters = {}): GetTaskBoardParams {
+  return {
+    ...scope,
+    ...taskFilterParams(filters),
+    ...openWorkOnly(scope),
     limit: BOARD_PAGE_SIZE,
   };
 }

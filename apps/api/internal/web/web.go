@@ -18,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/palemo/palemo/api/internal/platform/clientip"
 	"github.com/palemo/palemo/api/internal/platform/httpx"
 )
 
@@ -31,14 +30,11 @@ const (
 	assetsPrefix    = "assets/"
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheRevalidate = "no-cache"
-	hstsValue       = "max-age=31536000"
-	permissions     = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=()"
 )
 
 type Options struct {
 	Dir       string
 	Logger    *slog.Logger
-	ClientIP  *clientip.Resolver
 	APIPrefix string
 	Reserved  []string
 }
@@ -76,7 +72,6 @@ func under(p, prefix string) bool {
 
 type SPA struct {
 	logger *slog.Logger
-	ips    *clientip.Resolver
 	fsys   fs.FS
 
 	mu    sync.RWMutex
@@ -95,11 +90,7 @@ func New(o Options) *SPA {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	ips := o.ClientIP
-	if ips == nil {
-		ips = clientip.New(nil)
-	}
-	s := &SPA{logger: logger, ips: ips}
+	s := &SPA{logger: logger}
 	dir := o.Dir
 	if dir == "" {
 		dir = strings.TrimSpace(os.Getenv(EnvDir))
@@ -221,7 +212,6 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r)
 		return
 	}
-	s.transportHeaders(w, r)
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 	if name == "" || name == indexName {
 		s.serveIndex(w, r)
@@ -279,16 +269,9 @@ func (s *SPA) serveIndex(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", idx.csp)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-	h.Set("Permissions-Policy", permissions)
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	http.ServeContent(w, r, indexName, idx.modTime, bytes.NewReader(idx.body))
-}
-
-func (s *SPA) transportHeaders(w http.ResponseWriter, r *http.Request) {
-	if r.TLS != nil || (s.ips.PeerTrusted(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
-		w.Header().Set("Strict-Transport-Security", hstsValue)
-	}
 }
 
 func hasDotSegment(name string) bool {

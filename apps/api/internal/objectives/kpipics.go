@@ -5,6 +5,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/palemo/palemo/api/internal/org"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 )
@@ -38,6 +39,9 @@ func primaryPic(ids []uuid.UUID) *uuid.UUID {
 func checkPICs(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, ids []uuid.UUID, listField bool) error {
 	if len(ids) == 0 {
 		return nil
+	}
+	if err := org.HoldMembership(ctx, qq, tenantID, divisionID); err != nil {
+		return err
 	}
 	ok, err := qq.TaskUsersInDivision(ctx, q.TaskUsersInDivisionParams{TenantID: tenantID, DivisionID: divisionID, UserIds: ids})
 	if err != nil {

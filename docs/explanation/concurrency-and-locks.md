@@ -59,9 +59,12 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Mengubah task, mengajukan task, serta mengajukan dan
   memutuskan review memegang `FOR SHARE` pada project, sehingga pemeriksaan "project masih terbuka" atomik terhadap
   penutupan project.
-- Keanggotaan PIC di divisi tidak dikunci (`TaskUsersInDivision`), karena mengeluarkan orang
-  dari divisi tidak melepas task yang sudah ditugaskan kepadanya. [0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md) mengganti aturan ini:
-  lihat pelepasan anggota di [Divisi dan keanggotaan](#divisi-dan-keanggotaan).
+- Memilih PIC, reviewer, atau orang KPI, project, objective, dan seri memegang divisi dengan `FOR KEY SHARE`
+  (`org.HoldMembership`) sebelum membaca keanggotaan. Pengeluaran anggota mengunci divisi `FOR UPDATE`, jadi orang yang sedang
+  dikeluarkan tidak bisa sekaligus ditugaskan. `PATCH /tasks/{id}` mengambil divisi sebelum task, urutan yang sama dengan
+  pelepasan anggota di [Divisi dan keanggotaan](#divisi-dan-keanggotaan).
+- Memeriksa, menetapkan, dan membuka nilai seseorang berjalan bergantian per orang dan tahun
+  (`pg_advisory_xact_lock` pada `'personal_score:' || tenant || user || tahun`).
 - Mengubah PIC atau reviewer task berjalan di bawah lock task (`FOR UPDATE`). Bila task sedang
   `review`, review `pending`-nya dikunci (`PendingReviewForTask`, `FOR UPDATE`) sebelum pool
   dihitung ulang.
@@ -107,7 +110,7 @@ Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur
 
 ## Tunda
 
-- Tunda ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), migrasi `000069_task_snoozes`): menunda
+- Tunda ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)): menunda
   task dan menyisipkan notifikasi baru untuk task yang sama berjalan berurutan lewat lock per user dan
   task. Lock-nya advisory lock transaksi
   `pg_advisory_xact_lock(hashtextextended('task_snooze:' || user_id || ':' || task_id, 0))`, sama

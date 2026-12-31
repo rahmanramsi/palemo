@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Me } from "../src/api/generated/model/me";
 import {
-  flushDelay,
   searchesTasks,
   addSignal,
   batchMatcher,
+  countsReviews,
   createPinMemory,
   emptyBatch,
   isEmptyBatch,
@@ -15,6 +16,7 @@ import {
   showsKnowledgeLists,
   showsOpenTaskCounts,
   showsProjectCounts,
+  showsReviewCounts,
 } from "../src/app/realtime/signals";
 
 const task = "0193b5e2-7c1a-7d2e-9f00-1a2b3c4d5e6f";
@@ -54,23 +56,23 @@ describe("parseSignal", () => {
 });
 
 describe("batchMatcher", () => {
-  test("a task signal refreshes lists and that task only", () => {
+  test("a task signal refreshes that task and leaves /me, the bell and task lists alone", () => {
     const batch = emptyBatch();
     addSignal(batch, { kind: "task", id: task });
     const match = batchMatcher(batch);
-    expect(match(["/api/v1/tasks", { assignee: "me" }])).toBe(true);
+    expect(match(["/api/v1/tasks", { assignee: "me" }])).toBe(false);
     expect(match([`/api/v1/tasks/${task}`])).toBe(true);
     expect(match([`/api/v1/tasks/${task}/activity`])).toBe(true);
     expect(match([`/api/v1/tasks/${task}/feed`, "infinite", 3])).toBe(true);
     expect(match([`/api/v1/tasks/${other}/feed`])).toBe(false);
     expect(match(["/api/v1/me/reviews"])).toBe(true);
     expect(match(["/api/v1/me/pins", { division_id: task }])).toBe(false);
-    expect(match(["/api/v1/me"])).toBe(true);
+    expect(match(["/api/v1/me"])).toBe(false);
     expect(match([`/api/v1/tasks/${other}`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/comments`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/attachments`])).toBe(false);
     expect(match(["/api/v1/me/notifications"])).toBe(false);
-    expect(match(["/api/v1/me/notifications/unread-count", {}])).toBe(true);
+    expect(match(["/api/v1/me/notifications/unread-count", {}])).toBe(false);
   });
 
   test("an attachment signal refreshes that task's attachments only", () => {
@@ -126,14 +128,28 @@ describe("batchMatcher", () => {
     expect(match([`/api/v1/tasks/${other}/follow`])).toBe(false);
   });
 
-  test("the first refresh is quick and the next ones keep a distance", () => {
-    expect(flushDelay(Number.POSITIVE_INFINITY, false)).toBe(250);
-    expect(flushDelay(0, false)).toBe(3000);
-    expect(flushDelay(1000, false)).toBe(2000);
-    expect(flushDelay(1000, true)).toBe(7000);
+  test("a searched task list is recognized", () => {
     expect(searchesTasks(["/api/v1/tasks", { q: "ab", sort: "board" }])).toBe(true);
     expect(searchesTasks(["/api/v1/tasks", { sort: "board" }])).toBe(false);
     expect(searchesTasks(["/api/v1/search", { q: "ab" }])).toBe(false);
+  });
+
+  test("only people who may decide reviews follow the number of waiting reviews", () => {
+    const me = (change: object) =>
+      ({
+        tenant_role: null,
+        pending_reviews_count: 0,
+        memberships: [],
+        ...change,
+      }) as unknown as Me;
+    expect(countsReviews(undefined)).toBe(false);
+    expect(countsReviews(me({ memberships: [{ role: "staff" }] }))).toBe(false);
+    expect(countsReviews(me({ memberships: [{ role: "supervisor" }] }))).toBe(true);
+    expect(countsReviews(me({ tenant_role: "manager" }))).toBe(true);
+    expect(countsReviews(me({ pending_reviews_count: 1 }))).toBe(true);
+    expect(showsReviewCounts(["/api/v1/me"])).toBe(true);
+    expect(showsReviewCounts(["/api/v1/me/notifications/unread-count", {}])).toBe(true);
+    expect(showsReviewCounts(["/api/v1/me/notifications"])).toBe(false);
   });
 
   test("pins are read again only when a pinned task changed", () => {

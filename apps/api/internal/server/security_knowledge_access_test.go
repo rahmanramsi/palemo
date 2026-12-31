@@ -144,7 +144,7 @@ func TestKnowledgeReadRuleParityWithEvidence(t *testing.T) {
 	}{
 		"admin":   {f.admin, divA, []int{0, 1, 2, 3, 4}},
 		"manager": {mgr, divA, []int{0, 1, 2, 3, 4}},
-		"staffA":  {staffA, divA, []int{0, 1, 2}},
+		"staffA":  {staffA, divA, []int{0, 2}},
 		"supB":    {supB, divB, []int{1, 3}},
 		"staffC":  {staffC, divC, []int{2, 3, 4}},
 	} {

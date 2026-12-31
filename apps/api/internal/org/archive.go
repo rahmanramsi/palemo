@@ -25,7 +25,7 @@ func (s *Service) ArchiveDivision(ctx context.Context, id uuid.UUID, version int
 	if err != nil {
 		return Division{}, err
 	}
-	if err := authz.Require(ctx, authz.ActionDivisionArchive, authz.Resource{DivisionID: id}); err != nil {
+	if err := s.requireOnDivision(ctx, p, authz.ActionDivisionArchive, authz.Resource{DivisionID: id}); err != nil {
 		return Division{}, err
 	}
 	var d Division
@@ -96,4 +96,9 @@ func RequireActiveDivisions(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, 
 		}
 	}
 	return nil
+}
+
+func HoldMembership(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID) error {
+	_, err := qq.GuardDivisions(ctx, q.GuardDivisionsParams{TenantID: tenantID, DivisionIds: []uuid.UUID{divisionID}, TeamIds: []uuid.UUID{}})
+	return err
 }

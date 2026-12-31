@@ -12,6 +12,7 @@ import (
 
 	"github.com/palemo/palemo/api/internal/authz"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
+	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/httpx"
 	"github.com/palemo/palemo/api/internal/platform/intconv"
 )
@@ -28,6 +29,21 @@ func (s *Service) currentYear(ctx context.Context, p authz.Principal) int16 {
 		return intconv.SaturateInt16(s.TodayFor(ctx).Year())
 	}
 	return intconv.SaturateInt16(time.Now().In(p.Loc()).Year())
+}
+
+func (s *Service) requireOnDivision(ctx context.Context, p authz.Principal, a authz.Action, r authz.Resource) error {
+	refusal := authz.Require(ctx, a, r)
+	if !errors.Is(refusal, apperr.ErrForbidden) || !p.SeesAllDivisions() {
+		return refusal
+	}
+	err := s.InTx(ctx, func(tx pgx.Tx) error {
+		_, err := q.New(tx).GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: r.DivisionID})
+		return notFoundIfNoRows(err)
+	})
+	if err != nil {
+		return err
+	}
+	return refusal
 }
 
 type Person struct {

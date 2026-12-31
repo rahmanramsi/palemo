@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 files=("$@"); [[ ${#files[@]} -eq 0 ]] && files=(specs/*.ts lib/*.ts)
 fail=0
 report() { echo "lint-goto: $1"; echo "$2" | sed 's/^/  /'; fail=1; }

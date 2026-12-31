@@ -3,6 +3,7 @@ package securitytest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -26,11 +27,12 @@ const (
 	sqlStateInsufficientPrivilege = "42501"
 	sqlStateForeignKeyViolation   = "23503"
 	sqlStateCheckViolation        = "23514"
+	sqlStateUndefinedFunction     = "42883"
 )
 
-const crossTenantEmailOracleGrantedOnlyByDevSeed = `SELECT * FROM auth_dev_login_lookup('admin@example.test')`
+const crossTenantEmailOracleInstalledOnlyByDevSeed = `SELECT * FROM auth_dev_login_lookup('admin@example.test')`
 
-func TestRuntimeRoleIsUnprivilegedAndCannotRunDevLoginLookup(t *testing.T) {
+func TestRuntimeRoleIsUnprivilegedAndMigrationsHaveNoDevLogin(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
 	ctx := t.Context()
@@ -67,8 +69,15 @@ func TestRuntimeRoleIsUnprivilegedAndCannotRunDevLoginLookup(t *testing.T) {
 	_, err = d.App.Exec(ctx, `CREATE TABLE public.should_not_exist (id int)`)
 	wantSQLState(t, err, sqlStateInsufficientPrivilege)
 
-	_, err = d.App.Exec(ctx, crossTenantEmailOracleGrantedOnlyByDevSeed)
-	wantSQLState(t, err, sqlStateInsufficientPrivilege)
+	_, err = d.App.Exec(ctx, crossTenantEmailOracleInstalledOnlyByDevSeed)
+	wantSQLState(t, err, sqlStateUndefinedFunction)
+	var devLoginFunctions int
+	if err := d.App.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_proc WHERE proname LIKE '%dev_login%'`).Scan(&devLoginFunctions); err != nil {
+		t.Fatal(err)
+	}
+	if devLoginFunctions != 0 {
+		t.Fatalf("migrations create %d dev login function(s), want 0", devLoginFunctions)
+	}
 }
 
 func TestEveryTenantTableHasForcedRLS(t *testing.T) {
@@ -117,16 +126,42 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 
 var ownerOnlyPolicies = map[string]string{
 	"tenants.owner_definer_lookup":                "SECURITY DEFINER tenant lookup before the tenant is known (Ecopa org id)",
-	"users.owner_definer_lookup":                  "SECURITY DEFINER user lookup before the tenant is known (dev login, Ecopa sub)",
+	"users.owner_definer_lookup":                  "SECURITY DEFINER user lookup before the tenant is known (Ecopa sub; dev login where internal/auth/devlogindb is installed)",
 	"idempotency_keys.owner_purge_expired_select": "cleanup job deletes expired keys across tenants",
 	"idempotency_keys.owner_purge_expired_delete": "cleanup job deletes expired keys across tenants",
-	"knowledge_items.owner_definer_search":        "SECURITY DEFINER knowledge_search_ids (000012): GIN search under RLS; filters tenant_id = app_current_tenant_id() explicitly, returns ids only",
-	"tasks.owner_definer_search":                  "SECURITY DEFINER task_search_ids (000014): title GIN search under RLS; filters tenant_id = app_current_tenant_id() explicitly, returns ids only (capped)",
+	"knowledge_items.owner_definer_search":        "SECURITY DEFINER knowledge_search_ids: GIN search under RLS; filters tenant_id = app_current_tenant_id() explicitly, returns ids only",
+	"tasks.owner_definer_search":                  "SECURITY DEFINER task_search_ids: title GIN search under RLS; filters tenant_id = app_current_tenant_id() explicitly, returns ids only (capped)",
 }
 
 func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed(t *testing.T) {
 	t.Parallel()
+	for _, problem := range policyProblems(t, testdb.New(t)) {
+		t.Error(problem)
+	}
+}
+
+func TestPolicyCheckCatchesOpenedPolicies(t *testing.T) {
+	t.Parallel()
 	d := testdb.New(t)
+	for _, c := range []struct{ change, says string }{
+		{`ALTER POLICY tenant_isolation ON reviews USING (tenant_id = app_current_tenant_id() OR tenant_id IS NOT NULL)`, "reviews.tenant_isolation"},
+		{`ALTER POLICY tenant_isolation ON personal_scores WITH CHECK (tenant_id = app_current_tenant_id() OR true)`, "personal_scores.tenant_isolation"},
+		{`ALTER POLICY tenant_isolation ON tenants USING (id = app_current_tenant_id() OR id IS NOT NULL)`, "tenants.tenant_isolation"},
+		{`CREATE POLICY second ON work_pins USING (tenant_id <> app_current_tenant_id())`, "work_pins.second"},
+	} {
+		if _, err := d.Owner.Exec(t.Context(), c.change); err != nil {
+			t.Fatal(err)
+		}
+		if got := policyProblems(t, d); !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, "policy "+c.says+" ") }) {
+			t.Errorf("%s is not reported; got %v", c.change, got)
+		}
+	}
+}
+
+func policyProblems(t *testing.T, d *testdb.DB) []string {
+	t.Helper()
+	var problems []string
+	report := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 
 	rows, err := d.App.Query(t.Context(), `
 		SELECT p.tablename, p.policyname, p.permissive, p.roles::text[], p.cmd,
@@ -148,8 +183,11 @@ func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed
 	if err != nil {
 		t.Fatal(err)
 	}
-	refsTenant := func(expr string) bool {
-		return strings.Contains(expr, "app_current_tenant_id()") || strings.Contains(expr, "'app.tenant_id'")
+	tenantFilter := func(table string) string {
+		if table == "tenants" {
+			return "(id = app_current_tenant_id())"
+		}
+		return "(tenant_id = app_current_tenant_id())"
 	}
 	appliesToApp := func(roles []string) bool {
 		return slices.Contains(roles, "public") || slices.Contains(roles, "palemo_app")
@@ -159,10 +197,10 @@ func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed
 		key := p.table + "." + p.name
 		if !appliesToApp(p.roles) {
 			if _, ok := ownerOnlyPolicies[key]; !ok {
-				t.Errorf("policy %s (roles %v, %s USING %q) does not filter by tenant and is not in ownerOnlyPolicies", key, p.roles, p.cmd, p.qual)
+				report("policy %s (roles %v, %s USING %q) does not filter by tenant and is not in ownerOnlyPolicies", key, p.roles, p.cmd, p.qual)
 			}
 			if p.cmd != "SELECT" && p.cmd != "DELETE" {
-				t.Errorf("owner-only policy %s is %s; only SELECT/DELETE are reviewed", key, p.cmd)
+				report("owner-only policy %s is %s; only SELECT/DELETE are reviewed", key, p.cmd)
 			}
 			continue
 		}
@@ -170,10 +208,11 @@ func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed
 		if restrictivePolicyCanOnlyNarrowAccess {
 			continue
 		}
-		usingOK := p.cmd == "INSERT" || refsTenant(p.qual)
-		checkOK := p.cmd == "SELECT" || p.cmd == "DELETE" || refsTenant(p.check) || (p.check == "" && refsTenant(p.qual))
+		want := tenantFilter(p.table)
+		usingOK := p.cmd == "INSERT" || p.qual == want
+		checkOK := p.cmd == "SELECT" || p.cmd == "DELETE" || p.check == want || (p.check == "" && p.qual == want)
 		if !usingOK || !checkOK {
-			t.Errorf("policy %s (%s, roles %v) USING %q WITH CHECK %q: both must reference app_current_tenant_id()", key, p.cmd, p.roles, p.qual, p.check)
+			report("policy %s (%s, roles %v) USING %q WITH CHECK %q: both must be exactly %q", key, p.cmd, p.roles, p.qual, p.check, want)
 			continue
 		}
 		if p.cmd == "ALL" {
@@ -186,7 +225,7 @@ func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed
 			found = found || p.table+"."+p.name == key
 		}
 		if !found {
-			t.Errorf("ownerOnlyPolicies lists %s, which no longer exists: remove it", key)
+			report("ownerOnlyPolicies lists %s, which no longer exists: remove it", key)
 		}
 	}
 
@@ -205,9 +244,10 @@ func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed
 			continue
 		}
 		if !covered[tbl] {
-			t.Errorf("table %s has no permissive FOR ALL policy for palemo_app filtering by app_current_tenant_id()", tbl)
+			report("table %s has no permissive FOR ALL policy for palemo_app filtering by app_current_tenant_id()", tbl)
 		}
 	}
+	return problems
 }
 
 func mustAppQuery(t *testing.T, d *testdb.DB, sql string) pgx.Rows {

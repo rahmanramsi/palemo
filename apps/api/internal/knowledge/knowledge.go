@@ -129,7 +129,7 @@ func resourceFor(ctx context.Context, qq *q.Queries, p authz.Principal, division
 
 func ReadResource(p authz.Principal, divisionID, authorID uuid.UUID, status string, shares []Share, teams func() ([]uuid.UUID, error)) (authz.Resource, error) {
 	res := authz.Resource{DivisionID: divisionID, IsCreator: authorID == p.UserID, PrivateDraft: status == StatusDraft}
-	if res.PrivateDraft || p.CanReadDivision(divisionID) || res.IsCreator {
+	if res.PrivateDraft || p.CanReadDivision(divisionID) {
 		return res, nil
 	}
 	var mine []uuid.UUID
@@ -708,6 +708,6 @@ func (s *Service) DeleteKnowledge(ctx context.Context, id uuid.UUID, version int
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.delete", EntityType: audit.EntityKnowledgeItem, EntityID: id,
 			Before: audit.Fields{"division_id": cur.DivisionID.String(), "kind": cur.Kind, "title": cur.Title,
-				"version": cur.Version}})
+				"version": cur.Version, "status": cur.Status}})
 	})
 }

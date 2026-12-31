@@ -1,3 +1,4 @@
+import { endOfYear } from "../lib/calendar";
 import type { Page } from "@playwright/test";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
@@ -30,7 +31,7 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
 
   await j.step(1, "Projects › Create project JRN di Operations dengan anggota Dev Staff", async () => {
     await j.nav("Projects");
-    await main.getByRole("link", { name: "Create project" }).click();
+    await main.getByRole("link", { name: "Create project" }).first().click();
     const division = page.getByRole("combobox", { name: /^Division/ });
     await expect(division.or(main.getByText("Division", { exact: true })).first()).toBeVisible();
     if (await division.count()) {
@@ -43,7 +44,7 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
       await expect(main).toContainText(/Division\s*Operations/);
     }
     await page.getByRole("textbox", { name: /^Project name/ }).fill(project);
-    await page.getByRole("textbox", { name: /^End date/ }).fill("12/31/2026");
+    await page.getByRole("textbox", { name: /^End date/ }).fill(endOfYear());
     await main.getByRole("button", { name: "Create project" }).click();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
     const panel = page.getByRole("region", { name: "Members and reviewers" });

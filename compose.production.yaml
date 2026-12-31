@@ -67,6 +67,7 @@ services:
     restart: "no"
     read_only: true
     mem_limit: 256m
+    pids_limit: 128
     logging: *logging
     depends_on:
       postgres:
@@ -74,13 +75,18 @@ services:
     command: ["sh", "-c", "exec migrate -path /app/migrations -database \"$$MIGRATE_DATABASE_URL\" up"]
     environment:
       MIGRATE_DATABASE_URL: postgres://palemo_owner:${PALEMO_OWNER_PASSWORD:?}@palemo-postgres:5432/palemo_v2?sslmode=disable
+      PGOPTIONS: -c lock_timeout=30s -c statement_timeout=15min
     networks: [data]
 
   postgres:
     build: *database-build
+    <<: *hardening
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     restart: unless-stopped
-    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,mode=3775"]
     mem_limit: 512m
+    pids_limit: 256
     shm_size: 128m
     stop_grace_period: 1m
     logging: *logging
@@ -104,11 +110,12 @@ services:
       start_interval: 2s
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    image: chrislusf/seaweedfs:4.60@sha256:0a796e4ce986c7ebe3993de8b356ef5c702fe113f18ce999b82f872170e98bae
     <<: *hardening
     user: "1000:1000"
     restart: unless-stopped
     mem_limit: 512m
+    pids_limit: 512
     stop_grace_period: 30s
     logging: *logging
     depends_on:
@@ -156,6 +163,7 @@ services:
     restart: "no"
     read_only: true
     mem_limit: 64m
+    pids_limit: 64
     logging: *logging
     network_mode: none
     entrypoint: ["palemo-object-store-certificate"]

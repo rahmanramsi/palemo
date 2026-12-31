@@ -1,7 +1,7 @@
 # 0092. Dokumen Pengetahuan memakai Tiptap
 
 Status: Diterima (2026-12-31). Diterapkan di kode, dengan migrasi `000099`, yang mengosongkan isi dokumen
-lama ([rincian](../how-to/object-storage.md#dokumen-lama-dikosongkan-oleh-000099)), dan `000100` untuk sinyalnya.
+lama ([rincian](../how-to/object-storage.md#dokumen-dari-sebelum-baseline)), dan `000100` untuk sinyalnya.
 
 Mengganti [0064](0064-canvas-editor-menggantikan-wordcraft.md) seluruhnya, dan bagian
 [0036](0036-dokumen-knowledge-langsung-di-editor.md) tentang struktur baca dari server. Memperluas

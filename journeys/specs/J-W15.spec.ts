@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { clickShellLink, expect, test } from "../lib/journey";
+import { clickShellLink, expect, isPhone, test } from "../lib/journey";
 import {
   closePanel,
   documentText,
@@ -64,6 +64,11 @@ test("J-W15 Pembaca bertanya di dokumen yang tidak bisa ia ubah dan penulis menj
       await expect(page.getByText("Comment added", { exact: true })).toBeVisible();
       await expect(form).toHaveCount(0);
       expect(await storedText(page)).toBe(before);
+      if (isPhone(page)) {
+        const sheet = page.getByRole("dialog", { name: "Comments", exact: true });
+        await expect(sheet.getByRole("article", { name: "Comment: Dev Staff" })).toContainText(note);
+        await closePanel(sheet);
+      }
       await expectReadOnly(page, title);
     });
 

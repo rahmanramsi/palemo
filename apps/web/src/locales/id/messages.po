@@ -8810,6 +8810,8 @@ msgid "Task title, {place}"
 msgstr "Judul tugas, {place}"
 
 #: src/features/collaboration/components/inbox-subject.tsx
+#: src/features/time-tracking/components/shell-timers.tsx
+#: src/features/time-tracking/components/task-timer-control.tsx
 msgid "Task unavailable"
 msgstr "Tugas tidak tersedia"
 
@@ -9233,10 +9235,9 @@ msgstr "Rentang timeline"
 msgid "Timer running"
 msgstr "Timer berjalan"
 
-#. placeholder {0}: runningElsewhere.task_title
 #: src/features/time-tracking/components/task-timer-control.tsx
-msgid "Timer running on <0>{0}</0>"
-msgstr "Timer berjalan di <0>{0}</0>"
+msgid "Timer running on <0>{title}</0>"
+msgstr "Timer berjalan di <0>{title}</0>"
 
 #: src/features/audit/labels.ts
 #: src/features/time-tracking/components/task-timer-control.tsx

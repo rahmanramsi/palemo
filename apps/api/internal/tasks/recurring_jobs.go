@@ -16,6 +16,7 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/collab"
+	"github.com/palemo/palemo/api/internal/org"
 	"github.com/palemo/palemo/api/internal/platform/db"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/jobs"
@@ -388,6 +389,9 @@ func (s *Service) createOccurrence(ctx context.Context, tx pgx.Tx, tenantID uuid
 func keepEligible(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, []uuid.UUID, error) {
 	if len(ids) == 0 {
 		return []uuid.UUID{}, nil, nil
+	}
+	if err := org.HoldMembership(ctx, qq, tenantID, divisionID); err != nil {
+		return nil, nil, err
 	}
 	ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: tenantID, DivisionID: divisionID, UserIds: ids})
 	if err != nil {

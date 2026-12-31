@@ -286,12 +286,12 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 		return Division{}, err
 	}
 	if in.Name != nil {
-		if err := authz.Require(ctx, authz.ActionDivisionRename, res); err != nil {
+		if err := s.requireOnDivision(ctx, p, authz.ActionDivisionRename, res); err != nil {
 			return Division{}, err
 		}
 	}
 	if in.TaskPrefix != nil {
-		if err := authz.Require(ctx, authz.ActionDivisionSetTaskPrefix, res); err != nil {
+		if err := s.requireOnDivision(ctx, p, authz.ActionDivisionSetTaskPrefix, res); err != nil {
 			return Division{}, err
 		}
 	}

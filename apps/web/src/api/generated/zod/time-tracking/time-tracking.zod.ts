@@ -76,7 +76,7 @@ export const ListMyTimeEntriesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
-  "task_title": zod.string().max(listMyTimeEntriesResponseItemsItemTaskTitleMax),
+  "task_title": zod.string().max(listMyTimeEntriesResponseItemsItemTaskTitleMax).describe('Empty when the caller can no longer read the task.'),
   "user_id": zod.uuid(),
   "started_at": zod.iso.datetime({"offset":true}).max(listMyTimeEntriesResponseItemsItemStartedAtMax),
   "ended_at": zod.iso.datetime({"offset":true}).max(listMyTimeEntriesResponseItemsItemEndedAtMax).nullable(),
@@ -111,7 +111,7 @@ export const GetMyActiveTimeEntryResponse = zod.object({
   "entry": zod.union([zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
-  "task_title": zod.string().max(getMyActiveTimeEntryResponseEntryOneTaskTitleMax),
+  "task_title": zod.string().max(getMyActiveTimeEntryResponseEntryOneTaskTitleMax).describe('Empty when the caller can no longer read the task.'),
   "user_id": zod.uuid(),
   "started_at": zod.iso.datetime({"offset":true}).max(getMyActiveTimeEntryResponseEntryOneStartedAtMax),
   "ended_at": zod.iso.datetime({"offset":true}).max(getMyActiveTimeEntryResponseEntryOneEndedAtMax).nullable(),
@@ -161,7 +161,7 @@ export const startTimerResponseCreatedAtMax = 35;
 export const StartTimerResponse = zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
-  "task_title": zod.string().max(startTimerResponseTaskTitleMax),
+  "task_title": zod.string().max(startTimerResponseTaskTitleMax).describe('Empty when the caller can no longer read the task.'),
   "user_id": zod.uuid(),
   "started_at": zod.iso.datetime({"offset":true}).max(startTimerResponseStartedAtMax),
   "ended_at": zod.iso.datetime({"offset":true}).max(startTimerResponseEndedAtMax).nullable(),
@@ -201,7 +201,7 @@ export const stopTimerResponseCreatedAtMax = 35;
 export const StopTimerResponse = zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
-  "task_title": zod.string().max(stopTimerResponseTaskTitleMax),
+  "task_title": zod.string().max(stopTimerResponseTaskTitleMax).describe('Empty when the caller can no longer read the task.'),
   "user_id": zod.uuid(),
   "started_at": zod.iso.datetime({"offset":true}).max(stopTimerResponseStartedAtMax),
   "ended_at": zod.iso.datetime({"offset":true}).max(stopTimerResponseEndedAtMax).nullable(),

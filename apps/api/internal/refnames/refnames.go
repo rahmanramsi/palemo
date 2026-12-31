@@ -7,7 +7,7 @@ import (
 	"uuid"
 
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/knowledge"
+	"github.com/palemo/palemo/api/internal/knowledgeref"
 	"github.com/palemo/palemo/api/internal/org"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/reviews"
@@ -166,37 +166,12 @@ func Resolve(ctx context.Context, qq *q.Queries, p authz.Principal, s Set) (Name
 				}
 			}
 		case Knowledge:
-			rows, err := qq.RefKnowledge(ctx, q.RefKnowledgeParams{TenantID: t, Ids: ids})
+			titles, err := knowledgeref.ReadableTitles(ctx, qq, p, ids)
 			if err != nil {
 				return nil, err
 			}
-			var teams []uuid.UUID
-			loaded := false
-			myTeams := func() ([]uuid.UUID, error) {
-				if !loaded {
-					ts, err := qq.KnowledgeCallerTeams(ctx, q.KnowledgeCallerTeamsParams{TenantID: t, UserID: p.UserID})
-					if err != nil {
-						return nil, err
-					}
-					teams, loaded = ts, true
-				}
-				return teams, nil
-			}
-			for _, r := range rows {
-				shares := make([]knowledge.Share, 0, len(r.ShareDivisionIds)+len(r.ShareTeamIds))
-				for _, d := range r.ShareDivisionIds {
-					shares = append(shares, knowledge.Share{Type: knowledge.ShareDivision, ID: d})
-				}
-				for _, tm := range r.ShareTeamIds {
-					shares = append(shares, knowledge.Share{Type: knowledge.ShareTeam, ID: tm})
-				}
-				res, err := knowledge.ReadResource(p, r.DivisionID, r.AuthorID, r.Status, shares, myTeams)
-				if err != nil {
-					return nil, err
-				}
-				if authz.Can(p, authz.ActionKnowledgeRead, res) {
-					put(r.ID, r.Title)
-				}
+			for id, title := range titles {
+				put(id, title)
 			}
 		}
 	}

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/oapi-codegen/nullable"
@@ -140,6 +141,9 @@ func (h *CollabHandlers) ListMentionCandidates(ctx context.Context, req gen.List
 		query = strings.TrimSpace(*req.Params.Q)
 		if query == "" {
 			return nil, errParam("q", "q must not be blank.")
+		}
+		if !utf8.ValidString(query) || hasControl(query) {
+			return nil, errParam("q", "q contains characters that are not allowed.")
 		}
 	}
 	limit := 8

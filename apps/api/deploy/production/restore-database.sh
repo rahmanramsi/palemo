@@ -9,7 +9,8 @@ query() { psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$DATABASE" -c "$
 [ "${1:-}" = "--replace-all-data" ] ||
 	die "replaces every row in $DATABASE with the backup read from stdin; pass --replace-all-data to continue"
 
-work=$(mktemp -d)
+umask 077
+work=$(mktemp -d /var/lib/postgresql/palemo-restore.XXXXXX)
 trap 'rm -rf "$work"' EXIT INT TERM
 cat >"$work/backup"
 [ -s "$work/backup" ] || die "the backup on stdin is empty"
@@ -33,8 +34,9 @@ FROM pg_catalog.pg_class
 WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
 \gexec
 SQL
+echo "TRUNCATE public.sessions, public.oidc_login_states, public.oidc_pending_onboardings;" >"$work/sign-out.sql"
 
 psql -Xq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$DATABASE" --single-transaction \
-	-f "$work/clear.sql" -f "$work/data.sql" >/dev/null
+	-f "$work/clear.sql" -f "$work/data.sql" -f "$work/sign-out.sql" >/dev/null
 query "ANALYZE"
-echo "palemo-restore-database: restored migration $backup_version"
+echo "palemo-restore-database: restored migration $backup_version; everyone must sign in again"

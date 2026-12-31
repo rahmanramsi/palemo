@@ -1,12 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import type { Me } from "@/api/generated/model/me";
 import { meQueryKey } from "@/api/me-session";
+import { reloadTaskLists } from "@/app/realtime/reload-task-lists";
 import {
   addSignal,
   batchMatcher,
+  countsReviews,
   createPinMemory,
   emptyBatch,
-  flushDelay,
   isEmptyBatch,
   mayChangeKnowledgeLists,
   mayChangeTaskTotals,
@@ -17,17 +19,26 @@ import {
   showsOpenTaskCounts,
   showsPins,
   showsProjectCounts,
+  showsReviewCounts,
   streamEvents,
   type Signal,
 } from "@/app/realtime/signals";
-import { refetchForTasks } from "@/shared/lib/changed-tasks";
+import { createSlowLane } from "@/app/realtime/slow-lane";
+import {
+  flushDelay,
+  pollDelay,
+  reconnectDelay,
+  resyncDelay,
+  retryDelay,
+  sessionCheckDelay,
+} from "@/app/realtime/timing";
 import { markScoresStale } from "@/shared/lib/score-cache";
 
 const STREAM_URL = "/api/v1/stream";
 const FAILURES_BEFORE_FALLBACK = 3;
-const FALLBACK_POLL_MS = 60_000;
-const FALLBACK_RETRY_MS = 120_000;
-const PROJECT_COUNTS_INTERVAL_MS = 30_000;
+const OWN_CHANGE_MS = 3_000;
+const PROJECT_COUNTS_INTERVAL_MS = 60_000;
+const REVIEW_COUNTS_INTERVAL_MS = 30_000;
 const KNOWLEDGE_LISTS_INTERVAL_MS = 15_000;
 
 let client: QueryClient | null = null;
@@ -41,42 +52,33 @@ let pending = emptyBatch();
 const pinMemory = createPinMemory();
 let flushedAt = Number.NEGATIVE_INFINITY;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
-let pollTimer: ReturnType<typeof setInterval> | undefined;
+let flushDue = Number.POSITIVE_INFINITY;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
-let projectCountsTimer: ReturnType<typeof setTimeout> | undefined;
-let projectCountsAt = Number.NEGATIVE_INFINITY;
-let knowledgeListsTimer: ReturnType<typeof setTimeout> | undefined;
-let knowledgeListsAt = Number.NEGATIVE_INFINITY;
+let sessionCheckTimer: ReturnType<typeof setTimeout> | undefined;
+const projectCounts = createSlowLane(PROJECT_COUNTS_INTERVAL_MS, showsProjectCounts);
+const reviewCounts = createSlowLane(REVIEW_COUNTS_INTERVAL_MS, showsReviewCounts);
+const knowledgeLists = createSlowLane(
+  KNOWLEDGE_LISTS_INTERVAL_MS,
+  (queryKey) => showsKnowledgeLists(queryKey) || showsPins(queryKey),
+);
 
-function refreshProjectCounts() {
-  projectCountsTimer = undefined;
-  projectCountsAt = performance.now();
-  void client?.refetchQueries({
-    predicate: (query) => showsProjectCounts(query.queryKey) && query.isStale(),
-    type: "active",
+const isVisible = () => document.visibilityState === "visible";
+
+function postponeWhileHeld(from: QueryClient, tasks: ReadonlySet<string>): boolean {
+  if (client !== from) return true;
+  if (holds === 0) return false;
+  for (const id of tasks) addSignal(pending, { kind: "task", id });
+  return true;
+}
+
+function refreshReviewCounts(from: QueryClient) {
+  if (!countsReviews(from.getQueryData<Me>(meQueryKey()))) return;
+  void from.invalidateQueries({
+    predicate: (query) => showsReviewCounts(query.queryKey),
+    refetchType: "none",
   });
-}
-
-function scheduleProjectCounts() {
-  if (projectCountsTimer !== undefined) return;
-  const wait = projectCountsAt + PROJECT_COUNTS_INTERVAL_MS - performance.now();
-  projectCountsTimer = setTimeout(refreshProjectCounts, Math.max(0, wait));
-}
-
-function refreshKnowledgeLists() {
-  knowledgeListsTimer = undefined;
-  knowledgeListsAt = performance.now();
-  void client?.refetchQueries({
-    predicate: (query) =>
-      (showsKnowledgeLists(query.queryKey) || showsPins(query.queryKey)) && query.isStale(),
-    type: "active",
-  });
-}
-
-function scheduleKnowledgeLists() {
-  if (knowledgeListsTimer !== undefined) return;
-  const wait = knowledgeListsAt + KNOWLEDGE_LISTS_INTERVAL_MS - performance.now();
-  knowledgeListsTimer = setTimeout(refreshKnowledgeLists, Math.max(0, wait));
+  reviewCounts.schedule(from);
 }
 
 function flush() {
@@ -98,7 +100,7 @@ function flush() {
         showsPins(query.queryKey),
       refetchType: "none",
     });
-    scheduleProjectCounts();
+    projectCounts.schedule(client);
   }
   if (mayChangeKnowledgeLists(batch)) {
     void client.invalidateQueries({
@@ -107,62 +109,102 @@ function flush() {
         (showsPins(query.queryKey) && pinsAnyOf(query.state.data, batch.knowledge)),
       refetchType: "none",
     });
-    scheduleKnowledgeLists();
+    knowledgeLists.schedule(client);
   }
   const matches = batchMatcher(batch);
   for (const query of client.getQueryCache().findAll()) {
     if (showsPins(query.queryKey)) pinMemory.remember(query.state.data, batch.tasks, flushedAt);
   }
   const pinsChanged = pinMemory.recalls(batch.tasks, flushedAt);
-  const refetch = () =>
-    void client?.invalidateQueries({
-      predicate: (query) => matches(query.queryKey) || (pinsChanged && showsPins(query.queryKey)),
-    });
-  if (batch.live) refetch();
-  else refetchForTasks(batch.tasks, refetch);
+  void client.invalidateQueries({
+    predicate: (query) => matches(query.queryKey) || (pinsChanged && showsPins(query.queryKey)),
+  });
+  if (batch.live || batch.tasks.size === 0) return;
+  refreshReviewCounts(client);
+  const from = client;
+  void reloadTaskLists(from, batch.tasks, () => postponeWhileHeld(from, batch.tasks));
 }
 
-function scheduleFlush() {
-  if (holds > 0 || flushTimer !== undefined) return;
-  const searching =
-    client !== null &&
+function changedHere(): boolean {
+  const since = Date.now() - OWN_CHANGE_MS;
+  return (
     client
-      .getQueryCache()
+      ?.getMutationCache()
+      .getAll()
+      .some(({ state }) => state.status === "pending" || state.submittedAt > since) ?? false
+  );
+}
+
+function searchesNow(): boolean {
+  return (
+    client
+      ?.getQueryCache()
       .findAll({ type: "active" })
-      .some((query) => searchesTasks(query.queryKey));
-  flushTimer = setTimeout(flush, flushDelay(performance.now() - flushedAt, searching));
+      .some((query) => searchesTasks(query.queryKey)) ?? false
+  );
 }
 
-function receive(signal: Signal | null) {
+function flushIn(delay: number) {
+  clearTimeout(flushTimer);
+  flushDue = performance.now() + delay;
+  flushTimer = setTimeout(flush, delay);
+}
+
+function scheduleFlush(prompt = changedHere()) {
+  if (holds > 0 || isEmptyBatch(pending)) return;
+  if (flushTimer !== undefined && !prompt) return;
+  const delay = flushDelay({
+    sinceLastFlush: performance.now() - flushedAt,
+    searching: searchesNow(),
+    share: prompt ? 0 : Math.random(),
+  });
+  if (flushTimer === undefined || performance.now() + delay < flushDue) flushIn(delay);
+}
+
+function scheduleResync() {
+  if (holds > 0) return;
+  flushIn(resyncDelay(isVisible(), Math.random()));
+}
+
+function receive(signal: Signal | null, prompt?: boolean) {
   if (!signal) return;
+  const resyncing = pending.all;
   addSignal(pending, signal);
-  scheduleFlush();
+  if (!pending.all) scheduleFlush(prompt);
+  else if (!resyncing) scheduleResync();
 }
 
-function poll() {
-  if (document.visibilityState === "visible") receive({ kind: "poll" });
+function pollNow() {
+  if (isVisible()) receive({ kind: "poll" }, true);
+}
+
+function schedulePoll() {
+  pollTimer = setTimeout(() => {
+    schedulePoll();
+    pollNow();
+  }, pollDelay(Math.random()));
 }
 
 function onVisible() {
-  if (document.visibilityState === "visible") receive({ kind: "poll" });
+  if (!isVisible()) return;
+  if (inFallback) pollNow();
+  else scheduleFlush(true);
 }
 
 function startFallback() {
   if (inFallback) return;
   inFallback = true;
-  pollTimer = setInterval(poll, FALLBACK_POLL_MS);
-  window.addEventListener("focus", poll);
-  document.addEventListener("visibilitychange", onVisible);
+  schedulePoll();
+  window.addEventListener("focus", pollNow);
 }
 
 function stopFallback() {
   inFallback = false;
-  clearInterval(pollTimer);
+  clearTimeout(pollTimer);
   pollTimer = undefined;
   clearTimeout(retryTimer);
   retryTimer = undefined;
-  window.removeEventListener("focus", poll);
-  document.removeEventListener("visibilitychange", onVisible);
+  window.removeEventListener("focus", pollNow);
 }
 
 function closeSource() {
@@ -176,8 +218,24 @@ function closeSource() {
 function giveUp() {
   closeSource();
   startFallback();
+  openIn(retryDelay(Math.random()));
+}
+
+function openIn(delay: number) {
   clearTimeout(retryTimer);
-  retryTimer = setTimeout(open, FALLBACK_RETRY_MS);
+  retryTimer = setTimeout(open, delay);
+}
+
+function checkSession() {
+  sessionCheckTimer ??= setTimeout(() => {
+    sessionCheckTimer = undefined;
+    void client?.refetchQueries({ queryKey: meQueryKey(), exact: true });
+  }, sessionCheckDelay(Math.random()));
+}
+
+function reconnect() {
+  closeSource();
+  openIn(reconnectDelay(Math.random()));
 }
 
 function open() {
@@ -198,9 +256,10 @@ function open() {
   stream.onerror = () => {
     interrupted = true;
     const closed = stream.readyState === EventSource.CLOSED;
-    if (closed) void client?.refetchQueries({ queryKey: meQueryKey(), exact: true });
+    if (closed) checkSession();
     failures = closed ? FAILURES_BEFORE_FALLBACK : failures + 1;
     if (inFallback || failures >= FAILURES_BEFORE_FALLBACK) giveUp();
+    else reconnect();
   };
   for (const name of streamEvents) {
     stream.addEventListener(name, (event) => {
@@ -213,13 +272,14 @@ function stop() {
   closeSource();
   stopFallback();
   clearTimeout(flushTimer);
-  clearTimeout(projectCountsTimer);
-  projectCountsTimer = undefined;
-  projectCountsAt = Number.NEGATIVE_INFINITY;
-  clearTimeout(knowledgeListsTimer);
-  knowledgeListsTimer = undefined;
-  knowledgeListsAt = Number.NEGATIVE_INFINITY;
+  clearTimeout(sessionCheckTimer);
+  sessionCheckTimer = undefined;
+  document.removeEventListener("visibilitychange", onVisible);
+  projectCounts.clear();
+  reviewCounts.clear();
+  knowledgeLists.clear();
   flushTimer = undefined;
+  flushDue = Number.POSITIVE_INFINITY;
   flushedAt = Number.NEGATIVE_INFINITY;
   pending = emptyBatch();
   pinMemory.clear();
@@ -231,7 +291,10 @@ function stop() {
 export function connectRealtime(queryClient: QueryClient): () => void {
   users += 1;
   client = queryClient;
-  if (users === 1) open();
+  if (users === 1) {
+    document.addEventListener("visibilitychange", onVisible);
+    open();
+  }
   let released = false;
   return () => {
     if (released) return;

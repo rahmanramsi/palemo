@@ -10,7 +10,7 @@ Uji Playwright yang menjalankan setiap user journey Palemo seperti user sungguha
 - Journey di `paused` pada [`groups.json`](groups.json) tidak ikut dijalankan. Alasannya ada di
   [Journey yang dijeda](../docs/journeys/README.md#journey-yang-dijeda).
 - Aplikasi yang diuji berjalan di `http://localhost:8098`: API yang dibangun dengan tag `devlogin`
-  ditambah aplikasi web, dari satu origin, memakai database salinan `palemo_v2_journeys`.
+  ditambah aplikasi web, dari satu origin, memakai database uji `palemo_journeys`.
 - Navigasi hanya lewat UI. Bila tujuan hanya tercapai lewat URL, kontrol tersembunyi, atau teks
   yang menyesatkan, journey gagal dan itu dicatat sebagai cacat aplikasi.
 
@@ -18,14 +18,14 @@ Uji Playwright yang menjalankan setiap user journey Palemo seperti user sungguha
 
 - Bun untuk memasang dependensi, dan Node untuk `npx playwright` serta `scripts/report.mjs`.
 - Chromium untuk Playwright 1.65.0 (`chromium-1254`): `npx playwright install chromium` bila belum ada.
-- Postgres Palemo berjalan di container `palemo_v2_postgres` dengan database `palemo_v2` yang
-  sudah dimigrasi dan di-seed (lihat Mulai cepat di [README API](../apps/api/README.md)).
+- Postgres Palemo berjalan di container `palemo_v2_postgres`, dan `make tools` sudah dijalankan (lihat Mulai cepat di
+  [README API](../apps/api/README.md)). Skrip membuat database uji sendiri.
 - File `apps/api/.env`. Skrip membaca rahasia dari file itu saat berjalan dan tidak pernah mencetaknya.
 - `ffmpeg` untuk mengubah rekaman menjadi MP4 (default `/opt/homebrew/bin/ffmpeg`).
 - Object store Palemo (container `palemo_v2_seaweedfs`) yang sama dengan dev. API uji memakai
   prefix kunci sendiri, sehingga dokumen yang dibuat journey tidak bercampur dengan objek dev.
 
-Lingkungan uji tidak boleh menyentuh database `palemo_v2` secara langsung, API dev di port 8081, atau server dev Vite yang dipakai untuk pengembangan (port 5180).
+Lingkungan uji tidak boleh menyentuh database dev, API dev di port 8081, atau server dev Vite yang dipakai untuk pengembangan (port 5180).
 
 ## Menjalankan journey
 
@@ -57,7 +57,7 @@ punya API, database, dan prefix object store sendiri. Langkah, lock pool, dan ju
 | `scripts/api.sh status` / `start` / `stop` | Menampilkan status `/readyz`, menjalankan, atau menghentikan API uji di `127.0.0.1:8098`. |
 | `scripts/api.sh build` | Membangun binary API dengan tag `devlogin`. |
 | `scripts/api.sh web` | Membangun salinan web mode development ke `.web-dist/`. Jalankan ulang setelah kode web berubah. |
-| `scripts/reset-db.sh` | Membuat ulang database `palemo_v2_journeys`, menjalankan migrasi dan devseed, menyimpan Operations sebagai divisi aktif akun dev, lalu menyalin dokumen knowledge ke prefix uji. `JOURNEYS_DB` mengganti nama database (harus berawalan `palemo_v2_journeys`). |
+| `scripts/reset-db.sh` | Membuat ulang database `palemo_journeys` dari migrasi, devseed, dan journeyseed, lalu mengosongkan prefix uji. `JOURNEYS_DB` mengganti nama database (`palemo_journeys_AKHIRAN`). |
 | `scripts/pool.sh up [N]` | Menyiapkan pool `N` worker dengan database dan API baru. |
 | `scripts/pool.sh status` | Menampilkan pemegang lock, run aktif, status setiap worker, dan template. |
 | `scripts/pool.sh run -- ARGS` | Menjalankan Playwright di pool. |
@@ -66,7 +66,7 @@ punya API, database, dan prefix object store sendiri. Langkah, lock pool, dan ju
 | `bun run test:mobile` | Menjalankan journey bertanda `@mobile` di ponsel. |
 | `bun run test:regression` | Menjalankan uji regresi komponen di `regression/` pada aplikasi uji yang sama. |
 | `bash scripts/lint-goto.sh` | Memeriksa aturan navigasi spec. Wajib lulus. |
-| `npx tsc --noEmit -p .` | Memeriksa tipe. |
+| `bun run typecheck` | Memeriksa tipe. |
 | `node scripts/report.mjs` | Membuat `results.json` dan `index.html` dari record. |
 
 ## Output

@@ -154,7 +154,8 @@ bahasa dan tema sendiri; halaman onboarding tidak.
 - Tombol **Buka navigasi** di bawah 1024 px mendapat titik bila ada notifikasi divisi aktif yang belum dibaca,
   review, atau isian KPI yang menunggu. Titik tanpa angka. Nama tombolnya menjadi "Buka navigasi, ada yang
   menunggu".
-- Angka dan titik diperbarui langsung lewat SSE dan hilang saat hal terakhir selesai. Titik tidak
+- Angka dan titik diperbarui lewat SSE dan hilang saat hal terakhir selesai. Angka review bisa tertinggal sampai sekitar
+  30 detik bila orang lain yang memutuskannya ([0107](../decisions/0107-muat-ulang-selektif-setelah-sinyal.md)). Titik tidak
   menggeser elemen lain.
 
 ### Bidang gulir dan ukuran shell

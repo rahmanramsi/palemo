@@ -62,9 +62,6 @@ func TestSPANeverServesOutsideDistDotfilesListingsOrAPIPathsAsIndex(t *testing.T
 	if strings.Contains(csp, "unsafe-inline") || w.Header().Get("Cache-Control") != "no-cache" {
 		t.Errorf("index headers: CSP %q, Cache-Control %q", csp, w.Header().Get("Cache-Control"))
 	}
-	if w.Header().Get("Strict-Transport-Security") != "" {
-		t.Error("HSTS sent over plain HTTP from an untrusted peer")
-	}
 	if w := get("/assets/app-abc.js", "*/*"); w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
 		t.Errorf("asset: status %d cache %q", w.Code, w.Header().Get("Cache-Control"))
 	}

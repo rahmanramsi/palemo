@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/palemo/palemo/api/internal/authz"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
@@ -58,7 +59,21 @@ func (s *Service) Resolve(ctx context.Context, r *http.Request) (Identity, error
 	if !ok {
 		return Identity{}, ErrNoSession
 	}
-	sess, err := q.New(s.pool).GlobalGetActiveSessionByTokenHash(ctx, hash)
+	conn, err := s.entry.acquire(ctx, s.pool)
+	if err != nil {
+		return Identity{}, fmt.Errorf("session lookup: %w", err)
+	}
+	defer conn.Release()
+	id, err := s.resolveOn(ctx, conn, hash)
+	if err != nil {
+		return Identity{}, db.ConnectionLost(ctx, conn.Conn().IsClosed(), err)
+	}
+	id.BrowserLocale = NegotiateLocale(r.Header.Get("Accept-Language"))
+	return id, nil
+}
+
+func (s *Service) resolveOn(ctx context.Context, conn *pgxpool.Conn, hash []byte) (Identity, error) {
+	sess, err := q.New(conn).GlobalGetActiveSessionByTokenHash(ctx, hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Identity{}, ErrNoSession
 	}
@@ -66,17 +81,17 @@ func (s *Service) Resolve(ctx context.Context, r *http.Request) (Identity, error
 		return Identity{}, fmt.Errorf("session lookup: %w", err)
 	}
 
-	id, err := s.load(ctx, sess.TenantID, sess.UserID, sess.ID, true)
+	touchDue := s.now().Sub(sess.LastSeenAt.Time) >= touchEvery
+	id, err := s.load(ctx, conn, sess.TenantID, sess.UserID, sess.ID, touchDue)
 	if err != nil {
 		return Identity{}, err
 	}
 	id.Provider = Provider(sess.IdentityProvider)
-	id.BrowserLocale = NegotiateLocale(r.Header.Get("Accept-Language"))
 	return id, nil
 }
 
 func (s *Service) LoadIdentity(ctx context.Context, tenantID, userID uuid.UUID, provider Provider) (Identity, error) {
-	id, err := s.load(ctx, tenantID, userID, uuid.Nil(), false)
+	id, err := s.load(ctx, s.pool, tenantID, userID, uuid.Nil(), false)
 	if err != nil {
 		return Identity{}, err
 	}
@@ -84,14 +99,18 @@ func (s *Service) LoadIdentity(ctx context.Context, tenantID, userID uuid.UUID, 
 	return id, nil
 }
 
-func (s *Service) load(ctx context.Context, tenantID, userID, sessionID uuid.UUID, touch bool) (Identity, error) {
+type batchSender interface {
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+}
+
+func (s *Service) load(ctx context.Context, conn batchSender, tenantID, userID, sessionID uuid.UUID, touch bool) (Identity, error) {
 	b := &pgx.Batch{}
 	b.Queue(sqlSetTenantTransactionLocal, tenantID.String())
 	b.Queue(sqlPrincipal, tenantID, userID)
 	if touch {
 		b.Queue(sqlTouch, tenantID, sessionID, s.cfg.IdleTimeout.Seconds(), touchEvery.Seconds())
 	}
-	br := s.pool.SendBatch(ctx, b)
+	br := conn.SendBatch(ctx, b)
 	id := Identity{SessionID: sessionID}
 	var (
 		tenantRole      *string
@@ -258,7 +277,7 @@ func (s *Service) Recheck(ctx context.Context, tenantID, userID, sessionID uuid.
 	if err != nil {
 		return authz.Principal{}, fmt.Errorf("session recheck: %w", err)
 	}
-	id, err := s.load(ctx, tenantID, userID, sessionID, false)
+	id, err := s.load(ctx, s.pool, tenantID, userID, sessionID, false)
 	if err != nil {
 		return authz.Principal{}, err
 	}

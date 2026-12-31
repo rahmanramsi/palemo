@@ -1,3 +1,4 @@
+import { endOfYear } from "../lib/calendar";
 import { expect, test } from "../lib/journey";
 import { dragCardToLane, projectBoard, projectCard, projectLaneHeading } from "../lib/supervisor-board";
 
@@ -14,7 +15,7 @@ test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolo
   await j.step(1, "Projects › Create project JRN di Operations", async () => {
     await j.nav("Projects");
     await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
-    await main.getByRole("link", { name: "Create project" }).click();
+    await main.getByRole("link", { name: "Create project" }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Create project" })).toBeVisible();
     const division = page.getByRole("combobox", { name: /^Division/ });
     await expect(division.or(main.getByText("Division", { exact: true })).first()).toBeVisible();
@@ -26,7 +27,7 @@ test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolo
       await expect(division).toHaveValue("Operations");
     }
     await page.getByRole("textbox", { name: /^Project name/ }).fill(project);
-    await page.getByRole("textbox", { name: /^End date/ }).fill("12/31/2026");
+    await page.getByRole("textbox", { name: /^End date/ }).fill(endOfYear());
     await main.getByRole("button", { name: "Create project" }).click();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
   });

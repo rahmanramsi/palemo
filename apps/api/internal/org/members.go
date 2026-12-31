@@ -16,6 +16,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/intconv"
 	"github.com/palemo/palemo/api/internal/platform/pagination"
 	"github.com/palemo/palemo/api/internal/reviewroute"
+	"github.com/palemo/palemo/api/internal/timetracking"
 )
 
 const (
@@ -155,7 +156,7 @@ func (s *Service) PutDivisionMember(ctx context.Context, divisionID, userID uuid
 		v.Add("role", "not_allowed", "Unknown division role.")
 		return DivisionMember{}, v
 	}
-	if err := authz.Require(ctx, authz.ActionDivisionMemberManage, authz.Resource{DivisionID: divisionID,
+	if err := s.requireOnDivision(ctx, p, authz.ActionDivisionMemberManage, authz.Resource{DivisionID: divisionID,
 		SupervisorChange: role == authz.DivisionRoleSupervisor}); err != nil {
 		return DivisionMember{}, err
 	}
@@ -223,7 +224,7 @@ func (s *Service) DeleteDivisionMember(ctx context.Context, divisionID, userID u
 	if err != nil {
 		return err
 	}
-	if err := authz.Require(ctx, authz.ActionDivisionMemberManage, authz.Resource{DivisionID: divisionID}); err != nil {
+	if err := s.requireOnDivision(ctx, p, authz.ActionDivisionMemberManage, authz.Resource{DivisionID: divisionID}); err != nil {
 		return err
 	}
 	return s.InTx(ctx, func(tx pgx.Tx) error {
@@ -314,6 +315,9 @@ func ReleaseMember(ctx context.Context, tx pgx.Tx, tenantID, divisionID, userID 
 		if err := qq.BumpTeamVersions(ctx, q.BumpTeamVersionsParams{TenantID: tenantID, Ids: teams}); err != nil {
 			return err
 		}
+	}
+	if err := timetracking.StopMemberTimer(ctx, tx, tenantID, divisionID, userID); err != nil {
+		return err
 	}
 	events := []audit.Event{{Action: "division.member_remove", EntityType: audit.EntityDivision, EntityID: divisionID,
 		Before: audit.Fields{"user_id": userID.String(), "role": removed.Role}, After: audit.Fields{}}}

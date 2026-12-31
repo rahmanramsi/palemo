@@ -354,7 +354,7 @@ func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, c
 		if err := projectOpen(ctx, qq, p.TenantID, t.ProjectID); err != nil {
 			return err
 		}
-		if t.Status == tasks.StatusDone {
+		if authz.TaskStatusClosed(t.Status) {
 			if err := s.approveYearOpen(ctx, qq, p, t.KpiID); err != nil {
 				return err
 			}

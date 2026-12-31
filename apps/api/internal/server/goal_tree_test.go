@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
-	"time"
 	"uuid"
 
 	"github.com/palemo/palemo/api/internal/api/gen"
@@ -25,7 +24,7 @@ type gtWorld struct {
 func newGoalWorld(t *testing.T) *gtWorld {
 	t.Helper()
 	f := newFixture(t)
-	w := &gtWorld{f: f, h: f.handler(t, handlers.New(f.deps()), server.Options{}), year: time.Now().Year()}
+	w := &gtWorld{f: f, h: f.handler(t, handlers.New(f.deps()), server.Options{}), year: currentYear()}
 	w.alpha, w.beta, w.old = f.seedDivision(t, f.tenant, "Alpha"), f.seedDivision(t, f.tenant, "Beta"), f.seedDivision(t, f.tenant, "Old")
 	staff, sup := f.addUser(t, f.tenant, "staff@example.test", "staff"), f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	f.addMember(t, f.tenant, w.alpha, staff, "staff")

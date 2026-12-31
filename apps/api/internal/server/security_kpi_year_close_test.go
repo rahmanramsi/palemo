@@ -209,7 +209,7 @@ func TestKpiSourceManualIsRefused(t *testing.T) {
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	div := f.seedDivision(t, f.tenant, "Sales")
-	obj := f.seedObjective(t, f.tenant, div, f.admin, time.Now().Year(), "Grow")
+	obj := f.seedObjective(t, f.tenant, div, f.admin, currentYear(), "Grow")
 	kpi := f.seedKPI(t, f.tenant, div, obj, f.admin, nil)
 	for name, r := range map[string]*http.Request{
 		"create": idemReq(http.MethodPost, "/api/v1/objectives/"+obj.String()+"/kpis", f.cookie,

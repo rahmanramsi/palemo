@@ -18,7 +18,7 @@ lapisan lain:
    `OR`. Aturan ini heuristik teks; rinciannya ada di
    [Kode yang dihasilkan dan toolchain API](../reference/api-codegen-and-toolchain.md#aturan-tenant-sqlc).
 4. **Row-Level Security.** API terhubung sebagai `palemo_app` (`NOBYPASSRLS`) dan menolak start sebagai
-   superuser atau role `BYPASSRLS`. Setiap tabel tenant punya RLS aktif, dipaksa, dan punya policy yang
+   superuser, role `BYPASSRLS`, atau pemilik tabel, langsung maupun lewat role lain. Setiap tabel tenant punya RLS aktif, dipaksa, dan punya policy yang
    memfilter tenant. FK komposit menolak induk milik tenant lain. Konvensi policy ada di
    [Konvensi database](../reference/db-conventions.md).
 5. **Jawaban yang tidak membocorkan.** Akses ke resource tenant lain dilaporkan sebagai

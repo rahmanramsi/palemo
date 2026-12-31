@@ -10,7 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/palemo/palemo/api/internal/auth"
+	"github.com/palemo/palemo/api/internal/auth/devlogindb"
+	"github.com/palemo/palemo/api/internal/platform/config"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/tasknum"
 )
@@ -46,7 +47,8 @@ func main() {
 }
 
 func run() error {
-	if os.Getenv("APP_ENV") == "production" {
+	env := config.Env(os.Getenv("APP_ENV"))
+	if env == config.EnvProduction {
 		return errors.New("refusing to seed with APP_ENV=production")
 	}
 	url := os.Getenv("MIGRATE_DATABASE_URL")
@@ -62,12 +64,14 @@ func run() error {
 	defer conn.Close(ctx)
 
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		if err := devlogindb.Install(ctx, tx, env); err != nil {
+			return err
+		}
 		stmts := []struct {
 			sql  string
 			args []any
 		}{
 			{`SELECT set_config('app.tenant_id', $1, true)`, []any{tenantID}},
-			{auth.DevLoginGrantSQL, nil},
 			{`INSERT INTO tenants (id, name) VALUES ($1, 'Palemo Dev') ON CONFLICT (id) DO NOTHING`, []any{tenantID}},
 		}
 		for _, u := range users {

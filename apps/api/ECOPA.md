@@ -75,7 +75,7 @@ Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
 | P2 | [0011](../../docs/decisions/0011-sesi-di-server-tanpa-token-csrf.md): `oidc_sid` + index | Ecopa tidak mengirim `sid` | Kolom tetap ada (berguna untuk IdP lain dan Keycloak). Logout Ecopa selalu mencabut per `sub` |
 | P3 | go-oidc `NewProvider(issuerURL)` | Issuer `"ecopa"` ≠ URL discovery, jadi `NewProvider` gagal (`IssuerMismatchError`) | Discovery diambil sendiri dari `{ecopa_url}/.well-known/openid-configuration`, lalu `oidc.ProviderConfig{...}.NewProvider`. Jangan memakai `InsecureIssuerURLContext` |
 | P4 | `oidc.Config{ClientID: client_id}` | `aud` = origin redirect URI | `oidc.Config{ClientID: origin(redirect_uri), SupportedSigningAlgs: ["RS256"]}` |
-| P5 | `users UNIQUE (tenant_id, email)` (000001) | Email adalah atribut yang bisa berubah. Dua akun Ecopa bisa bertukar email, atau email Ecopa bisa bentrok dengan user dev lokal. Upsert berdasarkan `sub` bisa gagal | Migrasi fase 8: ganti dengan unique parsial `WHERE ecopa_sub IS NULL` (hanya akun non-Ecopa). Tambah index non-unik `(tenant_id, email)` untuk pencarian |
+| P5 | `users UNIQUE (tenant_id, email)` | Email adalah atribut yang bisa berubah. Dua akun Ecopa bisa bertukar email, atau email Ecopa bisa bentrok dengan user dev lokal. Upsert berdasarkan `sub` bisa gagal | Migrasi fase 8: ganti dengan unique parsial `WHERE ecopa_sub IS NULL` (hanya akun non-Ecopa). Tambah index non-unik `(tenant_id, email)` untuk pencarian |
 | P6 | `users UNIQUE (tenant_id, ecopa_sub)` | Standar: "unique indexed column" | Dipertahankan per tenant. Satu orang Ecopa hanya punya satu organisasi pada satu waktu, tetapi kalau pindah organisasi, baris lama tetap menyimpan histori. Tambah index non-unik `(ecopa_sub)` untuk lookup lintas tenant (§7, §8) |
 | P7 | `audit_events.tenant_id NOT NULL` | Mutasi tingkat instance (registrasi, `api_token`, status integrasi) tidak punya tenant | Tabel baru `platform_audit_events` (append-only, tanpa RLS) |
 | P8 | `tenants`: runtime role tanpa INSERT ("provisioning bukan aksi runtime") | Wizard onboarding kasus 2 harus membuat tenant | Fungsi `SECURITY DEFINER` sempit `auth_provision_tenant_for_ecopa_org(...)` yang hanya membuat tenant + admin pertama untuk `organization.id` yang belum tertaut (§5) |
@@ -237,7 +237,7 @@ Tenant selalu ditentukan dari `organization.id` di ID token yang terverifikasi. 
 email, slug, nama, maupun pilihan user. `organization = null` ditolak (`ecopa_no_organization`).
 
 Resolusi di callback, setelah token valid:
-`tenant_id := auth_tenant_id_by_ecopa_org(org.id)` (fungsi sudah ada di 000001).
+`tenant_id := auth_tenant_id_by_ecopa_org(org.id)` (fungsi sudah ada di skema awal).
 
 **Kasus 1 — tenant sudah tertaut (data sudah ada, termasuk Platform Owner).**
 - Dalam transaksi tenant (RLS), cari user dengan `(tenant_id, ecopa_sub = sub)`.
@@ -559,7 +559,7 @@ Semua migrasi punya up + down dan dijalankan sebagai `palemo_owner`. Grant ke `p
    - trigger `forbid_mutation` seperti `audit_events`;
    - grant `SELECT, INSERT`.
 8. **Fungsi `SECURITY DEFINER`** (owner, `search_path` tetap, `EXECUTE` hanya untuk `palemo_app`,
-   ditambah policy SELECT/INSERT khusus `palemo_owner` seperti `owner_definer_lookup` di 000001):
+   ditambah policy SELECT/INSERT khusus `palemo_owner` seperti `owner_definer_lookup` di skema awal):
    - `auth_ecopa_user_refs_by_sub(p_sub text) RETURNS TABLE (tenant_id uuid, user_id uuid)` dengan
      `LIMIT 100`;
    - `auth_provision_tenant_for_ecopa_org(p_org_id text, p_tenant_name text, p_sub text, p_email text, p_display_name text, p_platform_admin boolean) RETURNS TABLE (tenant_id uuid, user_id uuid, outcome text)`.
@@ -569,7 +569,7 @@ Semua migrasi punya up + down dan dijalankan sebagai `palemo_owner`. Grant ke `p
    untuk versi River yang dipin. Perintah itu perlu dicek saat implementasi. Tabel River
    instance-level tanpa RLS, dan argumen job tidak memuat secret.
 
-Kolom `tenants.ecopa_organization_id` dan `sessions.oidc_sid` sudah ada di 000001, jadi tidak perlu
+Kolom `tenants.ecopa_organization_id` dan `sessions.oidc_sid` sudah ada di skema awal, jadi tidak perlu
 migrasi.
 
 ---

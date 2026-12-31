@@ -864,6 +864,16 @@ WHERE p.tenant_id = $4
       BETWEEN make_date($2::integer, 1, 1) AND make_date($2::integer, 12, 31)
   AND r.outcome IS NOT NULL
   AND p.division_id = coalesce($5::uuid, p.division_id)
+  AND NOT ($6::uuid[] IS NOT NULL AND NOT p.id = ANY(ARRAY(
+      SELECT t.project_id
+      FROM task_assignees ta
+      JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+      WHERE ta.tenant_id = $4 AND ta.user_id = ANY($6::uuid[]) AND t.project_id IS NOT NULL
+      UNION
+      SELECT t.project_id
+      FROM task_former_assignees fa
+      JOIN tasks t ON t.tenant_id = fa.tenant_id AND t.id = fa.task_id
+      WHERE fa.tenant_id = $4 AND fa.user_id = ANY($6::uuid[]) AND t.project_id IS NOT NULL)))
   AND NOT ($6::uuid[] IS NOT NULL AND NOT w.ids && $6::uuid[])
 ORDER BY due_date, p.name, p.id
 LIMIT $7

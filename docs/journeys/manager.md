@@ -22,7 +22,7 @@
   ruang Strategy (ponsel: lewat "Open navigation") tetap aktif dan hanya item itu yang aktif; setelah muat
   ulang isi halaman KPI sama.
 - **Data:** divisi aktif tahun berjalan; Operations memiliki minimal satu KPI yang belum diisi dengan dua
-  realisasi atau lebih. Nilai KPI tidak dikunci, jadi journey lain boleh mengubah realisasinya.
+  realisasi atau lebih. Dilewati sebelum bulan April, karena belum ada cukup bulan yang selesai. Nilai KPI tidak dikunci, jadi journey lain boleh mengubah realisasinya.
 - **Ponsel (360×780):** ya
 
 ## J-M6 — Membandingkan peringkat divisi antartahun
@@ -115,7 +115,8 @@
 - **Kriteria berhasil:** halaman KPI menampilkan tanda realisasi yang belum diisi dan PIC yang sama dengan daftar; task
   tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat kartu task di
   papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI itu.
-- **Data:** KPI Operations yang belum diisi (bukan record JRN); task JRN baru per run.
+- **Data:** KPI Operations yang belum diisi (bukan record JRN); task JRN baru per run. Dilewati di bulan Januari, karena
+  belum ada bulan yang selesai di tahun berjalan.
 - **Ponsel (360×780):** tidak
 
 ## J-K2 — Mengimpor objective dan KPI divisi dari Excel
@@ -178,11 +179,11 @@
 - **Titik awal:** Beranda › Projects.
 - **Langkah:**
   1. "Create project".
-  2. Isi divisi Operations, nama "JRN project ‹waktu›", Start date 4 Jan 2027, dan End date 13 Jan 2027.
+  2. Isi divisi Operations, nama "JRN project ‹waktu›", Start date 4 Jan tahun depan, dan End date 13 Jan tahun depan.
   3. Simpan.
   4. Muat ulang.
-- **Kriteria berhasil:** field tanggal menampilkan "Jan 4, 2027" dan "Jan 13, 2027"; Detail project
-  menampilkan Dates "Jan 4 to 13, 2027", dan tetap setelah muat ulang.
+- **Kriteria berhasil:** field tanggal menampilkan "Jan 4" dan "Jan 13" dengan tahunnya; Detail project
+  menampilkan Dates "Jan 4 to 13" dengan tahunnya, dan tetap setelah muat ulang.
 - **Data:** project JRN baru di Operations.
 - **Ponsel (360×780):** tidak
 

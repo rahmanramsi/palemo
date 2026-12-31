@@ -43,7 +43,7 @@ internal/platform/
   httpx/                    penulis problem RFC 9457, satu-satunya pemetaan error→status, DecodeJSON,
                             WriteJSON, Router (problem 404/405)
   logx/                     handler slog JSON: request_id, tenant_id, actor_id, route; redaksi rahasia
-  middleware/               RequestID, AccessLog, Recover, APISecurityHeaders, BodyLimit, CrossOrigin, …
+  middleware/               RequestID, AccessLog, Recover, SecurityHeaders, BodyLimit, CrossOrigin, …
   reqctx/                   nilai konteks per request
   cookies/                  nama dan atribut cookie (termasuk mode cookie lokal)
 internal/web/               penyaji SPA (web.go)
@@ -84,6 +84,8 @@ handler. Tidak ada middleware CORS. Rincian dan alasan urutannya ada di
 - **Log tanpa rahasia.** Header dan body tidak pernah dicatat. Telemetri klien tidak disimpan ke database.
 - **Tanpa login dev di biner produksi.** Login dev hanya ada di build dengan tag `devlogin` dan hanya aktif
   bila `APP_ENV=development`. `securitytest.TestProductionBinaryHasNoDevLogin` menjaga biner produksi.
+  Fungsi database untuk login dev juga tidak ada di migrasi; hanya seed development yang memasangnya. API
+  dengan `APP_ENV=production` menolak mulai bila fungsi itu ditemukan di database.
 
 Penjelasan lengkap ada di [Model keamanan tenant](docs/explanation/tenant-security-model.md) dan
 [Deploy biner tunggal](docs/how-to/deploy-single-binary.md).
@@ -157,11 +159,11 @@ sungguhan. Folder di bawah ini relatif terhadap `journeys/`.
 specs/            satu spec per journey: ID.spec.ts, ID sesuai katalog docs/journeys/
 regression/       uji regresi komponen di aplikasi uji yang sama
 lib/              helper journey (journey.ts), tempo, overlay rekaman, pool worker, reporter
-scripts/          api.sh (API uji), reset-db.sh, pool.sh, seed-objects.ts, report.mjs, lint-goto.sh
+scripts/          api.sh (API uji), reset-db.sh, pool.sh, clear-objects.ts, report.mjs, lint-goto.sh
 ```
 
-Batas: suite hanya memakai database salinan (`palemo_v2_journeys` atau database pool) dan prefix
-object store sendiri. Suite tidak pernah menulis ke database `palemo_v2`, API dev di port `8081`,
+Batas: suite hanya memakai database uji sendiri (`palemo_journeys` atau database pool) dan prefix
+object store sendiri. Suite tidak pernah menulis ke database dev, API dev di port `8081`,
 atau server dev Vite. Navigasi hanya lewat UI; tujuan yang hanya tercapai lewat URL adalah cacat
 aplikasi.
 

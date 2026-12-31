@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"uuid"
@@ -25,7 +24,7 @@ type progressSeed struct {
 func (f *fixture) seedProgressWork(t *testing.T, division uuid.UUID) progressSeed {
 	t.Helper()
 	s := progressSeed{objective: uuid.NewV7(), kpi: uuid.NewV7(), project: uuid.NewV7(), rejectedOnly: uuid.NewV7()}
-	year := time.Now().Year()
+	year := currentYear()
 	const insertTask = `INSERT INTO tasks (id, tenant_id, division_id, kpi_id, project_id, title, status, completed_at, created_by, number)
 		VALUES ($1, $2, $3, $4, $5, 'T', $6::text, CASE WHEN $6::text = 'done' THEN now() END, $7, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
@@ -111,7 +110,7 @@ func TestProgressLeavesRejectedOutOfNumeratorAndDenominator(t *testing.T) {
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	div := f.seedDivision(t, f.tenant, "Progress")
 	s := f.seedProgressWork(t, div)
-	year := time.Now().Year()
+	year := currentYear()
 
 	kpi := func() gen.Kpi { return getJSON[gen.Kpi](t, h, f.cookie, "/api/v1/kpis/"+s.kpi.String()) }
 	project := func(id uuid.UUID) gen.ProjectDetail {

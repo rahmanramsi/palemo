@@ -21,6 +21,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/clientip"
 	"github.com/palemo/palemo/api/internal/platform/config"
 	"github.com/palemo/palemo/api/internal/platform/db"
+	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/jobs"
 	"github.com/palemo/palemo/api/internal/platform/ratelimit"
 	"github.com/palemo/palemo/api/internal/progress"
@@ -39,7 +40,7 @@ type Deps struct {
 	Events      collab.Enqueuer
 	Now         func() time.Time
 
-	EcopaProfileURL func(ctx context.Context) (string, bool)
+	EcopaProfileURL func(ctx context.Context, db q.DBTX) (string, bool)
 	Ecopa           *EcopaDeps
 }
 

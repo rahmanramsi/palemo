@@ -1,0 +1,96 @@
+{
+  "description": "Sepuluh kali beban biasa selama 30 detik, lalu pulih",
+  "seed": "palemo",
+  "roles": {
+    "staff": {
+      "active": 126,
+      "steps": {
+        "board": 25,
+        "my_tasks": 15,
+        "task": 25,
+        "my_kpis": 8,
+        "inbox": 10,
+        "project": 7,
+        "knowledge": 7,
+        "search": 3
+      }
+    },
+    "supervisor": {
+      "active": 14,
+      "steps": {
+        "board": 30,
+        "review": 20,
+        "task": 20,
+        "division": 10,
+        "workload": 8,
+        "inbox": 7,
+        "my_kpis": 5
+      }
+    },
+    "manager": {
+      "active": 8,
+      "steps": {
+        "performance": 25,
+        "goals": 15,
+        "board": 25,
+        "review": 15,
+        "workload": 10,
+        "search": 10
+      }
+    },
+    "admin": {
+      "active": 2,
+      "steps": {
+        "users": 40,
+        "audit": 30,
+        "divisions": 30
+      }
+    }
+  },
+  "pause_seconds": 45,
+  "write_every_seconds": 120,
+  "writes": {
+    "move": 35,
+    "update": 25,
+    "comment": 15,
+    "create": 8,
+    "read_inbox": 8,
+    "timer": 4,
+    "checkin": 3,
+    "submit": 2
+  },
+  "idle_streams": 150,
+  "phases": [
+    {
+      "name": "before",
+      "seconds": 60,
+      "rate": 1
+    },
+    {
+      "name": "spike",
+      "seconds": 30,
+      "rate": 10
+    },
+    {
+      "name": "settle",
+      "seconds": 60,
+      "rate": 1
+    },
+    {
+      "name": "after",
+      "seconds": 60,
+      "rate": 1,
+      "judge": true
+    }
+  ],
+  "limits": {
+    "read_p95_ms": 300,
+    "write_p95_ms": 500,
+    "p99_ms": 1000,
+    "error_percent": 0.1,
+    "signal_p95_ms": 1000,
+    "too_many": 0,
+    "memory_mb": 1536,
+    "growth_percent": 10
+  }
+}

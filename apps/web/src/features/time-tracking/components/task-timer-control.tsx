@@ -107,6 +107,7 @@ export default function TaskTimerControl({
       onClick: stop,
     };
   } else if (canStart && runningElsewhere) {
+    const title = runningElsewhere.task_title || t`Task unavailable`;
     info = (
       <p className="basis-full text-sm text-muted-foreground">
         <Trans>
@@ -117,7 +118,7 @@ export default function TaskTimerControl({
             dir="auto"
             className="font-medium text-foreground underline-offset-4 hover:underline"
           >
-            {runningElsewhere.task_title}
+            {title}
           </Link>
         </Trans>
       </p>

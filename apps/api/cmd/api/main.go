@@ -36,6 +36,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/logx"
 	"github.com/palemo/palemo/api/internal/platform/middleware"
 	"github.com/palemo/palemo/api/internal/platform/ratelimit"
+	"github.com/palemo/palemo/api/internal/platform/runtimestats"
 	"github.com/palemo/palemo/api/internal/realtime"
 	"github.com/palemo/palemo/api/internal/server"
 	"github.com/palemo/palemo/api/internal/tasks"
@@ -93,6 +94,9 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
+	if err := auth.RefuseDevLoginInProduction(ctx, pool, cfg.Env); err != nil {
+		return err
+	}
 
 	store, err := objectstore.New(cfg.ObjectStore)
 	if err != nil {
@@ -196,6 +200,7 @@ func run() error {
 	defer stopCleanup()
 	go sessions.Cleanup(cleanupCtx, expiredSessionsAndIdempotencyKeysCleanupInterval)
 	go (&realtime.Listener{Pool: pool, Hub: hub, Logger: logger}).Run(cleanupCtx)
+	go runtimestats.Log(cleanupCtx, logger, pool, runtimestats.Interval)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

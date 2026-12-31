@@ -19,12 +19,15 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -modfile=tools.mod -trimpath -tags 'postgres pgx5' \
 	-o /out/migrate github.com/golang-migrate/migrate/v4/cmd/migrate
 
-FROM postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42 AS database
+FROM postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc AS database
+RUN apt-get purge -y --auto-remove gnupg dirmngr && rm -rf /var/lib/apt/lists/* /usr/local/bin/gosu
+COPY --chmod=0755 apps/api/deploy/production/run-as-user.sh /usr/local/bin/gosu
 COPY --chmod=0755 apps/api/deploy/postgres/initdb/01-roles.sh /docker-entrypoint-initdb.d/01-roles.sh
 COPY --chmod=0755 apps/api/deploy/production/restore-database.sh /usr/local/bin/palemo-restore-database
 COPY --chmod=0755 apps/api/deploy/production/object-store-certificate.sh /usr/local/bin/palemo-object-store-certificate
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS palemo
+RUN apk upgrade --no-cache
 COPY --from=api /usr/local/go/lib/time/zoneinfo.zip /usr/local/share/zoneinfo.zip
 COPY --from=api /out/palemo-api /out/migrate /usr/local/bin/
 COPY apps/api/db/migrations /app/migrations

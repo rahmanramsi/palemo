@@ -111,7 +111,7 @@ func (d *Deps) Me(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, err
 		return gen.Me{}, err
 	}
 	if d.EcopaProfileURL != nil {
-		if u, ok := d.EcopaProfileURL(ctx); ok {
+		if u, ok := d.EcopaProfileURL(ctx, tx); ok {
 			me.EcopaProfileUrl = nullable.NewNullableWithValue(u)
 		}
 	}

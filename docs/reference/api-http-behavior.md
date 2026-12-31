@@ -12,7 +12,8 @@ rate limit, paginasi, dan perilaku kontrak khusus. Variabel yang disebut di sini
    (`TRUSTED_PROXY_CIDRS`) dan nilainya paling panjang 64 karakter dari `[A-Za-z0-9._-]`. Selain
    itu API membuat UUIDv7, sehingga klien tidak bisa memalsukan ID yang muncul di log dan audit.
 2. `RecordRoute`, lalu `AccessLog`.
-3. `Recover`, `APISecurityHeaders`, dan `NoStore`.
+3. `Recover`, `SecurityHeaders`, dan `NoStore`. `Strict-Transport-Security` hanya dikirim bila koneksi memakai TLS atau
+   proxy tepercaya mengirim `X-Forwarded-Proto: https`.
 4. `BodyLimitRoutes`: batas global `HTTP_MAX_BODY_BYTES`, dengan batas yang sama besarnya dengan
    batas per operasi untuk unggahan dokumen (50 MiB), isi dokumen (32 MiB), gambar dokumen
    (20 MiB), dan impor KPI (10 MiB).
@@ -107,6 +108,11 @@ Transaksi dashboard (`dashboard.Service.inTx`) memasang dua setelan lokal transa
 - `db.SetLocalJITOff`: query agregat dashboard melewati `jit_above_cost`, dan emisi JIT (puluhan
   milidetik) lebih mahal daripada penghematannya pada query interaktif yang pendek.
 
+## Percobaan ulang
+
+Request dengan `Idempotency-Key` yang sama mendapat jawaban tersimpan. Bila hak pemanggil hilang atau turun sejak jawaban itu
+disimpan, jawabannya `403 forbidden` ([ADR 0100](../decisions/0100-percobaan-ulang-memeriksa-hak.md)).
+
 ## Pemetaan error
 
 Status HTTP untuk error domain hanya ditentukan di `httpx.ProblemFor`:
@@ -117,9 +123,12 @@ Status HTTP untuk error domain hanya ditentukan di `httpx.ProblemFor`:
 | Terlarang | `403` |
 | Belum terautentikasi | `401` |
 | Validasi (`errors[].field`) | `422` |
+| Teks yang tidak bisa disimpan Postgres: karakter NUL atau byte di luar UTF-8 (SQLSTATE `22021`, `22P05`) | `422` |
 | Body terlalu besar | `413` |
 | Konflik atau pelanggaran unik | `409` |
 | Versi basi | `412` |
+| Database tidak bisa dihubungi, atau terlalu banyak permintaan menunggu koneksi | `503 service_unavailable` dengan `Retry-After: 2` ([ADR 0106](../decisions/0106-permintaan-ditolak-cepat-saat-database-penuh.md)) |
+| Koneksi putus saat `COMMIT` | `503 service_unavailable`; hasilnya belum pasti, ulangi dengan `Idempotency-Key` yang sama |
 | Lainnya | `500` tanpa detail internal |
 
 `apperr.New(kind, code, detail)` memberi `code` yang stabil dan `detail` yang aman untuk klien.
@@ -166,8 +175,12 @@ dilacak (`defaultMaxTrackedKeys`). Saat batas itu tercapai, entri kedaluwarsa di
 lalu entri yang paling cepat kedaluwarsa (`evictSoonestExpiring`). Request tidak pernah ditolak
 karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 
-Kuota per kelas ada di `internal/platform/ratelimit/ratelimit.go`. `GET /search` memakai kelas sendiri
-(`Search`, 120 request per menit per user), sehingga mengetik di pencarian tidak menghabiskan kuota request lain.
+Kuota per kelas ada di `internal/platform/ratelimit/ratelimit.go`, dan kelas setiap operasi dikunci di
+`internal/server/security_controls_test.go`. Unggahan file, termasuk `PUT …/document`, memakai kelas `upload` (30 per menit). `GET /search` memakai kelas sendiri
+(`Search`, 120 request per menit per user), sehingga mengetik di pencarian tidak menghabiskan kuota request lain. Daftar dengan
+`q` memakai kelas yang sama untuk permintaan pertama tiap teks per menit; permintaan berikutnya dengan teks dan divisi yang sama
+(jalur papan lain, halaman berikutnya, muat ulang) memakai kelas `default`. Login Ecopa dibatasi per IP: 300 pengalihan, 300
+callback, dan 60 callback gagal per menit, sehingga satu kantor di belakang satu IP bisa masuk bersamaan.
 
 ## Paginasi
 
@@ -239,6 +252,9 @@ Kuota per kelas ada di `internal/platform/ratelimit/ratelimit.go`. `GET /search`
 - **`GET /tasks` dengan `range_from` dan `range_to`**: paling banyak 42 hari, dan tidak bisa digabung dengan `overdue`,
   `due`, `parent_id`, `archived`, `board_column_id`, atau `sort` selain `due` (`400 invalid_parameter`;
   [aturan lengkap](../explanation/domain-rules.md#rentang-tanggal-di-daftar-task)).
+- **`GET /tasks/board`**: tepat satu dari `status` dan `board_column_id` (`400 invalid_parameter`), dan `board_column_id`
+  membutuhkan `project_id`. `next_cursor` setiap kolom dilanjutkan lewat `GET /tasks` dengan `sort=board` dan filter yang
+  sama. Kolom selesai dan ditolak memakai `archived=false`; `open` hanya berlaku untuk kolom lain.
 - **`GET /me/assigned-tasks`**: tanpa `group`, jawabannya selalu empat kelompok dengan halaman pertamanya. `cursor`
   membutuhkan `group`. `total` menghitung semua task di kelompok dengan filter yang sama
   ([aturan lengkap](../explanation/domain-rules.md#kelompok-pribadi-di-ditugaskan-ke-saya)).

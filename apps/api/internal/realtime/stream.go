@@ -91,6 +91,14 @@ func (s *Stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	beat := time.NewTicker(s.Heartbeat)
 	defer beat.Stop()
 	ctx := r.Context()
+	recheck := func() bool {
+		p, err := s.Sessions.Recheck(ctx, c.TenantID, c.UserID, c.SessionID)
+		if err != nil {
+			return false
+		}
+		c.SetPrincipal(p)
+		return true
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -101,13 +109,12 @@ func (s *Stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if !send(ev) {
 				return
 			}
-		case <-beat.C:
-			p, err := s.Sessions.Recheck(ctx, c.TenantID, c.UserID, c.SessionID)
-			if err != nil {
+		case <-c.AccessChanged():
+			if !recheck() || !send(Event{Name: EventResync, Data: resyncDataEmptyObj}) {
 				return
 			}
-			c.SetPrincipal(p)
-			if !write(": hb\n\n") {
+		case <-beat.C:
+			if !recheck() || !write(": hb\n\n") {
 				return
 			}
 		}

@@ -28,7 +28,7 @@ make db-up                         # Postgres 18 di 127.0.0.1:55432 (compose pro
 docker compose up -d seaweedfs     # object storage dokumen knowledge, API S3 di 127.0.0.1:58333
 make tools                         # golangci-lint dan CLI migrate ke .bin/
 make migrate-up                    # migrasi sebagai palemo_owner
-make seed-dev                      # opsional: data dev, idempoten
+make seed-dev                      # data dan fungsi login dev, idempoten
 make run                           # API dengan login dev di 127.0.0.1:8081
 ```
 

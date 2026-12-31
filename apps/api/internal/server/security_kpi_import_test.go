@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/xuri/excelize/v2"
 
@@ -159,7 +158,7 @@ func TestKpiImportExport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	year := time.Now().Year()
+	year := currentYear()
 	ys := strconv.Itoa(year)
 
 	div := f.seedDivision(t, f.tenant, "BD")

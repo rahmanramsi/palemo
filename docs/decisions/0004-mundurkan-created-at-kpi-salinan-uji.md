@@ -1,6 +1,6 @@
 # 0004. Mundurkan `created_at` KPI pada salinan uji journey
 
-Status: Diterima
+Status: Diganti oleh [0098](0098-data-journey-dari-baseline-dan-seed.md)
 
 ## Konteks
 

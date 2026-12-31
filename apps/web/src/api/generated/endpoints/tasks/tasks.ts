@@ -104,6 +104,10 @@ import type {
 } from '../../model/getTaskAttachmentFileParams.ts';
 
 import type {
+  GetTaskBoardParams
+} from '../../model/getTaskBoardParams.ts';
+
+import type {
   GetTaskByKeyParams
 } from '../../model/getTaskByKeyParams.ts';
 
@@ -226,6 +230,10 @@ import type {
 import type {
   TaskAttachmentList
 } from '../../model/taskAttachmentList.ts';
+
+import type {
+  TaskBoard
+} from '../../model/taskBoard.ts';
 
 import type {
   TaskComment
@@ -912,7 +920,135 @@ export const useCreateTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
     }
-    export const getGetTaskByKeyUrl = (params: GetTaskByKeyParams,) => {
+    export const getGetTaskBoardUrl = (params: GetTaskBoardParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["status","board_column_id"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/board?${stringifiedParams}` : `/api/v1/tasks/board`
+}
+
+/**
+ * Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set.
+ * @summary Get the first page of several board lanes at once
+ */
+export const getTaskBoard = async (params: GetTaskBoardParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskBoard> => {
+
+  return apiFetch<TaskBoard>(getGetTaskBoardUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTaskBoardQueryKey = (params?: GetTaskBoardParams,) => {
+    return [
+    `/api/v1/tasks/board`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTaskBoardQueryOptions = <TData = Awaited<ReturnType<typeof getTaskBoard>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: GetTaskBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskBoard>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTaskBoardQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTaskBoard>>> = ({ signal }) => getTaskBoard(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTaskBoard>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTaskBoardQueryResult = NonNullable<Awaited<ReturnType<typeof getTaskBoard>>>
+export type GetTaskBoardQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set.
+ * @summary Get the first page of several board lanes at once
+ */
+export function useGetTaskBoard<TData = Awaited<ReturnType<typeof getTaskBoard>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskBoardParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskBoard>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskBoard>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskBoard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set.
+ * @summary Get the first page of several board lanes at once
+ */
+export function useGetTaskBoard<TData = Awaited<ReturnType<typeof getTaskBoard>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskBoard>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskBoard>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskBoard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set.
+ * @summary Get the first page of several board lanes at once
+ */
+export function useGetTaskBoard<TData = Awaited<ReturnType<typeof getTaskBoard>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskBoard>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set.
+ * @summary Get the first page of several board lanes at once
+ */
+export function useGetTaskBoard<TData = Awaited<ReturnType<typeof getTaskBoard>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskBoard>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTaskBoardQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetTaskByKeyUrl = (params: GetTaskByKeyParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -3200,7 +3336,7 @@ export const getSubmitTaskUrl = (taskId: string,) => {
 }
 
 /**
- * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
+ * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const submitTask = async (taskId: string,
@@ -3255,7 +3391,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SubmitTaskMutationVariables = {taskId: string;headers: SubmitTaskHeaders;data?: BodyType<TaskSubmit>}
 
     /**
- * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
+ * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const useSubmitTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -3277,7 +3413,7 @@ export const useSubmitTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` or `rejected` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
  * @summary Move a task on the board
  */
 export const moveTask = async (taskId: string,
@@ -3332,7 +3468,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type MoveTaskMutationVariables = {taskId: string;data: BodyType<TaskMove>;headers: MoveTaskHeaders}
 
     /**
- * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` or `rejected` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
  * @summary Move a task on the board
  */
 export const useMoveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

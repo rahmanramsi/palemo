@@ -448,26 +448,59 @@ func (q *Queries) LockKpiCheckinForEvidence(ctx context.Context, arg LockKpiChec
 	return i, err
 }
 
-const releaseUnclaimedKpiEvidenceFiles = `-- name: ReleaseUnclaimedKpiEvidenceFiles :execrows
-UPDATE stored_files f SET deleted_at = now()
+const lockUnclaimedKpiEvidenceFiles = `-- name: LockUnclaimedKpiEvidenceFiles :many
+SELECT f.id
+FROM stored_files f
 WHERE f.tenant_id = $1
-  AND f.id IN (SELECT x.id FROM stored_files x
-               WHERE x.tenant_id = $1
-                 AND x.purpose = 'kpi_evidence'
-                 AND x.deleted_at IS NULL
-                 AND x.created_at < $2::timestamptz
-                 AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = x.tenant_id AND e.file_id = x.id)
-               LIMIT $3)
+  AND f.purpose = 'kpi_evidence'
+  AND f.deleted_at IS NULL
+  AND f.created_at < $2::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = f.tenant_id AND e.file_id = f.id)
+LIMIT $3
+FOR UPDATE OF f SKIP LOCKED
 `
 
-type ReleaseUnclaimedKpiEvidenceFilesParams struct {
+type LockUnclaimedKpiEvidenceFilesParams struct {
 	TenantID uuid.UUID
 	Before   pgtype.Timestamptz
 	RowLimit int32
 }
 
+func (q *Queries) LockUnclaimedKpiEvidenceFiles(ctx context.Context, arg LockUnclaimedKpiEvidenceFilesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockUnclaimedKpiEvidenceFiles, arg.TenantID, arg.Before, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releaseUnclaimedKpiEvidenceFiles = `-- name: ReleaseUnclaimedKpiEvidenceFiles :execrows
+UPDATE stored_files f SET deleted_at = now()
+WHERE f.tenant_id = $1
+  AND f.id = ANY($2::uuid[])
+  AND f.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = f.tenant_id AND e.file_id = f.id)
+`
+
+type ReleaseUnclaimedKpiEvidenceFilesParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
 func (q *Queries) ReleaseUnclaimedKpiEvidenceFiles(ctx context.Context, arg ReleaseUnclaimedKpiEvidenceFilesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, releaseUnclaimedKpiEvidenceFiles, arg.TenantID, arg.Before, arg.RowLimit)
+	result, err := q.db.Exec(ctx, releaseUnclaimedKpiEvidenceFiles, arg.TenantID, arg.Ids)
 	if err != nil {
 		return 0, err
 	}

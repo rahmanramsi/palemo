@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 
 	"github.com/jackc/pgx/v5"
@@ -37,6 +38,8 @@ const DefaultTTL = 24 * time.Hour
 var (
 	errInProgress = apperr.New(apperr.ErrConflict, CodeInProgress,
 		"A request with this Idempotency-Key is still being processed. Retry later.")
+	errAccessChanged = apperr.New(apperr.ErrForbidden, authz.CodeForbidden,
+		"Your access changed after this request was first sent.")
 	errKeyReused = apperr.New(apperr.ErrValidation, CodeKeyReused,
 		"This Idempotency-Key was already used with a different request.")
 )
@@ -207,8 +210,17 @@ func (s *Service) run(ctx context.Context, w http.ResponseWriter, r *http.Reques
 				if err := json.Unmarshal(row.ResponseHeaders, &hs); err != nil {
 					return fmt.Errorf("idempotency: stored headers: %w", err)
 				}
-				for k, v := range hs {
-					out.header.Set(k, v)
+				kept, err := stillHolds(p, hs[storedRights])
+				if err != nil {
+					return fmt.Errorf("idempotency: stored rights: %w", err)
+				}
+				if !kept {
+					return errAccessChanged
+				}
+				for _, k := range replayedHeaders {
+					if v := hs[k]; v != "" {
+						out.header.Set(k, v)
+					}
 				}
 			}
 			out.body.Write(row.ResponseBody)
@@ -227,7 +239,11 @@ func (s *Service) run(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		if rec.status >= 400 {
 			return rolledBackNonSuccessResponse{rec: rec}
 		}
-		hs := map[string]string{}
+		held, err := rightsOf(p)
+		if err != nil {
+			return err
+		}
+		hs := map[string]string{storedRights: held}
 		for _, h := range replayedHeaders {
 			if v := rec.header.Get(h); v != "" {
 				hs[h] = v
@@ -299,7 +315,7 @@ func keyOf(request any) (string, bool) {
 }
 
 func fingerprint(r *http.Request, request any, rawBodySHA256 []byte) ([]byte, error) {
-	body, err := json.Marshal(withoutRawBody(request), httpx.MarshalOptions, json.Deterministic(true))
+	body, err := json.Marshal(withoutRawBody(request), httpx.MarshalOptions, json.Deterministic(true), jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return nil, fmt.Errorf("idempotency: fingerprint: %w", err)
 	}

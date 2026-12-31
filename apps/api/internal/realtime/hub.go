@@ -102,15 +102,25 @@ type Conn struct {
 	principal atomic.Pointer[authz.Principal]
 	events    chan Event
 	resync    atomic.Bool
+	recheck   chan struct{}
 	closed    chan struct{}
 	closeOnce sync.Once
 }
 
 func (c *Conn) Events() <-chan Event           { return c.events }
 func (c *Conn) Closed() <-chan struct{}        { return c.closed }
+func (c *Conn) AccessChanged() <-chan struct{} { return c.recheck }
 func (c *Conn) TakeResync() bool               { return c.resync.Swap(false) }
 func (c *Conn) SetPrincipal(p authz.Principal) { c.principal.Store(&p) }
 func (c *Conn) close()                         { c.closeOnce.Do(func() { close(c.closed) }) }
+
+func (c *Conn) holdDivisionSignalsUntilRecheck() {
+	c.principal.Store(nil)
+	select {
+	case c.recheck <- struct{}{}:
+	default:
+	}
+}
 
 func (c *Conn) deliver(ev Event) {
 	select {
@@ -121,15 +131,14 @@ func (c *Conn) deliver(ev Event) {
 }
 
 func (c *Conn) wants(s Signal) (Event, bool) {
+	if s.Kind == signalInbox {
+		return Event{Name: EventInboxChanged, Data: resyncDataEmptyObj}, s.UserID == c.UserID
+	}
 	p := c.principal.Load()
 	if p == nil {
 		return Event{}, false
 	}
 	switch s.Kind {
-	case signalInbox:
-		return Event{Name: EventInboxChanged, Data: resyncDataEmptyObj}, s.UserID == c.UserID
-	case signalAccess:
-		return Event{Name: EventResync, Data: resyncDataEmptyObj}, s.UserID == c.UserID
 	case signalTask, signalComment, signalAttachment, signalBoard:
 		if !p.CanReadDivision(s.DivisionID) && !slices.Contains(s.Users, c.UserID) {
 			return Event{}, false
@@ -183,7 +192,7 @@ func (h *Hub) Register(p authz.Principal, sessionID uuid.UUID) (*Conn, error) {
 		return nil, ErrTooManyStreams
 	}
 	c := &Conn{TenantID: p.TenantID, UserID: p.UserID, SessionID: sessionID, events: make(chan Event, connBuffer),
-		closed: make(chan struct{})}
+		recheck: make(chan struct{}, 1), closed: make(chan struct{})}
 	c.SetPrincipal(p)
 	set := h.byTenant[p.TenantID]
 	if set == nil {
@@ -228,6 +237,12 @@ func (h *Hub) Dispatch(s Signal) {
 		if s.Kind == signalSession {
 			if c.SessionID == s.SessionID && c.UserID == s.UserID {
 				c.close()
+			}
+			continue
+		}
+		if s.Kind == signalAccess {
+			if c.UserID == s.UserID {
+				c.holdDivisionSignalsUntilRecheck()
 			}
 			continue
 		}

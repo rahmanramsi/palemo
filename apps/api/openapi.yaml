@@ -3805,6 +3805,138 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /tasks/board:
+    get:
+      operationId: getTaskBoard
+      tags:
+        - Tasks
+      summary: Get the first page of several board lanes at once
+      description: "Returns one lane per requested `status` or `board_column_id`, in the requested order of the columns or in `TaskStatus` order, each with its first cards in board order (`sort=board` of `listTasks`). Every lane holds the same tasks as `listTasks` with `sort=board`, the same filters and that one status or column; the `done` and `rejected` lanes use `archived=false`, and `open` applies only to the other lanes. `next_cursor` of a lane continues with `listTasks` and exactly those parameters. Only tasks of the required `division_id`; sub-tasks never appear. Read only; not audited. Rate limited as one search when `q` is set."
+      parameters:
+        - $ref: "#/components/parameters/ScopeDivisionId"
+        - name: status
+          in: query
+          required: false
+          description: "Lanes by status; repeat the parameter for more than one. Duplicates are ignored. Exactly one of `status` and `board_column_id` is required (400 `invalid_parameter` otherwise)."
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 7
+            items:
+              $ref: "#/components/schemas/TaskStatus"
+        - name: board_column_id
+          in: query
+          required: false
+          description: "Lanes by custom project board column (`GET /projects/{id}/board-columns`); repeat the parameter for more than one. Requires `project_id` of the same project (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). Duplicates → 400 `invalid_parameter`."
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 12
+            items:
+              type: string
+              format: uuid
+              maxLength: 36
+        - name: project_id
+          in: query
+          required: false
+          description: "Only tasks of this project."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: assignee_id
+          in: query
+          required: false
+          description: "Only tasks assigned to this user."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: unassigned
+          in: query
+          required: false
+          description: "As in `listTasks`."
+          schema:
+            type: boolean
+        - name: open
+          in: query
+          required: false
+          description: "As in `listTasks`, for every lane except `done` and `rejected`."
+          schema:
+            type: boolean
+        - name: followed
+          in: query
+          required: false
+          description: "As in `listTasks`."
+          schema:
+            type: boolean
+        - name: label_id
+          in: query
+          required: false
+          description: "Only tasks with this label."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: due
+          in: query
+          required: false
+          description: "Due window, as in `listTasks`."
+          schema:
+            type: string
+            enum:
+              - today
+              - overdue
+              - week
+              - none
+        - name: q
+          in: query
+          required: false
+          description: "Task number or title search, as in `listTasks` (1–200 characters after trimming; 400 `invalid_parameter` otherwise)."
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: limit
+          in: query
+          required: false
+          description: "Cards per lane."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 50
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskBoard"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /tasks/by-key:
     get:
       operationId: getTaskByKey
@@ -5627,7 +5759,7 @@ paths:
       tags:
         - Tasks
       summary: Submit a task for review
-      description: "Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived."
+      description: "Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/IfMatchOptional"
@@ -5682,7 +5814,7 @@ paths:
       tags:
         - Tasks
       summary: Move a task on the board
-      description: "Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked."
+      description: "Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` or `rejected` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/IfMatchOptional"
@@ -6122,7 +6254,7 @@ paths:
       tags:
         - Knowledge
       summary: Knowledge items I may read
-      description: "Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class."
+      description: "Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). An author who left the division reads a published item only when it is shared with them. Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. The first request for a `q` in a minute uses the search rate-limit class; repeats use the default class."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - name: status
@@ -7844,7 +7976,7 @@ paths:
         Answers `302` to the Ecopa authorization endpoint and sets the short-lived login binding cookie `__Host-palemo_oidc` (HttpOnly, Secure, SameSite=Lax, Path=/, Max-Age 600).
         When the integration is off it answers `302 /login?error=ecopa_disabled`.
         `return_to` must be a relative path (starts with `/`, not `//` or `/\`, no scheme, ≤ 512 characters); anything else is replaced by `/`.
-        Rate limited per client IP (`sso` class); the limit answers `429` problem+json.
+        Rate limited per client IP (`sso_redirect` class, 300 per minute); the limit answers `429` problem+json.
       security: []
       parameters:
         - name: return_to
@@ -7879,7 +8011,7 @@ paths:
         - new organization and the user is its Organization Owner → `/onboarding/workspace`, with the cookie `__Host-palemo_onboarding` (15 minutes, single use);
         - failure → `/login?error=<code>` where `<code>` is an `EcopaLoginError` value (`ecopa_disabled`, `ecopa_state_invalid`, `ecopa_denied`, `ecopa_token_invalid`, `ecopa_no_organization`, `workspace_not_ready`, `account_disabled`, `app_access_revoked`).
         The login binding cookie `__Host-palemo_oidc` is always cleared. `error_description` from the IdP is never reflected.
-        Rate limited per client IP (`sso` class).
+        Rate limited per client IP: 300 per minute (`sso_callback` class) and 60 failed sign-ins per minute (`sso_failure` class). The limit answers `429` problem+json.
       security: []
       parameters:
         - name: code
@@ -8228,7 +8360,7 @@ paths:
       summary: Final scores of the people of a division (ADR 0075)
       description: |-
         One row per member of the division, in name order, at most 500 (`truncated`). The numbers cover the person's KPIs and projects in every division, because a person has one score. A locked score shows its stored numbers.
-        Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it.
+        Visibility: same as `getDashboardDivision`; a `staff` member gets 403. People removed from the division stay in the list for every year in which they were PIC of one of its scored KPIs, or had finished work in one of its counted projects, when they were removed. Admin and manager also see other people who are PIC of its KPIs or have a locked score with a KPI of it. For a supervisor the list holds only themself and people with a scored KPI or counted project of this division in that year; for a locked score the stored rows decide.
         Rate limited in the `expensive` class.
       parameters:
         - $ref: "#/components/parameters/DashboardYear"
@@ -8268,7 +8400,7 @@ paths:
         Score = mean achievement of the person's scored KPIs of the year (each KPI counts equally, between 0 and 100) + 5 for each project finished on time in which the person is PIC of at least one done task or sub-task, at most 20. Work that waits for approval, is rejected, or belongs to a rejected task does not count.
         KPIs of which the person was PIC when removed from the division count like the KPIs the person is PIC of. Work in a project that was finished when the person was removed keeps counting while that work counts as finished.
         Until the entry deadline of the year (January 6 of the next year) KPIs without an actual are left out; after it, and whenever a score is set, they count as 0. For the aggregations `average` and `latest` an unfilled period that is closed for entry counts as 0 as well (`zero_periods`), and when a score is set every unfilled period that has ended does, while a period still running is left out; this never raises the score and does not change the KPI itself. A person without scored KPIs has a null score.
-        Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, who gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
+        Visibility: the person; admin and manager; a supervisor of a division the person is a member of, or was removed from as PIC of a scored KPI or with finished work in a counted project of that year, when the score of that year counts a KPI or project of that division (for a locked score: its stored rows). The supervisor gets the KPI and project rows of those divisions and `other_divisions` as a summary. Anyone else → 404. `checks` holds the supervisor notes; the person gets all notes about themself.
       parameters:
         - $ref: "#/components/parameters/DashboardYear"
       responses:
@@ -8302,7 +8434,7 @@ paths:
         - Dashboard
       summary: Mark a score as checked
       description: |-
-        A supervisor of `division_id`, for a member of that division or a removed member listed for that year; never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
+        A supervisor of `division_id`, for a member of that division or a removed member listed for that year, when the score counts a KPI or project of that division (otherwise 404); never the own score (403 `own_score_forbidden`). Optional before a score is set. Checking again replaces the note. 409 `personal_score_locked` once the score is set, 409 `division_archived` for an archived division.
         Requires `Idempotency-Key`. Audited as `personal_score.check` with the note length and hash, never the note.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -14188,6 +14320,7 @@ components:
         task_title:
           type: string
           maxLength: 200
+          description: Empty when the caller can no longer read the task.
         user_id:
           type: string
           format: uuid
@@ -17482,6 +17615,44 @@ components:
             - "null"
           maxLength: 512
           description: Opaque cursor for the previous page; null on the first page.
+    TaskBoard:
+      type: object
+      required:
+        - lanes
+      properties:
+        lanes:
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/TaskBoardLane"
+    TaskBoardLane:
+      type: object
+      required:
+        - status
+        - board_column_id
+        - items
+        - next_cursor
+      properties:
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        board_column_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: The requested column; null for a lane by status.
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/Task"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: Cursor for the next page of this lane with `listTasks`; null when the lane is complete.
     ReviewQueueList:
       type: object
       required:

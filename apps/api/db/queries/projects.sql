@@ -1021,9 +1021,21 @@ WHERE p.tenant_id = @tenant_id
   AND p.id = ANY(@ids::uuid[]);
 
 -- name: ProjectTaskCounts :many
-SELECT t.project_id::uuid AS project_id,
-       count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::integer AS done,
-       count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id))::integer AS total
-FROM tasks t
-WHERE t.tenant_id = @tenant_id AND t.project_id = ANY(@project_ids::uuid[]) AND t.deleted_at IS NULL
-GROUP BY t.project_id;
+WITH counted AS MATERIALIZED (
+    SELECT t.id, t.project_id, t.status, t.review_required
+    FROM tasks t
+    WHERE t.tenant_id = @tenant_id AND t.project_id = ANY(@project_ids::uuid[]) AND t.deleted_at IS NULL
+      AND task_counts_total(t.status, t.parent_task_id)
+), latest_review AS (
+    SELECT DISTINCT ON (r.task_id) r.task_id, r.status
+    FROM reviews r
+    WHERE r.tenant_id = @tenant_id
+      AND r.task_id = ANY(ARRAY(SELECT c.id FROM counted c WHERE c.status = 'done' AND c.review_required))
+    ORDER BY r.task_id, r.submission_no DESC
+)
+SELECT c.project_id::uuid AS project_id,
+       count(*) FILTER (WHERE c.status = 'done' AND CASE WHEN c.review_required THEN l.status = 'approved' ELSE true END)::integer AS done,
+       count(*)::integer AS total
+FROM counted c
+LEFT JOIN latest_review l ON l.task_id = c.id
+GROUP BY c.project_id;

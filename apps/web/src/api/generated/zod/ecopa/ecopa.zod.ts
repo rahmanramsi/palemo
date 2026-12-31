@@ -32,7 +32,7 @@ import * as zod from 'zod';
  * Answers `302` to the Ecopa authorization endpoint and sets the short-lived login binding cookie `__Host-palemo_oidc` (HttpOnly, Secure, SameSite=Lax, Path=/, Max-Age 600).
  * When the integration is off it answers `302 /login?error=ecopa_disabled`.
  * `return_to` must be a relative path (starts with `/`, not `//` or `/\`, no scheme, ≤ 512 characters); anything else is replaced by `/`.
- * Rate limited per client IP (`sso` class); the limit answers `429` problem+json.
+ * Rate limited per client IP (`sso_redirect` class, 300 per minute); the limit answers `429` problem+json.
  * @summary Start Ecopa SSO login (browser navigation)
  */
 export const ecopaLoginRedirectQueryReturnToMax = 512;
@@ -52,7 +52,7 @@ export const EcopaLoginRedirectResponse = zod.void()
  * - new organization and the user is its Organization Owner → `/onboarding/workspace`, with the cookie `__Host-palemo_onboarding` (15 minutes, single use);
  * - failure → `/login?error=<code>` where `<code>` is an `EcopaLoginError` value (`ecopa_disabled`, `ecopa_state_invalid`, `ecopa_denied`, `ecopa_token_invalid`, `ecopa_no_organization`, `workspace_not_ready`, `account_disabled`, `app_access_revoked`).
  * The login binding cookie `__Host-palemo_oidc` is always cleared. `error_description` from the IdP is never reflected.
- * Rate limited per client IP (`sso` class).
+ * Rate limited per client IP: 300 per minute (`sso_callback` class) and 60 failed sign-ins per minute (`sso_failure` class). The limit answers `429` problem+json.
  * @summary Ecopa SSO callback (authorization code)
  */
 export const ecopaLoginCallbackQueryCodeMax = 2048;
