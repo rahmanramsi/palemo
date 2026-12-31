@@ -16,10 +16,13 @@ test("J-K6 To fill in: isi realisasi yang jatuh tempo", { tag: "@mobile" }, asyn
   await j.step(1, `Siapkan data: "${kpi}" tanpa realisasi ${emptied.join(" dan ")}`, async () => {
     await openMyKpis(j);
     await openKpi(page, kpi);
+    await expect(page.getByRole("button", { name: /^(Edit|Record) actual for / }).first()).toBeVisible();
     const showAll = page.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();
     for (const period of emptied) {
       const edit = page.getByRole("button", { name: `Edit actual for ${period}` });
+      const record = page.getByRole("button", { name: `Record actual for ${period}` });
+      await expect(edit.or(record)).toBeVisible();
       if (await edit.isVisible()) {
         await edit.click();
         const dialog = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: /^Value/ }) });
@@ -27,7 +30,7 @@ test("J-K6 To fill in: isi realisasi yang jatuh tempo", { tag: "@mobile" }, asyn
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete actual" }).click();
         await expect(dialog).toHaveCount(0);
       }
-      await expect(page.getByRole("button", { name: `Record actual for ${period}` })).toBeVisible();
+      await expect(record).toBeVisible();
     }
     await closePanel(page);
   });

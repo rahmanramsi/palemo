@@ -39,7 +39,6 @@ import (
 	"github.com/palemo/palemo/api/internal/realtime"
 	"github.com/palemo/palemo/api/internal/server"
 	"github.com/palemo/palemo/api/internal/tasks"
-	"github.com/palemo/palemo/api/internal/web"
 )
 
 const (
@@ -77,13 +76,6 @@ func run() error {
 	}
 	logger := logx.New(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(logger)
-	if err := web.CheckDocumentEditor(cfg.CanvasEditorDir); err != nil {
-		if cfg.Env != config.EnvDevelopment {
-			return fmt.Errorf("the document editor must be installed in PALEMO_CANVAS_EDITOR_DIR: %w", err)
-		}
-		logger.Warn("document editor not installed; "+web.DocumentEditorPrefix+"/ answers 404 (run apps/web/scripts/canvas-editor/install.sh)",
-			slog.String("error", err.Error()))
-	}
 
 	ctx, restoreDefaultSignalHandling := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer restoreDefaultSignalHandling()
@@ -195,8 +187,6 @@ func run() error {
 		ClientIP:    ips,
 		Limiter:     limiter,
 		Stream:      realtime.NewStream(hub, sessions, logger),
-
-		CanvasEditorDir: cfg.CanvasEditorDir,
 	})
 	if err != nil {
 		return err

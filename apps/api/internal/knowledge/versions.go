@@ -13,7 +13,6 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/intconv"
@@ -28,16 +27,10 @@ type DocumentVersion struct {
 	CreatedByName      string
 	SizeBytes          int64
 	SHA256             string
-	ExtractionStatus   string
 	RestoredFromNumber *int32
 	IsCurrent          bool
 	Name               *string
 	Conversion         *Conversion
-}
-
-type DocumentVersionDetail struct {
-	DocumentVersion
-	Reading *canvasdoc.Reading
 }
 
 func int4Ptr(v pgtype.Int4) *int32 {
@@ -55,7 +48,7 @@ func versionOf(r versionRow) (DocumentVersion, error) {
 	return DocumentVersion{
 		ID: r.ID, Number: r.Number, CreatedAt: r.CreatedAt.Time.UTC(), CreatedBy: r.CreatedBy, CreatedByName: r.CreatedByName,
 		SizeBytes: r.SizeBytes, SHA256: hex.EncodeToString(r.Sha256),
-		ExtractionStatus: r.ExtractionStatus, RestoredFromNumber: int4Ptr(r.RestoredFromNumber), IsCurrent: r.IsCurrent,
+		RestoredFromNumber: int4Ptr(r.RestoredFromNumber), IsCurrent: r.IsCurrent,
 		Name: textPtr(r.Name), Conversion: conversion,
 	}, err
 }
@@ -114,12 +107,12 @@ func (s *Service) ListDocumentVersions(ctx context.Context, id uuid.UUID, namedO
 	return out, err
 }
 
-func (s *Service) GetDocumentVersion(ctx context.Context, id, versionID uuid.UUID) (DocumentVersionDetail, error) {
+func (s *Service) GetDocumentVersion(ctx context.Context, id, versionID uuid.UUID) (DocumentVersion, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
-		return DocumentVersionDetail{}, err
+		return DocumentVersion{}, err
 	}
-	var out DocumentVersionDetail
+	var out DocumentVersion
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
 		if err := s.requireRead(ctx, qq, p, id); err != nil {
@@ -129,18 +122,13 @@ func (s *Service) GetDocumentVersion(ctx context.Context, id, versionID uuid.UUI
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		v, err := versionOf(versionRow{
+		out, err = versionOf(versionRow{
 			ID: r.ID, Number: r.Number, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, CreatedByName: r.CreatedByName,
-			SizeBytes: r.SizeBytes, Sha256: r.Sha256, ExtractionStatus: r.ExtractionStatus,
+			SizeBytes: r.SizeBytes, Sha256: r.Sha256,
 			RestoredFromNumber: r.RestoredFromNumber, IsCurrent: r.IsCurrent, Name: r.Name, OriginalVersionID: r.OriginalVersionID,
 			OriginalMediaType: r.OriginalMediaType, OriginalSizeBytes: r.OriginalSizeBytes, OriginalSha256: r.OriginalSha256,
 			ConversionLosses: r.ConversionLosses,
 		})
-		if err != nil {
-			return err
-		}
-		reading, err := readingOf(r.Reading)
-		out = DocumentVersionDetail{DocumentVersion: v, Reading: reading}
 		return err
 	})
 	return out, err
@@ -239,7 +227,7 @@ func (s *Service) RestoreDocumentVersion(ctx context.Context, id, versionID uuid
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		if err := store.Copy(ctx, src.ObjectKey, key, mediaCanvas); err != nil {
+		if err := store.Copy(ctx, src.ObjectKey, key, mediaContent); err != nil {
 			return err
 		}
 		copied = true

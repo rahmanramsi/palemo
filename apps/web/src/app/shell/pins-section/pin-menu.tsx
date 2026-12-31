@@ -34,7 +34,7 @@ function usePinnable(target: PinTarget): boolean {
 function usePinLabel(itemType: PinItemType, pinned: boolean): string {
   const { t } = useLingui();
   if (itemType === "task") return pinned ? t`Unpin task` : t`Pin task`;
-  if (itemType === "knowledge") return pinned ? t`Unpin document` : t`Pin document`;
+  if (itemType === "knowledge") return pinned ? t`Unpin` : t`Pin`;
   return pinned ? t`Unpin project` : t`Pin project`;
 }
 

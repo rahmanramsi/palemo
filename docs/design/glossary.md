@@ -8,7 +8,7 @@ glosarium `en` / `id`.
 - **Lakukan**: pakai istilah dari glosarium di bawah, sama di navigasi, heading, tombol, toast, dan
   error.
 - **Jangan**: sinonim untuk konsep yang sama (`Objective` / `Sasaran` / `Goal`; `Realisasi` /
-  `Aktual`; `PIC` / `Penerima tugas` / `Assignee`).
+  `Aktual`; `PIC` / `Penanggung jawab` / `Penerima tugas` / `Assignee`).
 - **Cek**: nama objek di navigasi sama dengan di `<h1>` dan di toast setelah aksi. Cari sinonim di
   `src/locales/{en,id}/messages.po`.
 - **Sumber**: Apple HIG writing,
@@ -43,7 +43,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Reviewer tugas | Reviewer | Reviewer | Reviewer efektif tugas; sumbernya di popover `Reviewer source` / `Sumber reviewer`, mis. `Set on this task` / `Diatur di tugas ini`. Tanpa pilihan: placeholder `Default: ‹nama›` / `Bawaan: ‹nama›`. Di daftar pilihan Detail task: `Default` / `Bawaan` dan `Multiple reviewers` / `Beberapa reviewer`. |
 | Bagian dari | Part of | Bagian dari | Project atau KPI tempat task berada, sebagai properti di Detail task. |
 | Perlu review | Requires review | Perlu review | Centang di menu ⋯ Detail task. Properti `Review` hanya tampil dengan nilai `Required` / `Wajib`. |
-| Penanggung jawab (KPI) | Person in charge | Penanggung jawab | Bukan "PIC" di label, header, atau field audit. Pengecualian: kolom, pengelompokan, dan filter di **Tujuan divisi** memakai `PIC` karena ruangnya sempit. Nilai kosong di bawah label: `None` / `Tidak ada`. Tanpa label: `No person in charge` / `Tanpa penanggung jawab`. |
+| PIC (KPI) | PIC | PIC | Anggota divisi yang mengisi realisasi KPI. Istilah yang sama dengan PIC tugas di semua label, kolom, filter, nama aksesibel, dan field audit. Bukan "Person in charge" atau "Penanggung jawab". Nilai kosong di bawah label: `None` / `Tidak ada`. Tanpa label: `No PIC` / `Tanpa PIC`. |
 | Pembuat record | Created by | Dibuat oleh | Pembuat objective, project, dan knowledge (label dan nama). Bukan "Owner"/"Pemilik", "By"/"Oleh", atau "Author"/"Penulis". Pelaku event audit tetap `By` / `Oleh`. |
 | Pengguna | User | Pengguna | — |
 | Peran | Role | Peran | Nama peran Staff, Supervisor, Manager, dan Admin tidak diterjemahkan. |
@@ -55,7 +55,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
 | Realisasi | Actual | Realisasi | Bukan "Aktual". KPI yang dihitung dari tugas memakai istilah ini. |
-| Realisasi per periode | Actual; daftar: `Period actuals` | Realisasi | Nilai KPI yang diisi penanggung jawab setiap periode. Bukan "check-in". Aksi: `Record actual` / `Isi realisasi`, `Edit actual` / `Ubah realisasi`, `Delete actual` / `Hapus realisasi`, `Save actual` / `Simpan realisasi`. Toast: `Actual saved` / `Realisasi disimpan`. Fakta: `Last actual` / `Realisasi terakhir`. Status: `Actual due` / `Perlu diisi`, `Actual overdue` / `Realisasi terlambat` (bukan `Late`, yang dipakai untuk KPI, objective, dan proyek). Filter: `Needs actual` / `Perlu isi realisasi`. Sumber realisasi: `Period actuals` / `Realisasi per periode`. Identifier, route, search param, dan field API tetap `checkin*`. |
+| Realisasi per periode | Actual; daftar: `Period actuals` | Realisasi | Nilai KPI yang diisi PIC setiap periode. Bukan "check-in". Aksi: `Record actual` / `Isi realisasi`, `Edit actual` / `Ubah realisasi`, `Delete actual` / `Hapus realisasi`, `Save actual` / `Simpan realisasi`. Toast: `Actual saved` / `Realisasi disimpan`. Fakta: `Last actual` / `Realisasi terakhir`. Status: `Actual due` / `Perlu diisi`, `Actual overdue` / `Realisasi terlambat` (bukan `Late`, yang dipakai untuk KPI, objective, dan proyek). Filter: `Needs actual` / `Perlu isi realisasi`. Sumber realisasi: `Period actuals` / `Realisasi per periode`. Identifier, route, search param, dan field API tetap `checkin*`. |
 | Realisasi sampai saat ini | Actual to date | Realisasi s.d. saat ini | Agregat tahunan dari realisasi per periode. Dipakai di tempat yang bisa tertukar dengan realisasi periode: kolom di samping nilai periode, fakta header KPI di samping `Last actual`, dan kolom tabel KPI yang memuat baris `Last actual`. |
 | Target | Target | Target | — |
 | Bobot | Weight | Bobot | — |
@@ -79,7 +79,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Semua tugas | All tasks | Semua tugas | Lingkup bawaan di submenu **Tugas**, tanpa kondisi tetap ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Ditugaskan ke saya | Assigned to me | Ditugaskan ke saya | Lingkup di submenu **Tugas**: PIC = pemirsa ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Diikuti | Followed | Diikuti | Lingkup di submenu **Tugas**: pemirsa adalah pengikut aktif ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
-| Disematkan | Pinned | Disematkan | Kelompok di panel berisi pin pribadi: tugas dan proyek di **Kerja**, dokumen di **Pengetahuan**. Aksi `id`: **Sematkan tugas**, **Sematkan proyek**, atau **Sematkan dokumen**, dan lepas sematannya ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), [0086](../decisions/0086-rel-dan-ruang.md)). |
+| Disematkan | Pinned | Disematkan | Kelompok di panel berisi pin pribadi: tugas dan proyek di **Kerja**, dokumen di **Pengetahuan**. Aksi `id`: **Sematkan tugas**, **Sematkan proyek**, atau **Sematkan** di menu dokumen, dan lepas sematannya ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), [0086](../decisions/0086-rel-dan-ruang.md)). |
 | Diarsipkan (tab Notifikasi) | Archived | Diarsipkan | Tab `/inbox` berisi subjek yang diarsipkan; aksi baris **Kembalikan** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Umpan balik | Feedback | Umpan balik | Catatan atasan pada realisasi KPI (`Evidence missing` / `Bukti kurang`, `Note` / `Catatan`). Bukan "Komentar" dan bukan penolakan. |
 | Bukti wajib | Evidence required | Bukti wajib | Setelan KPI; judul **Bukti hasil** bertanda `*`. |

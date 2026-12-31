@@ -128,9 +128,25 @@ describe("map view", () => {
     const root = plan.spots.get("root");
     const far = plan.spots.get("a1k0");
     if (!root || !far) throw new Error("no spot");
-    expect(viewShowing(view, [root], size, box)).toBe(view);
-    const moved = viewShowing({ ...view, zoom: 1 }, [far], size, box);
+    expect(viewShowing(view, [root], size, box, noCorner)).toBe(view);
+    const moved = viewShowing({ ...view, zoom: 1 }, [far], size, box, noCorner);
     expect(far.x - size.width / 2 + moved.x).toBeGreaterThanOrEqual(EDGE - 0.001);
+  });
+
+  test("a shown card is moved out from under the corner controls", () => {
+    const card = plan.spots.get("a1k0");
+    if (!card) throw new Error("no spot");
+    const alone = { ...plan, spots: new Map([[card.id, card]]) };
+    const corner = { width: 220, height: 200 };
+    const under = {
+      zoom: 1,
+      x: box.width - EDGE - size.width / 2 - card.x,
+      y: box.height - EDGE - size.height - card.y,
+    };
+    expect(coversCard(alone, under, box, size, corner)).toBe(true);
+    const moved = viewShowing(under, [card], size, box, corner);
+    expect(coversCard(alone, moved, box, size, corner)).toBe(false);
+    expect(card.y + moved.y).toBeGreaterThanOrEqual(EDGE);
   });
 });
 

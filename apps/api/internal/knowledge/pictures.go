@@ -17,10 +17,10 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/docx"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
+	"github.com/palemo/palemo/api/internal/richdoc"
 )
 
 const (
@@ -105,7 +105,7 @@ func storedPictureNames(ctx context.Context, qq *q.Queries, tenant, item uuid.UU
 	return stored, err
 }
 
-func (o *stagedObjects) addPictures(ctx context.Context, files map[string]canvasdoc.Picture) error {
+func (o *stagedObjects) addPictures(ctx context.Context, files map[string]richdoc.Picture) error {
 	if len(files) == 0 {
 		return nil
 	}
@@ -218,14 +218,14 @@ func (s *Service) StagePicture(ctx context.Context, id uuid.UUID, body io.Reader
 	if err != nil {
 		return StagedPicture{}, err
 	}
-	name, picture, err := canvasdoc.NewPicture(data)
+	name, picture, err := richdoc.NewPicture(data)
 	if err != nil {
 		return StagedPicture{}, errPictureType
 	}
 	sum := sha256.Sum256(data)
 	out := StagedPicture{Picture: Picture{Name: name, MediaType: picture.MediaType, Size: int64(len(data))}, SHA256: sum[:],
 		item: id, objects: s.stage(p.TenantID, id, p.UserID, nil)}
-	return out, out.objects.addPictures(ctx, map[string]canvasdoc.Picture{name: picture})
+	return out, out.objects.addPictures(ctx, map[string]richdoc.Picture{name: picture})
 }
 
 func (s *Service) DiscardPicture(ctx context.Context, st StagedPicture) { st.objects.discard(ctx) }

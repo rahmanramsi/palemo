@@ -2,6 +2,10 @@
 
 ## Status: Approved | Fase: 4
 
+> **Palemo:** dokumen memakai Tiptap dengan isi JSON, bukan Markdown, dan disimpan otomatis ±2 detik setelah berhenti mengetik.
+> Tab dokumen, cover, dan sumber eksternal tidak ada. Lihat [ADR 0092](../../docs/decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)
+> dan [ADR 0093](../../docs/decisions/0093-pengetahuan-tabel-dan-dokumen-di-shell.md).
+
 ## Tujuan
 Menyediakan ruang dokumentasi terstruktur (gaya Notion) untuk Wiki, catatan meeting,
 decision log, dan lessons learned, agar pengetahuan tim tidak hilang atau terkubur di

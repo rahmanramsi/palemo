@@ -24,14 +24,14 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { KnowledgeCanvasContent } from './knowledgeCanvasContent.ts';
+import type { KnowledgeContent } from './knowledgeContent.ts';
 import type { KnowledgeConversion } from './knowledgeConversion.ts';
 
 /**
  * Content for the editor.
  */
 export interface KnowledgeDocumentContent {
-  content: KnowledgeCanvasContent;
+  content: KnowledgeContent;
   /**
      * Version the content is from; null for the working copy.
      * @maxLength 36

@@ -22,6 +22,7 @@ export default function RestoreVersionDialog({
   version,
   open,
   onOpenChange,
+  beforeRestore,
   onRestored,
   finalFocus,
 }: {
@@ -29,6 +30,7 @@ export default function RestoreVersionDialog({
   version: RestoreTarget;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  beforeRestore: () => Promise<KnowledgeDetail | null>;
   onRestored: (next: KnowledgeDetail) => void;
   finalFocus?: ConfirmDialogProps["finalFocus"];
 }) {
@@ -69,7 +71,8 @@ export default function RestoreVersionDialog({
   }, [focusConfirm]);
 
   const number = version.number;
-  const current = item.document?.version_number;
+  const saved = item.document?.version_number;
+  const current = saved === undefined || !item.working_copy ? saved : saved + 1;
   const next = current === undefined ? undefined : current + 1;
 
   const confirm = async () => {
@@ -77,7 +80,14 @@ export default function RestoreVersionDialog({
     setPending(true);
     setError(undefined);
     try {
-      const restored = await restoreKnowledgeVersion(queryClient, item, version.id, idempotencyKey);
+      const latest = await beforeRestore();
+      if (!latest) return;
+      const restored = await restoreKnowledgeVersion(
+        queryClient,
+        latest,
+        version.id,
+        idempotencyKey,
+      );
       setIdempotencyKey(createIdempotencyKey());
       onOpenChange(false);
       onRestored(restored);

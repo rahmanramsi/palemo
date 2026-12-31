@@ -104,13 +104,13 @@ func TestLargeSavesOfATenantLeaveRoomForOthers(t *testing.T) {
 		t.Cleanup(slot.Release)
 		return slot
 	}
-	large := reserve(busy, MaxCanvasBytes)
-	if _, err := ReserveContentSave(ended(), busy, uuid.NewV7(), MaxCanvasBytes); !errors.Is(err, context.Canceled) {
+	large := reserve(busy, MaxContentBytes)
+	if _, err := ReserveContentSave(ended(), busy, uuid.NewV7(), MaxContentBytes); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a second full save of the same tenant: %v", err)
 	}
 	small := reserve(busy, 1000)
 	reserve(other, 1000)
-	reserve(other, MaxCanvasBytes)
+	reserve(other, MaxContentBytes)
 	if small.BodyTime > time.Minute || large.BodyTime < time.Minute || large.BodyTime > 3*time.Minute {
 		t.Fatalf("time for the body: %s and %s", small.BodyTime, large.BodyTime)
 	}

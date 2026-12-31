@@ -21,12 +21,12 @@
 ## J-V0 — Menambah KPI dengan PIC lalu PIC mengisi realisasinya
 
 - **Role:** Supervisor (`supervisor@palemo.test`) dan PIC KPI — Staff (`staff@palemo.test`)
-- **Tujuan:** Sebagai supervisor saya ingin menambah KPI dengan target dan penanggung jawab ke objective
+- **Tujuan:** Sebagai supervisor saya ingin menambah KPI dengan target dan PIC ke objective
   supaya PIC tahu harus mengisi apa dan capaian objective bisa diukur.
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
   1. "Add objective" "JRN objective V0 ‹waktu›" di menu baris misi "Layanan andal".
-  2. Buka panel misi itu; menu baris objective › "Add KPI": nama, definisi, satuan %, baseline 0, target 100, frekuensi
+  2. Buka panel misi itu; di bawah baris objective tekan "Add KPI": nama, definisi, satuan %, baseline 0, target 100, frekuensi
      bulanan, PIC Dev Staff; simpan.
   3. Buka objective, muat ulang, buka panel KPI baru, lalu kembali ke objective dengan "Back to ‹objective›".
   4. Keluar; masuk sebagai staff. Buka Goals › My KPIs; temukan KPI baru.
@@ -53,7 +53,7 @@
   3. Kembali ke objective lewat breadcrumb dan bandingkan capaian.
 - **Kriteria berhasil:** nilai periode baru tampil di tabel dan grafik; capaian KPI/objective berubah
   sesuai; setelah muat ulang tetap.
-- **Data:** KPI seed Operations (penanggung jawab supervisor).
+- **Data:** KPI seed Operations (PIC supervisor).
 - **Ponsel (360×780):** tidak
 
 ## J-K5 — Menandai KPI "hanya dipantau"
@@ -75,8 +75,8 @@
 
 ## J-K6 — "To fill in": isi realisasi yang jatuh tempo
 
-- **Role:** Penanggung jawab KPI — Supervisor (`supervisor@palemo.test`)
-- **Tujuan:** Sebagai penanggung jawab KPI saya ingin mengisi semua realisasi yang jatuh tempo di satu
+- **Role:** PIC KPI — Supervisor (`supervisor@palemo.test`)
+- **Tujuan:** Sebagai PIC KPI saya ingin mengisi semua realisasi yang jatuh tempo di satu
   lembar supaya tidak ada KPI yang terlambat.
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals (dengan angka) › tab My KPIs (di ponsel lewat "Open navigation").
 - **Langkah:**
@@ -89,18 +89,18 @@
   bar papannya tidak punya tombol KPI; angka di menu Goals dan di tab My KPIs sama dengan jumlah baris "To fill in", dan
   periode yang terlewat punya baris sendiri; setelah disimpan KPI pindah ke "Other KPIs" dan tidak ada
   isian tersisa; tetap setelah muat ulang; angka di menu Goals hilang.
-- **Data:** "Laporan audit internal selesai" (terlambat, penanggung jawab supervisor).
+- **Data:** "Laporan audit internal selesai" (terlambat, PIC supervisor).
 - **Ponsel (360×780):** ya
 
 ## J-K11 — Mewajibkan bukti hasil KPI lalu memberi umpan balik realisasi ke PIC
 
-- **Role:** Supervisor (`supervisor@palemo.test`) → Penanggung jawab KPI — Staff (`staff@palemo.test`)
+- **Role:** Supervisor (`supervisor@palemo.test`) → PIC KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin mewajibkan bukti hasil untuk KPI dan mencatat umpan balik
   "bukti kurang" tanpa menolak realisasi, supaya PIC tahu apa yang perlu dilengkapi.
 - **Titik awal:** Beranda supervisor (Tasks) › ruang Strategy › Goals, lalu beranda staff (Tasks).
 - **Langkah:**
   1. "Add objective" JRN di misi "Layanan andal", lalu buka objective itu.
-  2. "Add KPI": target 100, Person in charge "Dev Staff", centang "Evidence required"; simpan.
+  2. "Add KPI": target 100, PIC "Dev Staff", centang "Evidence required"; simpan.
   3. Menu "Actions for ‹KPI›" › "Record actual"; isi nilai 40; "Save actual" tanpa bukti.
   4. Evidence › "Add link"; isi tautan; "Save actual".
   5. Buka panel KPI; di riwayat periode tekan "Feedback"; biarkan "Evidence missing", isi catatan; "Send
@@ -263,13 +263,13 @@
   dan dilengkapi ([0057](../decisions/0057-peta-tujuan-divisi.md)).
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
-  1. Pilih tab "Map".
+  1. Pilih tab "Map"; bila kartu "Mission 3" terlipat, tekan "Expand".
   2. Pada kartu "Menjaga layanan operasional tepat waktu" tekan "Expand", "Collapse", lalu "Expand";
      pada kartu "Mission 3" tekan "Collapse", lalu "Expand".
   3. Pada kartu "Mission 3" tekan "Add objective to mission 3"; isi nama "JRN objective peta ‹waktu›", lalu
      "Add objective".
   4. Pilih tab "Division goals", lalu buka panel Mission 3.
-  5. Muat ulang, pilih tab "Map", lalu buka kartu objective baru.
+  5. Muat ulang, pilih tab "Map", buka lagi lipatan "Mission 3" bila perlu, lalu buka kartu objective baru.
 - **Kriteria berhasil:** Year menampilkan tahun berjalan dan alamat halaman `/division/map`; peta menampilkan
   kartu "Vision", "Mission 3: Layanan andal…", objective "Menjaga layanan operasional tepat waktu"
   dengan capaian, dan KPI masih terlipat; "Expand" pada objective
@@ -314,18 +314,18 @@
   membacanya, sementara divisi lain tidak melihatnya.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › Guide; judul "JRN panduan divisi ‹waktu›"; ketik "JRN panduan khusus Operations";
-     tutup editor; buka lagi dari "Recently opened"; "More" › "Open info".
-  2. "Share" › "Publish" ke divisi Operations; muat ulang dokumen; "More" › "Open info"; tutup editor;
+  1. "New document" › "Guide" di halaman kosong; judul "JRN panduan divisi ‹waktu›"; ketik "JRN panduan khusus
+     Operations"; kembali ke daftar; buka lagi; "More actions" › "Info".
+  2. "Publish" › "Publish" ke divisi Operations; muat ulang dokumen; "More actions" › "Info"; kembali ke daftar;
      keluar.
   3. Staff Operations: Knowledge › cari judulnya, buka; keluar.
   4. Staff divisi lain: Knowledge › cari "E2EB Manager shared note", pilih "Filter" › Source =
      "Shared with me" (tampil sebagai chip), lalu ganti pencarian dengan judul dokumen baru.
   5. Cari kalimat isi dokumen baru (Source tetap "Shared with me").
 - **Kriteria berhasil:** sebelum publikasi, "Info" menampilkan jenis Guide, divisi Operations, dan
-  "Draft · Only you"; setelah publikasi dan muat ulang, dokumen terbuka dalam Viewing dan "Info"
-  menampilkan "Division Operations" tanpa "Draft · Only you"; staff Operations menemukan dokumen di
-  hasil pencarian dan membukanya dalam Viewing dengan isinya di region "Document text"; staff divisi lain menemukan dokumen yang dibagikan ke timnya di Source "Shared
+  "Only you"; setelah publikasi dan muat ulang, isi dokumen tetap dan "Info"
+  menampilkan "Division Operations" tanpa "Only you"; staff Operations menemukan dokumen di
+  hasil pencarian dan membaca isinya tanpa alat ubah; staff divisi lain menemukan dokumen yang dibagikan ke timnya di Source "Shared
   with me", tetapi pencarian judul dan isi dokumen baru di sana menampilkan "No results for …" tanpa
   tautan ke dokumen itu. User ini tidak punya divisi aktif (divisinya diarsipkan), jadi "Shared with me"
   adalah satu-satunya daftar knowledge-nya.
@@ -333,29 +333,55 @@
   seed "E2EB Manager shared note" yang dibagikan ke tim E2EB Team Two.
 - **Ponsel (360×780):** tidak
 
-## J-W13 — Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa mengubahnya
+## J-W13 — Pembaca membuka dokumen dari beranda, tidak bisa mengubahnya, dan melihat perubahan tanpa muat ulang
 
 - **Role:** Penulis knowledge — Supervisor (`supervisor@palemo.test`) → Pembaca — Staff
-  (`staff@palemo.test`)
-- **Tujuan:** Sebagai anggota divisi saya ingin membaca panduan yang diterbitkan supervisor dengan tata
-  letak aslinya, tanpa risiko mengubahnya secara tidak sengaja.
+  (`staff@palemo.test`, direkam), dengan Supervisor di jendela browser kedua pada langkah 5
+- **Tujuan:** Sebagai anggota divisi saya ingin membaca panduan yang diterbitkan supervisor dan selalu melihat
+  isi terbarunya, tanpa risiko mengubahnya secara tidak sengaja.
 - **Titik awal:** Beranda supervisor (Tasks), lalu beranda staff (Tasks).
 - **Langkah:**
-  1. Supervisor: Knowledge › "New document" › Guide; judul "JRN dok pembaca ‹waktu›"; ketik "JRN panduan
-     untuk dibaca tim"; "Share" › "Publish"; tutup editor; keluar.
+  1. Supervisor: Knowledge › "New document" › "Guide"; judul "JRN dok pembaca ‹waktu›"; ketik "JRN panduan
+     untuk dibaca tim"; "Publish" › "Publish"; kembali ke daftar; keluar.
   2. Staff: Knowledge › cari judulnya › buka.
-  3. "More"; lalu "More" › "Open info".
+  3. "More actions"; lalu "More actions" › "Info".
   4. Klik isi dokumen; ketik "JRN ubahan pembaca"; Enter, Backspace; `Ctrl+S`.
-  5. Muat ulang; "Back".
-- **Kriteria berhasil:** dokumen terbuka dalam Viewing: judul di bar atas, badge "Viewing" (desktop), isi di
-  region "Document text" (ponsel: teks dokumen), tanpa field judul, status simpan, Undo, Redo, "Edit", atau
-  "Share"; menu "More" hanya berisi Open info, Open comments, Open version history,
-  Open activity, dan Download DOCX
-  (di ponsel juga Contents dan Page view); "Info" menampilkan penulis "Dev Supervisor" tanpa "Edit details"; isi editor tidak berubah
-  setelah mengetik dan `Ctrl+S`, juga setelah muat ulang; selama sesi staff tidak ada permintaan `PUT`,
-  `POST`, `PATCH`, atau `DELETE` ke `/api/v1/knowledge`.
+  5. Supervisor (jendela kedua): Knowledge › cari judulnya › buka; tambah "JRN tambahan penulis". Staff tidak
+     memuat ulang.
+  6. Muat ulang; kembali ke daftar.
+- **Kriteria berhasil:** pembaca melihat judul dan isi tanpa isian judul, baris alat, "Undo", "Redo", "Edit",
+  "Publish", atau "Share"; menu "More actions" hanya berisi Pin, Info, Comments, Version history,
+  Activity, dan Download DOCX (di ponsel juga Contents); "Info" menampilkan penulis "Dev Supervisor" tanpa
+  "Edit details"; isi dokumen tidak berubah setelah mengetik dan `Ctrl+S`; tambahan penulis tampil di layar
+  pembaca paling lama 10 detik setelah tersimpan, tanpa muat ulang; setelah muat ulang, isi memuat tambahan
+  penulis dan tidak memuat ketikan pembaca; selama sesi staff tidak ada permintaan `PUT`, `POST`, `PATCH`, atau
+  `DELETE` ke `/api/v1/knowledge`.
 - **Data:** knowledge JRN baru.
-- **Ponsel (360×780):** ya
+- **Ponsel (360×780):** ya (jendela penulis tetap desktop)
+
+## J-W14 — Mendiskusikan kalimat dokumen lewat komentar di margin
+
+- **Role:** Reviewer — Supervisor (`supervisor@palemo.test`, direkam) dan penulis knowledge — Staff
+  (`staff@palemo.test`, jendela browser kedua yang terbuka bersamaan)
+- **Tujuan:** Sebagai reviewer saya ingin bertanya tepat di samping kalimat yang saya baca dan menuntaskannya
+  bersama penulis, tanpa meninggalkan dokumen.
+- **Titik awal:** Beranda (Tasks), di kedua jendela.
+- **Langkah:**
+  1. Staff: Knowledge › "New document"; judul "JRN dok margin ‹waktu›"; Enter; ketik dua kalimat; langsung
+     "Publish" › "Publish"; "Close navigation".
+  2. Supervisor: Knowledge › cari judulnya › buka; "Close navigation" supaya margin cukup lebar; pilih kalimat
+     kedua (klik tiga kali); "Comment" di atas teks terpilih.
+  3. Ketik komentar; "Send".
+  4. Staff, tanpa memuat ulang: klik kartu komentar; "Reply"; ketik balasan; "Reply".
+  5. Supervisor, tanpa memuat ulang: "Resolve" di kartu.
+  6. Muat ulang; "More actions" › "Comments" › "Resolved".
+- **Kriteria berhasil:** dokumen baru terbit tanpa ditutup dulu dan tetap bisa diketik; isian komentar tampil di
+  margin, sejajar dengan kalimatnya, dan teks tidak bergeser; toast "Comment added"; kartu komentar sejajar dengan
+  kalimatnya di kedua layar; komentar, balasan, dan penyelesaian tampil di layar lawan paling lama 10 detik tanpa
+  muat ulang; toast "Comment resolved" dan kartu hilang dari margin kedua layar; setelah muat ulang, tab "Resolved"
+  memuat komentar, balasan, dan kalimat yang dikomentari.
+- **Data:** knowledge JRN baru.
+- **Ponsel (360×780):** tidak
 
 ## J-T1 — Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui
 
@@ -430,5 +456,27 @@
   baru berkategori In progress secara bawaan; setelah Save tampil toast "Columns saved" dan papan
   memiliki kolom "JRN Uji"; pemindahan menampilkan toast "Moved to JRN Uji" dan kartu hanya ada di kolom
   itu; setelah muat ulang kolom dan posisi kartu tetap.
+- **Data:** project dan task JRN baru di Operations.
+- **Ponsel (360×780):** tidak
+
+## J-T4 — Mengatur jadwal project di Timeline
+
+- **Role:** Supervisor (`supervisor@palemo.test`)
+- **Tujuan:** Sebagai supervisor saya ingin melihat dan menggeser jadwal task project di satu garis waktu
+  supaya rencana project bisa disesuaikan tanpa membuka task satu per satu.
+- **Titik awal:** Beranda › Projects.
+- **Langkah:**
+  1. "Create project" "JRN project T4 ‹waktu›" di Operations.
+  2. "Create task" tanpa tenggat; tab "Timeline"; buka "No due date".
+  3. Di kelompok To do tekan "Create task", isi judul, lalu Enter.
+  4. Buka task itu dari batangnya, baca tanggalnya, lalu kembali.
+  5. Tekan "Today", lalu seret batangnya tiga hari ke kanan.
+  6. "Undo" di toast.
+  7. Seret ujung kanan batang dua hari ke kanan.
+  8. "Group by" › "PIC"; muat ulang.
+- **Kriteria berhasil:** Timeline terbuka dalam rentang Month; task tanpa tenggat ada di panel "No due date";
+  task yang dibuat di Timeline berlangsung lima hari; menyeret batang memindahkan mulai dan tenggat
+  bersama-sama dan menampilkan toast "Dates …"; "Undo" mengembalikan keduanya; menyeret ujung
+  kanan hanya mengubah tenggat; setelah muat ulang jadwal dan pengelompokan menurut PIC tetap.
 - **Data:** project dan task JRN baru di Operations.
 - **Ponsel (360×780):** tidak

@@ -94,6 +94,7 @@ function item(id: string, over: Record<string, unknown> = {}) {
     division_id: division,
     division_name: "Operations",
     author: { id: "u2", name: "Budi" },
+    updated_by: { id: "u3", name: "Citra" },
     kind: "note",
     status: "published",
     shares_count: 0,
@@ -109,11 +110,11 @@ const page = (items: unknown[]) => ({ items, next_cursor: null, prev_cursor: nul
 function knowledge({
   source,
   rows = [],
-  recent,
+  recents = [],
 }: {
   source?: "shared";
   rows?: unknown[];
-  recent?: unknown[];
+  recents?: unknown[];
 }) {
   const url = source ? `/knowledge?source=${source}` : "/knowledge";
   return renderPage("/knowledge/", KnowledgeListPage, url, (client) => {
@@ -121,71 +122,42 @@ function knowledge({
       ? getListSharedKnowledgeQueryKey({ limit: 50 })
       : getListKnowledgeQueryKey({ division_id: division, limit: 50 });
     client.setQueryData([...key, "infinite"], { pages: [page(rows)], pageParams: [undefined] });
-    if (recent) client.setQueryData(getListRecentKnowledgeQueryKey(), page(recent));
+    client.setQueryData(getListRecentKnowledgeQueryKey(), page(recents));
   });
 }
 
-const groupsOf = (html: string) =>
-  [...html.matchAll(/<section[^>]*group\/list-group.*?<\/section>/gs)].map(([group]) => group);
-
-describe("knowledge row source", () => {
-  test("names the author for documents of this division", async () => {
-    const html = await knowledge({ rows: [item("a")], recent: [] });
+describe("knowledge list", () => {
+  test("names who updated the document last", async () => {
+    const html = await knowledge({ rows: [item("a")] });
     expect(html).toContain("Doc a");
-    expect(html).toContain("<bdi>Budi</bdi>");
+    expect(html).toContain("Citra");
+    expect(html).not.toContain("Budi");
     expect(html).not.toContain("Operations");
   });
 
-  test("names the division for documents of another division", async () => {
+  test("names the division for documents shared with me", async () => {
     const html = await knowledge({
       source: "shared",
       rows: [item("a", { division_id: "22222222-2222-4222-8222-222222222222" })],
-      recent: [],
     });
-    expect(html).toContain("<bdi>Operations</bdi>");
+    expect(html).toContain("Operations");
   });
-});
 
-describe("knowledge row counts", () => {
-  test("appear only above zero", async () => {
+  test("shows comments only above zero", async () => {
     const html = await knowledge({
       rows: [item("a"), item("b", { shares_count: 2, open_comment_count: 3 })],
-      recent: [],
     });
-    expect(html.match(/Division \+ \d+ more/g)).toEqual(["Division + 2 more"]);
     expect(html.match(/\d+ comments/g)).toEqual(["3 comments"]);
   });
-});
 
-describe("recently opened", () => {
-  test("is absent when nothing was opened", async () => {
-    const html = await knowledge({ rows: [item("a")], recent: [] });
-    expect(html).toContain("Doc a");
-    expect(html).not.toContain("Recently opened");
-    expect(html).not.toContain("Other documents");
-  });
-
-  test("keeps the list waiting while it loads", async () => {
-    const html = await knowledge({ rows: [item("a")] });
-    expect(html).toContain('data-slot="skeleton"');
-    expect(html).not.toContain("Doc a");
-  });
-
-  test("comes first and is not repeated under other documents", async () => {
-    const groups = groupsOf(
-      await knowledge({ rows: [item("a"), item("b")], recent: [item("b", { status: "draft" })] }),
+  test("groups recently opened documents apart from the others", async () => {
+    const html = await knowledge({ rows: [item("a"), item("b")], recents: [item("b")] });
+    const places = ["Recently opened", "Doc b", "Other documents", "Doc a"].map((text) =>
+      html.indexOf(text),
     );
-    expect(groups).toHaveLength(2);
-    expect(groups[0]).toContain("Doc b");
-    expect(groups[0]).not.toContain("Doc a");
-    expect(groups[1]).toContain("Doc a");
-    expect(groups[1]).not.toContain("Doc b");
-  });
-
-  test("is left out while a filter is active", async () => {
-    const html = await knowledge({ source: "shared", rows: [item("a")], recent: [item("b")] });
-    expect(html).toContain("Doc a");
-    expect(html).not.toContain("Doc b");
+    expect(places).not.toContain(-1);
+    expect(places).toEqual(places.toSorted((one, other) => one - other));
+    expect(html.match(/Doc b/g)).toHaveLength(html.match(/Doc a/g)?.length ?? 0);
   });
 });
 

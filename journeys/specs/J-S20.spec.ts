@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { momentText } from "../lib/calendar";
 import { expect, test } from "../lib/journey";
 import {
   chooseInboxTab,
@@ -27,7 +28,7 @@ test("J-S20 Menunda task dari Notifications dan dari Detail task", async ({ j, p
   let sup: Page;
   let unreadBefore = 0;
 
-  const returnsAt = (when: string) => inboxRow(page, title).locator("time").filter({ hasText: `Returns ${when}`, visible: true });
+  const returnsAt = (when: string) => inboxRow(page, title).locator("time").filter({ hasText: `Returns ${momentText(when)}`, visible: true });
 
   try {
     await j.login("staff");

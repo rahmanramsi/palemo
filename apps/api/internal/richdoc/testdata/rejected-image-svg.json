@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "image",
+        "attrs": {
+          "name": "0123456789abcdef0123456789abcdef.svg"
+        }
+      }
+    ]
+  }
+}

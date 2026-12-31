@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "a",
+            "marks": [
+              {
+                "type": "textColor",
+                "attrs": {
+                  "color": "#C0392B"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

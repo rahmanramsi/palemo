@@ -1,16 +1,21 @@
-import { keepPreviousData, useInfiniteQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
 import {
   getGetKnowledgeQueryKey,
-  getGetKnowledgeQueryOptions,
   getListKnowledgeDocumentVersionsQueryKey,
   getListKnowledgeQueryKey,
   getListRecentKnowledgeQueryKey,
   getListSharedKnowledgeQueryKey,
+  getKnowledge,
   listKnowledge,
   listSharedKnowledge,
-  useGetKnowledge,
   useListRecentKnowledge,
 } from "@/api/generated/endpoints/knowledge/knowledge";
 import { useActiveDivisionId } from "@/app/active-division";
@@ -20,7 +25,7 @@ import type { ListSharedKnowledgeParams } from "@/api/generated/model/listShared
 import { nextCursorParam } from "@/shared/data-table/load-more";
 
 export const knowledgeListRoute = getRouteApi("/_app/knowledge/");
-export const knowledgeDocumentRoute = getRouteApi("/_editor/knowledge/$id/");
+export const knowledgeDocumentRoute = getRouteApi("/_app/knowledge/$id/");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,10 +36,14 @@ export function isKnowledgeId(value: string): boolean {
 const listPageSize = 50;
 
 export function useKnowledgeList() {
-  const { q, kind, status, comments, source } = knowledgeListRoute.useSearch();
+  const { q, kind, status, comments, source, sort } = knowledgeListRoute.useSearch();
   const divisionId = useActiveDivisionId() ?? "";
   const shared = source === "shared";
-  const sharedParams: ListSharedKnowledgeParams = { limit: listPageSize, ...(q ? { q } : {}) };
+  const sharedParams: ListSharedKnowledgeParams = {
+    limit: listPageSize,
+    ...(q ? { q } : {}),
+    ...(sort ? { sort } : {}),
+  };
   const ownParams: ListKnowledgeParams = {
     ...sharedParams,
     division_id: divisionId,
@@ -63,16 +72,34 @@ export function useKnowledgeList() {
   return { query, noDivision: !shared && !divisionId };
 }
 
-export function useKnowledgeItem(id: string) {
-  return useGetKnowledge(id, { query: { enabled: isKnowledgeId(id) } });
+function newest(queryClient: QueryClient, fetched: KnowledgeDetail): KnowledgeDetail {
+  const known = knownKnowledge(queryClient, fetched.id);
+  return known && known.version > fetched.version ? known : fetched;
 }
 
-export function prefetchKnowledgeItem(queryClient: QueryClient, id: string) {
-  return queryClient.prefetchQuery({ ...getGetKnowledgeQueryOptions(id), staleTime: 30_000 });
+function knowledgeItemOptions(queryClient: QueryClient, id: string) {
+  return {
+    queryKey: getGetKnowledgeQueryKey(id),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      newest(queryClient, await getKnowledge(id, { signal })),
+  };
+}
+
+export function knownKnowledge(queryClient: QueryClient, id: string) {
+  return queryClient.getQueryData<KnowledgeDetail>(getGetKnowledgeQueryKey(id));
+}
+
+export function useKnowledgeItem(id: string) {
+  const queryClient = useQueryClient();
+  return useQuery({ ...knowledgeItemOptions(queryClient, id), enabled: isKnowledgeId(id) });
+}
+
+export function ensureKnowledgeItem(queryClient: QueryClient, id: string) {
+  return queryClient.fetchQuery({ ...knowledgeItemOptions(queryClient, id), staleTime: 30_000 });
 }
 
 export function fetchLatestKnowledge(queryClient: QueryClient, id: string) {
-  return queryClient.fetchQuery({ ...getGetKnowledgeQueryOptions(id), staleTime: 0 });
+  return queryClient.fetchQuery({ ...knowledgeItemOptions(queryClient, id), staleTime: 0 });
 }
 
 export function storeKnowledge(queryClient: QueryClient, item: KnowledgeDetail) {
@@ -100,8 +127,8 @@ export function invalidateKnowledgeVersions(queryClient: QueryClient, knowledgeI
   });
 }
 
-export function useRecentKnowledge() {
-  return useListRecentKnowledge({ query: { staleTime: 30_000 } });
+export function useRecentKnowledge(enabled = true) {
+  return useListRecentKnowledge({ query: { staleTime: 30_000, enabled } });
 }
 
 export function invalidateRecentKnowledge(queryClient: QueryClient) {

@@ -28,6 +28,15 @@ describe("what is kept", () => {
     expect(addressToKeep("/goals", "")).toBeNull();
   });
 
+  test("the panel beside the page, except where it fills the screen", () => {
+    const panel = "?week=2027-W01&show=person.1";
+    expect(addressToKeep("/workload", panel)).toBe("/workload?week=2027-W01&show=person.1");
+    expect(addressToKeep("/workload", panel, true)).toBe("/workload?week=2027-W01");
+    expect(addressToKeep("/my-kpis", "?year=2026&kpi=1&at=2026-10-01", true)).toBe(
+      "/my-kpis?year=2026",
+    );
+  });
+
   test("only addresses inside the app", () => {
     expect(storableAddress("/tasks?q=a")).toBe("/tasks?q=a");
     for (const value of ["//example.com", "/\\example.com", "https://example.com", "/a\n", 1, null])

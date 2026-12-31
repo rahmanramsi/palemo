@@ -71,6 +71,8 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000096_signal_parent_task_and_lost_access` | `palemo_signal_task` juga mengirim sinyal task induk, dan `tasks_signal_former_parent` mengirim sinyal induk lama saat sub-task dipindah. Trigger `division_members_signal_lost_access` mengirim sinyal `access` ke user yang dikeluarkan dari divisi ([0041](../decisions/0041-pembaruan-langsung-lewat-sse.md)). |
 | `000097_my_task_places` | Kelompok pribadi di Ditugaskan ke saya: `my_task_places` (RLS) dengan kelompok, posisi, tempat sebelumnya, dan versi. Constraint trigger `task_assignees_end_my_place` menghapus baris di akhir transaksi bila orang itu bukan PIC lagi. Rollback menghapus semua tempat ([0089](../decisions/0089-kelompok-pribadi-tugas.md)). |
 | `000098_pin_knowledge` | `work_pins.item_type` menerima `knowledge` ([0086](../decisions/0086-rel-dan-ruang.md)). |
+| `000099_knowledge_rich_documents_delete_canvas_documents` | **Mengosongkan isi semua dokumen Pengetahuan lama** (versi, working copy, komentar, dan gambar); itemnya tetap ada ([rincian](../how-to/object-storage.md#dokumen-lama-dikosongkan-oleh-000099)). Menghapus `reading` dan `extraction_status`. Rollback menolak selama ada isi baru, dan tidak mengembalikan isi lama. |
+| `000100_signal_knowledge` | Trigger yang mengirim `knowledge.changed` dan `knowledge.comments` ([0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)). Trigger pada `knowledge_items` bersifat deferred: migrasi yang meng-`UPDATE` lalu meng-`ALTER` tabel itu dalam satu transaksi perlu `SET CONSTRAINTS ALL IMMEDIATE` di antaranya. |
 
 Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai `000077` belum dicatat di tabel ini; isinya ada di file migrasinya.
 
@@ -107,7 +109,7 @@ Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai
 - **`updated_at`** dijaga trigger `set_updated_at()`. **`version`** dinaikkan aplikasi; `If-Match`
   yang basi menghasilkan `412`.
 - **Aturan lintas tabel** ditegakkan di lapisan service: bobot KPI per Objective berjumlah 100,
-  supervisor ber-role `supervisor`, Penanggung jawab KPI berada di divisi yang sama, dan kelayakan
+  supervisor ber-role `supervisor`, PIC KPI berada di divisi yang sama, dan kelayakan
   reviewer.
 
 ## Idiom SQL

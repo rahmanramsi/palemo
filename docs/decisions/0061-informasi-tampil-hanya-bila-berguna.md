@@ -16,11 +16,11 @@ Pengguna jadi sulit melihat hal yang ingin ia ketahui atau kerjakan.
 - Nilai kosong, nol, bawaan, atau normal tidak ditampilkan, kecuali di situlah nilainya diatur.
 - Keterangan yang sudah terlihat di layar yang sama tidak diulang.
 - Hal berikut selalu tampil: risiko, tenggat dan keterlambatan, review wajib, kunci dan alasannya, galat,
-  penanggung jawab, divisi aktif, nama aksesibel, dan bukti audit.
+  PIC, divisi aktif, nama aksesibel, dan bukti audit.
 - Yang juga tidak ditampilkan:
   - waktu di baris Kotak masuk pada panel Work;
   - "Aktif" dan "Tanpa peran organisasi" di halaman Pengguna;
-  - nama pengisi realisasi bila ia penanggung jawab KPI itu;
+  - nama pengisi realisasi bila ia PIC KPI itu;
   - jumlah "sesuai rencana" di kartu Kinerja;
   - **Salin ID** di menu ⋯ dan baris ID di bagian **Info** pada semua halaman detail. Menu atau **Info**
     yang jadi kosong tidak tampil. **Salin ID entitas** dan filter ID di Log audit tetap ada, begitu juga

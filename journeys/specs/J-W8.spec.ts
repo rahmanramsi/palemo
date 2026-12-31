@@ -1,20 +1,21 @@
+import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import {
   chooseKnowledgeFilter,
-  closeEditor,
-  closeSheet,
+  closeDocument,
+  closePanel,
   documentText,
+  expectEditable,
+  expectReadOnly,
   expectSaved,
-  expectViewing,
-  newDocument,
-  openInfo,
-  renameDocument,
-  shareDocument,
-  titleBox,
-  typeInDocument,
   knowledgeChip,
   knowledgeRow,
+  newDocument,
   openDocument,
+  openPanel,
+  renameDocument,
+  shareDocument,
+  typeInDocument,
 } from "../lib/knowledge";
 
 const OTHER_DIVISION_STAFF_EMAIL = "e2eb.staff2@palemo.test";
@@ -45,33 +46,33 @@ test("J-W8 Supervisor menulis knowledge untuk divisinya; divisi lain tidak melih
 
   await j.login("supervisor", { as: "Penulis knowledge (Supervisor)" });
 
-  await j.step(1, "Knowledge › New document › Guide: judul, tulis isi, tutup editor", async () => {
+  await j.step(1, "Knowledge › New document › Guide: judul, tulis isi, tutup dokumen", async () => {
     await j.nav("Knowledge");
-    await newDocument(j, page, "Guide");
+    await newDocument(page, "Guide");
     await renameDocument(page, title);
-    await typeInDocument(j, page, body, { append: true });
+    await typeInDocument(page, body, { append: true });
     await expectSaved(page);
-    await closeEditor(j, page);
+    await closeDocument(j, page);
     await openDocument(page, title);
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
-    const info = await openInfo(page);
-    await expect(info.getByText("Guide", { exact: true }).first()).toBeVisible();
+    await expectEditable(page, title);
+    const info = await openPanel(page, "Info");
+    await expect(definitionOf(info, "Kind")).toHaveText(/^Guide · /);
     await expect(info.getByText("Operations", { exact: true }).first()).toBeVisible();
-    await expect(info.getByText("Draft · Only you")).toBeVisible();
-    await closeSheet(page, info);
+    await expect(info.getByText("Only you", { exact: true })).toBeVisible();
+    await closePanel(info);
   });
 
-  await j.step(2, "Share › Publish ke divisi Operations; status \"Division Operations\" tetap setelah muat ulang, lalu keluar", async () => {
+  await j.step(2, "Publish ke divisi Operations; status \"Division Operations\" tetap setelah muat ulang, lalu keluar", async () => {
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
     await j.reload();
-    await expectViewing(page, title);
+    await expectEditable(page, title);
     await expect(documentText(page)).toContainText(body);
-    const info = await openInfo(page);
+    const info = await openPanel(page, "Info");
     await expect(info.getByText("Division Operations", { exact: true })).toBeVisible();
-    await expect(info.getByText("Draft · Only you")).toHaveCount(0);
-    await closeSheet(page, info);
-    await closeEditor(j, page);
+    await expect(info.getByText("Only you", { exact: true })).toHaveCount(0);
+    await closePanel(info);
+    await closeDocument(j, page);
     await signOut();
   });
 
@@ -81,9 +82,9 @@ test("J-W8 Supervisor menulis knowledge untuk divisinya; divisi lain tidak melih
     await searchKnowledge(title);
     await expect(knowledgeRow(page, title)).toBeVisible();
     await openDocument(page, title);
-    await expectViewing(page, title);
+    await expectReadOnly(page, title);
     await expect(documentText(page)).toContainText(body);
-    await closeEditor(j, page);
+    await closeDocument(j, page);
     await signOut();
   });
 

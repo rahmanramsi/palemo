@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/xml"
 	"io"
-	"net/url"
 	"path"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const maxDepth = 256
@@ -175,24 +175,35 @@ func (p *pkgFiles) mainMediaType(ctx context.Context, main string) string {
 }
 
 func SafeHref(raw string) (string, bool) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || len(raw) > MaxHrefBytes || strings.ContainsFunc(raw, unicode.IsControl) {
-		return "", false
+	href := strings.TrimSpace(raw)
+	if ValidHref(href) {
+		return href, true
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil {
-		return "", false
+	return "", false
+}
+
+func ValidHref(href string) bool {
+	if href == "" || href != strings.TrimSpace(href) || utf8.RuneCountInString(href) > MaxHrefRunes || strings.ContainsFunc(href, unicode.IsControl) {
+		return false
 	}
-	switch strings.ToLower(u.Scheme) {
+	if inside, ok := strings.CutPrefix(href, "/"); ok {
+		return !strings.HasPrefix(inside, "/") && !strings.HasPrefix(inside, `\`)
+	}
+	scheme, rest, ok := strings.Cut(href, ":")
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(scheme) {
+	case "mailto":
+		return rest != ""
 	case "http", "https":
-	default:
-		return "", false
+		address, ok := strings.CutPrefix(rest, "//")
+		if end := strings.IndexAny(address, `/\?#`); end >= 0 {
+			address = address[:end]
+		}
+		return ok && address != "" && !strings.HasPrefix(address, ":") && !strings.Contains(address, "@")
 	}
-	s := u.String()
-	if len(s) > MaxHrefBytes {
-		return "", false
-	}
-	return s, true
+	return false
 }
 
 func attr(se xml.StartElement, local string) (string, bool) {

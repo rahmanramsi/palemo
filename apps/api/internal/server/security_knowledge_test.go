@@ -40,7 +40,7 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	}
 	item := w.Header().Get("Location")
 	id := item[len(item)-36:]
-	mustStatus(t, do(h, putContent(item, authorC, "1", canvasText("Zebra <script>x</script> kangaroo"))), http.StatusOK)
+	mustStatus(t, do(h, putContent(item, authorC, "1", richText("Zebra <script>x</script> kangaroo"))), http.StatusOK)
 
 	ownLists := []string{"/api/v1/knowledge?division_id=" + divA.String(), "/api/v1/knowledge?division_id=" + divA.String() + "&q=zebra",
 		"/api/v1/knowledge?division_id=" + divA.String() + "&q=kangaroo&kind=sop"}

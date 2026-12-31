@@ -14,23 +14,27 @@ import (
 )
 
 const (
-	EventTaskChanged   = "task.changed"
-	EventTaskComments  = "task.comments"
-	EventTaskFiles     = "task.attachments"
-	EventBoardChanged  = "board.changed"
-	EventInboxChanged  = "inbox.changed"
-	EventResync        = "resync"
-	DefaultMaxPerUser  = 5
-	DefaultMaxTotal    = 500
-	connBuffer         = 16
-	signalTask         = "task"
-	signalComment      = "comment"
-	signalAttachment   = "attachment"
-	signalBoard        = "board"
-	signalInbox        = "inbox"
-	signalSession      = "session"
-	signalAccess       = "access"
-	resyncDataEmptyObj = "{}"
+	EventTaskChanged       = "task.changed"
+	EventTaskComments      = "task.comments"
+	EventTaskFiles         = "task.attachments"
+	EventBoardChanged      = "board.changed"
+	EventInboxChanged      = "inbox.changed"
+	EventKnowledgeChanged  = "knowledge.changed"
+	EventKnowledgeComments = "knowledge.comments"
+	EventResync            = "resync"
+	DefaultMaxPerUser      = 5
+	DefaultMaxTotal        = 500
+	connBuffer             = 16
+	signalTask             = "task"
+	signalComment          = "comment"
+	signalAttachment       = "attachment"
+	signalBoard            = "board"
+	signalInbox            = "inbox"
+	signalSession          = "session"
+	signalAccess           = "access"
+	signalKnowledge        = "knowledge"
+	signalKnowledgeComment = "knowledge_comment"
+	resyncDataEmptyObj     = "{}"
 )
 
 var ErrTooManyStreams = errors.New("realtime: too many open streams")
@@ -44,6 +48,7 @@ type Signal struct {
 	Kind       string
 	TenantID   uuid.UUID
 	DivisionID uuid.UUID
+	Divisions  []uuid.UUID
 	ID         uuid.UUID
 	Users      []uuid.UUID
 	UserID     uuid.UUID
@@ -54,6 +59,7 @@ type wireSignal struct {
 	Kind       string         `json:"k"`
 	TenantID   uuid.UUID      `json:"t"`
 	DivisionID *uuid.UUID     `json:"d,omitempty"`
+	Divisions  []uuid.UUID    `json:"ds,omitempty"`
 	ID         *uuid.UUID     `json:"id,omitempty"`
 	Users      jsontext.Value `json:"u,omitempty"`
 	SessionID  *uuid.UUID     `json:"s,omitempty"`
@@ -64,7 +70,7 @@ func ParseSignal(payload string) (Signal, error) {
 	if err := json.Unmarshal([]byte(payload), &w); err != nil {
 		return Signal{}, err
 	}
-	s := Signal{Kind: w.Kind, TenantID: w.TenantID}
+	s := Signal{Kind: w.Kind, TenantID: w.TenantID, Divisions: w.Divisions}
 	if w.DivisionID != nil {
 		s.DivisionID = *w.DivisionID
 	}
@@ -137,10 +143,21 @@ func (c *Conn) wants(s Signal) (Event, bool) {
 		case signalBoard:
 			name = EventBoardChanged
 		}
-		return Event{Name: name, Data: `{"id":` + strconv.Quote(s.ID.String()) + `}`}, true
+		return Event{Name: name, Data: idData(s.ID)}, true
+	case signalKnowledge, signalKnowledgeComment:
+		if !slices.Contains(s.Users, c.UserID) && !slices.ContainsFunc(s.Divisions, p.CanReadDivision) {
+			return Event{}, false
+		}
+		name := EventKnowledgeChanged
+		if s.Kind == signalKnowledgeComment {
+			name = EventKnowledgeComments
+		}
+		return Event{Name: name, Data: idData(s.ID)}, true
 	}
 	return Event{}, false
 }
+
+func idData(id uuid.UUID) string { return `{"id":` + strconv.Quote(id.String()) + `}` }
 
 type userKey struct{ tenant, user uuid.UUID }
 

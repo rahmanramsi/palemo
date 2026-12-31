@@ -36,13 +36,13 @@ export interface KnowledgeComment {
      */
   author_id: string | null;
   /**
-     * Group in the content (`groupIds`) that marks the passage; null for replies.
+     * Id of the `comment` mark on the passage in the content; null for replies.
      * @maxLength 64
      * @nullable
      * @pattern ^[A-Za-z0-9_-]{1,64}$
      */
   group_id: string | null;
-  /** True when the thread's group is not in the content shown. */
+  /** True when no `comment` mark in the content shown has the thread's `group_id`. */
   detached: boolean;
   /**
      * Concurrency version of the comment (its `ETag`).

@@ -4,6 +4,7 @@ import { usePins } from "@/app/shell/pins-section/queries";
 import { usePanelProjects } from "@/app/shell/projects-section/queries";
 import { useWorkSectionCollapsed, type WorkSectionScope } from "@/app/shell/section-storage";
 import type { AppSpace } from "@/app/shell/shell-model";
+import { useRecentKnowledge } from "@/features/knowledge/queries";
 
 export interface FirstLoad {
   status: "pending" | "error" | "success";
@@ -20,8 +21,13 @@ export function useSpaceGroupsReady(scope: WorkSectionScope | null, space: AppSp
   const projectsShown = !useWorkSectionCollapsed(scope, "projects") && space === "work";
   const pins = usePins(divisionId);
   const projects = usePanelProjects(divisionId, projectsShown);
+  const documents = space === "knowledge";
+  const recents = useRecentKnowledge(documents);
   const settled =
-    divisionId !== null && firstLoadSettled(pins) && (!projectsShown || firstLoadSettled(projects));
+    divisionId !== null &&
+    firstLoadSettled(pins) &&
+    (!projectsShown || firstLoadSettled(projects)) &&
+    (!documents || firstLoadSettled(recents));
   const [readyFor, setReadyFor] = useState(settled ? divisionId : null);
   if (settled && readyFor !== divisionId) setReadyFor(divisionId);
   return settled || (divisionId !== null && readyFor === divisionId);

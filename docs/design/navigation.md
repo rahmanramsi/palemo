@@ -45,7 +45,7 @@ Timer [disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md
 ### Ruang
 
 - Klik ruang membuka halaman terakhirnya di divisi itu, dengan filternya. Tanpa halaman terakhir, terbuka halaman
-  utama ruang. Formulir dan dialog tidak diingat.
+  utama ruang. Formulir dan dialog tidak diingat; di ponsel panel samping juga tidak.
 - Halaman terakhir yang tidak ada lagi atau tidak boleh dibuka diganti halaman utama ruang, tanpa pesan galat.
 - Klik ruang yang sudah aktif menutup atau membuka panel.
 - **Notifikasi** dan **Pengaturan saya** tidak mengganti ruang yang aktif.
@@ -77,7 +77,7 @@ Daftarnya ada di `src/app/shell/shell-model.ts`.
 | **Strategi** | **Tujuan** | Semua yang punya divisi, manager, dan admin |
 | | **Kinerja**, **Beban kerja** | Supervisor, manager, dan admin |
 | | **Anggota** | Semua yang punya divisi, manager, dan admin |
-| **Pengetahuan** | **Semua dokumen**, **Dibagikan ke saya**, **Draf saya**, **Ada komentar terbuka**, dan jenis dokumen | Semua |
+| **Pengetahuan** | **Semua dokumen**, **Dibagikan ke saya**, **Draf saya**, dan **Terakhir dibuka** | Semua |
 | | **Disematkan**: pin dokumen. Tidak tampil bila kosong | User dengan divisi aktif |
 
 - **Tujuan** membuka tab terakhir dari **Peta**, **Tujuan divisi**, dan **KPI saya**
@@ -178,9 +178,9 @@ isi item terpilih di kanan ([0081](../decisions/0081-bilah-samping-daftar-dan-pe
 | Halaman | Item | Item pertama terbuka sendiri di desktop |
 |---|---|---|
 | **Notifikasi** | Notifikasi | Tidak, karena membuka berarti menandai dibaca |
-| **Pengetahuan** | Dokumen | Ya |
 
-Misi, objective, KPI, divisi, dan orang dibaca di [panel samping](screen-patterns.md#panel-samping)
+Dokumen Pengetahuan dibuka di halamannya sendiri
+([0093](../decisions/0093-pengetahuan-tabel-dan-dokumen-di-shell.md)). Misi, objective, KPI, divisi, dan orang dibaca di [panel samping](screen-patterns.md#panel-samping)
 ([0088](../decisions/0088-ruang-strategi.md)).
 
 - **Lakukan**:

@@ -88,7 +88,7 @@ export const byCode: Record<string, MessageDescriptor> = {
   reviewer_is_pic: msg`A PIC can’t be the reviewer`,
   reviewer_is_self: msg`You can’t choose yourself as reviewer`,
   reviewer_not_allowed: msg`This person can’t review here`,
-  pic_not_in_division: msg`The person in charge must be a division member`,
+  pic_not_in_division: msg`The PIC must be a division member`,
   parent_division_mismatch: msg`The KPI or project belongs to another division`,
   no_eligible_reviewer: msg`No reviewer yet`,
   review_notes_required: msg`A note is required`,

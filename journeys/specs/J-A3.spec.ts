@@ -4,7 +4,7 @@ import { expect, test } from "../lib/journey";
 test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("admin");
   const toolbar = page.getByRole("search", { name: "Filter peristiwa audit" });
-  const filters = page.getByRole("dialog", { name: "Filter peristiwa audit" });
+  const filters = page.getByRole("dialog", { name: "Filter", exact: true });
   const fields = j.isMobile ? filters : toolbar;
   const items = () => auditRows(page);
   const dlg = auditDialog(page);

@@ -34,7 +34,8 @@ berlaku.
 - Isi simpul memakai data yang sudah ada: nama, capaian, dan penanda risiko.
 - Klik objective membuka detail objective.
 - Setiap simpul yang punya anak bisa dilipat dan dibuka. State lipat tidak disimpan per perangkat.
-- Peta terbuka dengan **Visi**, **Misi**, dan **Objective** terlihat; KPI terlipat.
+- Peta terbuka dengan **Visi**, **Misi**, dan **Objective** terlihat, dan KPI terlipat. Bila tahun itu punya lebih dari
+  12 objective, misi juga terlipat.
 
 ### Lipat dan buka
 

@@ -15,10 +15,12 @@ msgstr "-word leaves out a word"
 msgid ", open tasks"
 msgstr ", open tasks"
 
+#: src/features/knowledge/components/knowledge-table.tsx
 #: src/shared/data-table/sortable-header.tsx
 msgid ", sort ascending"
 msgstr ", sort ascending"
 
+#: src/features/knowledge/components/knowledge-table.tsx
 #: src/shared/data-table/sortable-header.tsx
 msgid ", sort descending"
 msgstr ", sort descending"
@@ -86,6 +88,11 @@ msgstr "{0, plural, one {# minute ago} other {# minutes ago}}"
 msgid "{0, plural, one {# project late} other {# projects late}}"
 msgstr "{0, plural, one {# project late} other {# projects late}}"
 
+#. placeholder {0}: replies.length
+#: src/features/knowledge/document/comments/comment-thread.tsx
+msgid "{0, plural, one {# reply} other {# replies}}"
+msgstr "{0, plural, one {# reply} other {# replies}}"
+
 #. placeholder {0}: list.length
 #: src/features/tasks/calendar/phone-month.tsx
 msgid "{0, plural, one {# task} other {# tasks}}"
@@ -100,6 +107,11 @@ msgstr "{0, plural, one {# team} other {# teams}}"
 #: src/shared/display/due-date.tsx
 msgid "{0, plural, one {Overdue by # day} other {Overdue by # days}}"
 msgstr "{0, plural, one {Overdue by # day} other {Overdue by # days}}"
+
+#. placeholder {0}: title.shown
+#: src/features/knowledge/document/document-screen.tsx
+msgid "{0} – Knowledge"
+msgstr "{0} – Knowledge"
 
 #: src/features/my-kpis/components/entry-rows.tsx
 #: src/features/objectives/components/kpi-view.tsx
@@ -132,7 +144,6 @@ msgid "{count, plural, one {# attachment added} other {# attachments added}}"
 msgstr "{count, plural, one {# attachment added} other {# attachments added}}"
 
 #: src/features/knowledge/components/knowledge-cells.tsx
-#: src/features/knowledge/components/open-comments-badge.tsx
 msgid "{count, plural, one {# comment} other {# comments}}"
 msgstr "{count, plural, one {# comment} other {# comments}}"
 
@@ -173,10 +184,6 @@ msgstr "{count, plural, one {# result} other {# results}}"
 #: src/features/audit/components/record-activity.tsx
 msgid "{count, plural, one {# time} other {# times}}"
 msgstr "{count, plural, one {# time} other {# times}}"
-
-#: src/features/knowledge/components/knowledge-cells.tsx
-msgid "{count, plural, one {Division + # more} other {Division + # more}}"
-msgstr "{count, plural, one {Division + # more} other {Division + # more}}"
 
 #: src/features/knowledge/components/share-dialog.tsx
 msgid "{count} of {SHARES_MAX} selected"
@@ -222,6 +229,10 @@ msgstr "{failedCount, plural, one {# actual not saved} other {# actuals not save
 #: src/features/dashboard/components/achievement-by-month.tsx
 msgid "{fromTasks, plural, one {# KPI counted from tasks · Last month only} other {# KPIs counted from tasks · Last month only}}"
 msgstr "{fromTasks, plural, one {# KPI counted from tasks · Last month only} other {# KPIs counted from tasks · Last month only}}"
+
+#: src/features/knowledge/components/knowledge-cells.tsx
+msgid "{groups, plural, one {# group} other {# groups}}"
+msgstr "{groups, plural, one {# group} other {# groups}}"
 
 #: src/features/dashboard/components/division-dashboard-page.tsx
 msgid "{heading} performance"
@@ -271,6 +282,10 @@ msgstr "{lateDays, plural, one {Overdue by # day} other {Overdue by # days}}"
 #: src/features/objectives/goals/mission-record.tsx
 msgid "{lateText} late"
 msgstr "{lateText} late"
+
+#: src/features/knowledge/document/editor/paste.ts
+msgid "{lostPictures, plural, one {# picture couldn’t be pasted · Add it from a file} other {# pictures couldn’t be pasted · Add them from files}}"
+msgstr "{lostPictures, plural, one {# picture couldn’t be pasted · Add it from a file} other {# pictures couldn’t be pasted · Add them from files}}"
 
 #: src/features/org/components/audit-retention-section.tsx
 msgid "{minDays} to {maxDays} days"
@@ -403,9 +418,9 @@ msgstr "{remaining} remaining"
 msgid "{removedCount} removed"
 msgstr "{removedCount} removed"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
-msgid "{replyCount, plural, one {Delete this comment and # reply?} other {Delete this comment and # replies?}}"
-msgstr "{replyCount, plural, one {Delete this comment and # reply?} other {Delete this comment and # replies?}}"
+#: src/features/knowledge/document/comments/delete-comment-dialog.tsx
+msgid "{replies, plural, one {Delete this comment and # reply?} other {Delete this comment and # replies?}}"
+msgstr "{replies, plural, one {Delete this comment and # reply?} other {Delete this comment and # replies?}}"
 
 #: src/features/collaboration/components/inbox-row.tsx
 msgid "{reviews, plural, one {# review waiting} other {# reviews waiting}}"
@@ -415,11 +430,11 @@ msgstr "{reviews, plural, one {# review waiting} other {# reviews waiting}}"
 msgid "{roleName} · Platform admin"
 msgstr "{roleName} · Platform admin"
 
-#: src/features/knowledge/canvas/choice-grid.tsx
+#: src/features/knowledge/document/editor/table-size.tsx
 msgid "{row} rows, {column} columns"
 msgstr "{row} rows, {column} columns"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "{sizeText} KB"
 msgstr "{sizeText} KB"
 
@@ -466,10 +481,6 @@ msgstr "{used} of {limit} characters"
 #: src/features/objective-import/components/import-page.tsx
 msgid "{warningCount, plural, one {# warning} other {# warnings}}"
 msgstr "{warningCount, plural, one {# warning} other {# warnings}}"
-
-#: src/features/knowledge/canvas/bottom-bar.tsx
-msgid "{words, plural, one {# word} other {# words}}"
-msgstr "{words, plural, one {# word} other {# words}}"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "+5 per project on time with a finished task or sub-task of the person, at most 20"
@@ -546,6 +557,10 @@ msgstr "About division"
 #: src/features/objective-import/components/issue-text.tsx
 msgid "About this warning"
 msgstr "About this warning"
+
+#: src/features/knowledge/components/knowledge-table.tsx
+msgid "Access"
+msgstr "Access"
 
 #: src/features/audit/labels.ts
 msgid "Access given through Ecopa"
@@ -649,7 +664,7 @@ msgstr "Achievement of {name}"
 msgid "Actions"
 msgstr "Actions"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "Actions for {label}"
 msgstr "Actions for {label}"
 
@@ -673,7 +688,7 @@ msgid "Actions for {title}"
 msgstr "Actions for {title}"
 
 #: src/features/collaboration/components/comment-item.tsx
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Actions for comment: {author}"
 msgstr "Actions for comment: {author}"
 
@@ -711,7 +726,8 @@ msgid "Active recurring series"
 msgstr "Active recurring series"
 
 #: src/features/audit/record-activity-sheet.tsx
-#: src/features/knowledge/components/activity-sheet.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-panels.tsx
 #: src/features/objectives/components/division-activity-sheet.tsx
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/objectives/goals/goal-actions.tsx
@@ -992,29 +1008,17 @@ msgstr "Aggregation"
 msgid "Agregasi isn’t “Total”, “Rata-rata” or “Terakhir”: {text}"
 msgstr "Agregasi isn’t “Total”, “Rata-rata” or “Terakhir”: {text}"
 
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Align bottom"
-msgstr "Align bottom"
-
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Align center"
 msgstr "Align center"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Align left"
 msgstr "Align left"
 
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Align middle"
-msgstr "Align middle"
-
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Align right"
 msgstr "Align right"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Align top"
-msgstr "Align top"
 
 #: src/features/users/components/users-filters.tsx
 msgid "All accounts"
@@ -1027,10 +1031,6 @@ msgstr "All actuals are filled in"
 #: src/features/reviews/components/review-meta.tsx
 msgid "All admins (shared)"
 msgstr "All admins (shared)"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "All borders"
-msgstr "All borders"
 
 #: src/features/collaboration/components/inbox-subject.tsx
 #: src/features/objectives/goals/goals-frame.tsx
@@ -1179,9 +1179,7 @@ msgstr "Applies only when every scored KPI in the objective has a Bobot and the 
 msgid "Applies to the whole organization"
 msgstr "Applies to the whole organization"
 
-#: src/features/knowledge/canvas/insert-tools.tsx
-#: src/features/knowledge/canvas/layout-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/link-form.tsx
 msgid "Apply"
 msgstr "Apply"
 
@@ -1404,11 +1402,11 @@ msgstr "Audit log retention"
 msgid "Audit log retention set to {n} days"
 msgstr "Audit log retention set to {n} days"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/color-tool.tsx
 msgid "Automatic"
 msgstr "Automatic"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Automatic fields"
 msgstr "Automatic fields"
 
@@ -1436,13 +1434,6 @@ msgstr "Averages and latest values: an ended period not filled counts as 0% once
 msgid "Averages and latest values: the full target"
 msgstr "Averages and latest values: the full target"
 
-#: src/features/knowledge/canvas/page/page-view-screen.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
-#: src/features/knowledge/editor/editor-top-bar.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
-msgid "Back"
-msgstr "Back"
-
 #. placeholder {0}: back.label
 #: src/features/dashboard/panel/side-panel.tsx
 msgid "Back to {0}"
@@ -1452,17 +1443,13 @@ msgstr "Back to {0}"
 msgid "Back to {listLabel}"
 msgstr "Back to {listLabel}"
 
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/leaving.tsx
 msgid "Back to comment"
 msgstr "Back to comment"
 
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/version-bar.tsx
 msgid "Back to current version"
 msgstr "Back to current version"
-
-#: src/features/knowledge/editor/knowledge-document-page.tsx
-msgid "Back to Knowledge"
-msgstr "Back to Knowledge"
 
 #: src/shared/lib/safe-markdown.tsx
 msgid "Back to reference"
@@ -1480,25 +1467,13 @@ msgstr "Before"
 msgid "Before deletion"
 msgstr "Before deletion"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Before you start"
 msgstr "Before you start"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Behind text"
-msgstr "Behind text"
 
 #: src/features/objectives/components/kpi-trend.tsx
 msgid "Better: {deltaFull} from {previousPeriod} ({previousValue}) to {lastPeriod} ({lastValue})"
 msgstr "Better: {deltaFull} from {previousPeriod} ({previousValue}) to {lastPeriod} ({lastValue})"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Black"
-msgstr "Black"
-
-#: src/features/knowledge/editor/templates.ts
-msgid "Blank document"
-msgstr "Blank document"
 
 #: src/shared/display/task-status.tsx
 msgid "Blocked"
@@ -1508,7 +1483,7 @@ msgstr "Blocked"
 msgid "Blocks"
 msgstr "Blocks"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 #: src/features/tasks/labels/label-model.ts
 msgid "Blue"
 msgstr "Blue"
@@ -1542,23 +1517,15 @@ msgstr "Bobot isn’t a whole number from 1 to 100: {text}"
 msgid "Bobot total in this objective is {total}, not 100"
 msgstr "Bobot total in this objective is {total}, not 100"
 
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Body"
-msgstr "Body"
-
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Bold"
 msgstr "Bold"
 
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Borders"
-msgstr "Borders"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Bottom"
-msgstr "Bottom"
+#: src/features/knowledge/document/document-screen.tsx
+msgid "Both versions kept"
+msgstr "Both versions kept"
 
 #: src/components/ui/breadcrumb.tsx
 msgid "Breadcrumb"
@@ -1568,7 +1535,9 @@ msgstr "Breadcrumb"
 msgid "Browser language"
 msgstr "Browser language"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/phone-format.tsx
 #: src/shared/editor/format-toolbar.tsx
 #: src/shared/editor/insert-items.ts
 msgid "Bulleted list"
@@ -1630,12 +1599,11 @@ msgstr "Can’t review your own task"
 #: src/features/collaboration/components/comment-composer.tsx
 #: src/features/collaboration/snooze/snooze-date-dialog.tsx
 #: src/features/ecopa/components/api-token-section.tsx
-#: src/features/knowledge/canvas/comments/comment-form.tsx
 #: src/features/knowledge/components/delete-knowledge-dialog.tsx
 #: src/features/knowledge/components/details-dialog.tsx
 #: src/features/knowledge/components/name-version-dialog.tsx
-#: src/features/knowledge/components/new-document-button.tsx
 #: src/features/knowledge/components/share-dialog.tsx
+#: src/features/knowledge/document/comments/comment-form.tsx
 #: src/features/my-kpis/components/entry-rows.tsx
 #: src/features/objectives/components/add-member-dialog.tsx
 #: src/features/objectives/components/checkin-dialog.tsx
@@ -1710,13 +1678,9 @@ msgstr "Category of {name}"
 msgid "Caution"
 msgstr "Caution"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Cell border styles"
 msgstr "Cell border styles"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Cell colour"
-msgstr "Cell colour"
 
 #: src/features/users/components/user-action-dialog.tsx
 msgid "Change {name}’s role to {roleName}?"
@@ -1757,7 +1721,7 @@ msgid "Change: {deltaFull} from {previousPeriod} ({previousValue}) to {lastPerio
 msgstr "Change: {deltaFull} from {previousPeriod} ({previousValue}) to {lastPeriod} ({lastValue})"
 
 #: src/features/audit/components/audit-diff.tsx
-#: src/features/knowledge/canvas/page/import-word.tsx
+#: src/features/knowledge/document/import-word.tsx
 msgid "Changed"
 msgstr "Changed"
 
@@ -1934,6 +1898,7 @@ msgstr "Clear date"
 msgid "Clear dates"
 msgstr "Clear dates"
 
+#: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/objectives/goals/goal-tools.tsx
 #: src/features/tasks/filters/task-filter-bar.tsx
 #: src/shared/async/empty-state.tsx
@@ -1961,8 +1926,10 @@ msgstr "Client secret"
 #: src/components/ui/sheet.tsx
 #: src/features/collaboration/components/task-followers.tsx
 #: src/features/dashboard/panel/side-panel.tsx
-#: src/features/knowledge/canvas/page/import-word.tsx
-#: src/features/knowledge/canvas/phone-editing/tool-drawer.tsx
+#: src/features/knowledge/document/editor/find-bar.tsx
+#: src/features/knowledge/document/editor/phone-tools.tsx
+#: src/features/knowledge/document/import-word.tsx
+#: src/features/knowledge/document/panels/side-panel.tsx
 #: src/features/objectives/components/checkin-dialog.tsx
 #: src/features/objectives/components/kpi-sheet.tsx
 #: src/features/objectives/components/people-sheet.tsx
@@ -2001,10 +1968,12 @@ msgstr "Closed year · Only admins can approve"
 msgid "Closed year · View only"
 msgstr "Closed year · View only"
 
+#: src/features/knowledge/document/editor/document-toolbar.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Code"
 msgstr "Code"
 
+#: src/features/knowledge/document/editor/insert-parts.ts
 #: src/shared/editor/insert-items.ts
 msgid "Code block"
 msgstr "Code block"
@@ -2033,6 +2002,10 @@ msgstr "Collapse all"
 #: src/features/tasks/labels/manage-labels-dialog.tsx
 msgid "Color"
 msgstr "Color"
+
+#: src/features/knowledge/document/editor/block-tools.tsx
+msgid "Column"
+msgstr "Column"
 
 #: src/features/objective-import/issue-texts.ts
 msgid "Column “No KPI Detail” is empty or doesn’t match"
@@ -2064,13 +2037,13 @@ msgstr "Columns with buttons can be sorted."
 
 #: src/features/audit/labels.ts
 #: src/features/collaboration/components/task-comments.tsx
-#: src/features/knowledge/canvas/comments/comment-tool.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/new-comment.tsx
+#: src/features/knowledge/document/editor/selection-bubble.tsx
 msgid "Comment"
 msgstr "Comment"
 
 #: src/features/audit/labels.ts
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/new-comment.tsx
 msgid "Comment added"
 msgstr "Comment added"
 
@@ -2083,20 +2056,20 @@ msgstr "Comment deleted"
 msgid "Comment edited"
 msgstr "Comment edited"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Comment positions"
 msgstr "Comment positions"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Comment reopened"
 msgstr "Comment reopened"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Comment resolved"
 msgstr "Comment resolved"
 
 #: src/features/collaboration/components/comment-item.tsx
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Comment: {author}"
 msgstr "Comment: {author}"
 
@@ -2104,14 +2077,16 @@ msgstr "Comment: {author}"
 msgid "Commented"
 msgstr "Commented"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
-#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
+#: src/features/knowledge/document/comments/margin-comments.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-panels.tsx
+#: src/features/knowledge/document/toolbar-row.tsx
 msgid "Comments"
 msgstr "Comments"
 
 #: src/features/collaboration/components/task-comments.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comments-panel.tsx
 msgid "Comments couldn’t be loaded"
 msgstr "Comments couldn’t be loaded"
 
@@ -2149,9 +2124,10 @@ msgstr "Configured manually (development only)"
 msgid "Content exceeds the size limit"
 msgstr "Content exceeds the size limit"
 
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
-#: src/features/knowledge/phone/contents-sheet.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-panels.tsx
+#: src/features/knowledge/document/editor/outline.tsx
+#: src/features/knowledge/document/outline-toggle.tsx
 msgid "Contents"
 msgstr "Contents"
 
@@ -2164,10 +2140,6 @@ msgstr "Conversation"
 #: src/shared/display/copy-button.tsx
 msgid "Copied"
 msgstr "Copied"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Copy"
-msgstr "Copy"
 
 #: src/features/users/components/user-row-actions.tsx
 msgid "Copy email"
@@ -2227,6 +2199,7 @@ msgstr "Create organization"
 msgid "Create project"
 msgstr "Create project"
 
+#: src/features/knowledge/document/editor/selection-bubble.tsx
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/projects/components/project-detail-page.tsx
 #: src/features/projects/timeline/timeline-group.tsx
@@ -2251,7 +2224,7 @@ msgid "Create team"
 msgstr "Create team"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/objectives/components/objective-page.tsx
 #: src/features/objectives/goals/objective-record.tsx
@@ -2259,6 +2232,10 @@ msgstr "Create team"
 #: src/shared/detail/detail-info.tsx
 msgid "Created"
 msgstr "Created"
+
+#: src/features/knowledge/document/panels/info-panel.tsx
+msgid "Created by"
+msgstr "Created by"
 
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Created tasks don’t change"
@@ -2268,7 +2245,6 @@ msgstr "Created tasks don’t change"
 msgid "Creating organization…"
 msgstr "Creating organization…"
 
-#: src/features/knowledge/components/new-document-button.tsx
 #: src/features/org/components/create-division-dialog.tsx
 #: src/features/org/components/create-team-dialog.tsx
 #: src/features/projects/components/new-project-page.tsx
@@ -2280,22 +2256,14 @@ msgstr "Creating…"
 msgid "Creator"
 msgstr "Creator"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 #: src/features/objective-import/components/replaced-statements.tsx
 msgid "Current"
 msgstr "Current"
 
-#: src/features/knowledge/canvas/page/import-word.tsx
+#: src/features/knowledge/document/import-word.tsx
 msgid "Current text stays in version history"
 msgstr "Current text stays in version history"
-
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Cursor position"
-msgstr "Cursor position"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Cut"
-msgstr "Cut"
 
 #: src/features/ecopa/components/reconcile-section.tsx
 #: src/shared/tasks/recurrence.tsx
@@ -2305,6 +2273,10 @@ msgstr "Daily"
 #: src/app/shell/preference-labels.ts
 msgid "Dark"
 msgstr "Dark"
+
+#: src/features/knowledge/document/editor/palette.ts
+msgid "Dark blue"
+msgstr "Dark blue"
 
 #: src/features/org/components/archive-division-dialog.tsx
 msgid "Data is kept"
@@ -2392,7 +2364,7 @@ msgstr "Decision not saved"
 msgid "Decision not saved · The review already has a decision"
 msgstr "Decision not saved · The review already has a decision"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Decrease indent"
 msgstr "Decrease indent"
 
@@ -2422,8 +2394,7 @@ msgid "Definition shortened"
 msgstr "Definition shortened"
 
 #: src/features/ecopa/components/api-token-section.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/comments/delete-comment-dialog.tsx
 #: src/features/tasks/labels/manage-labels-dialog.tsx
 #: src/shared/editor/block-handle.tsx
 msgid "Delete"
@@ -2456,19 +2427,18 @@ msgstr "Delete attachment “{deletingName}”?"
 msgid "Delete audit events older than {days} days?"
 msgstr "Delete audit events older than {days} days?"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Delete column"
 msgstr "Delete column"
 
 #: src/features/collaboration/components/comment-item.tsx
 #: src/features/collaboration/components/task-comments.tsx
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Delete comment"
 msgstr "Delete comment"
 
 #: src/features/knowledge/components/delete-knowledge-dialog.tsx
-#: src/features/knowledge/editor/menu-actions.ts
+#: src/features/knowledge/document/document-menu.tsx
 msgid "Delete document"
 msgstr "Delete document"
 
@@ -2495,10 +2465,6 @@ msgstr "Delete label"
 msgid "Delete label {deletingName}?"
 msgstr "Delete label {deletingName}?"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Delete link and text"
-msgstr "Delete link and text"
-
 #: src/features/objectives/goals/goal-actions.tsx
 #: src/features/objectives/goals/goal-menus.tsx
 msgid "Delete objective"
@@ -2521,17 +2487,12 @@ msgstr "Delete project"
 msgid "Delete project “{name}”?"
 msgstr "Delete project “{name}”?"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Delete row"
 msgstr "Delete row"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Delete row or column"
-msgstr "Delete row or column"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/block-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Delete table"
 msgstr "Delete table"
 
@@ -2548,7 +2509,7 @@ msgid "Delete the Ecopa API token?"
 msgstr "Delete the Ecopa API token?"
 
 #: src/features/collaboration/components/task-comments.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/delete-comment-dialog.tsx
 msgid "Delete this comment?"
 msgstr "Delete this comment?"
 
@@ -2618,6 +2579,7 @@ msgstr "Discard my value"
 msgid "Dismiss {name}"
 msgstr "Dismiss {name}"
 
+#: src/features/knowledge/document/editor/insert-parts.ts
 #: src/shared/editor/insert-items.ts
 msgid "Divider"
 msgstr "Divider"
@@ -2629,8 +2591,10 @@ msgstr "Divider"
 #: src/features/dashboard/panel/division-record.tsx
 #: src/features/dashboard/panel/panel-host.tsx
 #: src/features/knowledge/components/details-dialog.tsx
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/components/knowledge-cells.tsx
+#: src/features/knowledge/components/knowledge-table.tsx
 #: src/features/knowledge/components/share-target-picker.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/objectives/components/objective-page.tsx
 #: src/features/objectives/goals/goal-panel.tsx
@@ -2663,13 +2627,9 @@ msgstr "Division"
 msgid "Division {0}"
 msgstr "Division {0}"
 
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 msgid "Division {division}"
 msgstr "Division {division}"
-
-#: src/features/knowledge/components/info-sheet.tsx
-msgid "Division {division} + {extra}"
-msgstr "Division {division} + {extra}"
 
 #: src/features/org/components/create-division-dialog.tsx
 msgid "Division {name} added"
@@ -2836,31 +2796,18 @@ msgstr "Divisions only"
 msgid "Divisions pages"
 msgstr "Divisions pages"
 
-#: src/features/knowledge/canvas/page/desktop-document.tsx
-#: src/features/knowledge/canvas/page/page-view-screen.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
-#: src/features/knowledge/components/knowledge-list-page.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
+#: src/features/knowledge/document/document-screen.tsx
+#: src/features/knowledge/document/document-skeleton.tsx
 msgid "Document"
 msgstr "Document"
 
-#: src/features/knowledge/canvas/page/desktop-document.tsx
-#: src/features/knowledge/canvas/page/page-view-screen.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
+#: src/features/knowledge/document/document-screen.tsx
 msgid "Document couldn’t be loaded"
 msgstr "Document couldn’t be loaded"
 
-#: src/features/knowledge/canvas/page/document-fallback.tsx
-msgid "Document editor couldn’t be opened"
-msgstr "Document editor couldn’t be opened"
-
-#: src/features/knowledge/canvas/page/document-fallback.tsx
-msgid "Document editor not installed"
-msgstr "Document editor not installed"
-
-#: src/features/knowledge/canvas/page/desktop-document.tsx
-msgid "Document text"
-msgstr "Document text"
+#: src/features/knowledge/document/title-field.tsx
+msgid "Document title"
+msgstr "Document title"
 
 #: src/api/problem-codes.ts
 msgid "Document too large to download as Word"
@@ -2876,7 +2823,7 @@ msgstr "Doesn’t exist or can’t be opened"
 
 #: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/workload-page.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 #: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/team/list-frame.tsx
 #: src/shared/display/task-status.tsx
@@ -2899,15 +2846,7 @@ msgstr "Done at"
 msgid "Done by"
 msgstr "Done by"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Double-click to edit the footer"
-msgstr "Double-click to edit the footer"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Double-click to edit the header"
-msgstr "Double-click to edit the header"
-
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "Download .docx"
 msgstr "Download .docx"
 
@@ -2915,15 +2854,11 @@ msgstr "Download .docx"
 msgid "Download {name}"
 msgstr "Download {name}"
 
-#: src/features/knowledge/canvas/page/document-fallback.tsx
-#: src/features/knowledge/components/knowledge-reader.tsx
-#: src/features/knowledge/components/reading-fallback.tsx
-#: src/features/knowledge/editor/menu-actions.ts
-#: src/features/knowledge/phone/phone-reading-screen.tsx
+#: src/features/knowledge/document/document-menu.tsx
 msgid "Download DOCX"
 msgstr "Download DOCX"
 
-#: src/features/knowledge/editor/menu-actions.ts
+#: src/features/knowledge/document/document-menu.tsx
 msgid "Download original file"
 msgstr "Download original file"
 
@@ -2931,34 +2866,24 @@ msgstr "Download original file"
 msgid "Download template"
 msgstr "Download template"
 
-#: src/features/knowledge/canvas/page/canvas-document-screen.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-screen.tsx
+#: src/features/knowledge/document/download-unsaved-text.tsx
 msgid "Download unsaved text"
 msgstr "Download unsaved text"
 
-#: src/features/knowledge/canvas/page/desktop-document.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
-#: src/features/knowledge/components/info-sheet.tsx
-#: src/features/knowledge/components/knowledge-list-page.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
+#: src/features/knowledge/components/knowledge-phone-row.tsx
+#: src/features/knowledge/document/document-screen.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 msgid "Draft"
 msgstr "Draft"
 
-#: src/features/knowledge/labels.ts
-#: src/features/knowledge/phone/phone-reading-screen.tsx
-msgid "DRAFT"
-msgstr "DRAFT"
-
-#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/share-dialog.tsx
 msgid "Draft · Only you"
 msgstr "Draft · Only you"
 
-#: src/features/knowledge/components/share-dialog.tsx
-msgid "Draft: only you · Published: owning division and recipients"
-msgstr "Draft: only you · Published: owning division and recipients"
-
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Drawings and charts"
 msgstr "Drawings and charts"
 
@@ -3103,10 +3028,7 @@ msgstr "Ecopa returned an error"
 msgid "Ecopa unreachable"
 msgstr "Ecopa unreachable"
 
-#: src/features/knowledge/canvas/page/canvas-document-screen.tsx
-#: src/features/knowledge/components/knowledge-reader.tsx
-#: src/features/knowledge/editor/editor-top-bar.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 #: src/features/objectives/components/kpi-form-page.tsx
 #: src/features/objectives/components/kpi-periods-table.tsx
 #: src/features/org/components/settings-section.tsx
@@ -3151,8 +3073,7 @@ msgstr "Edit columns"
 
 #: src/features/collaboration/components/comment-item.tsx
 #: src/features/collaboration/components/task-comments.tsx
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Edit comment"
 msgstr "Edit comment"
 
@@ -3160,7 +3081,7 @@ msgstr "Edit comment"
 msgid "Edit description"
 msgstr "Edit description"
 
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 msgid "Edit details"
 msgstr "Edit details"
 
@@ -3222,13 +3143,9 @@ msgid "Edit vision and missions"
 msgstr "Edit vision and missions"
 
 #: src/features/collaboration/components/comment-item.tsx
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Edited"
 msgstr "Edited"
-
-#: src/features/knowledge/canvas/editor-tabs.tsx
-msgid "Editor tools"
-msgstr "Editor tools"
 
 #: src/features/collaboration/components/comment-item.tsx
 msgid "Edits couldn’t be loaded"
@@ -3257,7 +3174,7 @@ msgstr "Email not copied"
 msgid "Email or name of an active division member"
 msgstr "Email or name of an active division member"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Embedded files"
 msgstr "Embedded files"
 
@@ -3349,6 +3266,7 @@ msgid "Enter a full ID of 36 characters, like 0190f5c2-…"
 msgstr "Enter a full ID of 36 characters, like 0190f5c2-…"
 
 #: src/api/field-messages.ts
+#: src/features/knowledge/document/editor/link-form.tsx
 #: src/features/objectives/components/checkin-evidence.tsx
 msgid "Enter a link starting with http:// or https://"
 msgstr "Enter a link starting with http:// or https://"
@@ -3463,7 +3381,7 @@ msgstr "Entity ID"
 msgid "Entity type"
 msgstr "Entity type"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Equations"
 msgstr "Equations"
 
@@ -3567,10 +3485,6 @@ msgstr "Export Excel"
 msgid "Export Excel {year}"
 msgstr "Export Excel {year}"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "F4 (Folio)"
-msgstr "F4 (Folio)"
-
 #: src/features/ecopa/components/reconcile-section.tsx
 #: src/features/ecopa/labels.ts
 msgid "Failed"
@@ -3652,6 +3566,7 @@ msgstr "Fill in {shortPeriod}"
 msgid "Fill in actual"
 msgstr "Fill in actual"
 
+#: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/tasks/filters/task-filter-bar.tsx
 #: src/shared/data-table/filter-bar.tsx
 #: src/shared/data-table/filter-button.tsx
@@ -3665,10 +3580,6 @@ msgstr "Filter audit events"
 #: src/features/org/components/divisions-section.tsx
 msgid "Filter divisions"
 msgstr "Filter divisions"
-
-#: src/features/knowledge/components/knowledge-filters.tsx
-msgid "Filter knowledge"
-msgstr "Filter knowledge"
 
 #: src/features/objectives/goals/goal-tools.tsx
 msgid "Filter KPIs"
@@ -3689,6 +3600,7 @@ msgstr "Filter tasks"
 msgid "Filter users"
 msgstr "Filter users"
 
+#: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/tasks/filters/task-filter-bar.tsx
 #: src/shared/data-table/filter-bar.tsx
 #: src/shared/data-table/filter-button.tsx
@@ -3729,6 +3641,11 @@ msgstr "Final score set"
 msgid "Final score unlocked"
 msgstr "Final score unlocked"
 
+#: src/features/knowledge/document/editor/find-bar.tsx
+#: src/features/knowledge/document/toolbar-row.tsx
+msgid "Find in document"
+msgstr "Find in document"
+
 #: src/features/dashboard/components/year-projects.tsx
 #: src/features/ecopa/components/reconcile-section.tsx
 #: src/features/scores/components/score-page.tsx
@@ -3743,10 +3660,6 @@ msgstr "First {0}"
 #: src/features/objectives/goal-map/goal-map.tsx
 msgid "Fit to screen"
 msgstr "Fit to screen"
-
-#: src/features/knowledge/canvas/bottom-bar.tsx
-msgid "Fit width"
-msgstr "Fit width"
 
 #: src/features/collaboration/components/task-comments.tsx
 msgid "Follow"
@@ -3781,20 +3694,7 @@ msgstr "Followers: {count}"
 msgid "Follows"
 msgstr "Follows"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Font"
-msgstr "Font"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Font size"
-msgstr "Font size"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Footer"
-msgstr "Footer"
-
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Footnote references"
 msgstr "Footnote references"
 
@@ -3818,8 +3718,8 @@ msgstr "For example costs, complaints or defects"
 msgid "For example sales, output or satisfaction"
 msgstr "For example sales, output or satisfaction"
 
-#: src/features/knowledge/canvas/phone-editing/format-drawer.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
+#: src/features/knowledge/document/editor/phone-tools.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 msgid "Format"
 msgstr "Format"
 
@@ -3926,7 +3826,7 @@ msgstr "Go to Review queue"
 msgid "Go to Tasks"
 msgstr "Go to Tasks"
 
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Go to text: {anchor}"
 msgstr "Go to text: {anchor}"
 
@@ -3948,20 +3848,15 @@ msgstr "Goals"
 msgid "Goals couldn’t be loaded"
 msgstr "Goals couldn’t be loaded"
 
+#: src/features/knowledge/document/editor/palette.ts
 #: src/features/tasks/labels/label-model.ts
 msgid "Gray"
 msgstr "Gray"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 #: src/features/tasks/labels/label-model.ts
 msgid "Green"
 msgstr "Green"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Grey"
-msgstr "Grey"
 
 #: src/features/objectives/goals/goal-tools.tsx
 msgid "Group"
@@ -3980,28 +3875,14 @@ msgstr "Group by"
 msgid "Group by: {label}"
 msgstr "Group by: {label}"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 #: src/features/knowledge/labels.ts
 msgid "Guide"
 msgstr "Guide"
 
 #: src/features/knowledge/components/knowledge-filters.tsx
-#: src/features/knowledge/components/knowledge-menu.tsx
 msgid "Has open comments"
 msgstr "Has open comments"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Header"
-msgstr "Header"
-
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Header and footer"
-msgstr "Header and footer"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Heading {number}"
-msgstr "Heading {number}"
 
 #: src/shared/editor/insert-items.ts
 msgid "Heading 1"
@@ -4019,7 +3900,7 @@ msgstr "Heading 3"
 msgid "Hidden from Performance, lists and pickers"
 msgstr "Hidden from Performance, lists and pickers"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Hidden text"
 msgstr "Hidden text"
 
@@ -4043,14 +3924,12 @@ msgstr "Higher is better"
 msgid "Highest final score first"
 msgstr "Highest final score first"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/color-tool.tsx
 msgid "Highlight"
 msgstr "Highlight"
 
 #: src/app/no-division-page.tsx
 #: src/app/shell/page-top-bar.tsx
-#: src/features/knowledge/canvas/document-editor.tsx
-#: src/features/knowledge/canvas/editor-tabs.tsx
 msgid "Home"
 msgstr "Home"
 
@@ -4062,8 +3941,9 @@ msgstr "How the value is calculated"
 msgid "How to read"
 msgstr "How to read"
 
-#: src/features/knowledge/canvas/insert-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/document-editor.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/phone-tools.tsx
 #: src/shared/lib/safe-markdown.tsx
 msgid "Image"
 msgstr "Image"
@@ -4072,7 +3952,7 @@ msgstr "Image"
 msgid "Image: {label}"
 msgstr "Image: {label}"
 
-#: src/features/knowledge/canvas/page/import-word.tsx
+#: src/features/knowledge/document/import-word.tsx
 msgid "Import and replace"
 msgstr "Import and replace"
 
@@ -4105,27 +3985,14 @@ msgstr "Import into another division?"
 msgid "Import objectives"
 msgstr "Import objectives"
 
-#: src/features/knowledge/components/new-document-button.tsx
-#: src/features/knowledge/editor/menu-actions.ts
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/starters.tsx
 msgid "Import Word file"
 msgstr "Import Word file"
 
 #: src/shared/lib/callout-label.tsx
 msgid "Important"
 msgstr "Important"
-
-#: src/features/knowledge/canvas/page/canvas-document-screen.tsx
-#: src/features/knowledge/components/new-document-button.tsx
-msgid "Importing…"
-msgstr "Importing…"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "In front of text"
-msgstr "In front of text"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "In line with text"
-msgstr "In line with text"
 
 #: src/features/objectives/components/checkin-dialog.tsx
 msgid "In percent points"
@@ -4148,7 +4015,7 @@ msgstr "Inbox"
 msgid "Including this device"
 msgstr "Including this device"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Increase indent"
 msgstr "Increase indent"
 
@@ -4156,16 +4023,17 @@ msgstr "Increase indent"
 msgid "Increase weights by {diffText}"
 msgstr "Increase weights by {diffText}"
 
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-panels.tsx
 #: src/shared/detail/detail-info.tsx
 msgid "Info"
 msgstr "Info"
 
-#: src/features/knowledge/canvas/document-editor.tsx
-#: src/features/knowledge/canvas/editor-tabs.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/block-tools.tsx
+#: src/features/knowledge/document/editor/phone-tools.tsx
+#: src/features/knowledge/document/editor/slash-menu.tsx
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 #: src/shared/editor/insert-menu.tsx
 msgid "Insert"
 msgstr "Insert"
@@ -4174,33 +4042,21 @@ msgstr "Insert"
 msgid "Insert block below"
 msgstr "Insert block below"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Insert column left"
 msgstr "Insert column left"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Insert column right"
 msgstr "Insert column right"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Insert row above"
 msgstr "Insert row above"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 msgid "Insert row below"
 msgstr "Insert row below"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Insert row or column"
-msgstr "Insert row or column"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Inside borders"
-msgstr "Inside borders"
 
 #: src/features/ecopa/components/ecopa-frame.tsx
 msgid "Installation"
@@ -4241,7 +4097,8 @@ msgstr "Invalid KPI data"
 msgid "Invalid response from Ecopa"
 msgstr "Invalid response from Ecopa"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Italic"
 msgstr "Italic"
@@ -4250,7 +4107,7 @@ msgstr "Italic"
 msgid "just now"
 msgstr "just now"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Justify"
 msgstr "Justify"
 
@@ -4258,8 +4115,7 @@ msgstr "Justify"
 msgid "Keep {year}"
 msgstr "Keep {year}"
 
-#: src/features/knowledge/canvas/phone-editing/use-phone-editing.tsx
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/leaving.tsx
 msgid "Keep editing"
 msgstr "Keep editing"
 
@@ -4273,9 +4129,9 @@ msgstr "Keep project"
 
 #: src/features/audit/field-labels.ts
 #: src/features/knowledge/components/details-dialog.tsx
-#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
-#: src/features/knowledge/components/knowledge-menu.tsx
+#: src/features/knowledge/components/knowledge-table.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Kind"
 msgstr "Kind"
@@ -4284,11 +4140,13 @@ msgstr "Kind"
 #: src/app/shell/shell-model.ts
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
-#: src/features/knowledge/canvas/page/canvas-document-screen.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
+#: src/features/knowledge/components/knowledge-phone-list.tsx
+#: src/features/knowledge/components/knowledge-table.tsx
+#: src/features/knowledge/document/knowledge-document-page.tsx
 #: src/features/objectives/components/evidence-item.tsx
+#: src/routes/_app/knowledge/$id/index.tsx
 #: src/routes/_app/knowledge/index.tsx
-#: src/routes/_editor/knowledge/$id/index.tsx
 msgid "Knowledge"
 msgstr "Knowledge"
 
@@ -4321,8 +4179,7 @@ msgid "Knowledge comment resolved"
 msgstr "Knowledge comment resolved"
 
 #: src/features/knowledge/components/knowledge-list-page.tsx
-#: src/features/knowledge/components/knowledge-reader.tsx
-#: src/features/knowledge/editor/knowledge-document-page.tsx
+#: src/features/knowledge/document/knowledge-document-page.tsx
 msgid "Knowledge couldn’t be loaded"
 msgstr "Knowledge couldn’t be loaded"
 
@@ -4355,7 +4212,6 @@ msgid "Knowledge linked"
 msgstr "Knowledge linked"
 
 #: src/features/knowledge/components/knowledge-not-found.tsx
-#: src/features/knowledge/components/knowledge-reader.tsx
 msgid "Knowledge not available"
 msgstr "Knowledge not available"
 
@@ -4584,10 +4440,6 @@ msgstr "Labels"
 msgid "Labels in this division"
 msgstr "Labels in this division"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Landscape"
-msgstr "Landscape"
-
 #: src/app/shell/preference-controls.tsx
 #: src/features/audit/field-labels.ts
 #: src/features/settings/components/settings-page.tsx
@@ -4600,7 +4452,12 @@ msgstr "Language"
 msgid "Language: {language}"
 msgstr "Language: {language}"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
+msgid "Large heading"
+msgstr "Large heading"
+
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Large tables"
 msgstr "Large tables"
 
@@ -4641,8 +4498,7 @@ msgstr "Later"
 msgid "Latest"
 msgstr "Latest"
 
-#: src/features/knowledge/canvas/phone-editing/use-phone-editing.tsx
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/leaving.tsx
 msgid "Latest changes not saved"
 msgstr "Latest changes not saved"
 
@@ -4651,13 +4507,11 @@ msgstr "Latest changes not saved"
 msgid "Latest text"
 msgstr "Latest text"
 
-#: src/features/knowledge/canvas/document-editor.tsx
-#: src/features/knowledge/canvas/editor-tabs.tsx
-msgid "Layout"
-msgstr "Layout"
+#: src/features/knowledge/document/document-screen.tsx
+msgid "Latest version loaded"
+msgstr "Latest version loaded"
 
-#: src/features/knowledge/canvas/phone-editing/use-phone-editing.tsx
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/leaving.tsx
 msgid "Leave"
 msgstr "Leave"
 
@@ -4669,50 +4523,21 @@ msgstr "Leave empty or enter 0 for a KPI counted as a total"
 msgid "Leave empty to unlink"
 msgstr "Leave empty to unlink"
 
-#: src/features/knowledge/canvas/phone-editing/use-phone-editing.tsx
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/leaving.tsx
 msgid "Leave without saving?"
 msgstr "Leave without saving?"
 
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/leaving.tsx
 msgid "Leave without sending the comment?"
 msgstr "Leave without sending the comment?"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Left"
-msgstr "Left"
-
-#: src/features/knowledge/canvas/page/import-word.tsx
+#: src/features/knowledge/document/import-word.tsx
 msgid "Left out"
 msgstr "Left out"
 
 #: src/app/shell/preference-labels.ts
 msgid "Light"
 msgstr "Light"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Light blue"
-msgstr "Light blue"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Light green"
-msgstr "Light green"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Light grey"
-msgstr "Light grey"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Light orange"
-msgstr "Light orange"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Light red"
-msgstr "Light red"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Light yellow"
-msgstr "Light yellow"
 
 #: src/api/problem-codes.ts
 msgid "Limit of 10 evidence items per period reached"
@@ -4747,12 +4572,8 @@ msgstr "Limit of 500 comments per document reached"
 msgid "Limit of active recurring series reached"
 msgstr "Limit of active recurring series reached"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Line spacing"
-msgstr "Line spacing"
-
-#: src/features/knowledge/canvas/insert-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/phone-tools.tsx
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
 #: src/features/objectives/components/checkin-evidence.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Link"
@@ -4766,8 +4587,7 @@ msgstr "Link {name} to an Ecopa account"
 msgid "Link account"
 msgstr "Link account"
 
-#: src/features/knowledge/canvas/insert-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/link-form.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Link address"
 msgstr "Link address"
@@ -4794,7 +4614,7 @@ msgstr "Linked to Ecopa"
 msgid "Linked to type"
 msgstr "Linked to type"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Links inside the document"
 msgstr "Links inside the document"
 
@@ -4814,6 +4634,7 @@ msgid "Load latest version"
 msgstr "Load latest version"
 
 #: src/app/shell/notifications/notifications-panel.tsx
+#: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/people/components/person-division.tsx
 #: src/features/projects/timeline/undated-panel.tsx
 #: src/features/tasks/calendar/calendar-status.tsx
@@ -4835,7 +4656,7 @@ msgstr "Load more tasks"
 msgid "Load more time entries"
 msgstr "Load more time entries"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "Load more versions"
 msgstr "Load more versions"
 
@@ -4872,7 +4693,7 @@ msgstr "Low"
 msgid "Lower is better"
 msgstr "Lower is better"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Macros"
 msgstr "Macros"
 
@@ -4936,11 +4757,7 @@ msgstr "Map controls"
 msgid "Map of {divisionName} {year}"
 msgstr "Map of {divisionName} {year}"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Margins"
-msgstr "Margins"
-
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Margins and headers per section"
 msgstr "Margins and headers per section"
 
@@ -5022,6 +4839,11 @@ msgstr "Measured KPIs {measuredText}"
 msgid "Median open tasks"
 msgstr "Median open tasks"
 
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
+msgid "Medium heading"
+msgstr "Medium heading"
+
 #: src/features/objectives/labels.ts
 msgid "Member"
 msgstr "Member"
@@ -5080,15 +4902,6 @@ msgstr "Mention only people who can see this task"
 msgid "Mentioned"
 msgstr "Mentioned"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Merge cells"
-msgstr "Merge cells"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Middle"
-msgstr "Middle"
-
 #: src/features/objectives/goal-map/goal-map.tsx
 #: src/features/objectives/goal-map/mini-map.tsx
 msgid "Mini map"
@@ -5098,7 +4911,7 @@ msgstr "Mini map"
 msgid "Missing a column for: {missingNames}"
 msgstr "Missing a column for: {missingNames}"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Missing characters"
 msgstr "Missing characters"
 
@@ -5169,10 +4982,6 @@ msgstr "Missions"
 msgid "MM/DD/YYYY"
 msgstr "MM/DD/YYYY"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Moderate"
-msgstr "Moderate"
-
 #: src/features/audit/field-labels.ts
 msgid "Monitoring objective"
 msgstr "Monitoring objective"
@@ -5205,11 +5014,18 @@ msgstr "Monthly, day {day}"
 
 #: src/components/ui/breadcrumb.tsx
 #: src/features/collaboration/components/inbox-page.tsx
-#: src/features/knowledge/phone/phone-menu.tsx
 #: src/features/tasks/board/board-menu.tsx
 #: src/shared/detail/detail-actions.tsx
 msgid "More"
 msgstr "More"
+
+#: src/features/knowledge/document/document-menu.tsx
+msgid "More actions"
+msgstr "More actions"
+
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+msgid "More formatting"
+msgstr "More formatting"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "More options"
@@ -5243,10 +5059,6 @@ msgstr "More than {limit} rows in the sheet"
 msgid "More than {limit} tasks in one KPI or project"
 msgstr "More than {limit} tasks in one KPI or project"
 
-#: src/features/knowledge/canvas/toolbar.tsx
-msgid "More tools"
-msgstr "More tools"
-
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "Most overdue tasks"
 msgstr "Most overdue tasks"
@@ -5266,6 +5078,10 @@ msgstr "Move {name} up"
 #: src/features/dashboard/components/move-task-menu.tsx
 msgid "Move {title}"
 msgstr "Move {title}"
+
+#: src/features/knowledge/document/editor/block-tools.tsx
+msgid "Move block"
+msgstr "Move block"
 
 #: src/features/tasks/mine/row-menu.tsx
 #: src/shared/editor/block-handle.tsx
@@ -5335,11 +5151,12 @@ msgstr "My KPIs"
 msgid "My settings"
 msgstr "My settings"
 
-#: src/features/knowledge/components/document-conflict-dialog.tsx
+#: src/features/knowledge/document/conflict-dialog.tsx
 msgid "My version is not saved"
 msgstr "My version is not saved"
 
 #: src/features/audit/field-labels.ts
+#: src/features/knowledge/components/knowledge-table.tsx
 #: src/features/my-kpis/components/row-grid.tsx
 #: src/features/objectives/goals/goal-table.tsx
 #: src/features/org/components/divisions-section.tsx
@@ -5362,22 +5179,13 @@ msgid "Name saved"
 msgstr "Name saved"
 
 #: src/features/knowledge/components/name-version-dialog.tsx
-#: src/features/knowledge/editor/menu-actions.ts
+#: src/features/knowledge/document/document-menu.tsx
 msgid "Name version"
 msgstr "Name version"
 
-#: src/features/knowledge/components/version-history-sheet.tsx
+#: src/features/knowledge/document/panels/versions-panel.tsx
 msgid "Named versions only"
 msgstr "Named versions only"
-
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Narrow"
-msgstr "Narrow"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Navy"
-msgstr "Navy"
 
 #: src/features/objectives/goals/goal-tools.tsx
 msgid "Needs actual"
@@ -5400,7 +5208,7 @@ msgid "New API token"
 msgstr "New API token"
 
 #: src/features/collaboration/labels.ts
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/new-comment.tsx
 msgid "New comment"
 msgstr "New comment"
 
@@ -5420,6 +5228,7 @@ msgstr "New status: {status}"
 msgid "Newest"
 msgstr "Newest"
 
+#: src/features/knowledge/document/editor/find-bar.tsx
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/features/tasks/recurring/recurring-series-list-dialog.tsx
 #: src/shared/data-table/cursor-pagination.tsx
@@ -5494,19 +5303,11 @@ msgstr "No archived divisions"
 msgid "No archived notifications"
 msgstr "No archived notifications"
 
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "No borders"
-msgstr "No borders"
-
 #: src/features/objective-import/components/import-page.tsx
 msgid "No changes to import"
 msgstr "No changes to import"
 
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "No colour"
-msgstr "No colour"
-
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comments-panel.tsx
 msgid "No comments"
 msgstr "No comments"
 
@@ -5601,7 +5402,7 @@ msgstr "No header row with “Jan” to “Des”"
 msgid "No header row with “Objective” and “KPI”"
 msgstr "No header row with “Objective” and “KPI”"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/color-tool.tsx
 msgid "No highlight"
 msgstr "No highlight"
 
@@ -5628,6 +5429,7 @@ msgid "No labels"
 msgstr "No labels"
 
 #: src/app/shell/search/search-dialog.tsx
+#: src/features/knowledge/document/editor/slash-menu.tsx
 #: src/features/tasks/labels/label-picker.tsx
 #: src/shared/editor/insert-menu.tsx
 #: src/shared/forms/select-field.tsx
@@ -5660,7 +5462,7 @@ msgstr "No mission named for this objective in the file"
 msgid "No missions yet"
 msgstr "No missions yet"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "No named versions"
 msgstr "No named versions"
 
@@ -5853,11 +5655,6 @@ msgstr "No teams match"
 msgid "No teams yet"
 msgstr "No teams yet"
 
-#: src/features/knowledge/components/knowledge-reader.tsx
-#: src/features/knowledge/components/knowledge-reading.tsx
-msgid "No text yet"
-msgstr "No text yet"
-
 #: src/features/time-tracking/components/task-time-log.tsx
 msgid "No time logged yet"
 msgstr "No time logged yet"
@@ -5874,7 +5671,7 @@ msgstr "No unread notifications"
 msgid "No users yet"
 msgstr "No users yet"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "No versions yet"
 msgstr "No versions yet"
 
@@ -5903,12 +5700,11 @@ msgstr "None"
 msgid "None: monitoring only"
 msgstr "None: monitoring only"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
 #: src/shared/display/task-priority.ts
 msgid "Normal"
 msgstr "Normal"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
 msgid "Normal text"
 msgstr "Normal text"
 
@@ -5924,7 +5720,7 @@ msgstr "Not a readable Word document"
 msgid "Not a reviewer of this task"
 msgstr "Not a reviewer of this task"
 
-#: src/features/knowledge/editor/word-file.ts
+#: src/features/knowledge/document/word-file.ts
 msgid "Not a Word file (.docx)"
 msgstr "Not a Word file (.docx)"
 
@@ -5998,10 +5794,15 @@ msgstr "Not possible in the current status"
 msgid "Not registered"
 msgstr "Not registered"
 
-#: src/features/knowledge/editor/editor-top-bar.tsx
+#: src/features/knowledge/document/save-state.tsx
+#: src/features/knowledge/document/toolbar-row.tsx
 #: src/features/tasks/description/save-status.tsx
 msgid "Not saved"
 msgstr "Not saved"
+
+#: src/features/knowledge/document/save-state.tsx
+msgid "Not saved, try again"
+msgstr "Not saved, try again"
 
 #: src/features/objectives/components/kpi-cells.tsx
 msgid "Not scored"
@@ -6070,10 +5871,6 @@ msgstr "Notes"
 msgid "Notes for the PIC"
 msgstr "Notes for the PIC"
 
-#: src/features/knowledge/editor/menu-actions.ts
-msgid "Nothing saved yet"
-msgstr "Nothing saved yet"
-
 #: src/features/reviews/components/reviews-page.tsx
 msgid "Nothing to review"
 msgstr "Nothing to review"
@@ -6108,7 +5905,9 @@ msgstr "Number"
 msgid "Number too large: {text}"
 msgstr "Number too large: {text}"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/phone-format.tsx
 #: src/shared/editor/format-toolbar.tsx
 #: src/shared/editor/insert-items.ts
 msgid "Numbered list"
@@ -6236,11 +6035,11 @@ msgstr "Obstacles or context"
 msgid "Off"
 msgstr "Off"
 
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/version-bar.tsx
 msgid "Older version"
 msgstr "Older version"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 msgid "Olive"
 msgstr "Olive"
 
@@ -6261,8 +6060,8 @@ msgid "One decision is enough"
 msgstr "One decision is enough"
 
 #: src/features/objectives/labels.ts
-msgid "One value per period from the person in charge"
-msgstr "One value per period from the person in charge"
+msgid "One value per period from the PIC"
+msgstr "One value per period from the PIC"
 
 #: src/api/problem-codes.ts
 msgid "Only a PIC can track time"
@@ -6276,17 +6075,23 @@ msgstr "Only a reviewer can decide"
 msgid "Only done or rejected tasks can be archived"
 msgstr "Only done or rejected tasks can be archived"
 
-#: src/features/knowledge/components/knowledge-reader.tsx
+#: src/features/knowledge/components/knowledge-cells.tsx
+msgid "Only me"
+msgstr "Only me"
+
+#: src/features/knowledge/document/panels/info-panel.tsx
+msgid "Only you"
+msgstr "Only you"
+
 #: src/features/objectives/goals/goal-actions.tsx
 msgid "Open"
 msgstr "Open"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comments-panel.tsx
 msgctxt "comment status"
 msgid "Open"
 msgstr "Open"
 
-#: src/features/knowledge/editor/menu-actions.ts
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/objectives/goals/division-tools-menu.tsx
 #: src/features/objectives/goals/goal-menus.tsx
@@ -6301,17 +6106,13 @@ msgstr "Open activity"
 msgid "Open archive"
 msgstr "Open archive"
 
-#: src/features/knowledge/editor/menu-actions.ts
+#: src/features/knowledge/document/panels/info-panel.tsx
 msgid "Open comments"
 msgstr "Open comments"
 
 #: src/features/objectives/goals/division-tools-menu.tsx
 msgid "Open division list"
 msgstr "Open division list"
-
-#: src/features/knowledge/editor/menu-actions.ts
-msgid "Open info"
-msgstr "Open info"
 
 #: src/app/shell/nav-trigger.tsx
 #: src/components/ui/sidebar.tsx
@@ -6367,12 +6168,7 @@ msgstr "Open tasks with a due date before today"
 msgid "Open tasks with a due date up to the end of the selected week"
 msgstr "Open tasks with a due date up to the end of the selected week"
 
-#: src/features/knowledge/editor/menu-actions.ts
-msgid "Open version history"
-msgstr "Open version history"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 #: src/features/tasks/labels/label-model.ts
 msgid "Orange"
 msgstr "Orange"
@@ -6419,25 +6215,17 @@ msgstr "Organization settings changed"
 msgid "Organization time zone"
 msgstr "Organization time zone"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Orientation"
-msgstr "Orientation"
-
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Other content"
 msgstr "Other content"
 
-#: src/features/knowledge/components/knowledge-list-page.tsx
+#: src/features/knowledge/components/knowledge-phone-list.tsx
 msgid "Other documents"
 msgstr "Other documents"
 
 #: src/features/my-kpis/components/entry-list.tsx
 msgid "Other KPIs"
 msgstr "Other KPIs"
-
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Outside borders"
-msgstr "Outside borders"
 
 #: src/features/dashboard/components/workload-page.tsx
 #: src/features/my-kpis/components/entry-rows.tsx
@@ -6469,7 +6257,7 @@ msgstr "Overdue tasks couldn’t be loaded"
 msgid "Overdue tasks, oldest due date first"
 msgstr "Overdue tasks, oldest due date first"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Overview"
 msgstr "Overview"
 
@@ -6478,15 +6266,6 @@ msgstr "Overview"
 msgid "Own score"
 msgstr "Own score"
 
-#: src/features/knowledge/canvas/bottom-bar.tsx
-msgid "Page {shown} of {pages}"
-msgstr "Page {shown} of {pages}"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Page break"
-msgstr "Page break"
-
 #: src/app/error-pages.tsx
 msgid "Page couldn’t be loaded"
 msgstr "Page couldn’t be loaded"
@@ -6494,15 +6273,6 @@ msgstr "Page couldn’t be loaded"
 #: src/app/access-pages.tsx
 msgid "Page not available"
 msgstr "Page not available"
-
-#: src/features/knowledge/canvas/insert-tools.tsx
-msgid "Page number"
-msgstr "Page number"
-
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
-msgid "Page view"
-msgstr "Page view"
 
 #: src/app/shell/search/search-dialog.tsx
 msgid "Pages"
@@ -6516,11 +6286,7 @@ msgstr "Pagination"
 msgid "Palemo address"
 msgstr "Palemo address"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Paper size"
-msgstr "Paper size"
-
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Paragraph borders"
 msgstr "Paragraph borders"
 
@@ -6561,13 +6327,13 @@ msgstr "Parts of the final score"
 msgid "Past the finish date with open tasks"
 msgstr "Past the finish date with open tasks"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Paste"
-msgstr "Paste"
-
 #: src/features/my-kpis/components/use-entry.tsx
 msgid "Paste one column at a time"
 msgstr "Paste one column at a time"
+
+#: src/features/knowledge/document/editor/paste.ts
+msgid "Pasted content is too large"
+msgstr "Pasted content is too large"
 
 #: src/app/shell/search/search-dialog.tsx
 #: src/features/scores/components/people-scores.tsx
@@ -6643,13 +6409,6 @@ msgstr "Periods not filled, counted as 0%"
 msgid "Person"
 msgstr "Person"
 
-#: src/features/audit/field-labels.ts
-#: src/features/objectives/components/kpi-form.tsx
-#: src/features/objectives/components/kpi-view.tsx
-#: src/shared/forms/api-field-labels.ts
-msgid "Person in charge"
-msgstr "Person in charge"
-
 #: src/features/audit/labels.ts
 msgid "Person marked as checked"
 msgstr "Person marked as checked"
@@ -6659,13 +6418,11 @@ msgid "Person not available"
 msgstr "Person not available"
 
 #: src/features/audit/field-labels.ts
-msgid "Persons in charge"
-msgstr "Persons in charge"
-
-#: src/features/audit/field-labels.ts
 #: src/features/collaboration/components/task-followers.tsx
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/dashboard/components/overdue-tasks-page.tsx
+#: src/features/objectives/components/kpi-form.tsx
+#: src/features/objectives/components/kpi-view.tsx
 #: src/features/objectives/goals/goal-row-parts.tsx
 #: src/features/objectives/goals/goal-table.tsx
 #: src/features/objectives/goals/goal-tools.tsx
@@ -6720,15 +6477,19 @@ msgstr "Pick a time within a year"
 msgid "Pick date"
 msgstr "Pick date"
 
+#: src/features/audit/field-labels.ts
+msgid "PICs"
+msgstr "PICs"
+
 #: src/features/audit/labels.ts
 msgid "Picture added to a knowledge document"
 msgstr "Picture added to a knowledge document"
 
-#: src/features/knowledge/canvas/page/use-add-picture.ts
+#: src/features/knowledge/document/editor/pictures.ts
 msgid "Picture can’t be read"
 msgstr "Picture can’t be read"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Picture effects"
 msgstr "Picture effects"
 
@@ -6736,21 +6497,25 @@ msgstr "Picture effects"
 msgid "Picture limit per document reached"
 msgstr "Picture limit per document reached"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/document-screen.tsx
+msgid "Picture still uploading"
+msgstr "Picture still uploading"
+
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Pictures and objects in links"
 msgstr "Pictures and objects in links"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Pictures from the internet"
 msgstr "Pictures from the internet"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Pictures in an unsupported format"
 msgstr "Pictures in an unsupported format"
 
 #: src/app/shell/pins-section/pin-menu.tsx
-msgid "Pin document"
-msgstr "Pin document"
+msgid "Pin"
+msgstr "Pin"
 
 #: src/app/shell/pins-section/pin-menu.tsx
 msgid "Pin project"
@@ -6760,7 +6525,7 @@ msgstr "Pin project"
 msgid "Pin task"
 msgstr "Pin task"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 msgid "Pink"
 msgstr "Pink"
 
@@ -6776,10 +6541,6 @@ msgstr "Platform admin"
 #: src/api/problem-codes.ts
 msgid "Platform administrators only"
 msgstr "Platform administrators only"
-
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Portrait"
-msgstr "Portrait"
 
 #: src/features/audit/field-labels.ts
 #: src/shared/forms/api-field-labels.ts
@@ -6810,17 +6571,7 @@ msgstr "Preview"
 msgid "Preview {name}"
 msgstr "Preview {name}"
 
-#: src/features/knowledge/components/knowledge-reader.tsx
-#: src/features/knowledge/components/reading-fallback.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
-msgid "Preview shortened"
-msgstr "Preview shortened"
-
-#: src/features/knowledge/components/knowledge-reader.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
-msgid "Preview unavailable"
-msgstr "Preview unavailable"
-
+#: src/features/knowledge/document/editor/find-bar.tsx
 #: src/shared/data-table/cursor-pagination.tsx
 #: src/shared/list-reader/reader-parts.tsx
 msgid "Previous"
@@ -6871,7 +6622,7 @@ msgstr "Priority changed"
 msgid "Priority: {current}"
 msgstr "Priority: {current}"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Procedure"
 msgstr "Procedure"
 
@@ -7090,19 +6841,21 @@ msgid "Provisional"
 msgstr "Provisional"
 
 #: src/features/knowledge/components/share-dialog.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-screen.tsx
 msgid "Publish"
 msgstr "Publish"
 
-#: src/features/knowledge/components/info-sheet.tsx
-#: src/features/knowledge/editor/document-overlays.tsx
+#: src/features/knowledge/document/document-dialogs.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 msgid "Published"
 msgstr "Published"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 msgid "Purple"
 msgstr "Purple"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Purpose"
 msgstr "Purpose"
 
@@ -7134,6 +6887,8 @@ msgstr "Queue"
 msgid "Queued"
 msgstr "Queued"
 
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
 #: src/shared/editor/insert-items.ts
 msgid "Quote"
 msgstr "Quote"
@@ -7179,7 +6934,8 @@ msgid "Recently assigned"
 msgstr "Recently assigned"
 
 #: src/app/shell/recent-pages/recent-pages-menu.tsx
-#: src/features/knowledge/components/knowledge-list-page.tsx
+#: src/features/knowledge/components/knowledge-phone-list.tsx
+#: src/features/knowledge/components/recent-knowledge-group.tsx
 msgid "Recently opened"
 msgstr "Recently opened"
 
@@ -7214,7 +6970,7 @@ msgstr "Recorded"
 msgid "Records"
 msgstr "Records"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgctxt "SOP section"
 msgid "Records"
 msgstr "Records"
@@ -7253,8 +7009,7 @@ msgstr "Recurring series stopped"
 msgid "Recurring task created"
 msgstr "Recurring task created"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 #: src/features/tasks/labels/label-model.ts
 msgid "Red"
 msgstr "Red"
@@ -7263,8 +7018,8 @@ msgstr "Red"
 msgid "Redirect URI"
 msgstr "Redirect URI"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 msgid "Redo"
 msgstr "Redo"
 
@@ -7397,9 +7152,7 @@ msgstr "Remove from division"
 msgid "Remove from parent"
 msgstr "Remove from parent"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/insert-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/link-form.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Remove link"
 msgstr "Remove link"
@@ -7435,7 +7188,7 @@ msgstr "Removed from parent"
 msgid "Rename division"
 msgstr "Rename division"
 
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Reopen"
 msgstr "Reopen"
 
@@ -7454,10 +7207,6 @@ msgstr "Reopen project “{name}”?"
 msgid "Repeat"
 msgstr "Repeat"
 
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Repeat header row"
-msgstr "Repeat header row"
-
 #: src/features/tasks/detail/task-properties.tsx
 msgid "Repeats"
 msgstr "Repeats"
@@ -7474,7 +7223,7 @@ msgstr "Replace and import"
 msgid "Replace API token"
 msgstr "Replace API token"
 
-#: src/features/knowledge/canvas/page/import-word.tsx
+#: src/features/knowledge/document/import-word.tsx
 msgid "Replace this document?"
 msgstr "Replace this document?"
 
@@ -7495,8 +7244,7 @@ msgstr "Replaced text"
 msgid "Replaces"
 msgstr "Replaces"
 
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Reply"
 msgstr "Reply"
 
@@ -7569,15 +7317,15 @@ msgstr "Reset to standard columns"
 msgid "Reset to standard columns?"
 msgstr "Reset to standard columns?"
 
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Resolve"
 msgstr "Resolve"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
+#: src/features/knowledge/document/comments/comments-panel.tsx
 msgid "Resolved"
 msgstr "Resolved"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Responsibilities"
 msgstr "Responsibilities"
 
@@ -7599,12 +7347,12 @@ msgstr "Restore {title}"
 msgid "Restore mission"
 msgstr "Restore mission"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
 #: src/features/knowledge/components/restore-version-dialog.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "Restore version"
 msgstr "Restore version"
 
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/version-bar.tsx
 msgid "Restore version {number}"
 msgstr "Restore version {number}"
 
@@ -7618,7 +7366,7 @@ msgstr "Restore version {number}?"
 msgid "Restored"
 msgstr "Restored"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "Restored from version {restoredFrom}"
 msgstr "Restored from version {restoredFrom}"
 
@@ -7638,11 +7386,6 @@ msgstr "Retention period"
 #: src/features/org/components/audit-retention-section.tsx
 msgid "Retention period couldn’t be saved"
 msgstr "Retention period couldn’t be saved"
-
-#: src/features/knowledge/canvas/page/document-fallback.tsx
-#: src/features/knowledge/editor/editor-top-bar.tsx
-msgid "Retry"
-msgstr "Retry"
 
 #: src/shared/uploads/upload-parts.tsx
 msgid "Retry {name}"
@@ -7804,10 +7547,6 @@ msgstr "Revision requested for “{title}”"
 msgid "Revoked"
 msgstr "Revoked"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Right"
-msgstr "Right"
-
 #: src/features/audit/components/record-activity.tsx
 #: src/features/audit/field-labels.ts
 #: src/features/ecopa/components/onboarding-page.tsx
@@ -7820,9 +7559,13 @@ msgstr "Right"
 msgid "Role"
 msgstr "Role"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Rotated text in cells"
 msgstr "Rotated text in cells"
+
+#: src/features/knowledge/document/editor/block-tools.tsx
+msgid "Row"
+msgstr "Row"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "Row {row}"
@@ -7874,9 +7617,9 @@ msgid "Same KPI as row {row}"
 msgstr "Same KPI as row {row}"
 
 #: src/features/collaboration/components/task-comments.tsx
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 #: src/features/knowledge/components/details-dialog.tsx
 #: src/features/knowledge/components/share-dialog.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 #: src/features/my-kpis/components/entry-save-bar.tsx
 #: src/features/objectives/components/statement-dialog.tsx
 #: src/features/tasks/board/board-columns-dialog.tsx
@@ -7903,7 +7646,7 @@ msgstr "Save link"
 msgid "Save members and reviewers"
 msgstr "Save members and reviewers"
 
-#: src/features/knowledge/components/document-conflict-dialog.tsx
+#: src/features/knowledge/document/conflict-dialog.tsx
 msgid "Save my version"
 msgstr "Save my version"
 
@@ -7951,10 +7694,15 @@ msgstr "Save version"
 msgid "Save weights"
 msgstr "Save weights"
 
-#: src/features/knowledge/editor/editor-top-bar.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
+#: src/features/knowledge/document/save-state.tsx
 #: src/features/tasks/description/save-status.tsx
 msgid "Saved"
 msgstr "Saved"
+
+#: src/features/knowledge/document/toolbar-row.tsx
+msgid "Saved {time}"
+msgstr "Saved {time}"
 
 #: src/features/knowledge/components/restore-version-dialog.tsx
 msgid "Saved as version {next}"
@@ -7969,7 +7717,8 @@ msgstr "Saving decision…"
 #: src/features/knowledge/components/details-dialog.tsx
 #: src/features/knowledge/components/name-version-dialog.tsx
 #: src/features/knowledge/components/share-dialog.tsx
-#: src/features/knowledge/editor/editor-top-bar.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
+#: src/features/knowledge/document/toolbar-row.tsx
 #: src/features/my-kpis/components/entry-save-bar.tsx
 #: src/features/objectives/components/add-member-dialog.tsx
 #: src/features/objectives/components/checkin-dialog.tsx
@@ -8004,7 +7753,7 @@ msgstr "Schedule"
 msgid "Scheduled"
 msgstr "Scheduled"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Scope"
 msgstr "Scope"
 
@@ -8087,13 +7836,13 @@ msgstr "Searching…"
 msgid "Section not imported: {section}"
 msgstr "Section not imported: {section}"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Select all"
-msgstr "Select all"
-
 #: src/features/audit/components/audit-filters.tsx
 msgid "Selected entity"
 msgstr "Selected entity"
+
+#: src/features/knowledge/document/editor/selection-bubble.tsx
+msgid "Selected text"
+msgstr "Selected text"
 
 #: src/features/audit/components/audit-filters.tsx
 msgid "Selected user"
@@ -8105,6 +7854,10 @@ msgstr "Selected user"
 #: src/shared/pickers/date-field.tsx
 msgid "Selected: {0}"
 msgstr "Selected: {0}"
+
+#: src/features/knowledge/document/comments/new-comment.tsx
+msgid "Send"
+msgstr "Send"
 
 #: src/features/objectives/components/period-feedback.tsx
 msgid "Send feedback"
@@ -8216,10 +7969,9 @@ msgstr "Settings couldn’t be loaded"
 msgid "Several members with this name: {pic}"
 msgstr "Several members with this name: {pic}"
 
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
 #: src/features/knowledge/components/share-dialog.tsx
-#: src/features/knowledge/editor/editor-top-bar.tsx
-#: src/features/knowledge/phone/phone-reading-screen.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-screen.tsx
 msgid "Share"
 msgstr "Share"
 
@@ -8233,7 +7985,6 @@ msgid "Shared queue"
 msgstr "Shared queue"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/components/info-sheet.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Shared with"
 msgstr "Shared with"
@@ -8243,7 +7994,7 @@ msgstr "Shared with"
 msgid "Shared with me"
 msgstr "Shared with me"
 
-#: src/features/knowledge/editor/document-overlays.tsx
+#: src/features/knowledge/document/document-dialogs.tsx
 msgid "Sharing saved"
 msgstr "Sharing saved"
 
@@ -8283,8 +8034,8 @@ msgstr "Shorten the vision"
 msgid "Shorten this value"
 msgstr "Shorten this value"
 
-#: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
+#: src/features/knowledge/document/comments/comments-panel.tsx
 msgid "Show"
 msgstr "Show"
 
@@ -8471,6 +8222,11 @@ msgstr "Skip to content"
 msgid "Skipped"
 msgstr "Skipped"
 
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
+msgid "Small heading"
+msgstr "Small heading"
+
 #: src/features/collaboration/components/inbox-row.tsx
 #: src/features/collaboration/snooze/snooze-date-dialog.tsx
 msgid "Snooze"
@@ -8542,7 +8298,7 @@ msgstr "Something went wrong · Reload"
 msgid "Something went wrong · Try again"
 msgstr "Something went wrong · Try again"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 #: src/features/knowledge/labels.ts
 msgid "SOP"
 msgstr "SOP"
@@ -8567,15 +8323,6 @@ msgstr "Spaces"
 #: src/features/objectives/components/weight-editor.tsx
 msgid "Split evenly"
 msgstr "Split evenly"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/table-tools.tsx
-msgid "Split merged cell"
-msgstr "Split merged cell"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Square"
-msgstr "Square"
 
 #: src/app/shell/shell-model.ts
 msgid "Staff"
@@ -8608,6 +8355,10 @@ msgstr "Start date changed"
 #: src/features/audit/field-labels.ts
 msgid "Start day"
 msgstr "Start day"
+
+#: src/features/knowledge/document/starters.tsx
+msgid "Start from"
+msgstr "Start from"
 
 #: src/features/time-tracking/components/task-timer-control.tsx
 msgid "Start timer"
@@ -8656,7 +8407,7 @@ msgstr "Starts"
 #: src/features/dashboard/components/overdue-tasks-page.tsx
 #: src/features/ecopa/components/platform-page.tsx
 #: src/features/ecopa/components/reconcile-section.tsx
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/org/components/divisions-section.tsx
 #: src/features/projects/components/project-properties.tsx
@@ -8689,7 +8440,7 @@ msgstr "Status: {current}"
 msgid "Step-by-step instructions"
 msgstr "Step-by-step instructions"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Steps"
 msgstr "Steps"
 
@@ -8744,14 +8495,11 @@ msgstr "Storage full"
 msgid "Strategy"
 msgstr "Strategy"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Strikethrough"
 msgstr "Strikethrough"
-
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Style"
-msgstr "Style"
 
 #: src/features/tasks/calendar/calendar-labels.ts
 #: src/features/tasks/mine/mine-row.tsx
@@ -8883,33 +8631,27 @@ msgstr "Sync unavailable"
 msgid "System"
 msgstr "System"
 
-#: src/features/knowledge/canvas/document-editor.tsx
-#: src/features/knowledge/canvas/editor-tabs.tsx
-#: src/features/knowledge/canvas/insert-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/format-drawer.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/insert-parts.ts
+#: src/features/knowledge/document/editor/phone-tools.tsx
 #: src/shared/lib/safe-markdown.tsx
 msgid "Table"
 msgstr "Table"
 
-#: src/features/knowledge/components/knowledge-reading.tsx
-msgid "Table {number}"
-msgstr "Table {number}"
-
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Table positions"
 msgstr "Table positions"
 
-#: src/features/knowledge/canvas/choice-grid.tsx
-#: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
+#: src/features/knowledge/document/editor/slash-menu.tsx
+#: src/features/knowledge/document/editor/table-size.tsx
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
 msgid "Table size"
 msgstr "Table size"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Table styles"
 msgstr "Table styles"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Tables inside tables"
 msgstr "Tables inside tables"
 
@@ -9098,7 +8840,7 @@ msgstr "Tasks of this project"
 msgid "Tasks reopen"
 msgstr "Tasks reopen"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 msgid "Teal"
 msgstr "Teal"
 
@@ -9177,24 +8919,24 @@ msgid "Template"
 msgstr "Template"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/canvas/phone-editing/format-drawer.tsx
+#: src/features/knowledge/document/editor/phone-tools.tsx
 #: src/shared/editor/insert-items.ts
 msgid "Text"
 msgstr "Text"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Text boxes"
 msgstr "Text boxes"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "Text colour"
-msgstr "Text colour"
+#: src/features/knowledge/document/editor/color-tool.tsx
+msgid "Text color"
+msgstr "Text color"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Text columns"
 msgstr "Text columns"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Text effects"
 msgstr "Text effects"
 
@@ -9202,17 +8944,18 @@ msgstr "Text effects"
 msgid "Text extraction"
 msgstr "Text extraction"
 
+#: src/features/knowledge/document/editor/document-toolbar.tsx
 #: src/shared/editor/format-toolbar.tsx
 msgid "Text format"
 msgstr "Text format"
 
-#: src/features/knowledge/canvas/comments/comment-thread.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
 msgid "Text removed"
 msgstr "Text removed"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Text wrap"
-msgstr "Text wrap"
+#: src/features/knowledge/document/editor/toolbar-menus.tsx
+msgid "Text style"
+msgstr "Text style"
 
 #: src/features/users/components/ecopa-link-dialog.tsx
 msgid "The “sub” value of the Ecopa account, not the email address"
@@ -9330,8 +9073,8 @@ msgid "The period doesn’t match the KPI"
 msgstr "The period doesn’t match the KPI"
 
 #: src/api/problem-codes.ts
-msgid "The person in charge must be a division member"
-msgstr "The person in charge must be a division member"
+msgid "The PIC must be a division member"
+msgstr "The PIC must be a division member"
 
 #: src/api/problem-codes.ts
 msgid "The primary PIC must be first in the list"
@@ -9361,7 +9104,7 @@ msgstr "The project still has tasks"
 msgid "The score has changed · Check the new number"
 msgstr "The score has changed · Check the new number"
 
-#: src/features/knowledge/canvas/comments/comment-form.tsx
+#: src/features/knowledge/document/comments/comment-form.tsx
 msgid "The selected text has changed"
 msgstr "The selected text has changed"
 
@@ -9393,8 +9136,9 @@ msgstr "Theme: {current}"
 msgid "This division"
 msgstr "This division"
 
-#: src/features/knowledge/components/document-conflict-dialog.tsx
 #: src/features/knowledge/components/restore-version-dialog.tsx
+#: src/features/knowledge/document/conflict-dialog.tsx
+#: src/features/knowledge/document/document-screen.tsx
 msgid "This document was changed by someone else"
 msgstr "This document was changed by someone else"
 
@@ -9525,7 +9269,6 @@ msgid "Tip"
 msgstr "Tip"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/editor/editor-top-bar.tsx
 #: src/features/tasks/filters/task-filter-bar.tsx
 #: src/features/tasks/inline/task-title-editor.tsx
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
@@ -9605,15 +9348,6 @@ msgstr "Too many results · Narrow the filter"
 msgid "Too much data in the division for import or export"
 msgstr "Too much data in the division for import or export"
 
-#: src/features/knowledge/canvas/editor-texts.ts
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Top"
-msgstr "Top"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Top and bottom"
-msgstr "Top and bottom"
-
 #: src/features/objectives/labels.ts
 msgid "Total"
 msgstr "Total"
@@ -9630,7 +9364,7 @@ msgstr "Total {totalText}"
 msgid "Totals: an equal share per finished period"
 msgstr "Totals: an equal share per finished period"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Tracked changes"
 msgstr "Tracked changes"
 
@@ -9638,12 +9372,13 @@ msgstr "Tracked changes"
 msgid "Trigger"
 msgstr "Trigger"
 
-#: src/features/knowledge/editor/templates.ts
+#: src/features/knowledge/document/templates.ts
 msgid "Troubleshooting"
 msgstr "Troubleshooting"
 
 #: src/app/error-pages.tsx
 #: src/features/dashboard/components/kpi-menu.tsx
+#: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/objectives/goals/goals-page.tsx
 #: src/features/tasks/attachments/task-attachments.tsx
 #: src/features/tasks/board/load-more-mark.tsx
@@ -9661,9 +9396,13 @@ msgstr "Try again"
 msgid "Try again with Ecopa"
 msgstr "Try again with Ecopa"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 msgid "Turquoise"
 msgstr "Turquoise"
+
+#: src/features/knowledge/document/editor/document-editor.tsx
+msgid "Type / for menu"
+msgstr "Type / for menu"
 
 #: src/features/collaboration/components/inbox-reader.tsx
 #: src/features/collaboration/components/inbox-row.tsx
@@ -9683,7 +9422,8 @@ msgstr "Unchanged: {deltaFull} from {previousPeriod} ({previousValue}) to {lastP
 msgid "Under 1 min"
 msgstr "Under 1 min"
 
-#: src/features/knowledge/canvas/home-tools.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/editor/phone-format.tsx
 msgid "Underline"
 msgstr "Underline"
 
@@ -9691,8 +9431,9 @@ msgstr "Underline"
 #: src/features/collaboration/components/inbox-page.tsx
 #: src/features/collaboration/snooze/use-snooze-actions.ts
 #: src/features/dashboard/use-move-task.ts
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
+#: src/features/knowledge/document/comments/comment-thread.tsx
+#: src/features/knowledge/document/editor/document-toolbar.tsx
+#: src/features/knowledge/document/phone/phone-header.tsx
 #: src/features/my-kpis/use-undo-entries.ts
 #: src/features/org/components/archive-division-dialog.tsx
 #: src/features/reviews/mutations.ts
@@ -9775,8 +9516,8 @@ msgid "Unlock the score of {name}"
 msgstr "Unlock the score of {name}"
 
 #: src/app/shell/pins-section/pin-menu.tsx
-msgid "Unpin document"
-msgstr "Unpin document"
+msgid "Unpin"
+msgstr "Unpin"
 
 #: src/app/shell/pins-section/pin-menu.tsx
 msgid "Unpin project"
@@ -9800,11 +9541,11 @@ msgstr "Unread notifications"
 msgid "Unread notifications, reviews waiting"
 msgstr "Unread notifications, reviews waiting"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Unreadable parts"
 msgstr "Unreadable parts"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Unsafe links"
 msgstr "Unsafe links"
 
@@ -9812,9 +9553,13 @@ msgstr "Unsafe links"
 msgid "Unsaved changes will be lost"
 msgstr "Unsaved changes will be lost"
 
-#: src/features/knowledge/canvas/page/conversion-losses.ts
+#: src/features/knowledge/document/conversion-losses.ts
 msgid "Unsupported elements"
 msgstr "Unsupported elements"
+
+#: src/features/knowledge/document/title-field.tsx
+msgid "Untitled document"
+msgstr "Untitled document"
 
 #: src/shared/forms/length-counter.tsx
 msgid "Up to {limit} characters"
@@ -9833,8 +9578,8 @@ msgid "Up to 500 members"
 msgstr "Up to 500 members"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/components/info-sheet.tsx
-#: src/features/knowledge/components/knowledge-reader.tsx
+#: src/features/knowledge/components/knowledge-table.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/objectives/components/objective-page.tsx
@@ -9843,6 +9588,10 @@ msgstr "Up to 500 members"
 #: src/shared/detail/detail-info.tsx
 msgid "Updated"
 msgstr "Updated"
+
+#: src/features/knowledge/components/knowledge-table.tsx
+msgid "Updated by"
+msgstr "Updated by"
 
 #: src/shared/uploads/upload-parts.tsx
 msgid "Uploading {name}"
@@ -9860,9 +9609,13 @@ msgstr "Urgent"
 msgid "Use {fileYear}"
 msgstr "Use {fileYear}"
 
-#: src/features/knowledge/canvas/page/use-add-picture.ts
+#: src/features/knowledge/document/editor/pictures.ts
 msgid "Use a PNG, JPEG, GIF or WebP picture"
 msgstr "Use a PNG, JPEG, GIF or WebP picture"
+
+#: src/features/knowledge/document/conflict-dialog.tsx
+msgid "Use latest version"
+msgstr "Use latest version"
 
 #: src/features/tasks/description/save-status.tsx
 msgid "Use their text"
@@ -9923,7 +9676,7 @@ msgid "Values differ · Used: “KPI Utama”"
 msgstr "Values differ · Used: “KPI Utama”"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 msgid "Version"
 msgstr "Version"
 
@@ -9931,25 +9684,27 @@ msgstr "Version"
 msgid "Version {current} stays in the history"
 msgstr "Version {current} stays in the history"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
-#: src/features/knowledge/editor/document-screen-parts.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
+#: src/features/knowledge/document/version-bar.tsx
 msgid "Version {number}"
 msgstr "Version {number}"
+
+#: src/features/knowledge/document/version-bar.tsx
+msgid "Version {number} · {name}"
+msgstr "Version {number} · {name}"
 
 #: src/features/knowledge/components/restore-version-dialog.tsx
 msgid "Version {number} restored"
 msgstr "Version {number} restored"
 
-#: src/features/knowledge/canvas/page/phone-document.tsx
-msgid "Version couldn’t be loaded"
-msgstr "Version couldn’t be loaded"
-
-#: src/features/knowledge/components/knowledge-version-history.tsx
-#: src/features/knowledge/components/version-history-sheet.tsx
+#: src/features/knowledge/document/document-menu.tsx
+#: src/features/knowledge/document/document-panels.tsx
+#: src/features/knowledge/document/document-screen.tsx
+#: src/features/knowledge/document/toolbar-row.tsx
 msgid "Version history"
 msgstr "Version history"
 
-#: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/document/panels/version-list.tsx
 msgid "Version history couldn’t be loaded"
 msgstr "Version history couldn’t be loaded"
 
@@ -9957,13 +9712,13 @@ msgstr "Version history couldn’t be loaded"
 msgid "Version name"
 msgstr "Version name"
 
-#: src/features/knowledge/editor/document-overlays.tsx
+#: src/features/knowledge/document/document-screen.tsx
+msgid "Version not available"
+msgstr "Version not available"
+
+#: src/features/knowledge/document/document-dialogs.tsx
 msgid "Version saved"
 msgstr "Version saved"
-
-#: src/features/knowledge/canvas/editor-texts.ts
-msgid "Vertical alignment"
-msgstr "Vertical alignment"
 
 #: src/features/projects/components/project-view-tabs.tsx
 #: src/features/tasks/board/view-tabs.tsx
@@ -9991,12 +9746,8 @@ msgstr "View all tasks ({total})"
 msgid "View only"
 msgstr "View only"
 
-#: src/features/knowledge/canvas/page/canvas-document-screen.tsx
-#: src/features/knowledge/editor/editor-top-bar.tsx
-msgid "Viewing"
-msgstr "Viewing"
-
 #: src/features/knowledge/components/share-dialog.tsx
+#: src/features/knowledge/document/panels/info-panel.tsx
 msgid "Visible to"
 msgstr "Visible to"
 
@@ -10109,10 +9860,6 @@ msgstr "Weights"
 msgid "Weights are split evenly across the other KPIs. This can’t be undone."
 msgstr "Weights are split evenly across the other KPIs. This can’t be undone."
 
-#: src/features/knowledge/canvas/home-tools.tsx
-msgid "White"
-msgstr "White"
-
 #: src/features/objectives/components/weight-editor.tsx
 msgid "Whole numbers from 1 to 100 that add up to 100%"
 msgstr "Whole numbers from 1 to 100 that add up to 100%"
@@ -10129,9 +9876,9 @@ msgstr "WIB (UTC+7), West Kalimantan"
 msgid "WIB (UTC+7), Western Indonesia"
 msgstr "WIB (UTC+7), Western Indonesia"
 
-#: src/features/knowledge/canvas/layout-tools.tsx
-msgid "Wide"
-msgstr "Wide"
+#: src/features/knowledge/document/document-menu.tsx
+msgid "Wide view"
+msgstr "Wide view"
 
 #: src/features/org/time-zones.ts
 msgid "WIT (UTC+9), Eastern Indonesia"
@@ -10158,16 +9905,15 @@ msgid "Word file can’t be opened in the editor"
 msgstr "Word file can’t be opened in the editor"
 
 #: src/features/audit/labels.ts
-#: src/features/knowledge/canvas/page/import-word.tsx
-#: src/features/knowledge/editor/use-new-document.ts
+#: src/features/knowledge/document/import-word.tsx
 msgid "Word file imported"
 msgstr "Word file imported"
 
-#: src/features/knowledge/editor/word-file.ts
+#: src/features/knowledge/document/word-file.ts
 msgid "Word file is empty"
 msgstr "Word file is empty"
 
-#: src/features/knowledge/editor/word-file.ts
+#: src/features/knowledge/document/word-file.ts
 msgid "Word file is larger than 50 MB"
 msgstr "Word file is larger than 50 MB"
 
@@ -10227,8 +9973,7 @@ msgstr "Year not chosen"
 msgid "Yearly"
 msgstr "Yearly"
 
-#: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/knowledge/canvas/table-tools.tsx
+#: src/features/knowledge/document/editor/palette.ts
 #: src/features/tasks/labels/label-model.ts
 msgid "Yellow"
 msgstr "Yellow"
@@ -10262,18 +10007,10 @@ msgstr "You don’t have access"
 msgid "Your own score is set by someone else"
 msgstr "Your own score is set by someone else"
 
-#: src/features/knowledge/canvas/bottom-bar.tsx
-msgid "Zoom {percent}"
-msgstr "Zoom {percent}"
-
-#: src/features/knowledge/canvas/bottom-bar.tsx
-#: src/features/knowledge/canvas/page/page-view-screen.tsx
 #: src/features/objectives/goal-map/goal-map.tsx
 msgid "Zoom in"
 msgstr "Zoom in"
 
-#: src/features/knowledge/canvas/bottom-bar.tsx
-#: src/features/knowledge/canvas/page/page-view-screen.tsx
 #: src/features/objectives/goal-map/goal-map.tsx
 msgid "Zoom out"
 msgstr "Zoom out"

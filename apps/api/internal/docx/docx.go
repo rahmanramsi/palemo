@@ -16,7 +16,7 @@ const (
 	MaxUncompressed  = 500 << 20
 	MaxEntries       = 100_000
 
-	MaxHrefBytes    = 2048
+	MaxHrefRunes    = 2048
 	maxExtractBytes = 256 << 20
 )
 

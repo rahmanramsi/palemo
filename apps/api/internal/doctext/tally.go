@@ -26,6 +26,24 @@ type regionTally struct {
 
 type Tally struct {
 	regions [regionCount]*regionTally
+	joined  bool
+}
+
+func (t *Tally) join() *Tally {
+	if t == nil {
+		return nil
+	}
+	out := &regionTally{}
+	for _, from := range t.regions {
+		if from == nil {
+			continue
+		}
+		for i, n := range from.letters {
+			out.letters[i] += n
+		}
+		out.symbols += from.symbols
+	}
+	return &Tally{regions: [regionCount]*regionTally{Main: out}, joined: true}
 }
 
 func bucketOf(r rune) (int, bool) {
@@ -59,6 +77,9 @@ func (t *Tally) Add(at Region, text string, times int64) {
 }
 
 func Missing(source, result, omitted *Tally) int64 {
+	if result.joined && !source.joined {
+		source, omitted = source.join(), omitted.join()
+	}
 	missing := int64(0)
 	for at, from := range source.regions {
 		if from == nil {

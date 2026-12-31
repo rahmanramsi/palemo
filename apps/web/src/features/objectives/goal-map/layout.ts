@@ -165,6 +165,7 @@ export function viewShowing(
   spots: readonly MapSpot[],
   size: CardSize,
   box: Box,
+  corner: Box,
 ): MapView {
   const [main] = spots;
   if (!main) return view;
@@ -182,6 +183,16 @@ export function viewShowing(
     const lowest = Math.max(...spots.map((spot) => (spot.y + size.height) * view.zoom + view.y));
     const over = lowest + 16 + dy - (box.height - EDGE);
     if (over > 0) dy -= Math.min(over, top + dy - EDGE);
+  }
+  if (corner.width > 0) {
+    const overX = right + dx - (box.width - corner.width);
+    const overY = bottom + PILL_ROOM * view.zoom + dy - (box.height - corner.height);
+    if (overX > 0 && overY > 0) {
+      const fitsAbove = top + dy - overY >= EDGE;
+      const fitsBeside = left + dx - overX >= EDGE;
+      if (fitsAbove && (overY <= overX || !fitsBeside)) dy -= overY;
+      else if (fitsBeside) dx -= overX;
+    }
   }
   return dx === 0 && dy === 0 ? view : { ...view, x: view.x + dx, y: view.y + dy };
 }

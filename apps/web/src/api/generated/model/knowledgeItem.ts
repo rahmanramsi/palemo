@@ -32,6 +32,8 @@ import type { UserSummary } from './userSummary.ts';
  * List item (no body).
  */
 export interface KnowledgeItem {
+  /** Who last saved the content; same rule as `KnowledgeDetail.updated_by`. */
+  updated_by: UserSummary;
   /**
      * Comment threads of the item that are not resolved, detached ones included.
      * @minimum 0

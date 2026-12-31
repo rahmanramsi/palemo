@@ -492,7 +492,7 @@ export function KpiView({
             <KpiLastCheckinTrend kpi={kpi} empty={t`None`} />
           </Fact>
         ) : null}
-        <Fact label={t`Person in charge`}>
+        <Fact label={t`PIC`}>
           <People kpi={kpi} />
         </Fact>
       </dl>

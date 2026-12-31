@@ -7,9 +7,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
+	"github.com/palemo/palemo/api/internal/richdoc"
 )
 
 const (
@@ -43,7 +43,7 @@ func (s *Service) media(ctx context.Context, id uuid.UUID, name string, check fu
 	if err != nil {
 		return Media{}, err
 	}
-	if !canvasdoc.ValidPictureName(name) {
+	if !richdoc.ValidPictureName(name) {
 		return Media{}, apperr.ErrNotFound
 	}
 	store, err := s.store()

@@ -2,6 +2,7 @@ package realtime_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"uuid"
 
@@ -61,6 +62,39 @@ func TestHubRoutesSignalsByTenantDivisionAndRecipient(t *testing.T) {
 	hub.Dispatch(realtime.Signal{Kind: "inbox", TenantID: tenantB, UserID: a.UserID})
 	if evs := drain(a); len(evs) != 0 {
 		t.Fatalf("inbox signal of another tenant delivered: %+v", evs)
+	}
+}
+
+func TestHubDeliversKnowledgeOnlyToReaders(t *testing.T) {
+	hub := realtime.NewHub()
+	tenant, divA, divB := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	author, _ := hub.Register(staff(tenant, divA), uuid.NewV7())
+	reader, _ := hub.Register(staff(tenant, divB), uuid.NewV7())
+	boss := authz.Principal{TenantID: tenant, UserID: uuid.NewV7(), TenantRole: authz.TenantRoleAdmin}
+	admin, _ := hub.Register(boss, uuid.NewV7())
+	foreign, _ := hub.Register(staff(uuid.NewV7(), divA), uuid.NewV7())
+	item := uuid.NewV7()
+	send := func(signal string, want ...*realtime.Conn) {
+		t.Helper()
+		s, err := realtime.ParseSignal(signal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hub.Dispatch(s)
+		for _, c := range []*realtime.Conn{author, reader, admin, foreign} {
+			evs := drain(c)
+			if slices.Contains(want, c) != (len(evs) == 1) || len(evs) == 1 && evs[0].Data != `{"id":"`+item.String()+`"}` {
+				t.Errorf("%s: %s got %+v", signal, c.UserID, evs)
+			}
+		}
+	}
+	head := `","t":"` + tenant.String() + `","id":"` + item.String() + `"`
+	for _, kind := range []string{"knowledge", "knowledge_comment"} {
+		start := `{"k":"` + kind + head
+		send(start+`,"u":["`+author.UserID.String()+`"]}`, author)
+		send(start+`,"ds":["`+divA.String()+`"]}`, author, admin)
+		send(start+`,"ds":["`+divB.String()+`"],"u":["`+author.UserID.String()+`"]}`, author, reader, admin)
+		send(start + `}`)
 	}
 }
 

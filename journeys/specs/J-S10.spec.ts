@@ -35,7 +35,7 @@ test("J-S10 Menggeser task sendiri di papan Tasks sampai Done tanpa review", asy
   });
 
   await j.step(4, "Seret kartu ke kolom In progress", async () => {
-    await dragCard(page, card(page, "To do", title), column(page, "In progress").getByRole("heading", { level: 3 }), "bottom");
+    await dragCard(page, card(page, "To do", title), column(page, "In progress").getByRole("heading", { level: 2 }), "bottom");
     await expect(notifications.getByRole("dialog", { name: "Moved to In progress" })).toBeVisible();
     await expect(card(page, "In progress", title)).toBeVisible();
     await expect(card(page, "To do", title)).toHaveCount(0);

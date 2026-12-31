@@ -66,7 +66,7 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
     await findMyTask(page, title);
     await expect(laneCard(page, "In progress", title)).toHaveCount(1);
     await openTaskDetail(page, title);
-    await expect(main.getByRole("alert").filter({ hasText: "Revision requested" })).toContainText(revisionNote);
+    await expect(main.getByRole("note").filter({ hasText: "Revision requested" })).toContainText(revisionNote);
     await main.getByRole("button", { name: "Resubmit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: /for review\?$/ });
     await confirm.getByRole("textbox", { name: "Note for the reviewer" }).fill(resubmitNote);
@@ -117,9 +117,9 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: Done");
     await expect(main.getByRole("button", { name: "Resubmit for review" })).toHaveCount(0);
     await expect(main.getByRole("note").filter({ hasText: "Approved" })).toContainText("Dev Supervisor");
-    await expect(reviewEntry(page, "Submission #1")).toContainText("Revision requested");
-    await expect(reviewEntry(page, "Submission #1")).toContainText(revisionNote);
-    await expect(reviewEntry(page, "Submission #2")).toContainText("Approved");
+    await expect(reviewEntry(page, "Submission #1")).toContainText(submitNote);
+    await expect(reviewEntry(page, "Revision requested")).toContainText(revisionNote);
+    await expect(reviewEntry(page, "Approved")).toContainText("Dev Supervisor");
     await expect(reviewEntry(page, "Submission #2")).toContainText(resubmitNote);
   }
 });

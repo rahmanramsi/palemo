@@ -1,12 +1,6 @@
-import { QueryClient } from "@tanstack/react-query";
 import { expect, test } from "bun:test";
 
-import {
-  forgetNewImport,
-  newImportLosses,
-  rememberNewImport,
-  wordFileIssue,
-} from "../src/features/knowledge/editor/word-file";
+import { titleOfFile, wordFileIssue } from "../src/features/knowledge/document/word-file";
 
 test("only Word files of a usable size are sent", () => {
   expect(wordFileIssue({ name: "SOP.DOCX", size: 1 })).toBeNull();
@@ -16,12 +10,7 @@ test("only Word files of a usable size are sent", () => {
   expect(wordFileIssue({ name: "old.doc", size: 1 })?.message).toContain("Not a Word file");
 });
 
-test("losses of a new import are shown once and only for that document", () => {
-  const client = new QueryClient();
-  const losses = [{ code: "watermark", effect: "lost", count: 1 }] as never;
-  rememberNewImport(client, "a", losses);
-  expect(newImportLosses(client, "b")).toEqual([]);
-  expect(newImportLosses(client, "a")).toEqual(losses);
-  forgetNewImport(client, "a");
-  expect(newImportLosses(client, "a")).toEqual([]);
+test("an imported file names the document", () => {
+  expect(titleOfFile("SOP  Pengadaan v2.DOCX")).toBe("SOP Pengadaan v2");
+  expect(titleOfFile(".docx")).toBe("");
 });

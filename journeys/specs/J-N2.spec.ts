@@ -10,7 +10,7 @@ test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async
   await j.step(1, "Beranda Tasks: Tasks › Assigned to me, buka task saya dari kartunya", async () => {
     await expectTasksPage(page);
     await showAssignedToMe(page);
-    const firstTitle = tasksBoard(page).getByRole("article").first().getByRole("heading", { level: 4 });
+    const firstTitle = tasksBoard(page).getByRole("article").first().getByRole("heading", { level: 3 });
     await expect(firstTitle).toBeVisible();
     taskTitle = (await firstTitle.innerText()).trim();
     await openTaskDetail(page, taskTitle);

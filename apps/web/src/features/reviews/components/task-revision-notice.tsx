@@ -11,7 +11,7 @@ export function TaskRevisionNotice({ task }: { task: TaskDetail }) {
   if (!task.revision_requested) return null;
   const latest = task.reviews.find((r) => r.status === "revision_requested");
   return (
-    <Alert>
+    <Alert role="note">
       <RotateCcwIcon aria-hidden="true" />
       <AlertTitle>{t`Revision requested`}</AlertTitle>
       <AlertDescription className="grid gap-1">

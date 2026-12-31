@@ -25,7 +25,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { KnowledgeConversion } from './knowledgeConversion.ts';
-import type { KnowledgeExtractionStatus } from './knowledgeExtractionStatus.ts';
 
 /**
  * Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).
@@ -52,7 +51,6 @@ export interface KnowledgeDocument {
   updated_at: string;
   /** User who saved (or imported or restored) the current document version. */
   updated_by: string;
-  extraction_status: KnowledgeExtractionStatus;
   /** Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`). */
   version_id: string;
   /**

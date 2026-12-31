@@ -13,7 +13,7 @@ export type Unit = { pos: number; index: number; parentPos: number; parent: Node
 const lists = new Set(["bulletList", "orderedList", "taskList"]);
 const unitParents = new Set(["doc", "callout", "detailsContent", ...lists]);
 
-function unitOf(doc: Node, pos: number): Unit | null {
+export function unitOf(doc: Node, pos: number): Unit | null {
   const $pos = doc.resolve(pos);
   const node = $pos.nodeAfter;
   if (!node) return null;

@@ -1,4 +1,4 @@
-import { addObjective, backToObjective, chooseGoalAction, expectObjectiveOpen, objectiveKpi, objectivePanel, openGoals, openMission, openObjective, openObjectiveKpi } from "../lib/division";
+import { addObjective, backToObjective, expectObjectiveOpen, objectiveKpi, objectivePanel, openGoals, openMission, openObjective, openObjectiveKpi } from "../lib/division";
 import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import { pickPeople } from "../lib/people";
@@ -20,8 +20,9 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
   await j.step(2, "Panel misi Layanan andal › baris objective › Add KPI: definisi, baseline 0, target 100, bulanan, PIC Dev Staff", async () => {
     const section = await openMission(page, "Layanan andal");
     const toggle = section.getByRole("button", { name: `KPIs of ${objective}, 1`, exact: true });
-    const row = section.getByRole("row").filter({ has: page.getByRole("link", { name: objective, exact: true }) });
-    await chooseGoalAction(row, objective, "Add KPI");
+    const emptyToggle = section.getByRole("button", { name: `KPIs of ${objective}, 0`, exact: true });
+    if ((await emptyToggle.getAttribute("aria-expanded")) !== "true") await emptyToggle.click();
+    await section.getByRole("link", { name: `Add KPI to ${objective}`, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Add KPI" })).toBeVisible();
     await page.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
     await page.getByRole("textbox", { name: "Definition" }).fill("Persentase permintaan JRN yang selesai dalam SLA");
@@ -29,7 +30,7 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
     await page.getByRole("textbox", { name: "Target" }).fill("100");
     await expect(page.getByRole("combobox", { name: /^Frequency/ })).toHaveText(/Monthly/);
-    await pickPeople(j, main, "Person in charge", ["Dev Staff"]);
+    await pickPeople(j, main, "PIC", ["Dev Staff"]);
     await expect(main.getByRole("button", { name: "Remove Dev Staff", exact: true })).toBeVisible();
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
     await expect(toggle).toBeVisible();
@@ -45,7 +46,7 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
     await expect(row).toContainText(/100/);
     await expect(coverage).toHaveText(/^Measured 0 of 1 KPI/);
     const detail = await openObjectiveKpi(page, kpi);
-    await expect(definitionOf(detail, "Person in charge")).toContainText("Dev Staff");
+    await expect(definitionOf(detail, "PIC")).toContainText("Dev Staff");
     await backToObjective(page, objective);
   });
 

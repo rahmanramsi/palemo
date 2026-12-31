@@ -59,7 +59,16 @@ export function mapFold(page: Page, action: "Expand" | "Collapse", name: string)
   return goalMap(page).getByRole("button", { name: new RegExp(`^${action} ${escapeRe(name)}.*, \\d+ (objectives?|KPIs?)$`) });
 }
 
+export async function unfoldInMap(page: Page, name: string): Promise<void> {
+  const folded = mapFold(page, "Expand", name);
+  const open = mapFold(page, "Collapse", name);
+  await expect(folded.or(open)).toBeVisible();
+  if (await folded.isVisible()) await pressMapControl(folded);
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+}
+
 export async function pressMapControl(control: Locator): Promise<void> {
+  await control.page().keyboard.press("Tab");
   await control.focus();
   await expect(control).toBeInViewport();
   await control.click();

@@ -14,7 +14,7 @@ export const actualSourceLabels: Record<KpiActualSource, MessageDescriptor> = {
 };
 
 export const actualSourceDescriptions: Record<KpiActualSource, MessageDescriptor> = {
-  checkins: msg`One value per period from the person in charge`,
+  checkins: msg`One value per period from the PIC`,
   tasks_done: msg`Calculated from tasks · View only`,
   tasks_done_percent: msg`Calculated from tasks · View only`,
 };

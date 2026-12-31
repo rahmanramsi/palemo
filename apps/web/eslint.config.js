@@ -67,7 +67,7 @@ const PAGE_HEADING_FILES = [
   "src/shared/detail/detail-{page,states}.tsx",
   "src/features/tasks/detail/task-skeleton.tsx",
   "src/features/tasks/inline/task-title-editor.tsx",
-  "src/features/knowledge/{canvas/page,phone}/*.tsx",
+  "src/features/knowledge/document/phone/*.tsx",
   "src/features/ecopa/components/{login,onboarding}-page.tsx",
   "src/app/{access,error}-pages.tsx",
 ];

@@ -12,7 +12,6 @@ x-palemo-build: &palemo-build
   context: .
   target: palemo
   provenance: false
-  secrets: [canvas_editor_token]
 
 x-database-build: &database-build
   context: .
@@ -188,10 +187,6 @@ configs:
           }
         ]
       }
-
-secrets:
-  canvas_editor_token:
-    environment: CANVAS_EDITOR_TOKEN
 
 networks:
   data:

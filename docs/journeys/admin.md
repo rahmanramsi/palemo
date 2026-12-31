@@ -198,7 +198,7 @@
 - **Langkah:**
   1. Ecopa › tab Configuration: baca status integrasi.
   2. Bila API token berstatus "Set", hapus dulu agar mulai dari "Not set".
-  3. API token › "Edit": isi token uji `JRN-fake-token-‹waktu›`, "Save token".
+  3. API token › "Set API token": isi token uji `JRN-fake-token-‹waktu›`, "Save token".
   4. Muat ulang; buka tab Account sync.
   5. Configuration › "Delete API token", baca dampaknya, konfirmasi; muat ulang.
 - **Kriteria berhasil:**

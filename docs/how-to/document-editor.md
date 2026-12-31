@@ -1,50 +1,8 @@
-# Siapkan editor dokumen
+# Batas dokumen Pengetahuan
 
-Dokumen Knowledge dibuka dan diubah dengan canvas-editor. Kode editor ada di repo privat dan tidak
-disertakan di repo ini ([0064](../decisions/0064-canvas-editor-menggantikan-wordcraft.md)). API menyajikan
-file hasil build dari `PALEMO_CANVAS_EDITOR_DIR` (default `.canvas-editor`, di-gitignore) di
-`/canvas-editor/`.
-
-## Pasang editor
-
-Prasyarat:
-
-- akses baca ke repo editor dengan akun GitHub Anda (`gh auth login`);
-- `git`, `gzip`, dan `bun`. `brotli` opsional;
-- `bun install` sudah dijalankan di `web`.
-
-Jalankan perintah berikut dari `web` sekali, dan lagi setelah commit yang dipin di skrip berubah:
-
-```sh
-./scripts/canvas-editor/install.sh
-```
-
-Skrip mengambil commit yang dipin, memeriksa SHA-256 kodenya, lalu menulis build ke
-`apps/api/.canvas-editor`. Untuk memasang di direktori lain, tulis direktorinya sebagai argumen dan isi
-`PALEMO_CANVAS_EDITOR_DIR` dengan path yang sama.
-
-Tanpa `gh`, mis. saat membangun image, isi `CANVAS_EDITOR_TOKEN_FILE` dengan path file berisi token GitHub yang bisa
-membaca repo editor.
-
-Jangan commit isi direktori itu, dan jangan menyalinnya ke tempat publik.
-
-Bila `manifest.json` atau file yang disebutnya tidak ada:
-
-- di luar `APP_ENV=development`, API berhenti saat start;
-- di development, API mencatat peringatan dan `/canvas-editor/` membalas `404`. Lihat
-  [Pemecahan masalah](troubleshooting.md#canvas-editor-membalas-404).
-
-## Penyajian editor
-
-Penyajian diatur di `internal/web/documenteditor.go`:
-
-- File hanya dikirim ke user yang sudah masuk.
-- Setiap file dikirim `Cache-Control: private, no-cache` dengan `ETag`, sehingga browser memeriksa sesi
-  setiap kali memakai salinannya.
-- Salinan `.br` atau `.gz` dipilih dari `Accept-Encoding`. Dotfile dan request langsung ke `.br` atau
-  `.gz` mendapat `404`.
-- CSP file editor adalah `default-src 'none'; script-src 'self'; frame-ancestors 'none'`. Halaman aplikasi
-  memakai CSP aplikasi.
+Halaman ini memuat batas ukuran dokumen, impor, dan ekspor, serta memori yang dibutuhkan server. Format isinya
+ada di [ADR 0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md), dan alasan setiap batas ada di
+[Aturan domain](../explanation/domain-rules.md#batas-impor-dan-dokumen-knowledge).
 
 ## Memori server
 
@@ -54,7 +12,7 @@ batas 1,5 GB. Kebutuhan terbesarnya:
 | Pekerjaan | Batas |
 |---|---|
 | Unggahan `.docx` yang ditahan di memori | 8 × 50 MiB |
-| Impor dan ekspor `.docx` | 2 bersamaan, ±250 MiB per file di dekat batas |
+| Impor dan ekspor `.docx` | 2 bersamaan |
 | Isi dokumen yang sedang disimpan | 96 MiB, ditambah 64 body sampai 1 MiB |
 | Hasil ekspor yang sedang diunduh | 192 MiB |
 
@@ -63,11 +21,22 @@ menolak pekerjaan.
 
 ## Batas dokumen
 
-- `PUT …/document/content` paling besar 32 MiB (`413`), 200000 elemen, 5000000 karakter, 1000 gambar,
-  dan 2000 grup komentar (`422 document_content_rejected`). Satu baris tabel menutup paling banyak 63
-  kolom, termasuk sel gabungan dari baris di atasnya, dan satu dokumen paling banyak 200000 sel yang
-  tertutup dari atas. `null` di dalam daftar, karakter kontrol, dan id catatan seperti `__proto__`
-  juga ditolak.
+- `PUT …/document/content` paling besar 32 MiB (`413`). Isi di luar batas berikut ditolak dengan
+  `422 document_content_rejected`:
+
+  | Yang dibatasi | Batas |
+  |---|---|
+  | Node | 200000 |
+  | Karakter | 5000000 |
+  | Kedalaman | 40 |
+  | Tabel | 5000 baris dan 63 kolom, termasuk sel gabungan |
+  | Sel yang tertutup sel gabungan | 200000 per dokumen |
+  | Gambar | 1000 |
+  | Komentar | 2000 |
+  | Alamat tautan | 2048 karakter |
+
+- Node, mark, atribut, dan skema tautan yang tidak dikenal, `null`, serta karakter kontrol juga ditolak.
+  Gambar yang bukan milik dokumen itu ditolak dengan `422 document_media_unknown`.
 - Izin menyimpan diperiksa sebelum body dibaca. Satu user menyimpan satu dokumen sekaligus. Body di
   atas 1 MiB yang diproses bersamaan paling banyak 96 MiB, dan 40 MiB per tenant. Body yang lebih
   kecil memakai jalur sendiri (64 sekaligus, 32 per tenant). Body harus tiba dalam 15 detik ditambah 1

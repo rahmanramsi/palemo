@@ -7,6 +7,7 @@ import {
   clearFilters,
   closeFilterPanel,
   expectBoardLoaded,
+  filterPanel,
   expectDue,
   expectTasksPage,
   filterButton,
@@ -74,16 +75,19 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
     await expect(card()).toBeVisible();
   });
 
-  await j.step(5, "Filter › Project: \"Filter, 2 active\", kartu task lepas hilang; All projects mengembalikannya", async () => {
+  await j.step(5, "Filter › Project: \"Filter, 2 active\", kartu task lepas hilang; Clear selection mengembalikannya", async () => {
     await openFilterPanel(page);
-    await chooseProject((options) => options.filter({ hasNotText: "All projects" }).first());
+    await chooseProject((options) => options.first());
     await expect(filterButton(page)).toHaveAccessibleName("Filter, 2 active");
     await expect(page).toHaveURL(/[?&]project=/);
     expect(param("due")).toBe("none");
     await expectBoardLoaded(page);
     await expect(card()).toHaveCount(0);
     await openFilterPanel(page);
-    await chooseProject((options) => options.filter({ hasText: "All projects" }).first());
+    await filterPanel(page).getByRole("button", { name: "Clear selection", exact: true }).click();
+    await expect(filterPanel(page).getByRole("combobox", { name: "Project" })).toHaveAttribute("placeholder", "All projects");
+    await expect(filterPanel(page).getByRole("combobox", { name: "Project" })).toHaveValue("");
+    await closeFilterPanel(page);
     await expect(filterButton(page)).toHaveAccessibleName("Filter, 1 active");
     await expect(page).not.toHaveURL(/[?&]project=/);
     await expect(card()).toBeVisible();

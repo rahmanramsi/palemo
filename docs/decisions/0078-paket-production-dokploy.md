@@ -1,6 +1,8 @@
 # 0078. Paket production untuk Dokploy
 
-Status: Diterima (2026-12-26). Uji di server sungguhan belum dilakukan.
+Status: Diterima (2026-12-26), diganti sebagian oleh
+[0092](0092-dokumen-pengetahuan-memakai-tiptap.md): build tidak lagi memakai token atau repo editor. Uji di server
+sungguhan belum dilakukan.
 
 ## Konteks
 

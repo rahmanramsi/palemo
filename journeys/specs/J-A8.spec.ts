@@ -32,8 +32,8 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
   });
 
   try {
-    await j.step(3, "API token › Edit: simpan token uji JRN; nilainya tidak ditampilkan lagi", async () => {
-      await tokenCard.getByRole("button", { name: "Edit API token" }).click();
+    await j.step(3, "API token › Set API token: simpan token uji JRN; nilainya tidak ditampilkan lagi", async () => {
+      await tokenCard.getByRole("button", { name: "Set API token" }).click();
       await tokenCard.getByLabel(/^API token/).fill(fakeToken);
       await tokenCard.getByRole("button", { name: "Save token" }).click();
       await expect(page.getByText("API token saved · Can’t be shown again")).toBeVisible();

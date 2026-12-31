@@ -18,4 +18,5 @@ diaudit.
 ## Konsekuensi
 
 - Hanya satu tempat yang perlu diaudit untuk render konten.
-- Editor dokumen knowledge adalah canvas-editor; lihat [Siapkan editor dokumen](../how-to/document-editor.md).
+- Dokumen Pengetahuan bukan Markdown. Isinya JSON yang ditampilkan Tiptap, tanpa HTML mentah
+  ([0092](0092-dokumen-pengetahuan-memakai-tiptap.md)).

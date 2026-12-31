@@ -25,7 +25,7 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
     await page.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
     await page.getByRole("textbox", { name: "Target" }).fill("100");
-    await pickPeople(j, main, "Person in charge", ["Dev Staff"]);
+    await pickPeople(j, main, "PIC", ["Dev Staff"]);
     await page.getByRole("checkbox", { name: "Evidence required" }).check();
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
     await expectObjectiveOpen(page, objective);

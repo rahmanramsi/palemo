@@ -3,6 +3,8 @@ export type Signal =
   | { kind: "comments"; id: string }
   | { kind: "attachments"; id: string }
   | { kind: "board"; id: string }
+  | { kind: "knowledge"; id: string }
+  | { kind: "knowledge-comments"; id: string }
   | { kind: "inbox" }
   | { kind: "resync" }
   | { kind: "poll" };
@@ -12,6 +14,8 @@ export const streamEvents = [
   "task.comments",
   "task.attachments",
   "board.changed",
+  "knowledge.changed",
+  "knowledge.comments",
   "inbox.changed",
   "resync",
 ] as const;
@@ -23,8 +27,22 @@ const API = "/api/v1";
 const ME = `${API}/me`;
 const NOTIFICATIONS = `${API}/me/notifications`;
 const SNOOZES = `${API}/me/snoozes`;
-const LIVE_PREFIXES = [`${API}/tasks`, NOTIFICATIONS, SNOOZES, `${API}/me/reviews`];
 const TASKS = `${API}/tasks`;
+const KNOWLEDGE = `${API}/knowledge`;
+const KNOWLEDGE_LISTS = new Set([
+  KNOWLEDGE,
+  `${API}/me/shared-knowledge`,
+  `${API}/me/recent-knowledge`,
+]);
+const LIVE_PREFIXES = [
+  TASKS,
+  NOTIFICATIONS,
+  SNOOZES,
+  `${API}/me/reviews`,
+  KNOWLEDGE,
+  `${API}/me/shared-knowledge`,
+  `${API}/me/recent-knowledge`,
+];
 const REVIEWS = `${API}/me/reviews`;
 const PROJECTS = `${API}/projects`;
 const PEOPLE = `${API}/people`;
@@ -51,12 +69,16 @@ export function parseSignal(event: string, data: string): Signal | null {
     case "task.changed":
     case "task.comments":
     case "task.attachments":
-    case "board.changed": {
+    case "board.changed":
+    case "knowledge.changed":
+    case "knowledge.comments": {
       const id = idOf(data);
       if (!id) return null;
       if (event === "task.changed") return { kind: "task", id };
       if (event === "task.comments") return { kind: "comments", id };
       if (event === "task.attachments") return { kind: "attachments", id };
+      if (event === "knowledge.changed") return { kind: "knowledge", id };
+      if (event === "knowledge.comments") return { kind: "knowledge-comments", id };
       return { kind: "board", id };
     }
     default:
@@ -72,6 +94,8 @@ export type Batch = {
   comments: Set<string>;
   attachments: Set<string>;
   boards: Set<string>;
+  knowledge: Set<string>;
+  knowledgeComments: Set<string>;
 };
 
 export function emptyBatch(): Batch {
@@ -83,6 +107,8 @@ export function emptyBatch(): Batch {
     comments: new Set(),
     attachments: new Set(),
     boards: new Set(),
+    knowledge: new Set(),
+    knowledgeComments: new Set(),
   };
 }
 
@@ -94,7 +120,9 @@ export function isEmptyBatch(batch: Batch): boolean {
     batch.tasks.size === 0 &&
     batch.comments.size === 0 &&
     batch.attachments.size === 0 &&
-    batch.boards.size === 0
+    batch.boards.size === 0 &&
+    batch.knowledge.size === 0 &&
+    batch.knowledgeComments.size === 0
   );
 }
 
@@ -120,6 +148,12 @@ export function addSignal(batch: Batch, signal: Signal): void {
       return;
     case "board":
       batch.boards.add(signal.id);
+      return;
+    case "knowledge":
+      batch.knowledge.add(signal.id);
+      return;
+    case "knowledge-comments":
+      batch.knowledgeComments.add(signal.id);
   }
 }
 
@@ -186,6 +220,14 @@ export function showsOpenTaskCounts(queryKey: readonly unknown[]): boolean {
   return pathOf(queryKey) === PEOPLE && division_id !== undefined && purpose === undefined;
 }
 
+export function showsKnowledgeLists(queryKey: readonly unknown[]): boolean {
+  return KNOWLEDGE_LISTS.has(pathOf(queryKey) ?? "");
+}
+
+export function mayChangeKnowledgeLists(batch: Batch): boolean {
+  return batch.knowledge.size > 0 || batch.knowledgeComments.size > 0;
+}
+
 export function mayChangeTaskTotals(batch: Batch): boolean {
   return batch.live || batch.tasks.size > 0;
 }
@@ -231,6 +273,15 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
   for (const id of batch.boards) {
     exact.add(`${API}/projects/${id}`);
     exact.add(`${API}/projects/${id}/board-columns`);
+  }
+  for (const id of batch.knowledge) {
+    exact.add(`${KNOWLEDGE}/${id}`);
+    exact.add(`${KNOWLEDGE}/${id}/activity`);
+    prefixes.push(`${KNOWLEDGE}/${id}/document/versions`);
+  }
+  for (const id of batch.knowledgeComments) {
+    prefixes.push(`${KNOWLEDGE}/${id}/comments`);
+    exact.add(`${KNOWLEDGE}/${id}/activity`);
   }
   const messagesMayChange = batch.inbox || batch.comments.size > 0;
   return (queryKey) => {

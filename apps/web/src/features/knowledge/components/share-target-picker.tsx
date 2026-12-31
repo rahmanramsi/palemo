@@ -4,7 +4,7 @@ import { OptionLabel } from "@/shared/pickers/option-label";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useListShareTargets } from "@/api/generated/endpoints/knowledge/knowledge";
 import type { KnowledgeShare } from "@/api/generated/model/knowledgeShare";
@@ -50,6 +50,7 @@ export function ShareTargetPicker({
   onValueChange,
   owningDivisionId,
   known,
+  below,
   control,
   onBlur,
 }: {
@@ -57,6 +58,7 @@ export function ShareTargetPicker({
   onValueChange: (next: KnowledgeShareInput[]) => void;
   owningDivisionId: string;
   known: readonly KnowledgeShare[];
+  below: ReactNode;
   control?: Partial<FieldControlProps>;
   onBlur?: () => void;
 }) {
@@ -146,7 +148,7 @@ export function ShareTargetPicker({
   );
 
   return (
-    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {drawer ? (
         <ChipsDrawer<Option>
           id={control?.id}
@@ -230,17 +232,20 @@ export function ShareTargetPicker({
           </ComboboxContent>
         </Combobox>
       )}
-      <SelectControl<KnowledgeShareType>
-        aria-label={t`Show divisions, teams or both`}
-        className="sm:w-48"
-        value={type}
-        allLabel={t`Divisions and teams`}
-        options={[
-          { value: "division", label: t`Divisions only` },
-          { value: "team", label: t`Teams only` },
-        ]}
-        onValueChange={(next) => setType(next ?? "")}
-      />
+      <div className="flex items-center justify-between gap-2">
+        {below}
+        <SelectControl<KnowledgeShareType>
+          aria-label={t`Show divisions, teams or both`}
+          className="w-40"
+          value={type}
+          allLabel={t`Divisions and teams`}
+          options={[
+            { value: "division", label: t`Divisions only` },
+            { value: "team", label: t`Teams only` },
+          ]}
+          onValueChange={(next) => setType(next ?? "")}
+        />
+      </div>
     </div>
   );
 }

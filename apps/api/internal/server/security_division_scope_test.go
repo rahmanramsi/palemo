@@ -33,7 +33,7 @@ var dsPNG = append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([
 type dsSet struct {
 	objective, objective2, kpi, checkinKPI, checkin, evidence, evidenceFile uuid.UUID
 	project, task, reviewTask, comment, attachment, label, review           uuid.UUID
-	series, knowledge, document, version, canvas                            uuid.UUID
+	series, knowledge, document, version, written                           uuid.UUID
 }
 
 type dsWorld struct {
@@ -85,11 +85,11 @@ func (w *dsWorld) ver(table string, id uuid.UUID) string {
 	return strconv.Itoa(int(v))
 }
 
-func (w *dsWorld) canvasThread(s dsSet) string {
+func (w *dsWorld) commentThread(s dsSet) string {
 	id := uuid.NewV7()
 	w.f.db.Seed(w.t, w.f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_document_comments (id, tenant_id, item_id, group_id, author_id, body)
-			VALUES ($1, $2, $3, $4, $5, 'seeded')`, id, w.f.tenant, s.canvas, id.String(), w.staffA)
+			VALUES ($1, $2, $3, $4, $5, 'seeded')`, id, w.f.tenant, s.written, id.String(), w.staffA)
 		return err
 	})
 	return id.String()
@@ -279,9 +279,9 @@ func (w *dsWorld) seedSet(t *testing.T) dsSet {
 			s.version = uuid.MustParse(v.ID)
 		}
 	}
-	s.canvas = dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", a, `{"division_id":"`+A+`","kind":"sop","title":"C"}`)), "create canvas item")
-	if rw := do(h, putContent("/api/v1/knowledge/"+s.canvas.String(), a, "1", canvasText("first"))); rw.Code != http.StatusOK {
-		t.Fatalf("save canvas content = %d %s", rw.Code, rw.Body)
+	s.written = dsLocationID(t, do(h, dsIdem(http.MethodPost, "/api/v1/knowledge", a, `{"division_id":"`+A+`","kind":"sop","title":"C"}`)), "create written item")
+	if rw := do(h, putContent("/api/v1/knowledge/"+s.written.String(), a, "1", richText("first"))); rw.Code != http.StatusOK {
+		t.Fatalf("save content = %d %s", rw.Code, rw.Body)
 	}
 	s.series = dsID(t, do(h, dsIdem(http.MethodPost, "/api/v1/recurring-series", a, `{"division_id":"`+A+`","title":"Daily","frequency":"daily","start_date":"`+w.today+`"}`)), http.StatusCreated, "create series")
 	if rw := do(h, req(http.MethodPut, "/api/v1/tasks/"+s.task.String()+"/followers/"+w.staffA.String(), a, "")); rw.Code/100 != 2 {
@@ -309,7 +309,7 @@ func dsCases() map[string]dsCase {
 	obj := func(s dsSet) string { return "/api/v1/objectives/" + id(s.objective) }
 	proj := func(s dsSet) string { return "/api/v1/projects/" + id(s.project) }
 	know := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.knowledge) }
-	canvas := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.canvas) }
+	written := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.written) }
 	doc := func(s dsSet) string { return "/api/v1/knowledge/" + id(s.document) }
 	divA := func(w *dsWorld) string { return "/api/v1/divisions/" + id(w.divA) }
 	get := func(p func(w *dsWorld, s dsSet) string) dsCase {
@@ -419,25 +419,25 @@ func dsCases() map[string]dsCase {
 		}},
 		"closeKnowledgeEditor": idem(1, http.MethodPost, func(_ *dsWorld, s dsSet) string { return doc(s) + "/close" }, nil),
 		"putKnowledgeDocumentContent": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
-			return putContent(canvas(s), c, w.ver("knowledge_items", s.canvas), canvasText("second"))
+			return putContent(written(s), c, w.ver("knowledge_items", s.written), richText("second"))
 		}},
 		"addKnowledgeDocumentMedia": {build: func(_ *dsWorld, s dsSet, c string) *http.Request {
-			return dsRaw(http.MethodPost, canvas(s)+"/document/media", c, "application/octet-stream", dt.PNG)
+			return dsRaw(http.MethodPost, written(s)+"/document/media", c, "application/octet-stream", dt.PNG)
 		}},
-		"createKnowledgeComment": idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return canvas(s) + "/comments" },
+		"createKnowledgeComment": idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return written(s) + "/comments" },
 			func(*dsWorld, dsSet) string {
 				return `{"group_id":"` + dsKey() + `","anchor_text":"first","text":"hello"}`
 			}),
-		"createKnowledgeCommentReply": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return canvas(s) + "/comments/" + w.canvasThread(s) + "/replies" },
+		"createKnowledgeCommentReply": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return written(s) + "/comments/" + w.commentThread(s) + "/replies" },
 			func(*dsWorld, dsSet) string { return `{"text":"hello"}` }),
 		"updateKnowledgeComment": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
-			return dsMatch(http.MethodPatch, canvas(s)+"/comments/"+w.canvasThread(s), c, `{"text":"changed"}`, "1")
+			return dsMatch(http.MethodPatch, written(s)+"/comments/"+w.commentThread(s), c, `{"text":"changed"}`, "1")
 		}},
 		"deleteKnowledgeComment": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
-			return req(http.MethodDelete, canvas(s)+"/comments/"+w.canvasThread(s), c, "")
+			return req(http.MethodDelete, written(s)+"/comments/"+w.commentThread(s), c, "")
 		}},
-		"resolveKnowledgeComment": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return canvas(s) + "/comments/" + w.canvasThread(s) + "/resolve" }, nil),
-		"reopenKnowledgeComment":  idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return canvas(s) + "/comments/" + w.canvasThread(s) + "/reopen" }, nil),
+		"resolveKnowledgeComment": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return written(s) + "/comments/" + w.commentThread(s) + "/resolve" }, nil),
+		"reopenKnowledgeComment":  idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return written(s) + "/comments/" + w.commentThread(s) + "/reopen" }, nil),
 		"listRecurringSeries":     get(func(w *dsWorld, _ dsSet) string { return "/api/v1/recurring-series" + q(w) }),
 		"createRecurringSeries": idem(0, http.MethodPost, func(*dsWorld, dsSet) string { return "/api/v1/recurring-series" }, func(w *dsWorld, _ dsSet) string {
 			return `{"division_id":"` + id(w.divA) + `","title":"Weekly","frequency":"daily","start_date":"` + w.today + `"}`

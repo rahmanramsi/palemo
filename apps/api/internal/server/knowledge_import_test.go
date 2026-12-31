@@ -33,7 +33,7 @@ type importedDetail struct {
 	} `json:"document"`
 }
 
-func (w *canvasWorld) nothingAdded(t *testing.T, what string) {
+func (w *documentWorld) nothingAdded(t *testing.T, what string) {
 	t.Helper()
 	if n := w.countRows(t, w.tenant, `SELECT count(*) FROM knowledge_items`); n != 1 {
 		t.Errorf("%s: %d items, want 1", what, n)
@@ -45,7 +45,7 @@ func (w *canvasWorld) nothingAdded(t *testing.T, what string) {
 
 func TestImportCreatesADocument(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	file := dt.WithPictures()
 	r := newImport(w.div, w.cookie, "SOP Pengadaan.docx", file)
 	key := r.Header.Get("Idempotency-Key")
@@ -92,7 +92,7 @@ func TestImportCreatesADocument(t *testing.T) {
 
 func TestImportTitles(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	w.db.Seed(t, w.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE users SET locale_follow_browser = true WHERE id = $1`, w.author)
 		return err
@@ -112,7 +112,7 @@ func TestImportTitles(t *testing.T) {
 
 func TestImportForEveryRole(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	f := w.fixture
 	divB := f.seedDivision(t, f.tenant, "B")
 	user := func(name, role string) (uuid.UUID, string) {
@@ -148,7 +148,7 @@ func TestImportForEveryRole(t *testing.T) {
 
 func TestRefusedImportLeavesNothing(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	for name, tc := range map[string]struct {
 		data []byte
 		code string
@@ -190,11 +190,11 @@ func (c *cancellingPut) Put(ctx context.Context, key string, body io.Reader, siz
 
 func TestInterruptedImportLeavesNothing(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	kept := w.store
 	for at := 1; at <= 3; at++ {
 		w.store = &failingPut{Store: kept, failAt: at}
-		rw := do(w.canvasHandler(t), newImport(w.div, w.cookie, "a.docx", dt.WithPictures()))
+		rw := do(w.documentHandler(t), newImport(w.div, w.cookie, "a.docx", dt.WithPictures()))
 		if rw.Code != http.StatusInternalServerError {
 			t.Errorf("store failing at %d = %d %s", at, rw.Code, rw.Body)
 		}
@@ -204,7 +204,7 @@ func TestInterruptedImportLeavesNothing(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		w.store = &cancellingPut{Store: kept, cancelAt: at, cancel: cancel}
 		r := newImport(w.div, w.cookie, "a.docx", dt.WithPictures()).WithContext(ctx)
-		if rw := do(w.canvasHandler(t), r); rw.Code == http.StatusCreated {
+		if rw := do(w.documentHandler(t), r); rw.Code == http.StatusCreated {
 			t.Errorf("cancelled after object %d = %d %s", at, rw.Code, rw.Body)
 		}
 		w.nothingAdded(t, "cancelled request")

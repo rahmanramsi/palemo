@@ -177,7 +177,9 @@ func TestCanvasMigrationUpAndDown(t *testing.T) {
 	t.Parallel()
 	d := testdb.NewBefore(t, canvasMigration)
 	m := seedOldKnowledge(t, d.DB, "Acme")
-	d.ApplyPending(t)
+	if _, err := migrate(t, d.DB, canvasMigration+".up.sql"); err != nil {
+		t.Fatalf("up: %v", err)
+	}
 
 	down := func() ([]string, error) { return migrate(t, d.DB, canvasMigration+".down.sql") }
 	warnings, err := down()

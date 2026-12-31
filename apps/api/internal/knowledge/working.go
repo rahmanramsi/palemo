@@ -34,12 +34,11 @@ var errNothingToVersion = apperr.New(apperr.ErrConflict, CodeNothingToVersion,
 	"The document has no saved content to keep as a version.")
 
 type Working struct {
-	SizeBytes        int64
-	SHA256           string
-	ExtractionStatus string
-	StartedAt        time.Time
-	UpdatedAt        time.Time
-	UpdatedBy        uuid.UUID
+	SizeBytes int64
+	SHA256    string
+	StartedAt time.Time
+	UpdatedAt time.Time
+	UpdatedBy uuid.UUID
 }
 
 func workingOf(r q.GetKnowledgeRow) *Working {
@@ -48,7 +47,7 @@ func workingOf(r q.GetKnowledgeRow) *Working {
 	}
 	return &Working{
 		SizeBytes: r.WorkSizeBytes.Int64, SHA256: hex.EncodeToString(r.WorkSha256),
-		ExtractionStatus: r.WorkExtractionStatus.String, StartedAt: r.WorkStartedAt.Time.UTC(),
+		StartedAt: r.WorkStartedAt.Time.UTC(),
 		UpdatedAt: r.WorkUpdatedAt.Time.UTC(), UpdatedBy: *r.WorkUpdatedBy,
 	}
 }
@@ -144,7 +143,7 @@ func (s *Service) promoteWorkingAs(ctx context.Context, tx pgx.Tx, p authz.Princ
 		return promotion{}, err
 	}
 	key := ObjectKey(p.TenantID, id, versionID)
-	if err := store.Copy(ctx, w.ObjectKey, key, mediaCanvas); errors.Is(err, objectstore.ErrNotFound) {
+	if err := store.Copy(ctx, w.ObjectKey, key, mediaContent); errors.Is(err, objectstore.ErrNotFound) {
 		s.logLostSession(ctx, id, w.Sha256Hex)
 		return promotion{lostContent: true}, qq.DeleteKnowledgeWorking(ctx, q.DeleteKnowledgeWorkingParams{TenantID: p.TenantID, ItemID: id})
 	} else if err != nil {
@@ -153,7 +152,7 @@ func (s *Service) promoteWorkingAs(ctx context.Context, tx pgx.Tx, p authz.Princ
 	pr := promotion{versionID: versionID, copiedKey: key, workingKey: w.ObjectKey, workingSHA: w.Sha256Hex, workingSize: w.SizeBytes}
 	number, err := addCurrentVersion(ctx, qq, q.InsertKnowledgeDocumentVersionParams{
 		TenantID: p.TenantID, ID: versionID, ItemID: id, ObjectKey: key,
-		SizeBytes: w.SizeBytes, Sha256: w.Sha256, ExtractionStatus: w.ExtractionStatus, Reading: w.Reading,
+		SizeBytes: w.SizeBytes, Sha256: w.Sha256,
 		DocumentText: w.DocumentText, CreatedBy: w.UpdatedBy, Name: ptrText(name),
 		CommentGroupIds: w.CommentGroupIds,
 	})
@@ -178,7 +177,7 @@ func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UU
 	sumHex := c.sha256Hex()
 	workingID := uuid.NewV7()
 	key := WorkingKey(p.TenantID, id, workingID)
-	if err := store.Put(ctx, key, bytes.NewReader(c.data), int64(len(c.data)), mediaCanvas); err != nil {
+	if err := store.Put(ctx, key, bytes.NewReader(c.data), int64(len(c.data)), mediaContent); err != nil {
 		return Item{}, err
 	}
 	var out Item
@@ -230,7 +229,7 @@ func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UU
 		}
 		if err := qq.UpsertKnowledgeWorking(ctx, q.UpsertKnowledgeWorkingParams{
 			TenantID: p.TenantID, ItemID: id, ID: workingID, ObjectKey: key,
-			SizeBytes: int64(len(c.data)), Sha256: c.sum, ExtractionStatus: c.status, Reading: c.reading,
+			SizeBytes: int64(len(c.data)), Sha256: c.sum,
 			DocumentText: c.text, UpdatedBy: p.UserID, CommentGroupIds: c.groups,
 		}); err != nil {
 			return err
@@ -243,7 +242,7 @@ func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UU
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.autosave_document", EntityType: audit.EntityKnowledgeItem,
 			EntityID: id, Before: before, After: audit.Fields{"size_bytes": len(c.data),
-				"sha256": sumHex, "extraction_status": c.status, "version": out.Version}})
+				"sha256": sumHex, "version": out.Version}})
 	}))
 	if err != nil || unchanged {
 		if outcome.rolledBack() || unchanged {
@@ -304,7 +303,7 @@ func (s *Service) CreateDocumentVersion(ctx context.Context, id uuid.UUID, versi
 			}
 			newID := uuid.NewV7()
 			key := ObjectKey(p.TenantID, id, newID)
-			if err := store.Copy(ctx, src.ObjectKey, key, mediaCanvas); err != nil {
+			if err := store.Copy(ctx, src.ObjectKey, key, mediaContent); err != nil {
 				return err
 			}
 			copiedKey = key
@@ -472,7 +471,7 @@ func (s *Service) ListRecent(ctx context.Context) ([]Item, error) {
 		byID := make(map[uuid.UUID]Item, len(rows))
 		for _, r := range rows {
 			byID[r.ID] = Item{ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
-				AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
+				AuthorName: r.AuthorName, EditorID: r.EditorID, EditorName: r.EditorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
 				CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Status: r.Status,
 				OpenCommentCount: r.OpenCommentCount}
 		}

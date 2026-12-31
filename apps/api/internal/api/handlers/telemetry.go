@@ -27,7 +27,7 @@ var operationBodyLimits = map[string]int64{
 	"createTask":             512 << 10,
 	DocumentUploadOperation:  docx.MaxDocumentBytes,
 	knowledgeImportOperation: docx.MaxDocumentBytes,
-	contentSaveOperation:     knowledge.MaxCanvasBytes,
+	contentSaveOperation:     knowledge.MaxContentBytes,
 	pictureAddOperation:      knowledge.MaxPictureBytes,
 	"previewObjectiveImport": kpiimport.MaxFileBytes,
 	"commitObjectiveImport":  kpiimport.MaxFileBytes,

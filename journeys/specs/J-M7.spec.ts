@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { addKpi, createObjective, expectObjectiveOpen, openGoals, startInDivision, toast } from "../lib/division";
+import { definitionOf } from "../lib/facts";
 import { pickPeople } from "../lib/people";
 import { openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { personRow, readScore, readSetPreview, scoreKpiRow, type ScoreNumbers } from "../lib/scores";
@@ -7,7 +8,7 @@ import { openDivisionPerformance as openPerformanceOf } from "../lib/overview";
 
 const DIVISION = "Operations";
 const PERSON = "Dev Staff";
-const SET_ON = /^Set [A-Z][a-z]{2} \d{1,2}, \d{4}$/;
+const SET_BY_MANAGER = /^Dev Manager\b.*\d{1,2}:\d{2}\s?[AP]M$/;
 
 test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", async ({ j, page }) => {
   const main = page.getByRole("main");
@@ -31,7 +32,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     await main.getByRole("textbox", { name: "Unit" }).fill("%");
     await main.getByRole("textbox", { name: "Starting value" }).fill("0");
     await main.getByRole("textbox", { name: "Target" }).fill("100");
-    await pickPeople(j, main, "Person in charge", [PERSON]);
+    await pickPeople(j, main, "PIC", [PERSON]);
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
     await expectObjectiveOpen(page, objective);
     await j.account("Sign out");
@@ -86,13 +87,13 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     await dialog.getByRole("button", { name: "Set score" }).click();
     await expect(dialog).toBeHidden();
     await expect(toast(page, "Final score set")).toBeVisible();
-    await expect(main.getByText(SET_ON)).toBeVisible();
+    await expect(definitionOf(main, "Set")).toHaveText(SET_BY_MANAGER);
     await expect(button("Set score")).toHaveCount(0);
   });
 
   await j.step(5, "Muat ulang: nilai tetap terkunci; daftar People menampilkan nilai dan tanggalnya", async () => {
     await j.reload();
-    await expect(main.getByText(SET_ON)).toBeVisible();
+    await expect(definitionOf(main, "Set")).toHaveText(SET_BY_MANAGER);
     expect(await readScore(page), "nilai terkunci = nilai di dialog").toEqual(locked);
     await main.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Performance", exact: true }).click();
     await openDivisionPerformance();
@@ -114,7 +115,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     await adjust.getByRole("textbox", { name: /^Reason/ }).fill(adjustReason);
     await adjust.getByRole("button", { name: "Set score" }).click();
     await expect(adjust).toBeHidden();
-    await expect(main.getByText(SET_ON)).toBeVisible();
+    await expect(definitionOf(main, "Set")).toHaveText(SET_BY_MANAGER);
     expect((await readScore(page)).final).toBe(91.5);
     await expect(main.getByText(adjustReason, { exact: true })).toBeVisible();
     await j.account("Sign out");
@@ -124,7 +125,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
 
   await j.step(7, `${PERSON} melihat nilai yang ditetapkan, tanggal, dan alasannya, serta catatan supervisor tentang dirinya`, async () => {
     await openOwnScore();
-    await expect(main.getByText(SET_ON)).toBeVisible();
+    await expect(definitionOf(main, "Set")).toHaveText(SET_BY_MANAGER);
     expect((await readScore(page)).final).toBe(91.5);
     await expect(main.getByText(adjustReason, { exact: true })).toBeVisible();
     const check = main.getByRole("region", { name: "Supervisor check" }).getByRole("listitem").filter({ hasText: note });

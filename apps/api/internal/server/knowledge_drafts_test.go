@@ -91,7 +91,7 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	problemOf(t, do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"guide"}`), "draft-create")),
 		http.StatusUnprocessableEntity, "idempotency_key_reused")
 
-	content := canvasText("platypus procedure")
+	content := richText("platypus procedure")
 	w = do(h, autosaveContent(item, ac, "1", content))
 	saved := decodeAs[draftDetail](t, w, http.StatusOK)
 	if saved.Document != nil || saved.WorkingCopy == nil || saved.WorkingCopy.Sha256 != sha([]byte(content)) || saved.Version != 2 {
@@ -123,7 +123,7 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Error("status=published lists a draft")
 	}
 
-	second := canvasText("platypus procedure, second paragraph")
+	second := richText("platypus procedure, second paragraph")
 	problemOf(t, do(h, autosaveContent(item, ac, "1", second)), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 	w = do(h, autosaveContent(item, ac, "2", second))
 	if decodeAs[draftDetail](t, w, http.StatusOK).Version != 3 {
@@ -163,7 +163,7 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	}
 
 	problemOf(t, do(h, ifMatchReq(http.MethodPost, versions, ac, itoa(version), "named-none", "")), http.StatusConflict, knowledge.CodeNothingToVersion)
-	third := canvasText("platypus procedure, final")
+	third := richText("platypus procedure, final")
 	w = do(h, autosaveContent(item, ac, itoa(version), third))
 	version = decodeAs[draftDetail](t, w, http.StatusOK).Version
 	problemOf(t, do(h, ifMatchReq(http.MethodPost, versions, ac, itoa(version-1), "named-stale", `{"name":"Final"}`)), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
@@ -182,14 +182,14 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Fatalf("named filter: %+v", named.Items)
 	}
 
-	fourth := canvasText("platypus procedure, next session")
+	fourth := richText("platypus procedure, next session")
 	w = do(h, autosaveContent(item, ac, itoa(version), fourth))
 	version = decodeAs[draftDetail](t, w, http.StatusOK).Version
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE knowledge_document_working SET updated_at = now() - interval '31 minutes'`)
 		return err
 	})
-	fifth := canvasText("platypus procedure, after a break")
+	fifth := richText("platypus procedure, after a break")
 	w = do(h, autosaveContent(item, ac, itoa(version), fifth))
 	version = decodeAs[draftDetail](t, w, http.StatusOK).Version
 	vs = decodeOK[struct {

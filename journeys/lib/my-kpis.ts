@@ -71,10 +71,22 @@ export function noteAndEvidence(page: Page, kpi: string, period: string): Locato
   return page.getByRole("main").getByRole("button", { name: `Note and evidence for ${kpi}, ${period}` });
 }
 
+function entryControls(page: Page, kpi: string) {
+  const main = page.getByRole("main");
+  return {
+    oldest: main.getByRole("textbox", { name: new RegExp(`^Actual for .+, ${escaped(kpi)}$`) }).first(),
+    early: main.getByRole("button", { name: new RegExp(`^Fill in .+, ${escaped(kpi)}$`) }),
+  };
+}
+
+export async function hasActualToFill(page: Page, kpi: string): Promise<boolean> {
+  const { oldest, early } = entryControls(page, kpi);
+  return (await oldest.or(early).count()) > 0;
+}
+
 export async function openEntry(page: Page, kpi: string): Promise<{ input: Locator; row: Locator; period: string }> {
   const main = page.getByRole("main");
-  const oldest = main.getByRole("textbox", { name: new RegExp(`^Actual for .+, ${escaped(kpi)}$`) }).first();
-  const early = main.getByRole("button", { name: new RegExp(`^Fill in .+, ${escaped(kpi)}$`) });
+  const { oldest, early } = entryControls(page, kpi);
   await expect(oldest.or(early).first()).toBeVisible();
   if (!(await oldest.isVisible())) await early.click();
   await expect(oldest).toBeVisible();

@@ -45,9 +45,7 @@ func (s *Service) RequireContentWrite(ctx context.Context, id uuid.UUID) error {
 type content struct {
 	data     []byte
 	sum      []byte
-	status   string
 	text     string
-	reading  []byte
 	groups   []string
 	pictures []string
 }
@@ -57,7 +55,7 @@ func (c content) sha256Hex() string { return hex.EncodeToString(c.sum) }
 func (c content) version(tenant, item, version uuid.UUID, by uuid.UUID) q.InsertKnowledgeDocumentVersionParams {
 	return q.InsertKnowledgeDocumentVersionParams{
 		TenantID: tenant, ID: version, ItemID: item, ObjectKey: ObjectKey(tenant, item, version),
-		SizeBytes: int64(len(c.data)), Sha256: c.sum, ExtractionStatus: c.status, Reading: c.reading,
+		SizeBytes: int64(len(c.data)), Sha256: c.sum,
 		DocumentText: c.text, CreatedBy: by, CommentGroupIds: c.groups,
 	}
 }
@@ -65,7 +63,7 @@ func (c content) version(tenant, item, version uuid.UUID, by uuid.UUID) q.Insert
 func copyOfVersion(src q.GetKnowledgeDocumentVersionSourceRow, tenant, item, version uuid.UUID, by uuid.UUID) q.InsertKnowledgeDocumentVersionParams {
 	return q.InsertKnowledgeDocumentVersionParams{
 		TenantID: tenant, ID: version, ItemID: item, ObjectKey: ObjectKey(tenant, item, version),
-		SizeBytes: src.SizeBytes, Sha256: src.Sha256, ExtractionStatus: src.ExtractionStatus, Reading: src.Reading,
+		SizeBytes: src.SizeBytes, Sha256: src.Sha256,
 		DocumentText: src.DocumentText, CreatedBy: by, CommentGroupIds: src.CommentGroupIds,
 		OriginalVersionID: src.OriginalVersionID, OriginalMediaType: src.OriginalMediaType, OriginalSizeBytes: src.OriginalSizeBytes,
 		OriginalSha256: src.OriginalSha256, ConversionLosses: src.ConversionLosses,
@@ -99,7 +97,7 @@ func currentVersionFields(ctx context.Context, qq *q.Queries, tenant, id uuid.UU
 	if err != nil {
 		return false, err
 	}
-	before["size_bytes"], before["sha256"], before["extraction_status"] = prev.SizeBytes, prev.Sha256Hex, prev.ExtractionStatus
+	before["size_bytes"], before["sha256"] = prev.SizeBytes, prev.Sha256Hex
 	before["version_id"], before["version_number"] = prev.VersionID.String(), prev.VersionNumber
 	return false, nil
 }
@@ -114,7 +112,7 @@ func (s *Service) saveContent(ctx context.Context, p authz.Principal, id uuid.UU
 	}
 	versionID := uuid.NewV7()
 	row := c.version(p.TenantID, id, versionID, p.UserID)
-	if err := store.Put(ctx, row.ObjectKey, bytes.NewReader(c.data), int64(len(c.data)), mediaCanvas); err != nil {
+	if err := store.Put(ctx, row.ObjectKey, bytes.NewReader(c.data), int64(len(c.data)), mediaContent); err != nil {
 		return Item{}, err
 	}
 	var out Item
@@ -146,7 +144,7 @@ func (s *Service) saveContent(ctx context.Context, p authz.Principal, id uuid.UU
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.put_document", EntityType: audit.EntityKnowledgeItem,
 			EntityID: id, Before: before, After: audit.Fields{"size_bytes": len(c.data),
-				"sha256": c.sha256Hex(), "extraction_status": c.status, "version": out.Version,
+				"sha256": c.sha256Hex(), "version": out.Version,
 				"display_version": out.DisplayVersion(), "version_id": versionID.String(), "version_number": number}})
 	}))
 	if err != nil {

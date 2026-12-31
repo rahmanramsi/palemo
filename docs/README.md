@@ -8,7 +8,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 | Dokumen | Isi |
 |---|---|
 | [Siapkan object storage dokumen Knowledge](how-to/object-storage.md) | SeaweedFS lokal, kunci objek, file Word asli, pembersih objek yatim, dan penghapusan dokumen lama. |
-| [Siapkan editor dokumen](how-to/document-editor.md) | Memasang dan menyajikan canvas-editor, memori server, serta batas dokumen, impor, dan ekspor Word. |
+| [Batas dokumen Pengetahuan](how-to/document-editor.md) | Memori server serta batas dokumen, impor, dan ekspor Word. |
 | [Hubungkan Palemo ke Ecopa](how-to/connect-ecopa.md) | Registrasi, persetujuan, organisasi pertama, kegagalan, staging ke produksi, dan cadangan rahasia. |
 | [Uji SSO Ecopa lokal dengan Keycloak](how-to/local-sso-keycloak.md) | Realm dev, login, back-channel logout, PKCE, dan rotasi rahasia. |
 | [Deploy dengan Dokploy](how-to/deploy-dokploy.md) | Docker Compose production: rahasia, domain, pembaruan, kembali ke versi lama, cadangan, dan pemulihan. |

@@ -150,7 +150,7 @@ func TestImportedKnowledgeCommentsVisibleAndFiltered(t *testing.T) {
 	}
 	problemOf(t, do(h, req(http.MethodGet, comments, fc, "")), http.StatusNotFound, httpx.CodeNotFound)
 
-	w = do(h, autosaveContent(item, ac, itoa(published.Version), canvasText("no comments")))
+	w = do(h, autosaveContent(item, ac, itoa(published.Version), richText("no comments")))
 	session := decodeAs[commentCount](t, w, http.StatusOK)
 	if p := list(ac, ""); session.OpenCommentCount != 1 || len(p.Items) != 3 || !p.Items[0].Detached {
 		t.Fatalf("comments belong to the item, also when their passage is gone: %d %+v", session.OpenCommentCount, p)

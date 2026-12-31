@@ -23,6 +23,7 @@ import (
 	"github.com/palemo/palemo/api/internal/objectstore"
 	"github.com/palemo/palemo/api/internal/objectstore/objectstoretest"
 	"github.com/palemo/palemo/api/internal/platform/httpx"
+	"github.com/palemo/palemo/api/internal/richdoc"
 	"github.com/palemo/palemo/api/internal/server"
 )
 
@@ -30,7 +31,7 @@ func (f *fixture) seedDocumentVersion(t *testing.T, tenant, item, author uuid.UU
 	t.Helper()
 	vid := uuid.NewV7()
 	key := knowledge.ObjectKey(tenant, item, vid)
-	content := []byte(canvasText("foreign"))
+	content := []byte(richText("foreign"))
 	put := func(key string, data []byte) [32]byte {
 		if err := f.store.Put(context.Background(), key, bytes.NewReader(data), int64(len(data)), "application/octet-stream"); err != nil {
 			t.Fatal(err)
@@ -41,9 +42,9 @@ func (f *fixture) seedDocumentVersion(t *testing.T, tenant, item, author uuid.UU
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
 		ctx := context.Background()
 		if _, err := tx.Exec(ctx, `INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key,
-			size_bytes, sha256, extraction_status, reading, created_by, comment_group_ids,
+			size_bytes, sha256, created_by, comment_group_ids,
 			original_version_id, original_media_type, original_size_bytes, original_sha256, conversion_losses)
-			VALUES ($1, $2, $3, 1, $4, $5, $6, 'ok', '{"blocks":[],"truncated":false}', $7, '{}', $2, $8, $9, $10, '[]')`,
+			VALUES ($1, $2, $3, 1, $4, $5, $6, $7, '{}', $2, $8, $9, $10, '[]')`,
 			tenant, vid, item, key, len(content), sum[:], author, docx.MediaDocx, len(original), originalSum[:]); err != nil {
 			return err
 		}
@@ -82,17 +83,6 @@ type docWithVersion struct {
 		Sha256        string          `json:"sha256"`
 		Conversion    *conversionJSON `json:"conversion"`
 	} `json:"document"`
-}
-
-type versionDetail struct {
-	Number  int32 `json:"number"`
-	Reading struct {
-		Blocks []struct {
-			Image *struct {
-				Src string `json:"src"`
-			} `json:"image"`
-		} `json:"blocks"`
-	} `json:"reading"`
 }
 
 func decodeOK[T any](t *testing.T, w *httptest.ResponseRecorder) T {
@@ -222,18 +212,16 @@ func runVersionFlow(t *testing.T, f *fixture) {
 	problemOf(t, do(h, req(http.MethodGet, versions+"?cursor=garbage", ac, "")), http.StatusBadRequest, httpx.CodeInvalidCursor)
 
 	w = do(h, req(http.MethodGet, versions+"/"+first, rc, ""))
-	vd := decodeOK[versionDetail](t, w)
-	var src string
-	for _, b := range vd.Reading.Blocks {
-		if b.Image != nil {
-			src = b.Image.Src
-			break
-		}
-	}
-	wantPrefix := "/api/v1/knowledge/" + itemID.String() + "/document/versions/" + first + "/media/"
-	if vd.Number != 1 || !strings.HasPrefix(src, wantPrefix) || strings.Contains(src, "?") {
+	if v := decodeOK[versionItem](t, w); v.Number != 1 || v.ID != first || strings.Contains(w.Body.String(), "reading") {
 		t.Fatalf("version detail: %s", w.Body)
 	}
+	stored := decodeOK[contentJSON](t, do(h, req(http.MethodGet, versions+"/"+first+"/content", rc, "")))
+	checked, err := richdoc.Validate(stored.Content)
+	if err != nil || len(checked.Pictures) != 1 {
+		t.Fatalf("version content: %v %v", err, checked.Pictures)
+	}
+	wantPrefix := versions + "/" + first + "/media/"
+	src := wantPrefix + checked.Pictures[0]
 	if w := do(h, req(http.MethodGet, src, rc, "")); w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "image/") ||
 		w.Header().Get("Cache-Control") != "private, max-age=86400" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("version media = %d %v", w.Code, w.Header())

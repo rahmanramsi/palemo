@@ -27,7 +27,6 @@
 import type { KnowledgeDocument } from './knowledgeDocument.ts';
 import type { KnowledgeKind } from './knowledgeKind.ts';
 import type { KnowledgePermissions } from './knowledgePermissions.ts';
-import type { KnowledgeReading } from './knowledgeReading.ts';
 import type { KnowledgeShare } from './knowledgeShare.ts';
 import type { KnowledgeStatus } from './knowledgeStatus.ts';
 import type { KnowledgeWorkingCopy } from './knowledgeWorkingCopy.ts';
@@ -49,7 +48,7 @@ export interface KnowledgeDetail {
      * @nullable
      */
   published_at: string | null;
-  /** Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version. */
+  /** Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version. */
   working_copy: KnowledgeWorkingCopy | null;
   id: string;
   /** Owning division. */
@@ -87,6 +86,4 @@ export interface KnowledgeDetail {
   permissions?: KnowledgePermissions;
   /** Metadata of the current document version; null when no version has been saved yet. */
   document: KnowledgeDocument | null;
-  /** Reading view extracted from the document; null without a document. */
-  reading: KnowledgeReading | null;
 }

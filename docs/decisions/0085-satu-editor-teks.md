@@ -35,7 +35,8 @@ penulisnya harus hafal tandanya. Catatan review menampilkan tanda itu apa adanya
 | `compact` | Komentar, catatan pengajuan, dan catatan keputusan review | Tebal, miring, coret, kode, tautan, dan daftar. Mention hanya di komentar |
 
 - Deskripsi tugas memakai kode editor yang sama dengan simpan otomatisnya sendiri.
-- Editor dokumen Pengetahuan tetap terpisah ([0064](0064-canvas-editor-menggantikan-wordcraft.md)).
+- Dokumen Pengetahuan juga memakai Tiptap, dengan format isi sendiri
+  ([0092](0092-dokumen-pengetahuan-memakai-tiptap.md)).
 
 ### Penyimpanan dan tampilan
 

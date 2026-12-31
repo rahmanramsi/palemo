@@ -25,12 +25,12 @@ func TestKnowledgeReaderCannotWriteTheDocument(t *testing.T) {
 	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"sop"}`), "reader-draft"))
 	draft := decodeAs[draftDetail](t, w, http.StatusCreated)
 	item := w.Header().Get("Location")
-	original := canvasText("reader guard original")
+	original := richText("reader guard original")
 	w = do(h, autosaveContent(item, ac, "1", original))
 	version := itoa(decodeAs[draftDetail](t, w, http.StatusOK).Version)
 
 	problemOf(t, do(h, ifMatchReq(http.MethodPatch, item, rc, version, "", `{"status":"published"}`)), http.StatusNotFound, httpx.CodeNotFound)
-	problemOf(t, do(h, autosaveContent(item, rc, version, canvasText("x"))), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, autosaveContent(item, rc, version, richText("x"))), http.StatusNotFound, httpx.CodeNotFound)
 
 	w = do(h, ifMatchReq(http.MethodPatch, item, ac, version, "", `{"status":"published"}`))
 	published := decodeAs[draftDetail](t, w, http.StatusOK)
@@ -39,7 +39,7 @@ func TestKnowledgeReaderCannotWriteTheDocument(t *testing.T) {
 		t.Fatalf("reader GET published = %d", w.Code)
 	}
 
-	tampered := canvasText("reader guard tampered")
+	tampered := richText("reader guard tampered")
 	problemOf(t, do(h, autosaveContent(item, rc, version, tampered)), http.StatusForbidden, httpx.CodeForbidden)
 	problemOf(t, do(h, putContent(item, rc, version, tampered)), http.StatusForbidden, httpx.CodeForbidden)
 	problemOf(t, do(h, putDoc(item+"/document", rc, version, docx.MediaDocx, dt.Minimal("reader guard tampered"))), http.StatusForbidden, httpx.CodeForbidden)

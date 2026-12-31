@@ -37,6 +37,7 @@ export async function openUsers(j: Journey): Promise<void> {
 export async function searchUser(page: Page, email: string): Promise<Locator> {
   const search = page.getByRole("search", { name: "Filter pengguna" }).getByRole("searchbox", { name: "Cari" });
   if ((await search.inputValue()) !== email) await search.fill(email);
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe(email);
   await expect(userRow(page, email)).toHaveCount(1);
   return userRow(page, email);
 }

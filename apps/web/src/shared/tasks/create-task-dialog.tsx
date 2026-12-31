@@ -79,12 +79,14 @@ export default function CreateTaskDialog({
   onClose,
   finalFocus,
   dueDate = "",
+  initialTitle = "",
 }: {
   parent: TaskParent;
   open: boolean;
   onClose: Close;
   finalFocus?: RefObject<HTMLElement | null>;
   dueDate?: string | undefined;
+  initialTitle?: string;
 }) {
   const { t, i18n } = useLingui();
   const { me } = useSession();
@@ -108,7 +110,7 @@ export default function CreateTaskDialog({
   const form = useForm({
     ...apiFormOptions,
     defaultValues: {
-      title: "",
+      title: initialTitle,
       description: "",
       division_id: "",
       part: { kind: "standalone" } as TaskParent,

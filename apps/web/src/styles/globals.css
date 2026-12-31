@@ -7,19 +7,3 @@
 @import "./base.css";
 
 @custom-variant pointer-coarse (@media (pointer: coarse) or (width < 48rem));
-
-@media print {
-  html[data-print="knowledge"] body * {
-    visibility: hidden;
-  }
-  html[data-print="knowledge"] [data-print-root],
-  html[data-print="knowledge"] [data-print-root] * {
-    visibility: visible;
-  }
-  html[data-print="knowledge"] [data-print-root] {
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 100%;
-    max-width: none;
-  }
-}

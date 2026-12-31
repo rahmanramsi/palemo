@@ -3,8 +3,8 @@ package knowledge
 import (
 	"context"
 
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/doctext"
+	"github.com/palemo/palemo/api/internal/richdoc"
 )
 
 type sourceText struct {
@@ -12,7 +12,7 @@ type sourceText struct {
 	complete bool
 }
 
-func wordText(ctx context.Context, data []byte, omitted canvasdoc.Omitted) sourceText {
+func wordText(ctx context.Context, data []byte, omitted richdoc.Omitted) sourceText {
 	word, err := doctext.ReadWord(ctx, data, omitted.Parts)
 	if err != nil {
 		return sourceText{}
@@ -22,14 +22,14 @@ func wordText(ctx context.Context, data []byte, omitted canvasdoc.Omitted) sourc
 
 func countMissingText(losses map[string]int, source sourceText, result, omitted *doctext.Tally) bool {
 	if source.tally == nil || !source.complete {
-		losses[canvasdoc.LossUnreadPart]++
+		losses[richdoc.LossUnreadPart]++
 	}
 	if source.tally == nil {
 		return false
 	}
 	missing := doctext.Missing(source.tally, result, omitted)
 	if missing > 0 {
-		losses[canvasdoc.LossMissingText] = int(missing)
+		losses[richdoc.LossMissingText] = int(missing)
 	}
 	return source.complete && missing == 0
 }

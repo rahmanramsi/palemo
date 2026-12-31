@@ -426,7 +426,7 @@ export function KpiForm({
             <FormField
               choice
               field={field}
-              label={t`Person in charge`}
+              label={t`PIC`}
               description={t`A division member who fills in the actuals`}
             >
               {(control) => (

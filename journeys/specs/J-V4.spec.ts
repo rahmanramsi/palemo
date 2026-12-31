@@ -1,6 +1,7 @@
 import { expect, test, type Role } from "../lib/journey";
 import { goalItems, goalKpiRow, groupGoals, openGoals, openPanelPage, switchDivision } from "../lib/division";
 import { openKpi, openMyKpis } from "../lib/my-kpis";
+import { peopleOf } from "../lib/facts";
 import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTasks } from "../lib/tasks";
 
@@ -29,10 +30,13 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
   await j.step(1, `Siapkan data: My KPIs › "${PREPARED_KPI}", hapus realisasi ${PERIODS_TO_EMPTY.join(" dan ")}`, async () => {
     await openMyKpis(j);
     await openKpi(page, PREPARED_KPI);
+    await expect(page.getByRole("button", { name: /^(Edit|Record) actual for / }).first()).toBeVisible();
     const showAll = page.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();
     for (const period of PERIODS_TO_EMPTY) {
       const edit = page.getByRole("button", { name: `Edit actual for ${period}` });
+      const record = page.getByRole("button", { name: `Record actual for ${period}` });
+      await expect(edit.or(record)).toBeVisible();
       if (await edit.isVisible()) {
         await edit.click();
         const dialog = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: /^Value/ }) });
@@ -40,7 +44,7 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete actual" }).click();
         await expect(dialog).toHaveCount(0);
       }
-      await expect(page.getByRole("button", { name: `Record actual for ${period}` })).toBeVisible();
+      await expect(record).toBeVisible();
     }
   });
 
@@ -69,7 +73,8 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
     await goalKpiRow(page, kpiName).click();
     await openPanelPage(page, kpiName);
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
-    const picValue = main.getByRole("term").filter({ hasText: /^Person in charge$/ }).locator("xpath=following-sibling::*[1]");
+    const picValue = peopleOf(main, "PIC");
+    await expect(picValue).toHaveCount(1);
     pic = ((await picValue.textContent()) ?? "").trim();
     expect(Object.keys(ACCOUNT_BY_PIC), `PIC "${pic}" harus akun yang bisa masuk`).toContain(pic);
     await expect(page.getByRole("img", { name: "Actual to date and expected value per period" })).toBeVisible();

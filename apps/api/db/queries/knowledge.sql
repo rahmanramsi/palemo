@@ -1,10 +1,13 @@
 -- name: ListDivisionKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = @tenant_id
   AND k.division_id = @division_id
   AND k.deleted_at IS NULL
@@ -22,10 +25,13 @@ LIMIT @row_limit;
 -- name: ListDivisionKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = @tenant_id
   AND k.division_id = @division_id
   AND k.deleted_at IS NULL
@@ -44,11 +50,9 @@ LIMIT @row_limit;
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at,
        v.size_bytes AS doc_size_bytes, v.sha256 AS doc_sha256,
-       v.extraction_status AS doc_extraction_status, v.reading AS doc_reading,
        v.created_by AS doc_updated_by, v.created_at AS doc_updated_at,
        v.id AS doc_version_id, v.number AS doc_version_number, k.status, k.published_at,
        w.size_bytes AS work_size_bytes, w.sha256 AS work_sha256,
-       w.extraction_status AS work_extraction_status, w.reading AS work_reading,
        w.updated_by AS work_updated_by, w.updated_at AS work_updated_at, w.started_at AS work_started_at,
        e.id AS editor_id, e.display_name AS editor_name, k.open_comment_count,
        v.original_version_id AS doc_original_version_id, v.original_media_type AS doc_original_media_type,
@@ -161,20 +165,20 @@ WHERE k.tenant_id = @tenant_id AND k.id = @item_id AND k.deleted_at IS NULL
 
 -- name: GetKnowledgeDocumentMeta :one
 SELECT v.id AS version_id, v.number AS version_number, v.size_bytes,
-       encode(v.sha256, 'hex')::text AS sha256_hex, v.extraction_status
+       encode(v.sha256, 'hex')::text AS sha256_hex
 FROM knowledge_documents kd
 JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
 WHERE kd.tenant_id = @tenant_id AND kd.item_id = @item_id;
 
 -- name: InsertKnowledgeDocumentVersion :one
 INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, size_bytes, sha256,
-                                         extraction_status, reading, document_text, restored_from_version_id,
+                                         document_text, restored_from_version_id,
                                          created_by, name, comment_group_ids, original_version_id, original_media_type,
                                          original_size_bytes, original_sha256, conversion_losses)
 VALUES (@tenant_id, @id, @item_id,
         (SELECT coalesce(max(e.number), 0) + 1 FROM knowledge_document_versions e
          WHERE e.tenant_id = @tenant_id AND e.item_id = @item_id),
-        @object_key, @size_bytes, @sha256, @extraction_status, @reading::jsonb,
+        @object_key, @size_bytes, @sha256,
         @document_text, sqlc.narg(restored_from_version_id)::uuid, @created_by, sqlc.narg(name)::text,
         @comment_group_ids::text[], sqlc.narg(original_version_id)::uuid, sqlc.narg(original_media_type)::text,
         sqlc.narg(original_size_bytes)::bigint, sqlc.narg(original_sha256)::bytea, sqlc.narg(conversion_losses)::jsonb)
@@ -188,7 +192,7 @@ SET current_version_id = EXCLUDED.current_version_id, updated_by = EXCLUDED.upda
 
 -- name: ListKnowledgeDocumentVersions :many
 SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
-       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       v.sha256, r.number AS restored_from_number,
        (v.id = kd.current_version_id)::boolean AS is_current, v.name, v.original_version_id,
        v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
@@ -202,7 +206,7 @@ LIMIT @row_limit;
 
 -- name: ListKnowledgeDocumentVersionsAfter :many
 SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
-       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       v.sha256, r.number AS restored_from_number,
        (v.id = kd.current_version_id)::boolean AS is_current, v.name, v.original_version_id,
        v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
@@ -216,8 +220,8 @@ LIMIT @row_limit;
 
 -- name: GetKnowledgeDocumentVersion :one
 SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
-       v.sha256, v.extraction_status, r.number AS restored_from_number,
-       (v.id = kd.current_version_id)::boolean AS is_current, v.reading, v.object_key, v.name,
+       v.sha256, r.number AS restored_from_number,
+       (v.id = kd.current_version_id)::boolean AS is_current, v.object_key, v.name,
        v.original_version_id, v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
 JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
@@ -226,7 +230,7 @@ LEFT JOIN knowledge_documents kd ON kd.tenant_id = v.tenant_id AND kd.item_id = 
 WHERE v.tenant_id = @tenant_id AND v.item_id = @item_id AND v.id = @id;
 
 -- name: GetKnowledgeDocumentVersionSource :one
-SELECT id, number, object_key, size_bytes, sha256, extraction_status, reading, document_text, comment_group_ids,
+SELECT id, number, object_key, size_bytes, sha256, document_text, comment_group_ids,
        original_version_id, original_media_type, original_size_bytes, original_sha256, conversion_losses
 FROM knowledge_document_versions
 WHERE tenant_id = @tenant_id AND item_id = @item_id AND id = @id;
@@ -242,7 +246,7 @@ FROM knowledge_document_working
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
 
 -- name: GetKnowledgeWorking :one
-SELECT id, object_key, size_bytes, sha256, extraction_status, reading, document_text,
+SELECT id, object_key, size_bytes, sha256, document_text,
        started_at, updated_by, updated_at, encode(sha256, 'hex')::text AS sha256_hex, comment_group_ids
 FROM knowledge_document_working
 WHERE tenant_id = @tenant_id AND item_id = @item_id
@@ -250,12 +254,12 @@ FOR UPDATE;
 
 -- name: UpsertKnowledgeWorking :exec
 INSERT INTO knowledge_document_working (tenant_id, item_id, id, object_key, size_bytes, sha256,
-                                        extraction_status, reading, document_text, updated_by, comment_group_ids)
-VALUES (@tenant_id, @item_id, @id, @object_key, @size_bytes, @sha256, @extraction_status,
-        @reading::jsonb, @document_text, @updated_by, @comment_group_ids::text[])
+                                        document_text, updated_by, comment_group_ids)
+VALUES (@tenant_id, @item_id, @id, @object_key, @size_bytes, @sha256,
+        @document_text, @updated_by, @comment_group_ids::text[])
 ON CONFLICT (tenant_id, item_id) DO UPDATE
 SET id = EXCLUDED.id, object_key = EXCLUDED.object_key, size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256,
-    extraction_status = EXCLUDED.extraction_status, reading = EXCLUDED.reading, document_text = EXCLUDED.document_text,
+    document_text = EXCLUDED.document_text,
     updated_by = EXCLUDED.updated_by, comment_group_ids = EXCLUDED.comment_group_ids, updated_at = now();
 
 -- name: DeleteKnowledgeWorking :exec
@@ -303,10 +307,13 @@ LIMIT @row_limit;
 -- name: ListKnowledgeItemsByIDs :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = @tenant_id AND k.id = ANY(@ids::uuid[]) AND k.deleted_at IS NULL;
 
 -- name: KnowledgeCallerLocale :one
@@ -317,10 +324,13 @@ WHERE tenant_id = @tenant_id AND id = @id;
 -- name: ListSharedKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = @tenant_id
   AND k.deleted_at IS NULL
   AND k.status = 'published'
@@ -348,10 +358,13 @@ LIMIT @row_limit;
 -- name: ListSharedKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = @tenant_id
   AND k.deleted_at IS NULL
   AND k.status = 'published'
@@ -375,3 +388,136 @@ WHERE k.tenant_id = @tenant_id
   AND (k.updated_at, k.id) > (@before_at::timestamptz, @before_id::uuid)
 ORDER BY k.updated_at, k.id
 LIMIT @row_limit;
+
+-- name: ListDivisionKnowledgeByText :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE @sort_key::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = @tenant_id
+  AND k.division_id = @division_id
+  AND k.deleted_at IS NULL
+  AND k.kind = ANY(@kinds::text[])
+  AND k.open_comment_count >= @min_open_comments::integer
+  AND k.status = ANY(@statuses::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> @caller_id::uuid)
+  AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
+            ELSE true END)
+  AND (o.value, k.id) > (@after_value::text, @after_id::uuid)
+ORDER BY o.value, k.id
+LIMIT @row_limit;
+
+-- name: ListDivisionKnowledgeByTextBefore :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE @sort_key::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = @tenant_id
+  AND k.division_id = @division_id
+  AND k.deleted_at IS NULL
+  AND k.kind = ANY(@kinds::text[])
+  AND k.open_comment_count >= @min_open_comments::integer
+  AND k.status = ANY(@statuses::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> @caller_id::uuid)
+  AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
+            ELSE true END)
+  AND (CASE WHEN @first_page::boolean THEN true ELSE (o.value, k.id) < (@before_value::text, @before_id::uuid) END)
+ORDER BY o.value DESC, k.id DESC
+LIMIT @row_limit;
+
+-- name: ListSharedKnowledgeByText :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE @sort_key::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = @tenant_id
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = @viewer_id::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = @viewer_id::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = @viewer_id::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id)
+  AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
+            ELSE true END)
+  AND (o.value, k.id) > (@after_value::text, @after_id::uuid)
+ORDER BY o.value, k.id
+LIMIT @row_limit;
+
+-- name: ListSharedKnowledgeByTextBefore :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE @sort_key::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = @tenant_id
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = @viewer_id::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = @viewer_id::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = @viewer_id::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id)
+  AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
+            ELSE true END)
+  AND (CASE WHEN @first_page::boolean THEN true ELSE (o.value, k.id) < (@before_value::text, @before_id::uuid) END)
+ORDER BY o.value DESC, k.id DESC
+LIMIT @row_limit;
+
+-- name: KnowledgeSortValue :one
+SELECT (CASE @sort_key::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+             ELSE lower(e.display_name) END)::text AS sort_value
+FROM knowledge_items k
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.deleted_at IS NULL;

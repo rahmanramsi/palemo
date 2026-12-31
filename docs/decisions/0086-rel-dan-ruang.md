@@ -1,6 +1,7 @@
 # 0086. Rel dengan tiga ruang
 
-Status: Diterima (2026-12-31). Diterapkan di kode (migrasi `000098`).
+Status: Diterima (2026-12-31), diganti sebagian oleh
+[0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md) (isi panel Pengetahuan). Diterapkan di kode (migrasi `000098`).
 
 Mengganti sebagian:
 
@@ -41,7 +42,8 @@ pekerjaan hilang saat berpindah ke jenis lain.
 ### Ruang mengingat halaman terakhir
 
 - Klik ruang membuka halaman terakhirnya di divisi itu, termasuk filternya.
-- Formulir dan dialog yang sedang terbuka tidak ikut diingat.
+- Formulir dan dialog yang sedang terbuka tidak ikut diingat. Di ponsel panel samping juga tidak, karena di
+  sana panel memenuhi layar dan menutupi menu.
 - Halaman yang tidak ada lagi atau tidak boleh dibuka diganti halaman utama ruang, tanpa pesan galat.
 - Browser hanya menyimpan alamat, ruang terakhir, dan tab Tujuan terakhir, per organisasi dan user. Semuanya
   dihapus saat keluar.

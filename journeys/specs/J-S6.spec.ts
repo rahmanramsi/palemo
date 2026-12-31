@@ -76,12 +76,11 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
 
   await j.step(7, "Baca alasan revisi; riwayat review utuh", async () => {
     await expect(taskStatusControl(main)).toHaveAccessibleName("Status: In progress");
-    const alert = main.getByRole("alert").filter({ hasText: "Revision requested" });
-    await expect(alert).toContainText(revisionNote);
+    const notice = main.getByRole("note").filter({ hasText: "Revision requested" });
+    await expect(notice).toContainText(revisionNote);
     const entry = reviewEntry(page, "Submission #1");
-    await expect(entry).toContainText("Revision requested");
     await expect(entry).toContainText(submitNote);
-    await expect(entry).toContainText(revisionNote);
+    await expect(reviewEntry(page, "Revision requested")).toContainText(revisionNote);
     await expect(main.getByRole("button", { name: "Resubmit for review" })).toBeVisible();
   });
 });

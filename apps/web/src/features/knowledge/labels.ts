@@ -23,5 +23,3 @@ export const knowledgeKindDescriptions: Record<KnowledgeKind, MessageDescriptor>
   reference: msg`Reference material`,
   note: msg`Anything else`,
 };
-
-export const DRAFT_WATERMARK = msg`DRAFT`;

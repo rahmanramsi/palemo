@@ -149,7 +149,6 @@ Status HTTP untuk error domain hanya ditentukan di `httpx.ProblemFor`:
 - Gambar dokumen knowledge (`getKnowledgeDocumentMedia` dan `getKnowledgeDocumentVersionMedia`) adalah
   pengecualian dan dikirim `Cache-Control: private, max-age=86400`. Nama gambar berasal dari SHA-256
   isinya, jadi URL-nya tidak pernah basi, dan gambarnya tetap dibatasi hak akses.
-- File editor dokumen (`/canvas-editor/`) dikirim `private, no-cache` dengan `ETag`.
 - `logout` dan `logoutAll` mengirim `Clear-Site-Data: "cache"`, agar gambar yang di-cache privat itu
   tidak bisa dibuka lagi dari cache browser di perangkat bersama setelah keluar.
 

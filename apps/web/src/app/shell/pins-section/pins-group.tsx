@@ -13,7 +13,13 @@ import {
   useActivePinId,
   usePublishOpenPin,
 } from "@/app/shell/pins-section/active-pin";
-import { openPinOf, orderByIds, planPinMove, visiblePins } from "@/app/shell/pins-section/model";
+import {
+  openDocumentIdOf,
+  openPinOf,
+  orderByIds,
+  planPinMove,
+  visiblePins,
+} from "@/app/shell/pins-section/model";
 import { useOpenTaskId } from "@/app/shell/pins-section/open-task";
 import { PinContextMenu } from "@/app/shell/pins-section/pin-menu";
 import { usePinActions, usePins } from "@/app/shell/pins-section/queries";
@@ -135,12 +141,7 @@ export default function PinsGroup({
   const { shown, hidden } = visiblePins(all, expanded);
   const openTaskId = useOpenTaskId(scope.divisionId);
   const openProjectId = useLocation({ select: (location) => openProjectIdOf(location.pathname) });
-  const openDocumentId = useLocation({
-    select: ({ pathname, search }) => {
-      const doc = pathname === "/knowledge" ? (search as { doc?: unknown }).doc : null;
-      return typeof doc === "string" ? doc.toLowerCase() : null;
-    },
-  });
+  const openDocumentId = useLocation({ select: (location) => openDocumentIdOf(location.pathname) });
   usePublishOpenPin(collapsed ? null : openPinOf(shown, openTaskId, openProjectId, openDocumentId));
   const activePinId = useActivePinId();
 

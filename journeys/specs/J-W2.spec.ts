@@ -1,22 +1,19 @@
 import type { Page } from "@playwright/test";
+import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import {
-  clickOnlyLinkInDocument,
-  closeEditor,
-  closeSheet,
+  closeDocument,
+  closePanel,
   documentText,
+  expectEditable,
   expectSaved,
-  expectViewing,
   newDocument,
-  openInfo,
-  openVersionHistory,
+  openDocument,
+  openPanel,
   renameDocument,
   shareDocument,
-  startEditing,
   storedLinks,
-  titleBox,
   typeInDocument,
-  openDocument,
 } from "../lib/knowledge";
 
 test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) => {
@@ -41,42 +38,40 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
     taskAddress = origin + pathname;
   });
 
-  await j.step(2, "Knowledge › New document › SOP: judul, tulis isi, tutup editor, Share › Publish", async () => {
+  await j.step(2, "Knowledge › New document › SOP: judul, tulis isi, tutup dokumen, Publish", async () => {
     await j.nav("Knowledge");
-    await newDocument(j, page, "SOP");
+    await newDocument(page, "SOP");
     await renameDocument(page, title);
-    await typeInDocument(j, page, first, { append: true });
+    await typeInDocument(page, first, { append: true });
     await expectSaved(page);
-    await closeEditor(j, page);
+    await closeDocument(j, page);
     await openDocument(page, title);
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
-    const draftInfo = await openInfo(page);
-    await expect(draftInfo.getByText("SOP", { exact: true }).first()).toBeVisible();
+    await expectEditable(page, title);
+    const draftInfo = await openPanel(page, "Info");
+    await expect(definitionOf(draftInfo, "Kind")).toHaveText(/^SOP · /);
     await expect(draftInfo.getByText("Operations", { exact: true }).first()).toBeVisible();
-    await closeSheet(page, draftInfo);
+    await closePanel(draftInfo);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
-    await closeEditor(j, page);
+    await closeDocument(j, page);
     await openDocument(page, title);
-    await expectViewing(page, title);
+    await expectEditable(page, title);
     await expect(documentText(page)).toContainText(first);
-    const info = await openInfo(page);
+    const info = await openPanel(page, "Info");
     await expect(info.getByText("Division Operations", { exact: true })).toBeVisible();
-    await closeSheet(page, info);
+    await closePanel(info);
   });
 
-  await j.step(3, `Edit: tambah "${second}", tautkan ke alamat task (Ctrl+K), tutup editor (versi 2)`, async () => {
-    await startEditing(page, title);
-    await typeInDocument(j, page, second, { append: true });
-    await linkCurrentLine(page, taskAddress);
-    await expectSaved(page);
-    await closeEditor(j, page);
+  await j.step(3, `Langsung tambah "${second}", tautkan ke alamat task (Ctrl+K), tutup dokumen (versi 2)`, async () => {
+    await typeInDocument(page, second, { append: true });
+    await linkLine(page, second, taskAddress);
+    await closeDocument(j, page);
     await openDocument(page, title);
-    await expectViewing(page, title);
+    await expectEditable(page, title);
     await expect(documentText(page)).toContainText(second);
-    await expect(documentText(page).getByRole("link", { name: second })).toHaveAttribute("href", new URL(taskAddress).pathname);
+    await expect(documentText(page).getByRole("link", { name: second })).toHaveAttribute("href", endsWith(new URL(taskAddress).pathname));
     await expectCurrentVersion(page, 2);
-    await closeEditor(j, page);
+    await closeDocument(j, page);
   });
 
   await j.step(4, "Penulis keluar", async () => {
@@ -86,47 +81,48 @@ test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) =>
 
   await j.login("supervisor");
 
-  await j.step(5, "Supervisor: Knowledge › cari judul › buka: Viewing dengan isi sesi edit, versi terkini Version 2", async () => {
+  await j.step(5, "Supervisor: Knowledge › cari judul › buka: isi sesi ubah tampil, versi terkini Version 2", async () => {
     await j.nav("Knowledge");
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
     await openDocument(page, title);
-    await expectViewing(page, title);
+    await expectEditable(page, title);
     await expectEditedVersion(page, first, second);
   });
 
   await j.step(6, "Muat ulang: isi dan versi tetap", async () => {
     await j.reload();
-    await expectViewing(page, title);
+    await expectEditable(page, title);
     await expectEditedVersion(page, first, second);
   });
 
-  await j.step(7, "Klik tautan di teks: task terbuka di aplikasi pada tab yang sama", async () => {
-    await j.settle(1000);
+  await j.step(7, "Ctrl+klik tautan di teks: task terbuka di aplikasi pada tab yang sama", async () => {
     const pages = page.context().pages().length;
-    await clickOnlyLinkInDocument(page);
+    await documentText(page).getByRole("link", { name: second }).click({ modifiers: ["ControlOrMeta"] });
     await expect(page).toHaveURL(/\/tasks\//, { timeout: 30_000 });
     await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
     expect(page.context().pages()).toHaveLength(pages);
   });
 });
 
-async function linkCurrentLine(page: Page, address: string) {
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Shift+End");
+const endsWith = (pathname: string) => new RegExp(`${pathname}$`);
+
+async function linkLine(page: Page, line: string, address: string) {
+  await documentText(page).getByText(line, { exact: true }).click({ clickCount: 3 });
   await page.keyboard.press("ControlOrMeta+K");
   const field = page.getByRole("textbox", { name: "Link address" });
   await field.fill(address);
   await field.press("Enter");
   await expect(field).toBeHidden();
-  await expect.poll(() => storedLinks(page), { timeout: 30_000 }).toContain(address);
+  await expectSaved(page);
+  expect(await storedLinks(page)).toEqual([expect.stringMatching(endsWith(new URL(address).pathname))]);
 }
 
 async function expectCurrentVersion(page: Page, number: number) {
-  const sheet = await openVersionHistory(page);
-  const current = sheet.getByRole("listitem").filter({ hasText: "Current" });
-  await expect(current.getByRole("link")).toHaveText(`Version ${number}`);
-  await expect(sheet.getByRole("listitem")).toHaveCount(number);
-  await closeSheet(page, sheet);
+  const panel = await openPanel(page, "Version history");
+  const current = panel.getByRole("listitem").filter({ hasText: "Current" });
+  await expect(current.getByRole("link", { name: new RegExp(`^Version ${number}\\b`) })).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveCount(number);
+  await closePanel(panel);
 }
 
 async function expectEditedVersion(page: Page, first: string, second: string) {

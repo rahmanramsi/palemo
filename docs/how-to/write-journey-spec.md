@@ -45,9 +45,20 @@ Objek `j` disediakan oleh `lib/journey.ts`:
 | `j.uid(label?)` | Membuat nama record `"JRN LABEL MMDD-HHmmss"`. |
 | `j.isMobile`, `j.project`, `j.id`, `j.page` | Informasi konteks. |
 
-Helper dokumen Knowledge ada di `lib/knowledge.ts`: `documentCanvas(page)` untuk kanvas editor,
-`typeInDocument` untuk mengetik, `storedText(page)` untuk isi yang tersimpan di server, dan
-`openedForEditing(page, title)` untuk draf. Helper yang sama bekerja di desktop dan ponsel.
+Helper dokumen Knowledge ada di `lib/knowledge.ts` dan bekerja di desktop dan ponsel:
+
+| Helper | Fungsi |
+|---|---|
+| `newDocument(page, template?)` | Menekan **New document** dan menunggu kursor di judul. `"SOP"` atau `"Guide"` memilih kerangka di halaman kosong. |
+| `renameDocument(page, title)` | Mengisi judul, lalu Enter. Kursor pindah ke isi. |
+| `typeInDocument(page, text, { click?, replace?, append? })` | Mengetik di isi dokumen: di tempat kursor (`click: false`), mengganti semuanya, atau di baris baru paling akhir. |
+| `documentText(page)` | Isi dokumen di layar, untuk mencari teks, tautan, dan heading. |
+| `storedText(page)`, `storedLinks(page)` | Teks dan alamat tautan yang tersimpan di server. |
+| `openDocument(page, title)`, `closeDocument(j, page)` | Membuka dokumen dari daftar, dan kembali ke daftar (di ponsel lewat **Done** bila sedang mengubah). |
+| `openedForEditing(page, title)` | Memastikan dokumen bisa diketik. Di ponsel menekan **Edit** dulu. |
+| `expectEditable(page, title)`, `expectReadOnly(page, title)` | Memeriksa halaman penulis yang bisa diketik, atau halaman pembaca tanpa alat ubah. |
+| `openPanel(page, name)`, `closePanel(panel)` | Membuka **Info**, **Comments**, atau **Version history** dari **More actions**, dan menutupnya. |
+| `shareDocument(page, { publish })`, `downloadDocx(page)` | Menerbitkan atau menyimpan berbagi, dan mengunduh `.docx` lalu mengembalikan teksnya. |
 
 `lib/journey.ts` juga mengekspor `either(a, b)`: locator pertama yang terlihat dari dua kandidat, mis.
 label `en` dan `id`.

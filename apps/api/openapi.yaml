@@ -5595,7 +5595,7 @@ paths:
       tags:
         - Me
       summary: Live change signals (Server-Sent Events)
-      description: "A `text/event-stream` of signals only, never data: `task.changed` (`{\"id\":\"<task id>\"}`, tasks of divisions the caller can read or where the caller is a PIC, reviewer or creator), `task.comments` (`{\"id\":\"<task id>\"}`), `board.changed` (`{\"id\":\"<project id>\"}`), `inbox.changed` (`{}`, only to the recipient) and `resync` (`{}`: refetch everything; sent after a reconnect with `Last-Event-ID`, after dropped events and after the server lost its database listener). A comment line is sent every 15 seconds; the session is re-checked then and the stream ends when it was revoked or expired. At most 5 streams per user and 500 per server process, otherwise 429."
+      description: "A `text/event-stream` of signals only, never data: `task.changed` (`{\"id\":\"<task id>\"}`, tasks of divisions the caller can read or where the caller is a PIC, reviewer or creator), `task.comments` (`{\"id\":\"<task id>\"}`), `board.changed` (`{\"id\":\"<project id>\"}`), `knowledge.changed` and `knowledge.comments` (`{\"id\":\"<knowledge id>\"}`: the item, its content, versions or sharing changed; its comments changed; only to who may read it, a draft only to its author; who just lost access to it also gets `knowledge.changed`), `inbox.changed` (`{}`, only to the recipient) and `resync` (`{}`: refetch everything; sent after a reconnect with `Last-Event-ID`, after dropped events and after the server lost its database listener). A comment line is sent every 15 seconds; the session is re-checked then and the stream ends when it was revoked or expired. At most 5 streams per user and 500 per server process, otherwise 429."
       parameters:
         - name: Last-Event-ID
           in: header
@@ -6122,7 +6122,7 @@ paths:
       tags:
         - Knowledge
       summary: Knowledge items I may read
-      description: "Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class."
+      description: "Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - name: status
@@ -6152,6 +6152,7 @@ paths:
           schema:
             type: boolean
             default: false
+        - $ref: "#/components/parameters/KnowledgeSort"
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -6309,7 +6310,7 @@ paths:
       tags:
         - Knowledge
       summary: Get a knowledge item
-      description: Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+      description: Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
       responses:
         "200":
           description: OK.
@@ -6565,15 +6566,15 @@ paths:
       summary: Save the content of the document
       description: |-
         Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`); the item `version` increments and the response has the new `ETag`. Every save without `autosave` adds an immutable version (`listKnowledgeDocumentVersions`). No `Idempotency-Key`: a duplicate retry is rejected with 412 (reload, compare `document.sha256` or `working_copy.sha256`).
-        Body: the document itself (`KnowledgeCanvasContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. Only listed element types and properties are accepted: at most 200000 elements, 5000000 characters, 8 nesting levels, 5000 rows and 63 columns per table, 2000 notes, 1000 different pictures and 2000 different comment groups; a table row covers at most 63 columns, counting spans and cells merged from above, and a document has at most 200000 cells covered from above; no `null` in a list; no control characters in text except tab, line feed, vertical tab, form feed and carriage return; names such as `__proto__` and `constructor` are not allowed as note ids; link addresses follow the rule of the reading view. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
-        The bytes received are stored; the server extracts search text and `reading` from them. The groups in the text decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256, extraction status and version id/number only, never the content. The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
+        Body: the document itself (`KnowledgeContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. The server checks the whole document against the content model of `KnowledgeContent`: which node may hold which, the attributes and marks of each, and the canonical form (an attribute with its default value or `null` is left out). At most 200000 nodes, 5000000 characters, 40 nesting levels, 5000 rows and 63 columns per table and 200000 covered cells per document (both counting `colspan` and `rowspan`), 1000 different pictures and 2000 different comment ids; no control characters in text except tab, and line feed only in a `codeBlock`; link addresses are `http`, `https`, `mailto` or a path in the app that starts with `/`, at most 2048 characters. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
+        The bytes received are stored; the server extracts search text from them, cut at 256 KiB. The ids of the `comment` marks decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256 and version id/number only, never the content. Readers with an open stream get `knowledge.changed` (`openEventStream`). The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
         409 `division_archived` when the owning division is archived.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
         - name: autosave
           in: query
           required: false
-          description: "`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version."
+          description: "`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version."
           schema:
             type: boolean
             default: false
@@ -6583,7 +6584,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/KnowledgeCanvasContent"
+              $ref: "#/components/schemas/KnowledgeContent"
       responses:
         "200":
           description: Stored; the updated item.
@@ -6680,7 +6681,7 @@ paths:
       - name: name
         in: path
         required: true
-        description: "`KnowledgeReadingImage.name`, or the picture name used in the content: 32 lowercase hex characters plus `.png`, `.jpg`, `.gif` or `.webp`. Anything else → 404."
+        description: "Picture name used in the content (`name` of an `image` node): 32 lowercase hex characters plus `.png`, `.jpg`, `.gif` or `.webp`. Anything else → 404."
         schema:
           type: string
           minLength: 36
@@ -6690,7 +6691,7 @@ paths:
       operationId: getKnowledgeDocumentMedia
       tags:
         - Knowledge
-      summary: Picture of the knowledge item's document (reading view)
+      summary: Picture of the knowledge item's document
       description: "Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class)."
       responses:
         "200":
@@ -7164,8 +7165,8 @@ paths:
       operationId: getKnowledgeDocumentVersion
       tags:
         - Knowledge
-      summary: One document version with its reading view
-      description: "Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class)."
+      summary: One document version
+      description: "Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class)."
       responses:
         "200":
           description: OK.
@@ -7175,7 +7176,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/KnowledgeDocumentVersionDetail"
+                $ref: "#/components/schemas/KnowledgeDocumentVersion"
         "400":
           $ref: "#/components/responses/InvalidCursor"
         "401":
@@ -7318,7 +7319,7 @@ paths:
       - name: name
         in: path
         required: true
-        description: "`KnowledgeReadingImage.name` from the reading view of this version, or a picture name from `getKnowledgeDocumentVersionContent`. Same rule as in `getKnowledgeDocumentMedia`."
+        description: "Picture name from `getKnowledgeDocumentVersionContent`. Same rule as in `getKnowledgeDocumentMedia`."
         schema:
           type: string
           minLength: 36
@@ -7328,8 +7329,8 @@ paths:
       operationId: getKnowledgeDocumentVersionMedia
       tags:
         - Knowledge
-      summary: Picture of one document version (reading view of that version)
-      description: "Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class)."
+      summary: Picture of one document version
+      description: "Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class)."
       responses:
         "200":
           description: The picture bytes.
@@ -7392,7 +7393,7 @@ paths:
       summary: Restore an earlier document version as the new current version
       description: |-
         Same permission as `putKnowledgeDocumentContent` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
-        Adds a new version whose bytes, SHA-256, extraction status, reading view, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose group is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
+        Adds a new version whose bytes, SHA-256, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose id is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
         Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -7552,7 +7553,7 @@ paths:
       tags:
         - Knowledge
       summary: Knowledge shared with me from other divisions
-      description: "Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class."
+      description: "Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class."
       parameters:
         - name: q
           in: query
@@ -7562,6 +7563,7 @@ paths:
             type: string
             minLength: 1
             maxLength: 200
+        - $ref: "#/components/parameters/KnowledgeSort"
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -9063,6 +9065,13 @@ components:
         type: string
         format: uuid
         maxLength: 36
+    KnowledgeSort:
+      name: sort
+      in: query
+      required: false
+      description: "Order of the list. `title` and `updated_by` (name of `KnowledgeItem.updated_by`) ignore case; `kind` orders by its value (`guide`, `note`, `reference`, `sop`). Equal values are ordered by id in the same direction. The cursor encodes the order: a cursor issued for another `sort` → 400 `invalid_cursor`. Any other value → 400 `invalid_parameter`."
+      schema:
+        $ref: "#/components/schemas/KnowledgeSort"
     NameSort:
       name: sort
       in: query
@@ -14301,32 +14310,32 @@ components:
           maxLength: 64
           pattern: ^[0-9a-f]{64}$
           description: Lowercase hex SHA-256 of the file.
-    KnowledgeCanvasContent:
+    KnowledgeContent:
       type: object
       additionalProperties: false
-      description: "A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects."
+      description: "A document as Tiptap (ProseMirror) JSON. The server checks every node, mark and attribute against the list in `doc` (`putKnowledgeDocumentContent`); `doc` is declared here only as an open object."
       x-go-type: jsontext.Value
       x-go-type-import:
         path: encoding/json/jsontext
       required:
-        - version
-        - data
-        - options
+        - schema
+        - doc
       properties:
-        version:
-          type: string
-          minLength: 1
-          maxLength: 32
-          pattern: ^[0-9A-Za-z.+-]{1,32}$
-          description: Editor version that wrote the content.
-        data:
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1
+          enum:
+            - 1
+          description: Version of this format.
+        doc:
           type: object
           additionalProperties: true
-          description: "Element lists `main`, `header`, `footer` (with first-page and even-page variants), `footnotes` and `endnotes`. A picture element has the stored picture name as `value`; `groupIds` mark commented passages."
-        options:
-          type: object
-          additionalProperties: true
-          description: Page size, margins, default font and header and footer positions.
+          description: |-
+            The `doc` node. Unknown keys and `null` are rejected; an attribute with its default value is left out.
+            Nodes: `doc` (blocks and tables, at least one); `paragraph` (`textAlign`? center, right, justify); `heading` (`level` 1–6, `textAlign`?); `bulletList`; `orderedList` (`start`? 0–999999999, default 1; `numbering`? lower-alpha, upper-alpha, lower-roman, upper-roman); `listItem` (a paragraph, then blocks); `blockquote`; `codeBlock` (text without marks); `horizontalRule`; `image` (`name` of a stored picture, `alt`? at most 500 characters, `width`? and `height`? 1–10000 px); `table` (only directly in `doc`), `tableRow`, `tableCell` and `tableHeader` (`colspan`?, `rowspan`?, `colwidth`? one number 0–2000 per column, `background`? #rrggbb); `hardBreak`; `text`.
+            Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, `link` (`href`), `textColor` and `highlight` (`color` #rrggbb in lower case), `comment` (`id`, equal to `KnowledgeComment.group_id`; several may cover the same text).
     KnowledgeDocumentContent:
       type: object
       description: Content for the editor.
@@ -14337,7 +14346,7 @@ components:
         - conversion
       properties:
         content:
-          $ref: "#/components/schemas/KnowledgeCanvasContent"
+          $ref: "#/components/schemas/KnowledgeContent"
         version_id:
           type:
             - string
@@ -14371,7 +14380,7 @@ components:
           minLength: 36
           maxLength: 37
           pattern: ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
-          description: "Name to use as `value` of the picture element and in `getKnowledgeDocumentMedia`."
+          description: "Name to use as `name` of an `image` node and in `getKnowledgeDocumentMedia`."
         media_type:
           type: string
           enum:
@@ -14384,12 +14393,6 @@ components:
           format: int64
           minimum: 1
           maximum: 20971520
-    KnowledgeExtractionStatus:
-      type: string
-      enum:
-        - ok
-        - partial
-      description: "Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits)."
     KnowledgeDocument:
       type: object
       description: "Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`)."
@@ -14399,7 +14402,6 @@ components:
         - sha256
         - updated_at
         - updated_by
-        - extraction_status
         - version_id
         - version_number
       properties:
@@ -14428,8 +14430,6 @@ components:
           type: string
           format: uuid
           description: User who saved (or imported or restored) the current document version.
-        extraction_status:
-          $ref: "#/components/schemas/KnowledgeExtractionStatus"
         version_id:
           type: string
           format: uuid
@@ -14451,7 +14451,6 @@ components:
         - created_by
         - size_bytes
         - sha256
-        - extraction_status
         - restored_from_number
         - is_current
         - name
@@ -14495,8 +14494,6 @@ components:
           maxLength: 64
           pattern: ^[0-9a-f]{64}$
           description: Lowercase hex SHA-256 of the bytes of this version.
-        extraction_status:
-          $ref: "#/components/schemas/KnowledgeExtractionStatus"
         restored_from_number:
           type:
             - integer
@@ -14508,73 +14505,6 @@ components:
         is_current:
           type: boolean
           description: "True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`)."
-    KnowledgeDocumentVersionDetail:
-      type: object
-      description: "One document version with the reading view extracted from it."
-      required:
-        - conversion
-        - id
-        - number
-        - created_at
-        - created_by
-        - size_bytes
-        - sha256
-        - extraction_status
-        - restored_from_number
-        - is_current
-        - name
-        - reading
-      properties:
-        conversion:
-          oneOf:
-            - $ref: "#/components/schemas/KnowledgeConversion"
-            - type: "null"
-          description: "Same as `KnowledgeDocumentVersion.conversion`."
-        name:
-          type:
-            - string
-            - "null"
-          maxLength: 100
-          description: Name given with `createKnowledgeDocumentVersion`; null for an unnamed version.
-        id:
-          type: string
-          format: uuid
-        number:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-          description: Same as `KnowledgeDocumentVersion.number`.
-        created_at:
-          type: string
-          format: date-time
-          maxLength: 35
-        created_by:
-          $ref: "#/components/schemas/UserSummary"
-        size_bytes:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 33554432
-        sha256:
-          type: string
-          minLength: 64
-          maxLength: 64
-          pattern: ^[0-9a-f]{64}$
-        extraction_status:
-          $ref: "#/components/schemas/KnowledgeExtractionStatus"
-        restored_from_number:
-          type:
-            - integer
-            - "null"
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-        is_current:
-          type: boolean
-        reading:
-          $ref: "#/components/schemas/KnowledgeReading"
-          description: "Reading view of this version. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version."
     KnowledgeComment:
       type: object
       description: "A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file)."
@@ -14606,10 +14536,10 @@ components:
             - "null"
           maxLength: 64
           pattern: ^[A-Za-z0-9_-]{1,64}$
-          description: "Group in the content (`groupIds`) that marks the passage; null for replies."
+          description: "Id of the `comment` mark on the passage in the content; null for replies."
         detached:
           type: boolean
-          description: "True when the thread's group is not in the content shown."
+          description: "True when no `comment` mark in the content shown has the thread's `group_id`."
         version:
           type: integer
           format: int32
@@ -14670,7 +14600,7 @@ components:
           minLength: 1
           maxLength: 64
           pattern: ^[A-Za-z0-9_-]{1,64}$
-          description: Group that marks the passage in the content; choose a random value.
+          description: Id of the `comment` mark on the passage; choose a random value. Names such as `__proto__` and `constructor` → 422.
         anchor_text:
           type: string
           minLength: 1
@@ -14740,160 +14670,6 @@ components:
             - "null"
           maxLength: 512
           description: Opaque cursor for the previous (newer) page; null on the first page.
-    KnowledgeReadingBlockType:
-      type: string
-      enum:
-        - heading
-        - paragraph
-        - list_item
-        - table
-      description: "Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`)."
-    KnowledgeReadingInline:
-      type: object
-      description: "A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other."
-      required:
-        - text
-        - href
-      properties:
-        text:
-          type: string
-          maxLength: 10000
-        href:
-          type:
-            - string
-            - "null"
-          format: uri
-          maxLength: 2048
-          description: Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).
-        bold:
-          type: boolean
-          description: "True for bold text; absent otherwise. A heading that is bold throughout is sent without it."
-        italic:
-          type: boolean
-          description: True for italic text; absent otherwise.
-    KnowledgeReadingNumberStyle:
-      type: string
-      enum:
-        - decimal
-        - lower_alpha
-        - upper_alpha
-        - lower_roman
-        - upper_roman
-      description: "How the number of an ordered list item is written: 1, a, A, i, I."
-    KnowledgeReadingBlock:
-      type: object
-      description: "One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture."
-      required:
-        - type
-        - level
-        - ordered
-        - inlines
-        - rows
-        - image
-      properties:
-        image:
-          oneOf:
-            - $ref: "#/components/schemas/KnowledgeReadingImage"
-            - type: "null"
-          description: "The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block."
-        type:
-          $ref: "#/components/schemas/KnowledgeReadingBlockType"
-        level:
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 9
-        ordered:
-          type: boolean
-        number:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-          description: "Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content."
-        number_style:
-          $ref: "#/components/schemas/KnowledgeReadingNumberStyle"
-        marker:
-          type: string
-          minLength: 1
-          maxLength: 64
-          description: "Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text."
-        continuation:
-          type: boolean
-          description: "True for a further paragraph of the `list_item` before it, which has no number or bullet of its own."
-        inlines:
-          type: array
-          items:
-            $ref: "#/components/schemas/KnowledgeReadingInline"
-          maxItems: 500
-        rows:
-          type: array
-          description: "Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers."
-          items:
-            type: array
-            items:
-              type: array
-              items:
-                $ref: "#/components/schemas/KnowledgeReadingInline"
-              maxItems: 500
-            maxItems: 50
-          maxItems: 500
-    KnowledgeReadingImage:
-      type: object
-      description: "A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text."
-      required:
-        - name
-        - src
-        - alt
-        - width
-        - height
-      properties:
-        name:
-          type: string
-          minLength: 36
-          maxLength: 37
-          pattern: ^[0-9a-f]{32}\.(png|jpg|gif|webp)$
-          description: "Name of the stored picture (`KnowledgeDocumentMedia.name`)."
-        src:
-          type: string
-          maxLength: 512
-          description: "Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`)."
-        alt:
-          type:
-            - string
-            - "null"
-          maxLength: 1000
-          description: "Alternative text from the document (picture description, else title); null when the document gives none (render `alt=\"\"` only for decorative use, otherwise label it as an image)."
-        width:
-          type:
-            - integer
-            - "null"
-          format: int32
-          minimum: 1
-          maximum: 20000
-          description: "Displayed width in CSS pixels from the document layout; null when unknown."
-        height:
-          type:
-            - integer
-            - "null"
-          format: int32
-          minimum: 1
-          maximum: 20000
-          description: "Displayed height in CSS pixels; null when unknown."
-    KnowledgeReading:
-      type: object
-      description: "Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is."
-      required:
-        - blocks
-        - truncated
-      properties:
-        blocks:
-          type: array
-          items:
-            $ref: "#/components/schemas/KnowledgeReadingBlock"
-          maxItems: 5000
-        truncated:
-          type: boolean
     KnowledgeKind:
       type: string
       enum:
@@ -14948,7 +14724,6 @@ components:
       required:
         - size_bytes
         - sha256
-        - extraction_status
         - started_at
         - updated_at
         - updated_by
@@ -14963,8 +14738,6 @@ components:
           minLength: 64
           maxLength: 64
           pattern: ^[0-9a-f]{64}$
-        extraction_status:
-          $ref: "#/components/schemas/KnowledgeExtractionStatus"
         started_at:
           type: string
           format: date-time
@@ -15010,6 +14783,18 @@ components:
           items:
             $ref: "#/components/schemas/KnowledgeItem"
           maxItems: 6
+    KnowledgeSort:
+      type: string
+      default: updated_at_desc
+      enum:
+        - updated_at_desc
+        - updated_at_asc
+        - title_asc
+        - title_desc
+        - kind_asc
+        - kind_desc
+        - updated_by_asc
+        - updated_by_desc
     KnowledgeItem:
       type: object
       description: List item (no body).
@@ -15027,7 +14812,11 @@ components:
         - shares_count
         - status
         - open_comment_count
+        - updated_by
       properties:
+        updated_by:
+          $ref: "#/components/schemas/UserSummary"
+          description: "Who last saved the content; same rule as `KnowledgeDetail.updated_by`."
         open_comment_count:
           type: integer
           format: int32
@@ -15083,7 +14872,6 @@ components:
       type: object
       required:
         - document
-        - reading
         - id
         - division_id
         - division_name
@@ -15124,7 +14912,7 @@ components:
           oneOf:
             - $ref: "#/components/schemas/KnowledgeWorkingCopy"
             - type: "null"
-          description: "Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version."
+          description: "Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version."
         id:
           type: string
           format: uuid
@@ -15179,11 +14967,6 @@ components:
             - $ref: "#/components/schemas/KnowledgeDocument"
             - type: "null"
           description: "Metadata of the current document version; null when no version has been saved yet."
-        reading:
-          oneOf:
-            - $ref: "#/components/schemas/KnowledgeReading"
-            - type: "null"
-          description: Reading view extracted from the document; null without a document.
     KnowledgeCreate:
       type: object
       additionalProperties: false

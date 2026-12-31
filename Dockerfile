@@ -7,15 +7,6 @@ FROM web-dependencies AS web
 COPY apps/web ./
 RUN bun run build
 
-FROM web-dependencies AS document-editor
-RUN apt-get update \
-	&& apt-get install --yes --no-install-recommends brotli ca-certificates git \
-	&& rm -rf /var/lib/apt/lists/*
-COPY apps/web/scripts/canvas-editor ./scripts/canvas-editor
-RUN --mount=type=secret,id=canvas_editor_token,required=true \
-	CANVAS_EDITOR_TOKEN_FILE=/run/secrets/canvas_editor_token \
-	./scripts/canvas-editor/install.sh /out/canvas-editor
-
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS api
 ARG TARGETOS
 ARG TARGETARCH
@@ -38,11 +29,9 @@ COPY --from=api /usr/local/go/lib/time/zoneinfo.zip /usr/local/share/zoneinfo.zi
 COPY --from=api /out/palemo-api /out/migrate /usr/local/bin/
 COPY apps/api/db/migrations /app/migrations
 COPY --from=web /src/web/dist /app/web
-COPY --from=document-editor /out/canvas-editor /app/canvas-editor
 ENV APP_ENV=production \
 	HTTP_ADDR=0.0.0.0:8081 \
 	WEB_DIST_DIR=/app/web \
-	PALEMO_CANVAS_EDITOR_DIR=/app/canvas-editor \
 	ZONEINFO=/usr/local/share/zoneinfo.zip
 WORKDIR /app
 USER 65532:65532

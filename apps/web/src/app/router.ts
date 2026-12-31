@@ -11,6 +11,7 @@ import { PAGE_SCROLLER_ID } from "@/app/shell/page-scroller";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
 import { clearSpaces } from "@/app/shell/spaces/memory";
 import { noteShownYear } from "@/shared/lib/chosen-year";
+import { clearRouterReloadMarksUnlessChunkFailed, notePageChunkFailure } from "@/shared/lib/lazy";
 import { routeTree } from "@/routeTree.gen";
 
 export const router = createRouter({
@@ -31,10 +32,10 @@ readCurrentPageWith(() => {
   return { pathname: location.pathname, routeId: matches.at(-1)?.routeId, search: location.search };
 });
 
-function showChunkErrorInsteadOfOfflineReload({ payload }: VitePreloadErrorEvent) {
-  if (!navigator.onLine) sessionStorage.setItem(`tanstack_router_reload:${payload.message}`, "1");
-}
-window.addEventListener("vite:preloadError", showChunkErrorInsteadOfOfflineReload);
+window.addEventListener("vite:preloadError", ({ payload }) =>
+  notePageChunkFailure(payload.message),
+);
+router.subscribe("onResolved", clearRouterReloadMarksUnlessChunkFailed);
 
 function pageHandlesItsOwnUnauthorized(pathname: string): boolean {
   return pathname === "/login" || pathname.startsWith("/onboarding/");

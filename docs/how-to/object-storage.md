@@ -4,7 +4,7 @@ Isi dokumen Knowledge (JSON), gambarnya, dan file Word yang diimpor disimpan di 
 S3, bukan di PostgreSQL. Database menyimpan metadata dan daftar versinya. Di development dipakai SeaweedFS dari
 `compose.yaml`; di produksi endpoint S3 apa pun yang mendukung path-style addressing.
 
-Batas unggah dan unduh dokumen ada di [Siapkan editor dokumen](document-editor.md). Variabel
+Batas unggah dan unduh dokumen ada di [Batas dokumen Pengetahuan](document-editor.md). Variabel
 `PALEMO_OBJECT_STORE_*` ada di [Konfigurasi API](../reference/api-config.md).
 
 ## Jalankan SeaweedFS
@@ -70,7 +70,7 @@ Semua kunci diawali `tenants/{tenant_id}/knowledge/{item_id}/`:
 
 - Satu baris per versi, dengan kolom `id` (UUIDv7, dibuat API sebelum
   unggah), `tenant_id`, `item_id`, `number` (1, 2, 3, … per item), `object_key`,
-  `size_bytes`, `sha256`, `extraction_status`, `reading`, `document_text`,
+  `size_bytes`, `sha256`, `document_text`,
   `comment_group_ids`, `restored_from_version_id`, `created_by`, dan `created_at`. Kolom `original_*` dan
   `conversion_losses` hanya terisi pada versi yang berasal dari impor.
 - `object_key` di-CHECK sama dengan `tenants/{tenant_id}/knowledge/{item_id}/versions/{id}`.
@@ -120,11 +120,26 @@ Job River `knowledge_document_orphan_cleanup` berjalan setiap jam (dan saat star
 - Bila database dipindahkan dengan dump/restore, identitasnya berubah dan objek lama tidak lagi
   dibersihkan oleh job (aman, tetapi bisa menyisakan objek yatim).
 
+## Dokumen lama dikosongkan oleh `000099`
+
+Migrasi `000099` mengosongkan isi semua dokumen Pengetahuan yang dibuat sebelum format Tiptap: versi, working copy,
+komentar, dan daftar gambarnya. Item, akses, bukti KPI, sematan, dan riwayat audit tetap ada. Dokumen lama tidak dikonversi
+([0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)).
+
+Untuk mempertahankan isinya:
+
+1. Cadangkan database dan bucket.
+2. Dengan API versi lama, unduh setiap dokumen sebagai DOCX (`GET /knowledge/{knowledge_id}/document`).
+3. Isi `PALEMO_OBJECT_STORE_ORPHAN_CLEANUP=off` selama pemindahan.
+4. Hentikan API, terapkan migrasi, lalu jalankan API versi baru.
+5. Impor DOCX itu ke dokumen yang sama lewat **⋯** › **Impor file Word**.
+
+Riwayat versi tidak ikut kembali. Jumlah yang dikosongkan ditulis sebagai `WARNING` di log PostgreSQL.
+
 ## Dokumen lama dihapus oleh `000087`
 
 Migrasi `000087_knowledge_canvas_documents_delete_word_documents` menghapus isi semua dokumen Knowledge yang
-dibuat sebelum canvas-editor. Dokumen lama tidak dikonversi
-([0064](../decisions/0064-canvas-editor-menggantikan-wordcraft.md)).
+dibuat sebelumnya, yaitu dokumen Word dan Markdown.
 
 **Cadangkan database dan bucket sebelum menerapkannya** bila Anda masih membutuhkan dokumen itu. Tidak ada
 cara lain untuk mengembalikannya.

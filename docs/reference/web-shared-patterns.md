@@ -90,23 +90,23 @@ Aturan lain untuk layar daftar:
 
 Pedoman: [Daftar dan bidang baca](../design/navigation.md#daftar-dan-bidang-baca).
 
-`ListReader` (`shared/list-reader`) menampilkan daftar di kiri dan record terpilih di kanan. Notifikasi dan
-Pengetahuan memakainya; halaman lain membuka record di [panel samping](../design/navigation.md#daftar-dan-bidang-baca). Halamannya memakai
+`ListReader` (`shared/list-reader`) menampilkan daftar di kiri dan record terpilih di kanan. Notifikasi
+memakainya; halaman lain membuka record di [panel samping](../design/navigation.md#daftar-dan-bidang-baca). Halamannya memakai
 `PageFrame body="fill"`, dan pilihan ada di URL:
 
 ```tsx
-<PageFrame title={t`Knowledge`} body="fill">
+<PageFrame title={t`Notifications`} body="fill">
   <ListReader
-    name="knowledge"                    // remembers scroll and collapsed groups
+    name="notifications"                  // remembers scroll and collapsed groups
     scrollKey={filterKey}               // a new key starts at the top
-    listLabel={t`Knowledge`}
-    readerLabel={t`Document`}
+    listLabel={t`Notifications`}
+    readerLabel={t`Notification`}
     groups={[{ id: "all", items, paging }]}
     getKey={(item) => item.id}
-    linkTo={(item) => ({ to: "/knowledge", search: { doc: item.id } })}
+    linkTo={(item) => ({ to: "/notifications", search: { item: item.id } })}
     renderRow={(item) => <ListRow title={item.title} … />}
-    selectedKey={search.doc ?? null}
-    closeTo={{ to: "/knowledge", search: {} }}
+    selectedKey={search.item ?? null}
+    closeTo={{ to: "/notifications", search: {} }}
     query={query}
     empty={<EmptyState … />}
   >

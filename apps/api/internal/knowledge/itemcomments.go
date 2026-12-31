@@ -12,11 +12,11 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/docx"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/pagination"
+	"github.com/palemo/palemo/api/internal/richdoc"
 )
 
 const (
@@ -368,7 +368,7 @@ func (s *Service) DeleteComment(ctx context.Context, item, id uuid.UUID, version
 	})
 }
 
-func takeOverComments(ctx context.Context, qq *q.Queries, tenant, item uuid.UUID, threads []canvasdoc.Comment) error {
+func takeOverComments(ctx context.Context, qq *q.Queries, tenant, item uuid.UUID, threads []richdoc.Comment) error {
 	if len(threads) == 0 {
 		return nil
 	}

@@ -128,7 +128,7 @@ function adjusted(extension: AnyExtension): AnyExtension {
   }
 }
 
-const kit = StarterKit.extend({
+export const proseKit = StarterKit.extend({
   addExtensions() {
     return (this.parent?.() ?? []).map(adjusted);
   },
@@ -268,7 +268,7 @@ export type SchemaLabels = {
 
 export type SchemaViews = { callout?: NodeConfig["addNodeView"] };
 
-const compactKit = kit.configure({
+const compactKit = proseKit.configure({
   heading: false,
   blockquote: false,
   codeBlock: false,
@@ -287,7 +287,7 @@ export function mentionExtension(options: MentionOptions) {
 
 export function editorExtensions(labels: SchemaLabels, views: SchemaViews = {}) {
   return [
-    kit,
+    proseKit,
     bulletList,
     orderedList,
     listItem,

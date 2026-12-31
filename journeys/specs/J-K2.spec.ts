@@ -4,7 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import { chooseYear, closePanel, expectPanel, goalKpiRow, goalList, goalRow, loadAllGoals, missionRow, openDivision, revealGoal, startInDivision } from "../lib/division";
 import { createDivisionWithSupervisor } from "../lib/manager-divisions";
-import { definitionOf } from "../lib/facts";
+import { definitionOf, peopleOf } from "../lib/facts";
 
 const YEAR = new Date().getFullYear() + 1;
 const PIC_EMAIL = "supervisor@palemo.test";
@@ -153,7 +153,7 @@ test("J-K2 Mengimpor objective dan KPI divisi dari Excel", async ({ j, page }) =
       await goalKpiRow(page, k.name).click();
       const kpi = await expectPanel(page, k.name);
       await expect(definitionOf(kpi, `Target ${YEAR}`)).toHaveText(k.shownTarget);
-      await expect(definitionOf(kpi, "Person in charge")).toHaveText(PIC_NAME);
+      await expect(peopleOf(kpi, "PIC")).toHaveText(PIC_NAME);
       await expect(definitionOf(kpi, "Frequency")).toHaveText(k.shownFrequency);
       await closePanel(page);
     }
@@ -197,8 +197,11 @@ async function expectGoalsOf(main: Locator, division: string) {
 }
 
 async function objectivesCount(page: Page): Promise<number> {
+  const objectives = goalList(page).getByRole("link", { name: /^Objective: / });
+  const none = page.getByRole("main").getByText(`No goals in ${YEAR}`, { exact: true });
+  await expect(objectives.first().or(none).first()).toBeVisible();
   await loadAllGoals(page);
-  return goalList(page).getByRole("link", { name: /^Objective: / }).count();
+  return objectives.count();
 }
 
 async function upload(page: Page, main: Locator, path: string) {

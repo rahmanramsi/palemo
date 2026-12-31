@@ -119,12 +119,12 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
     const table = main.getByRole("table", { name: "Periods", exact: true });
     const periods = j.isMobile
       ? main.getByRole("list", { name: "Periods", exact: true }).getByRole("listitem")
-      : table.getByRole("rowgroup").nth(1).getByRole("row");
+      : table.getByRole("rowgroup").nth(1).getByRole("row").filter({ has: page.getByRole("rowheader") });
     await expect(periods.first()).toBeVisible();
     const out: Actual[] = [];
     for (let i = 0, n = await periods.count(); i < n; i++) {
       const row = periods.nth(i);
-      const period = ((await row.locator("span.font-medium").first().textContent()) ?? "").trim();
+      const period = ((await (j.isMobile ? row.locator("span.font-medium").first() : row.getByRole("rowheader")).textContent()) ?? "").trim();
       const actualCell = j.isMobile
         ? row.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]")
         : await cellUnder(table, row, "Actual");

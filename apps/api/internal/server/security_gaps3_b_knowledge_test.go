@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/api/internal/api/handlers"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/docx"
 	dt "github.com/palemo/palemo/api/internal/docx/docxtest"
 	"github.com/palemo/palemo/api/internal/knowledge"
@@ -25,19 +24,6 @@ import (
 type gapsDetail struct {
 	Version        int32 `json:"version"`
 	DisplayVersion int32 `json:"display_version"`
-	Reading        *struct {
-		Blocks []struct {
-			Type    string     `json:"type"`
-			Inlines []struct{} `json:"inlines"`
-			Image   *struct {
-				Name   string  `json:"name"`
-				Src    string  `json:"src"`
-				Alt    *string `json:"alt"`
-				Width  *int32  `json:"width"`
-				Height *int32  `json:"height"`
-			} `json:"image"`
-		} `json:"blocks"`
-	} `json:"reading"`
 }
 
 func gapsDecode(t *testing.T, body []byte) gapsDetail {
@@ -109,31 +95,13 @@ func TestGaps3KnowledgeMedia(t *testing.T) {
 	item := w.Header().Get("Location")
 	pkg := dt.WithPictures()
 	w = do(h, putDoc(item+"/document", authorC, "1", docx.MediaDocx, pkg))
-	d := gapsDecode(t, w.Body.Bytes())
-	if w.Code != http.StatusOK || d.Reading == nil {
-		t.Fatalf("upload: %d %s", w.Code, w.Body)
-	}
-	var src string
-	for _, b := range d.Reading.Blocks {
-		if b.Image != nil {
-			if src != "" || b.Type != "paragraph" || len(b.Inlines) != 0 {
-				t.Fatalf("image blocks: %s", w.Body)
-			}
-			im := b.Image
-			sum := sha256.Sum256(dt.PNG)
-			name := hex.EncodeToString(sum[:16]) + ".png"
-			want := item + "/document/media/" + name
-			if im.Name != name || im.Src != want || im.Alt == nil || *im.Alt != "Chart" ||
-				im.Width == nil || *im.Width != 1 || im.Height == nil || *im.Height != 2 {
-				t.Fatalf("image: %+v (want src %s)", *im, want)
-			}
-			src = im.Src
-		} else if b.Type == canvasdoc.BlockImage {
-			t.Fatalf("internal image type leaked: %s", w.Body)
-		}
-	}
-	if src == "" || !strings.Contains(w.Body.String(), `"image":null`) {
-		t.Fatalf("no image block / null image: %s", w.Body)
+	mustStatus(t, w, http.StatusOK)
+	sum := sha256.Sum256(dt.PNG)
+	name := hex.EncodeToString(sum[:16]) + ".png"
+	src := item + "/document/media/" + name
+	content := do(h, req(http.MethodGet, item+"/document/content", authorC, ""))
+	if !strings.Contains(content.Body.String(), `{"type":"image","attrs":{"name":"`+name+`","alt":"Chart","width":1,"height":2}}`) {
+		t.Fatalf("no picture in the content: %s", content.Body)
 	}
 
 	w = do(h, req(http.MethodGet, src, authorC, ""))

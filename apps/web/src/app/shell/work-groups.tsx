@@ -3,6 +3,7 @@ import ProjectsGroup from "@/app/shell/projects-section/projects-group";
 import type { WorkSectionScope } from "@/app/shell/section-storage";
 import type { AppSpace } from "@/app/shell/shell-model";
 import { useSpaceGroupsReady } from "@/app/shell/work-groups-ready";
+import { RecentKnowledgeGroup } from "@/features/knowledge/components/recent-knowledge-group";
 import { cn } from "@/shared/lib/utils";
 
 export default function SpaceGroups({
@@ -16,7 +17,10 @@ export default function SpaceGroups({
   return (
     <div aria-busy={!shown || undefined} className={cn(!shown && "invisible")}>
       {space === "knowledge" ? (
-        <PinsGroup scope={scope} kind="documents" />
+        <>
+          <RecentKnowledgeGroup scope={scope} />
+          <PinsGroup scope={scope} kind="documents" />
+        </>
       ) : (
         <>
           <PinsGroup scope={scope} />

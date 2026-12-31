@@ -61,8 +61,8 @@ test("J-S14 Melampirkan berkas ke task, melihat pratinjau, lalu menghapus lampir
   await j.step(6, "Delete Notulen salah.pdf › konfirmasi", async () => {
     await section.scrollIntoViewIfNeeded();
     await section.getByRole("button", { name: "Delete Notulen salah.pdf" }).click();
-    const confirm = page.getByRole("alertdialog", { name: "Delete Notulen salah.pdf?" }).or(page.getByRole("dialog", { name: "Delete Notulen salah.pdf?" }));
-    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Delete attachment “Notulen salah.pdf”?", exact: true });
+    await confirm.getByRole("button", { name: "Delete attachment", exact: true }).click();
     await expect(confirm).toBeHidden();
     await expect(files).toHaveCount(1);
     await expect(section.getByRole("link", { name: "Download Foto lokasi.png" })).toBeVisible();

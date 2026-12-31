@@ -59,14 +59,12 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/canvas-editor": { target: apiTarget, changeOrigin: false },
       "/api": { target: apiTarget, changeOrigin: false },
     },
   },
   preview: {
     headers: { "Content-Security-Policy": productionCsp },
     proxy: {
-      "/canvas-editor": { target: apiTarget, changeOrigin: false },
       "/api": { target: apiTarget, changeOrigin: false },
     },
   },

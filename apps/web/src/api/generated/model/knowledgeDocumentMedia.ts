@@ -31,7 +31,7 @@ import type { KnowledgeDocumentMediaMediaType } from './knowledgeDocumentMediaMe
  */
 export interface KnowledgeDocumentMedia {
   /**
-     * Name to use as `value` of the picture element and in `getKnowledgeDocumentMedia`.
+     * Name to use as `name` of an `image` node and in `getKnowledgeDocumentMedia`.
      * @minLength 36
      * @maxLength 37
      * @pattern ^[0-9a-f]{32}\.(png|jpg|gif|webp)$

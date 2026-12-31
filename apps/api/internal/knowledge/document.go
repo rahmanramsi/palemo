@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/docx"
 	"github.com/palemo/palemo/api/internal/objectstore"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
@@ -27,7 +25,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/httpx"
 )
 
-const mediaCanvas = "application/vnd.palemo.document+json"
+const mediaContent = "application/vnd.palemo.document+json"
 
 const (
 	CodeDocumentInvalid = "document_invalid"
@@ -93,14 +91,13 @@ func (l *userLocks) acquire(ctx context.Context, k userKey) (func(), error) {
 }
 
 type Document struct {
-	VersionID        uuid.UUID
-	VersionNumber    int32
-	SizeBytes        int64
-	SHA256           string
-	ExtractionStatus string
-	UpdatedAt        time.Time
-	UpdatedBy        uuid.UUID
-	Conversion       *Conversion
+	VersionID     uuid.UUID
+	VersionNumber int32
+	SizeBytes     int64
+	SHA256        string
+	UpdatedAt     time.Time
+	UpdatedBy     uuid.UUID
+	Conversion    *Conversion
 }
 
 func documentOf(r q.GetKnowledgeRow) (*Document, error) {
@@ -109,19 +106,11 @@ func documentOf(r q.GetKnowledgeRow) (*Document, error) {
 	}
 	d := &Document{
 		VersionID: *r.DocVersionID, VersionNumber: r.DocVersionNumber.Int32, SizeBytes: r.DocSizeBytes.Int64, SHA256: hex.EncodeToString(r.DocSha256),
-		ExtractionStatus: r.DocExtractionStatus.String, UpdatedAt: r.DocUpdatedAt.Time.UTC(), UpdatedBy: *r.DocUpdatedBy,
+		UpdatedAt: r.DocUpdatedAt.Time.UTC(), UpdatedBy: *r.DocUpdatedBy,
 	}
 	var err error
 	d.Conversion, err = conversionOf(originalColumns{r.DocOriginalVersionID, r.DocOriginalMediaType, r.DocOriginalSizeBytes, r.DocOriginalSha256}, r.DocConversionLosses)
 	return d, err
-}
-
-func readingOf(raw []byte) (*canvasdoc.Reading, error) {
-	var rd canvasdoc.Reading
-	if err := json.Unmarshal(raw, &rd); err != nil {
-		return nil, fmt.Errorf("knowledge: stored reading: %w", err)
-	}
-	return &rd, nil
 }
 
 var (

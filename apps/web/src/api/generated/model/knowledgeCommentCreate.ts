@@ -27,7 +27,7 @@
 
 export interface KnowledgeCommentCreate {
   /**
-     * Group that marks the passage in the content; choose a random value.
+     * Id of the `comment` mark on the passage; choose a random value. Names such as `__proto__` and `constructor` → 422.
      * @minLength 1
      * @maxLength 64
      * @pattern ^[A-Za-z0-9_-]{1,64}$

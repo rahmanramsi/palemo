@@ -16,6 +16,10 @@ export function openTaskRefOf(pathname: string): string | null {
   return page ? decodeURIComponent(page) : null;
 }
 
+export function openDocumentIdOf(pathname: string): string | null {
+  return /^\/knowledge\/([^/]+)\/?$/.exec(pathname)?.[1]?.toLowerCase() ?? null;
+}
+
 export interface OpenPin {
   pinId: string;
   projectId: string | null;

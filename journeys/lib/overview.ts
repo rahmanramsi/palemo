@@ -25,9 +25,11 @@ export async function readDivisionRows(j: Journey, page: Page, year: number): Pr
   const table = divisionsTable(page, year);
   const items = j.isMobile ? table.getByRole("listitem") : table.getByRole("rowgroup").nth(1).getByRole("row");
   const next = page.getByRole("main").getByRole("navigation", { name: "Divisions pages" }).getByRole("button", { name: "Next" });
+  const busy = page.getByRole("main").locator('[aria-busy="true"]');
   const rows: DivisionRow[] = [];
   for (let pageNo = 0; pageNo < 20; pageNo++) {
     await expect(items.first()).toBeVisible();
+    await expect(busy).toHaveCount(0);
     for (let i = 0, n = await items.count(); i < n; i++) {
       const item = items.nth(i);
       const bar = item.getByRole("img", { name: /^Final score/ });
@@ -43,6 +45,8 @@ export async function readDivisionRows(j: Journey, page: Page, year: number): Pr
     await next.click();
     await j.settle(300);
   }
+  await expect(busy).toHaveCount(0);
+  expect(new Set(rows.map((r) => r.name)).size, "tiap divisi terbaca sekali").toBe(rows.length);
   return rows;
 }
 

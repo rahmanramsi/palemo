@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "heading",
+        "content": [
+          {
+            "type": "text",
+            "text": "a"
+          }
+        ]
+      }
+    ]
+  }
+}

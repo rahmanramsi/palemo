@@ -25,8 +25,8 @@ func knowVersionOut(v knowledge.DocumentVersion) gen.KnowledgeDocumentVersion {
 	return gen.KnowledgeDocumentVersion{
 		Id: v.ID, Number: v.Number, CreatedAt: v.CreatedAt, CreatedBy: gen.UserSummary{Id: v.CreatedBy, Name: v.CreatedByName},
 		SizeBytes: v.SizeBytes, Sha256: v.SHA256,
-		ExtractionStatus: gen.KnowledgeExtractionStatus(v.ExtractionStatus), RestoredFromNumber: restoredFromOut(v.RestoredFromNumber),
-		IsCurrent: v.IsCurrent, Name: nullableOf(v.Name),
+		RestoredFromNumber: restoredFromOut(v.RestoredFromNumber),
+		IsCurrent:          v.IsCurrent, Name: nullableOf(v.Name),
 		Conversion: knowConversionOut(v.Conversion),
 	}
 }
@@ -51,14 +51,8 @@ func (h *KnowledgeHandlers) GetKnowledgeDocumentVersion(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	base := apiBase + "/knowledge/" + req.KnowledgeId.String() + "/document/versions/" + d.ID.String() + "/media/"
-	v := knowVersionOut(d.DocumentVersion)
-	return gen.GetKnowledgeDocumentVersion200JSONResponse{Body: gen.KnowledgeDocumentVersionDetail{
-		Id: v.Id, Number: v.Number, CreatedAt: v.CreatedAt, CreatedBy: v.CreatedBy, SizeBytes: v.SizeBytes,
-		Sha256: v.Sha256, ExtractionStatus: v.ExtractionStatus,
-		RestoredFromNumber: v.RestoredFromNumber, IsCurrent: v.IsCurrent, Reading: readingOut(d.Reading, base), Name: v.Name,
-		Conversion: v.Conversion,
-	}, Headers: gen.GetKnowledgeDocumentVersion200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+	return gen.GetKnowledgeDocumentVersion200JSONResponse{Body: knowVersionOut(d),
+		Headers: gen.GetKnowledgeDocumentVersion200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func (h *KnowledgeHandlers) GetKnowledgeDocumentVersionFile(ctx context.Context, req gen.GetKnowledgeDocumentVersionFileRequestObject) (gen.GetKnowledgeDocumentVersionFileResponseObject, error) {

@@ -1,6 +1,7 @@
 # 0041. Pembaruan langsung lewat SSE
 
-Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md)
+Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md). Diperluas oleh
+[0092](0092-dokumen-pengetahuan-memakai-tiptap.md) dengan `knowledge.changed` dan `knowledge.comments`
 
 Berbeda dari [riset kolaborasi task](../../apps/web/research/task-collaboration.md) bagian C, SSE dipakai sejak
 awal dan polling menjadi cadangan.
@@ -84,7 +85,7 @@ pembuat). Payload jauh di bawah batas 8.000 byte. Trigger `sessions` mengirim si
   karena pencarian dibatasi lebih ketat. Hanya query yang aktif yang diambil ulang.
 - Jumlah tugas di proyek diambil ulang paling sering setiap 30 detik. Sematan diambil ulang hanya bila task
   yang disematkan berubah.
-- KPI, divisi, pengetahuan, dan kinerja tidak mengirim sinyal. Halamannya memuat data saat dibuka dan saat
+- KPI, divisi, dan kinerja tidak mengirim sinyal. Halamannya memuat data saat dibuka dan saat
   jendela kembali fokus.
 - Selama kartu papan diseret, `holdRealtimeUpdates()` menahan invalidasi sampai kartu dilepas atau
   batal, agar kartu tidak melompat.

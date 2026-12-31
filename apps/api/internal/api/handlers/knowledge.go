@@ -11,10 +11,9 @@ import (
 	"github.com/oapi-codegen/nullable"
 
 	"github.com/palemo/palemo/api/internal/api/gen"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/knowledge"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
-	"github.com/palemo/palemo/api/internal/platform/intconv"
+	"github.com/palemo/palemo/api/internal/platform/pagination"
 	"github.com/palemo/palemo/api/internal/platform/reqctx"
 )
 
@@ -32,7 +31,7 @@ func knowItemOut(i knowledge.Item) gen.KnowledgeItem {
 		Author: gen.UserSummary{Id: i.AuthorID, Name: i.AuthorName}, Kind: gen.KnowledgeKind(i.Kind),
 		Title: i.Title, Version: i.Version, DisplayVersion: i.DisplayVersion(),
 		CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, SharesCount: i.SharesCount,
-		Status: gen.KnowledgeStatus(i.Status), OpenCommentCount: i.OpenCommentCount,
+		Status: gen.KnowledgeStatus(i.Status), OpenCommentCount: i.OpenCommentCount, UpdatedBy: knowEditorOut(i),
 	}
 }
 
@@ -46,8 +45,8 @@ func (h *KnowledgeHandlers) knowDetailOut(i knowledge.Item) gen.KnowledgeDetail 
 		Author: gen.UserSummary{Id: i.AuthorID, Name: i.AuthorName}, Kind: gen.KnowledgeKind(i.Kind),
 		Title: i.Title, Shares: shares, CanEdit: i.CanEdit, Version: i.Version,
 		DisplayVersion: i.DisplayVersion(), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, Permissions: knowPerms(i),
-		Document: knowDocumentOut(i.Document), Reading: knowReadingOut(i),
-		Status: gen.KnowledgeStatus(i.Status), PublishedAt: nullableTime(i.PublishedAt), WorkingCopy: knowWorkingOut(i.Working),
+		Document: knowDocumentOut(i.Document),
+		Status:   gen.KnowledgeStatus(i.Status), PublishedAt: nullableTime(i.PublishedAt), WorkingCopy: knowWorkingOut(i.Working),
 		UpdatedBy: knowEditorOut(i), OpenCommentCount: i.OpenCommentCount,
 	}
 }
@@ -72,8 +71,7 @@ func knowWorkingOut(w *knowledge.Working) nullable.Nullable[gen.KnowledgeWorking
 	}
 	return nullable.NewNullableWithValue(gen.KnowledgeWorkingCopy{
 		SizeBytes: w.SizeBytes, Sha256: w.SHA256,
-		ExtractionStatus: gen.KnowledgeExtractionStatus(w.ExtractionStatus), StartedAt: w.StartedAt,
-		UpdatedAt: w.UpdatedAt, UpdatedBy: w.UpdatedBy,
+		StartedAt: w.StartedAt, UpdatedAt: w.UpdatedAt, UpdatedBy: w.UpdatedBy,
 	})
 }
 
@@ -84,89 +82,9 @@ func knowDocumentOut(d *knowledge.Document) nullable.Nullable[gen.KnowledgeDocum
 	return nullable.NewNullableWithValue(gen.KnowledgeDocument{
 		VersionId: d.VersionID, VersionNumber: d.VersionNumber,
 		SizeBytes: d.SizeBytes, Sha256: d.SHA256,
-		UpdatedAt: d.UpdatedAt, UpdatedBy: d.UpdatedBy, ExtractionStatus: gen.KnowledgeExtractionStatus(d.ExtractionStatus),
+		UpdatedAt: d.UpdatedAt, UpdatedBy: d.UpdatedBy,
 		Conversion: knowConversionOut(d.Conversion),
 	})
-}
-
-const pictureBlockType = gen.Paragraph
-
-func knowReadingOut(i knowledge.Item) nullable.Nullable[gen.KnowledgeReading] {
-	if i.Reading == nil {
-		return nullable.NewNullNullable[gen.KnowledgeReading]()
-	}
-	return nullable.NewNullableWithValue(readingOut(i.Reading, apiBase+"/knowledge/"+i.ID.String()+"/document/media/"))
-}
-
-func readingOut(r *canvasdoc.Reading, media string) gen.KnowledgeReading {
-	blocks := make([]gen.KnowledgeReadingBlock, 0, len(r.Blocks))
-	for _, b := range r.Blocks {
-		inl := knowInlinesOut(b.Inlines)
-		rows := make([][][]gen.KnowledgeReadingInline, len(b.Rows))
-		for i, row := range b.Rows {
-			rows[i] = make([][]gen.KnowledgeReadingInline, len(row))
-			for j, cell := range row {
-				rows[i][j] = knowInlinesOut(cell)
-			}
-		}
-		img := nullable.NewNullNullable[gen.KnowledgeReadingImage]()
-		typ := gen.KnowledgeReadingBlockType(b.Type)
-		if b.Type == canvasdoc.BlockImage {
-			if b.Image == nil || !canvasdoc.ValidPictureName(b.Image.Name) {
-				continue
-			}
-			img = nullable.NewNullableWithValue(knowImageOut(*b.Image, media+b.Image.Name))
-			typ = pictureBlockType
-			inl = []gen.KnowledgeReadingInline{}
-		}
-		out := gen.KnowledgeReadingBlock{Type: typ,
-			Level: intconv.SaturateInt32(min(max(b.Level, 0), 9)), Ordered: b.Ordered, Inlines: inl, Rows: rows, Image: img}
-		if b.Number > 0 {
-			out.Number, out.NumberStyle = new(intconv.SaturateInt32(b.Number)), new(gen.KnowledgeReadingNumberStyle(b.NumberStyle))
-		}
-		if b.Marker != "" {
-			out.Marker = new(b.Marker)
-		}
-		if b.Continuation {
-			out.Continuation = new(true)
-		}
-		blocks = append(blocks, out)
-	}
-	return gen.KnowledgeReading{Blocks: blocks, Truncated: r.Truncated}
-}
-
-func knowInlinesOut(inlines []canvasdoc.Inline) []gen.KnowledgeReadingInline {
-	out := make([]gen.KnowledgeReadingInline, len(inlines))
-	for i, in := range inlines {
-		out[i] = gen.KnowledgeReadingInline{Text: in.Text, Href: nullable.NewNullNullable[string]()}
-		if in.Href != nil {
-			out[i].Href = nullable.NewNullableWithValue(*in.Href)
-		}
-		if in.Bold {
-			out[i].Bold = new(true)
-		}
-		if in.Italic {
-			out[i].Italic = new(true)
-		}
-	}
-	return out
-}
-
-func knowImageOut(im canvasdoc.Image, src string) gen.KnowledgeReadingImage {
-	out := gen.KnowledgeReadingImage{
-		Name: im.Name, Src: src,
-		Alt: nullable.NewNullNullable[string](), Width: nullable.NewNullNullable[int32](), Height: nullable.NewNullNullable[int32](),
-	}
-	if im.Alt != nil {
-		out.Alt = nullable.NewNullableWithValue(*im.Alt)
-	}
-	if im.Width != nil {
-		out.Width = nullable.NewNullableWithValue(*im.Width)
-	}
-	if im.Height != nil {
-		out.Height = nullable.NewNullableWithValue(*im.Height)
-	}
-	return out
 }
 
 func knowKind(v *apperr.ValidationError, k gen.KnowledgeKind) string {
@@ -225,6 +143,9 @@ func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowl
 	if f.Q, err = knowQuery(req.Params.Q); err != nil {
 		return nil, err
 	}
+	if f.Sort, err = knowSort(req.Params.Sort); err != nil {
+		return nil, err
+	}
 	page, err := h.knowSvc().ListKnowledge(ctx, f)
 	if err != nil {
 		return nil, err
@@ -233,6 +154,20 @@ func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowl
 	return gen.ListKnowledge200JSONResponse{Body: gen.KnowledgeList{
 		Items: mapItems(page.Items, knowItemOut), NextCursor: next, PrevCursor: prev,
 	}, Headers: gen.ListKnowledge200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func knowSort(raw *gen.KnowledgeSort) (pagination.Sort, error) {
+	sort := gen.UpdatedAtDesc
+	if raw != nil {
+		sort = *raw
+	}
+	if !sort.Valid() {
+		return pagination.Sort{}, errParam("sort", "sort must be updated_at, title, kind or updated_by, followed by _asc or _desc.")
+	}
+	if key, desc := strings.CutSuffix(string(sort), "_desc"); desc {
+		return pagination.Sort{Key: key, Desc: true}, nil
+	}
+	return pagination.Sort{Key: strings.TrimSuffix(string(sort), "_asc")}, nil
 }
 
 func knowQuery(q *string) (*string, error) {
@@ -253,6 +188,9 @@ func (h *KnowledgeHandlers) ListSharedKnowledge(ctx context.Context, req gen.Lis
 	}
 	f := knowledge.SharedFilter{Cursor: lq.Cursor, Limit: lq.Limit}
 	if f.Q, err = knowQuery(req.Params.Q); err != nil {
+		return nil, err
+	}
+	if f.Sort, err = knowSort(req.Params.Sort); err != nil {
 		return nil, err
 	}
 	page, err := h.knowSvc().ListShared(ctx, f)

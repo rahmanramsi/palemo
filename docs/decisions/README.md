@@ -40,12 +40,12 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0033](0033-skill-sebagai-patokan-kerja-ui.md) | Skill sebagai patokan kerja UI | Diterima |
 | [0034](0034-papan-task-sebagai-tampilan-daftar-task.md) | Papan task sebagai tampilan kedua daftar task | Diterima, diganti sebagian oleh 0037, 0040, 0056, 0058, dan 0081 |
 | [0035](0035-kpi-saya-halaman-sendiri-dan-daftar-task-satu-kolom.md) | KPI saya sebagai halaman sendiri dan daftar task satu kolom | Diterima, diganti sebagian oleh 0040, 0050, 0055, 0058, dan 0066 |
-| [0036](0036-dokumen-knowledge-langsung-di-editor.md) | Dokumen knowledge langsung terbuka di editor | Diterima, diganti sebagian oleh 0058 dan 0064 |
+| [0036](0036-dokumen-knowledge-langsung-di-editor.md) | Dokumen knowledge langsung terbuka di editor | Diterima, diganti sebagian oleh 0058, 0092, dan 0093 |
 | [0037](0037-review-opsional-dan-urutan-papan-task.md) | Review opsional dan urutan kartu di papan task | Diterima, diganti sebagian oleh 0048, 0058, 0059, dan 0062 |
 | [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md) | Kartu cepat, label, kolom kustom, dan arsip di papan task | Diterima, diganti sebagian oleh 0053, 0055, 0056, dan 0059 |
 | [0039](0039-filter-urutan-task-di-daftar-dan-papan.md) | Filter dan urutan task yang sama di daftar dan papan | Diterima, diganti sebagian oleh 0040 dan 0056 |
 | [0040](0040-halaman-tugas-papan-tim.md) | Halaman Tugas sebagai papan tim | Diterima, diganti sebagian oleh 0050, 0051, 0056, 0058, 0081, dan 0090 |
-| [0041](0041-pembaruan-langsung-lewat-sse.md) | Pembaruan langsung lewat SSE | Diterima, diganti sebagian oleh 0055 |
+| [0041](0041-pembaruan-langsung-lewat-sse.md) | Pembaruan langsung lewat SSE | Diterima, diganti sebagian oleh 0055, diperluas oleh 0092 |
 | [0042](0042-notifikasi-in-app.md) | Notifikasi in-app | Diterima, diganti sebagian oleh 0050, 0051, 0058, dan 0081 |
 | [0043](0043-komentar-follow-dan-mention-task.md) | Komentar, follow, dan @mention di task | Diterima, diganti sebagian oleh 0052 |
 | [0044](0044-lampiran-task-dan-layanan-berkas.md) | Lampiran task dan layanan berkas bersama | Diterima, diganti sebagian oleh 0058 |
@@ -68,7 +68,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0061](0061-informasi-tampil-hanya-bila-berguna.md) | Informasi tampil hanya bila berguna | Diterima, diganti sebagian oleh 0063 |
 | [0062](0062-perlu-review-hanya-di-task.md) | Perlu review hanya diatur di task | Diterima |
 | [0063](0063-susunan-detail-task.md) | Susunan Detail task | Diterima, diganti sebagian oleh 0074 dan 0081 |
-| [0064](0064-canvas-editor-menggantikan-wordcraft.md) | canvas-editor menggantikan Wordcraft | Diterima |
+| [0064](0064-canvas-editor-menggantikan-wordcraft.md) | canvas-editor menggantikan Wordcraft | Diganti oleh 0092 |
 | [0065](0065-halaman-divisi-berpusat-pada-misi.md) | Halaman Divisi berpusat pada misi | Diterima, diganti sebagian oleh 0070, 0071, 0081, dan 0088 |
 | [0066](0066-kpi-saya-sebagai-lembar-isian.md) | KPI saya sebagai lembar isian | Diterima, diganti sebagian oleh 0069, 0081, dan 0088 |
 | [0067](0067-nilai-akhir-divisi-dengan-proyek.md) | Nilai akhir divisi: KPI ditambah proyek | Diterima, diganti sebagian oleh 0071 dan 0075 |
@@ -82,20 +82,22 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0075](0075-nilai-akhir-per-orang.md) | Nilai akhir per orang dan laporan akhir tahun | Diterima |
 | [0076](0076-organisasi-di-urutan-pertama.md) | Organisasi di urutan pertama | Diganti oleh 0081, 0086, dan 0087 |
 | [0077](0077-kinerja-divisi-sekaligus-laporan.md) | Kinerja divisi sekaligus laporan akhir tahun | Diterima |
-| [0078](0078-paket-production-dokploy.md) | Paket production untuk Dokploy | Diterima |
+| [0078](0078-paket-production-dokploy.md) | Paket production untuk Dokploy | Diterima, diganti sebagian oleh 0092 |
 | [0079](0079-aplikasi-di-root-repo.md) | Aplikasi berada di root repo | Diterima, diganti sebagian oleh 0080 |
 | [0080](0080-api-dan-web-di-folder-apps.md) | API dan web berada di folder `apps` | Diterima |
-| [0081](0081-bilah-samping-daftar-dan-pembaca.md) | Satu bilah samping, daftar dan pembaca berdampingan | Diterima, diganti sebagian oleh 0083, 0086, 0087, 0088, dan 0089 |
+| [0081](0081-bilah-samping-daftar-dan-pembaca.md) | Satu bilah samping, daftar dan pembaca berdampingan | Diterima, diganti sebagian oleh 0083, 0086, 0087, 0088, 0089, dan 0093 |
 | [0082](0082-percakapan-di-detail-task.md) | Percakapan di Detail task | Diterima |
 | [0083](0083-kalender-tugas.md) | Kalender tugas | Diterima |
 | [0084](0084-urungkan-hapus-tugas.md) | Hapus tugas bisa diurungkan | Diterima |
 | [0085](0085-satu-editor-teks.md) | Satu editor untuk teks panjang tugas dan proyek | Diterima |
-| [0086](0086-rel-dan-ruang.md) | Rel dengan tiga ruang | Diterima |
+| [0086](0086-rel-dan-ruang.md) | Rel dengan tiga ruang | Diterima, diganti sebagian oleh 0093 |
 | [0087](0087-konsol-admin.md) | Konsol admin terpisah | Diterima |
 | [0088](0088-ruang-strategi.md) | Ruang Strategi | Diterima |
 | [0089](0089-kelompok-pribadi-tugas.md) | Kelompok pribadi di Ditugaskan ke saya | Diterima |
 | [0090](0090-timeline-proyek.md) | Timeline proyek | Diterima |
 | [0091](0091-berkas-tempel-jadi-lampiran.md) | Berkas yang ditempel menjadi lampiran tugas | Diterima |
+| [0092](0092-dokumen-pengetahuan-memakai-tiptap.md) | Dokumen Pengetahuan memakai Tiptap | Diterima |
+| [0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md) | Pengetahuan: daftar tabel dan dokumen di dalam aplikasi | Diterima |
 
 ## Tambah keputusan
 

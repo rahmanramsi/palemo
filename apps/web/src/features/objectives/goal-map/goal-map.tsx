@@ -160,11 +160,24 @@ export function GoalMap({
   const [view, setView] = useState<MapView | null>(null);
   const [glides, setGlides] = useState(false);
   const [reached, setReached] = useState<string | null>(null);
-  const live = useRef({ view, plan, box });
+  const controls = useRef<HTMLDivElement>(null);
+  const live = useRef({ view, plan, box, mini: false });
   useLayoutEffect(() => {
     live.current.plan = plan;
     live.current.box = box;
+    live.current.mini = mini && box !== null && (phone || box.width >= MINI_MAP_MIN_WIDTH);
   });
+  const cornerOf = useCallback((withMini: boolean): Box => {
+    const outer = stage.current?.getBoundingClientRect();
+    const inner = controls.current?.getBoundingClientRect();
+    if (!outer || !inner) return { width: 0, height: 0 };
+    const width = Math.max(inner.width, withMini ? MINI_MAP_SIZE.width : 0);
+    const above = withMini ? MINI_MAP_SIZE.height + MINI_MAP_GAP : 0;
+    return {
+      width: outer.right - inner.right + width + CORNER_ROOM,
+      height: outer.bottom - inner.top + above + CORNER_ROOM,
+    };
+  }, []);
 
   const put = useCallback(
     (next: MapView, smooth = false) => {
@@ -183,10 +196,10 @@ export function GoalMap({
       const { view: shown, plan: shownPlan, box: shownBox } = live.current;
       if (!shown || !shownBox) return;
       const spots = ids.flatMap((id) => shownPlan.spots.get(id) ?? []);
-      const next = viewShowing(shown, spots, size, shownBox);
+      const next = viewShowing(shown, spots, size, shownBox, cornerOf(live.current.mini));
       if (next !== shown) put(next, smooth);
     },
-    [put, size],
+    [cornerOf, put, size],
   );
 
   useLayoutEffect(() => {
@@ -204,18 +217,6 @@ export function GoalMap({
     return () => observer.disconnect();
   }, []);
 
-  const controls = useRef<HTMLDivElement>(null);
-  const cornerOf = (withMini: boolean): Box => {
-    const outer = stage.current?.getBoundingClientRect();
-    const inner = controls.current?.getBoundingClientRect();
-    if (!outer || !inner) return { width: 0, height: 0 };
-    const width = Math.max(inner.width, withMini ? MINI_MAP_SIZE.width : 0);
-    const above = withMini ? MINI_MAP_SIZE.height + MINI_MAP_GAP : 0;
-    return {
-      width: outer.right - inner.right + width + CORNER_ROOM,
-      height: outer.bottom - inner.top + above + CORNER_ROOM,
-    };
-  };
   const firstView = (shownBox: Box): MapView => {
     const viewBeside = (corner: Box) => startView(plan, shownBox, root.id, size, corner);
     if (mini && (phone || shownBox.width >= MINI_MAP_MIN_WIDTH)) {

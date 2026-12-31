@@ -1,5 +1,5 @@
 {
-  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in docs/journeys/ get { tag: '@mobile' }. IDs are never reused: merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) and retired ids (J-M4, J-M5, J-W1, J-W7, J-W10). Journeys in 'paused' keep their spec and catalog entry but playwright.config.ts leaves them out of every run; remove the entry to bring one back.",
+  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in docs/journeys/ get { tag: '@mobile' }. IDs are never reused: merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) and retired ids (J-M4, J-M5, J-W1, J-W7, J-W10, J-W12). Journeys in 'paused' keep their spec and catalog entry but playwright.config.ts leaves them out of every run; remove the entry to bring one back.",
   "paused": [
     {
       "id": "J-S3",
@@ -9,7 +9,7 @@
   "groups": [
     {
       "key": "staff",
-      "role_note": "staff@palemo.test as Staff, PIC KPI (J-K3) and knowledge author (J-W2, canvas editor). J-S6 and J-S8 are cross-role: staff → Sign out → supervisor (request revision) → Sign out → staff. UI language English.",
+      "role_note": "staff@palemo.test as Staff, PIC KPI (J-K3) and knowledge author (J-W2). J-S6 and J-S8 are cross-role: staff → Sign out → supervisor (request revision) → Sign out → staff. UI language English.",
       "journeys": [
         "J-N2",
         "J-N3",
@@ -39,9 +39,9 @@
         "J-S20",
         "J-S21",
         "J-S22",
+        "J-S23",
         "J-W9",
-        "J-W11",
-        "J-W12"
+        "J-W11"
       ]
     },
     {
@@ -66,9 +66,11 @@
         "J-N4",
         "J-V8",
         "J-W13",
+        "J-W14",
         "J-T1",
         "J-T2",
-        "J-T3"
+        "J-T3",
+        "J-T4"
       ]
     },
     {

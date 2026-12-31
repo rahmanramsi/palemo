@@ -99,20 +99,20 @@
 
 ## J-R2 — Membuat task tindak lanjut untuk KPI yang belum diisi
 
-- **Role:** Manager (`manager@palemo.test`); penanggung jawab KPI (Dev Staff atau Dev Supervisor)
-- **Tujuan:** Sebagai manager saya ingin membuat task tindak lanjut untuk penanggung jawab KPI yang
+- **Role:** Manager (`manager@palemo.test`); PIC KPI (Dev Staff atau Dev Supervisor)
+- **Tujuan:** Sebagai manager saya ingin membuat task tindak lanjut untuk PIC KPI yang
   belum diisi supaya ada langkah nyata dengan tenggat.
 - **Titik awal:** Beranda (Performance).
 - **Langkah:**
   1. Buka Operations di tabel Divisions, "Open page" (Kinerja divisi), klik angka "KPIs needing actuals" › "View all",
-     buka KPI pertama yang penanggung jawabnya Dev Staff atau Dev Supervisor, lalu "Open page".
-  2. Di bagian Tasks klik "Create task": judul "JRN tindak lanjut ‹waktu›", penerima = penanggung jawab KPI,
+     buka KPI pertama yang PIC-nya Dev Staff atau Dev Supervisor, lalu "Open page".
+  2. Di bagian Tasks klik "Create task": judul "JRN tindak lanjut ‹waktu›", penerima = PIC KPI,
      tenggat hari ini + 5 hari.
   3. Muat ulang.
-  4. Manager keluar; penanggung jawab masuk, memastikan divisi aktif Operations ("Switch
+  4. Manager keluar; PIC masuk, memastikan divisi aktif Operations ("Switch
      division"), buka Tasks › "Assigned to me", dan cari task itu.
-  5. Buka task, lalu ikuti tautan "Part of" ke KPI.
-- **Kriteria berhasil:** halaman KPI menampilkan tanda realisasi yang belum diisi dan penanggung jawab yang sama dengan daftar; task
+  5. Buka task, lalu ikuti tautan "Part of" ke KPI, lalu "Open page".
+- **Kriteria berhasil:** halaman KPI menampilkan tanda realisasi yang belum diisi dan PIC yang sama dengan daftar; task
   tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat kartu task di
   papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI itu.
 - **Data:** KPI Operations yang belum diisi (bukan record JRN); task JRN baru per run.

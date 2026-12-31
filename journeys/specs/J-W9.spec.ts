@@ -1,21 +1,21 @@
 import { expect, test } from "../lib/journey";
 import {
   chooseKnowledgeFilter,
-  closeEditor,
-  documentMore,
-  closeSheet,
+  closeDocument,
+  closePanel,
+  documentBar,
   documentText,
+  downloadDocx,
   expectSaved,
-  expectViewing,
+  knowledgeRow,
   newDocument,
+  openDocument,
+  openPanel,
   openedForEditing,
-  openInfo,
   renameDocument,
   shareDocument,
   storedText,
   typeInDocument,
-  knowledgeRow,
-  openDocument,
 } from "../lib/knowledge";
 
 test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagikannya ke divisi", { tag: "@mobile" }, async ({ j, page }) => {
@@ -43,34 +43,38 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
 
   await j.login("staff", { as: "Penulis knowledge (Staff)" });
 
-  await j.step(1, "Knowledge › New document › Blank document: editor layar penuh, langsung mengetik", async () => {
+  await j.step(1, "Knowledge › New document › ketik judul, Enter, ketik isi: tersimpan sebagai draf di dalam aplikasi", async () => {
     await j.nav("Knowledge");
-    await newDocument(j, page, "Blank document");
-    await expect(page.getByRole("navigation", { name: /^(Main|Utama)$/ })).toHaveCount(0);
-    if (!j.isMobile) await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
-    await expect(documentMore(page)).toBeVisible();
-    await typeInDocument(j, page, body, { click: false });
-    await expectSaved(page);
+    await newDocument(page);
+    if (!j.isMobile) {
+      await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
+      await expect(documentBar(page).getByRole("button", { name: "Publish", exact: true })).toBeVisible();
+    }
+    await expect(documentBar(page).getByText("Draft", { exact: true })).toBeVisible();
     await renameDocument(page, title);
+    await typeInDocument(page, body, { click: false });
+    await expectSaved(page);
   });
 
-  await j.step(2, "Tutup editor: dokumen tersimpan dan tampil di Recently opened serta filter Show: My drafts", async () => {
-    await closeEditor(j, page);
+  await j.step(2, "Tutup dokumen: tampil di daftar dan di filter Show: My drafts", async () => {
+    await closeDocument(j, page);
     await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
     await expect(knowledgeRow(page, title)).toBeVisible();
     await showMyDrafts();
     await expect(knowledgeRow(page, title)).toBeVisible();
-    await expect(knowledgeRow(page, title)).toContainText("Draft");
+    await expect(knowledgeRow(page, title)).toContainText(j.isMobile ? "Draft" : "Only me");
   });
 
-  await j.step(3, "Buka draf: isi tersimpan, status \"Draft · Only you\"; keluar", async () => {
+  await j.step(3, "Buka draf: isi tersimpan, badge Draft, unduhan Word, Visible to \"Only you\"; keluar", async () => {
     await openDocument(page, title);
     await openedForEditing(page, title);
     expect(await storedText(page)).toContain(body);
-    const info = await openInfo(page);
-    await expect(info.getByText("Draft · Only you")).toBeVisible();
-    await closeSheet(page, info);
-    await closeEditor(j, page);
+    await expect(documentBar(page).getByText("Draft", { exact: true })).toBeVisible();
+    expect(await downloadDocx(page)).toContain(body);
+    const info = await openPanel(page, "Info");
+    await expect(info.getByText("Only you", { exact: true })).toBeVisible();
+    await closePanel(info);
+    await closeDocument(j, page);
     await signOut();
   });
 
@@ -85,18 +89,19 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
 
   await j.login("staff", { as: "Penulis knowledge (Staff)" });
 
-  await j.step(5, "Staff: Show: My drafts › buka draf › Share › Publish ke divisi", async () => {
+  await j.step(5, "Staff: Show: My drafts › buka draf › Publish ke divisi; badge Draft hilang", async () => {
     await j.nav("Knowledge");
     await showMyDrafts();
     await openDocument(page, title);
     await openedForEditing(page, title);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
-    const info = await openInfo(page);
+    await expect(documentBar(page).getByText("Draft", { exact: true })).toHaveCount(0);
+    const info = await openPanel(page, "Info");
     await expect(info.getByText("Division Operations", { exact: true })).toBeVisible();
-    await expect(info.getByText("Draft · Only you")).toHaveCount(0);
-    await closeSheet(page, info);
-    await closeEditor(j, page);
+    await expect(info.getByText("Only you", { exact: true })).toHaveCount(0);
+    await closePanel(info);
+    await closeDocument(j, page);
   });
 
   await j.step(6, "Filter My drafts tidak lagi memuatnya; keluar", async () => {
@@ -110,13 +115,12 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
 
   await j.login("supervisor");
 
-  await j.step(7, "Supervisor menemukan dokumen dan membacanya di Viewing", async () => {
+  await j.step(7, "Supervisor menemukan dokumen dan membacanya", async () => {
     await searchKnowledge(title);
     await openDocument(page, title);
-    await expectViewing(page, title);
     await expect(documentText(page)).toContainText(body);
-    const info = await openInfo(page);
+    const info = await openPanel(page, "Info");
     await expect(info.getByRole("definition").filter({ hasText: "Dev Staff" }).first()).toBeVisible();
-    await closeSheet(page, info);
+    await closePanel(info);
   });
 });

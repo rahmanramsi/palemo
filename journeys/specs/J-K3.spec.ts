@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import { closePanel, expectPanel } from "../lib/division";
 import { definitionOf } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
-import { expectMyKpis, kpiPanel, kpiRow, noteAndEvidence, openEntry, openKpi, openMyKpis, periodFact, saveEntries } from "../lib/my-kpis";
+import { expectMyKpis, hasActualToFill, kpiPanel, kpiRow, noteAndEvidence, openEntry, openKpi, openMyKpis, periodFact, saveEntries } from "../lib/my-kpis";
 import { expectActiveNav } from "../lib/shell";
 
 test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }, async ({ j, page }) => {
@@ -11,9 +11,10 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
   const valueDifferentEachRun = String(81 + (Math.floor(Date.now() / 1000) % 13));
   let period = "";
 
-  await j.step(1, `Dari beranda buka My KPIs, temukan "${kpi}"`, async () => {
+  await j.step(1, `Dari beranda buka My KPIs, temukan "${kpi}"; bila semua periodenya terisi, hapus realisasi terakhirnya`, async () => {
     await openMyKpis(j);
     await expect(kpiRow(page, kpi)).toBeVisible();
+    if (!(await hasActualToFill(page, kpi))) await deleteLastActual();
   });
 
   await j.step(2, `Isi nilai ${valueDifferentEachRun} dan catatan di baris KPI itu, simpan`, async () => {
@@ -48,6 +49,16 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     await expect(kpiRow(page, kpi)).toBeVisible();
     await expectActiveNav(j, "Goals");
   });
+
+  async function deleteLastActual() {
+    const panel = await openKpi(page, kpi);
+    await panel.getByRole("button", { name: /^Edit actual for / }).last().click();
+    const dialog = page.getByRole("dialog").filter({ has: page.getByRole("textbox", { name: /^Value/ }) });
+    await dialog.getByRole("button", { name: "Delete actual" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete actual" }).click();
+    await expect(page.getByRole("dialog"), "hanya panel KPI yang masih terbuka").toHaveCount(j.isMobile ? 1 : 0);
+    await closePanel(page);
+  }
 
   async function expectSaved() {
     await expect(await periodFact(kpiPanel(page), period, "Actual")).toContainText(`${valueDifferentEachRun}%`);

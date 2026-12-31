@@ -8,9 +8,12 @@ import {
   emptyBatch,
   flushDelay,
   isEmptyBatch,
+  mayChangeKnowledgeLists,
   mayChangeTaskTotals,
   parseSignal,
+  pinsAnyOf,
   searchesTasks,
+  showsKnowledgeLists,
   showsOpenTaskCounts,
   showsPins,
   showsProjectCounts,
@@ -25,6 +28,7 @@ const FAILURES_BEFORE_FALLBACK = 3;
 const FALLBACK_POLL_MS = 60_000;
 const FALLBACK_RETRY_MS = 120_000;
 const PROJECT_COUNTS_INTERVAL_MS = 30_000;
+const KNOWLEDGE_LISTS_INTERVAL_MS = 15_000;
 
 let client: QueryClient | null = null;
 let users = 0;
@@ -41,6 +45,8 @@ let pollTimer: ReturnType<typeof setInterval> | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let projectCountsTimer: ReturnType<typeof setTimeout> | undefined;
 let projectCountsAt = Number.NEGATIVE_INFINITY;
+let knowledgeListsTimer: ReturnType<typeof setTimeout> | undefined;
+let knowledgeListsAt = Number.NEGATIVE_INFINITY;
 
 function refreshProjectCounts() {
   projectCountsTimer = undefined;
@@ -55,6 +61,22 @@ function scheduleProjectCounts() {
   if (projectCountsTimer !== undefined) return;
   const wait = projectCountsAt + PROJECT_COUNTS_INTERVAL_MS - performance.now();
   projectCountsTimer = setTimeout(refreshProjectCounts, Math.max(0, wait));
+}
+
+function refreshKnowledgeLists() {
+  knowledgeListsTimer = undefined;
+  knowledgeListsAt = performance.now();
+  void client?.refetchQueries({
+    predicate: (query) =>
+      (showsKnowledgeLists(query.queryKey) || showsPins(query.queryKey)) && query.isStale(),
+    type: "active",
+  });
+}
+
+function scheduleKnowledgeLists() {
+  if (knowledgeListsTimer !== undefined) return;
+  const wait = knowledgeListsAt + KNOWLEDGE_LISTS_INTERVAL_MS - performance.now();
+  knowledgeListsTimer = setTimeout(refreshKnowledgeLists, Math.max(0, wait));
 }
 
 function flush() {
@@ -77,6 +99,15 @@ function flush() {
       refetchType: "none",
     });
     scheduleProjectCounts();
+  }
+  if (mayChangeKnowledgeLists(batch)) {
+    void client.invalidateQueries({
+      predicate: (query) =>
+        showsKnowledgeLists(query.queryKey) ||
+        (showsPins(query.queryKey) && pinsAnyOf(query.state.data, batch.knowledge)),
+      refetchType: "none",
+    });
+    scheduleKnowledgeLists();
   }
   const matches = batchMatcher(batch);
   for (const query of client.getQueryCache().findAll()) {
@@ -185,6 +216,9 @@ function stop() {
   clearTimeout(projectCountsTimer);
   projectCountsTimer = undefined;
   projectCountsAt = Number.NEGATIVE_INFINITY;
+  clearTimeout(knowledgeListsTimer);
+  knowledgeListsTimer = undefined;
+  knowledgeListsAt = Number.NEGATIVE_INFINITY;
   flushTimer = undefined;
   flushedAt = Number.NEGATIVE_INFINITY;
   pending = emptyBatch();

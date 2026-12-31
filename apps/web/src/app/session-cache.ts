@@ -28,18 +28,9 @@ export function removeUserQueries(
   queryClient.removeQueries({ predicate: (query) => !kept.has(query.queryHash) });
 }
 
-function clearTenantDocumentsFromEditorStorage() {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("ce-")) localStorage.removeItem(key);
-    }
-  } catch {}
-}
-
 export async function resetSessionCache(queryClient: QueryClient): Promise<void> {
   toast.closeAll();
   queryClient.getMutationCache().clear();
-  clearTenantDocumentsFromEditorStorage();
   clearListSearches();
   forgetAllDrafts();
   forgetChosenYear();

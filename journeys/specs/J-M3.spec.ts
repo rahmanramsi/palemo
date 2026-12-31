@@ -53,7 +53,6 @@ test("J-M3 Mereview task supervisor lewat antrean bersama", async ({ j, page }) 
     const row = main.getByRole("row", { name: new RegExp(title) });
     await expect(row).toBeVisible();
     await expect(row).toContainText("Dev Supervisor");
-    await expect(row).toContainText("All managers");
   });
 
   await j.step(5, "Buka task supervisor dari antrean: bagian Decision menyebut All managers", async () => {

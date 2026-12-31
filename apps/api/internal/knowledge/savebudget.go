@@ -140,8 +140,8 @@ type ContentSaveSlot struct {
 func (s ContentSaveSlot) Release() { s.release() }
 
 func ReserveContentSave(ctx context.Context, tenant, user uuid.UUID, size int64) (ContentSaveSlot, error) {
-	if size < 0 || size > MaxCanvasBytes {
-		size = MaxCanvasBytes
+	if size < 0 || size > MaxContentBytes {
+		size = MaxContentBytes
 	}
 	releaseUser, err := contentSavers.acquire(ctx, userKey{tenant, user})
 	if err != nil {

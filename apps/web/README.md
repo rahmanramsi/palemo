@@ -33,7 +33,7 @@ Aplikasi web Palemo adalah single-page application (SPA) React yang memakai API 
    bun run dev
    ```
 
-   Server dev meneruskan `/api` dan `/editor` ke API di `PALEMO_API_URL` (default
+   Server dev meneruskan `/api` ke API di `PALEMO_API_URL` (default
    `http://127.0.0.1:8081`).
 
 3. Buka URL yang dicetak Vite. Di mode development, halaman masuk menampilkan formulir

@@ -1,8 +1,9 @@
 import { expectPanel, goalRow, goalTab, openGoalTab, openGoals, openMission, revealGoal, toast } from "../lib/division";
 import { expect, test } from "../lib/journey";
-import { goalMap, mapCard, mapFold, pressMapControl } from "../lib/new-work";
+import { goalMap, mapCard, mapFold, pressMapControl, unfoldInMap } from "../lib/new-work";
 
 const MISSION = /^Mission 3: Layanan andal/;
+const MISSION_NAME = "Layanan andal";
 const OBJECTIVE = "Menjaga layanan operasional tepat waktu";
 const KPI = "Tiket selesai tepat waktu";
 
@@ -15,7 +16,7 @@ test("J-V8 Membaca peta tujuan divisi dan menambah objective dari peta", async (
   const kpi = mapCard(page, `KPI: ${KPI}`);
   const added = mapCard(page, `Objective: ${name}`);
 
-  await j.step(1, "Goals › tab Map", async () => {
+  await j.step(1, "Goals › tab Map; buka lipatan Mission 3 bila terlipat", async () => {
     await openGoals(j);
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${year}`));
     await openGoalTab(page, "Map");
@@ -23,6 +24,7 @@ test("J-V8 Membaca peta tujuan divisi dan menambah objective dari peta", async (
     await expect(goalMap(page)).toBeVisible();
     await expect(mapCard(page, /^Vision: /)).toHaveCount(1);
     await expect(mapCard(page, MISSION)).toHaveCount(1);
+    await unfoldInMap(page, MISSION_NAME);
     await expect(objective).toHaveCount(1);
     await expect(kpi).toHaveCount(0);
     await expect(objective.getByRole("progressbar", { name: `Achievement of ${OBJECTIVE}` })).toBeAttached();
@@ -36,9 +38,9 @@ test("J-V8 Membaca peta tujuan divisi dan menambah objective dari peta", async (
     await expect(kpi).toHaveCount(0);
     await pressMapControl(mapFold(page, "Expand", OBJECTIVE));
     await expect(kpi).toHaveCount(1);
-    await pressMapControl(mapFold(page, "Collapse", "Layanan andal"));
+    await pressMapControl(mapFold(page, "Collapse", MISSION_NAME));
     await expect(objective).toHaveCount(0);
-    await pressMapControl(mapFold(page, "Expand", "Layanan andal"));
+    await pressMapControl(mapFold(page, "Expand", MISSION_NAME));
     await expect(objective).toHaveCount(1);
     await expect(kpi).toHaveCount(1);
   });
@@ -70,6 +72,7 @@ test("J-V8 Membaca peta tujuan divisi dan menambah objective dari peta", async (
     await expect(goalTab(page, "Division goals")).toHaveAttribute("aria-selected", "true");
     await expect((await expectPanel(page, /^Layanan andal/)).getByRole("link", { name, exact: true })).toBeVisible();
     await openGoalTab(page, "Map");
+    await unfoldInMap(page, MISSION_NAME);
     await expect(added).toHaveCount(1);
     await pressMapControl(added.getByRole("link", { name, exact: true }));
     await expectPanel(page, name);

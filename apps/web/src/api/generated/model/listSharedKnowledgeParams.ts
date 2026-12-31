@@ -25,6 +25,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CursorParameter } from './cursorParameter.ts';
+import type { KnowledgeSortParameter } from './knowledgeSortParameter.ts';
 import type { LimitParameter } from './limitParameter.ts';
 
 export type ListSharedKnowledgeParams = {
@@ -34,6 +35,8 @@ export type ListSharedKnowledgeParams = {
    * @maxLength 200
    */
   q?: string;
+  /** Order of the list. `title` and `updated_by` (name of `KnowledgeItem.updated_by`) ignore case; `kind` orders by its value (`guide`, `note`, `reference`, `sop`). Equal values are ordered by id in the same direction. The cursor encodes the order: a cursor issued for another `sort` → 400 `invalid_cursor`. Any other value → 400 `invalid_parameter`. */
+  sort?: KnowledgeSortParameter;
   /**
    * Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
    * @maxLength 512

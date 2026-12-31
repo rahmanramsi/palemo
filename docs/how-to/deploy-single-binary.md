@@ -1,14 +1,14 @@
 # Deploy biner tunggal
 
-Satu biner API Palemo menyajikan API, aplikasi web, dan file editor dokumen dari satu origin. Panduan ini
+Satu biner API Palemo menyajikan API dan aplikasi web dari satu origin. Panduan ini
 menjelaskan cara membangun biner produksi, menjaga biner itu tanpa login dev, dan menguji penyajian web. Untuk memasang
 Palemo di server, pakai [Deploy dengan Dokploy](deploy-dokploy.md).
 
 ## Bangun biner produksi
 
-Bila database berisi dokumen dari sebelum migrasi `000087`, cadangkan database dan bucket sebelum
-menerapkan migrasi. Migrasi itu menghapus isi dokumen lama; lihat
-[Dokumen lama dihapus oleh `000087`](object-storage.md#dokumen-lama-dihapus-oleh-000087).
+Bila database berisi dokumen Pengetahuan dari sebelum migrasi `000099`, cadangkan database dan bucket sebelum
+menerapkan migrasi. Migrasi itu mengosongkan isi dokumen lama; lihat
+[Dokumen lama dikosongkan oleh `000099`](object-storage.md#dokumen-lama-dikosongkan-oleh-000099).
 
 Jalankan langkah berikut:
 
@@ -28,9 +28,7 @@ Jalankan langkah berikut:
    untuk `POST /api/v1/auth/dev-login`.
 
 3. Jalankan `bin/api` dengan `APP_ENV=production` dan variabel di [Konfigurasi API](../reference/api-config.md).
-   `WEB_DIST_DIR` (default `../web/dist`) relatif terhadap direktori kerja. Pasang editor
-   dokumen di `PALEMO_CANVAS_EDITOR_DIR` lebih dulu; tanpa file itu API berhenti saat start. Lihat
-   [Siapkan editor dokumen](document-editor.md).
+   `WEB_DIST_DIR` (default `../web/dist`) relatif terhadap direktori kerja.
 
 4. Beri proses API memori minimal 1,5 GB dan isi `GOMEMLIMIT` di bawah batas itu, mis.
    `GOMEMLIMIT=1200MiB`. Alasannya ada di [Memori server](document-editor.md#memori-server).
@@ -87,5 +85,4 @@ Perilaku penyajian adalah sebagai berikut:
 - File dibaca lewat `os.Root` pada direktori dist, sehingga OS menolak traversal dan symlink yang
   keluar dari direktori itu. `index.html` dimuat ulang bila waktu modifikasinya di disk berubah.
 
-Untuk hot reload, pakai server dev Vite (`cd ../web && bun run dev`), yang meneruskan `/api` dan
-`/canvas-editor` ke API.
+Untuk hot reload, pakai server dev Vite (`cd ../web && bun run dev`), yang meneruskan `/api` ke API.

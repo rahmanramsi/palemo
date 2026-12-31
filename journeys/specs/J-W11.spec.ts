@@ -1,20 +1,18 @@
 import { expect, test } from "../lib/journey";
 import {
   chooseKnowledgeFilter,
-  closeEditor,
-  closeSheet,
-  documentCanvas,
+  closeDocument,
+  closePanel,
+  documentText,
+  expectEditable,
   expectSaved,
-  expectViewing,
-  moreAction,
+  knowledgeRow,
   newDocument,
-  openInfo,
+  openDocument,
+  openPanel,
   renameDocument,
   shareDocument,
-  startEditing,
   typeInDocument,
-  knowledgeRow,
-  openDocument,
 } from "../lib/knowledge";
 
 test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async ({ j, page }) => {
@@ -25,50 +23,43 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
 
   await j.login("staff", { as: "Penulis knowledge (Staff)" });
 
-  await j.step(1, "Knowledge › New document, isi, Share › Publish", async () => {
+  await j.step(1, "Knowledge › New document, isi, Publish", async () => {
     await j.nav("Knowledge");
-    await newDocument(j, page, "Blank document");
+    await newDocument(page);
     await renameDocument(page, title);
-    await typeInDocument(j, page, body);
+    await typeInDocument(page, body);
     await expectSaved(page);
-    await closeEditor(j, page);
+    await closeDocument(j, page);
     await openDocument(page, title);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
-    await closeEditor(j, page);
+    await closeDocument(j, page);
     await j.account("Sign out");
   });
 
   await j.login("supervisor", { as: "Reviewer (Supervisor)" });
 
-  await j.step(2, "Supervisor: Knowledge › cari dokumen › Viewing › Edit, pilih kalimat, tulis komentar", async () => {
+  await j.step(2, "Supervisor: Knowledge › cari dokumen › buka, pilih kalimat, Comment, tulis komentar", async () => {
     await j.nav("Knowledge");
-    await main.getByRole("searchbox").first().fill(title);
+    await main.getByRole("searchbox", { name: "Search" }).fill(title);
     await openDocument(page, title);
-    await expectViewing(page, title);
-    await startEditing(page, title);
-    const canvas = documentCanvas(page);
-    await j.settle(1500);
-    await canvas.click();
-    await page.keyboard.press("ControlOrMeta+Home");
-    await page.keyboard.press("Shift+End");
-    await page.keyboard.press("ControlOrMeta+Alt+KeyM");
-    const sheet = page.getByRole("dialog", { name: "Comments" });
-    await sheet.getByRole("textbox", { name: "Comment", exact: true }).fill(note);
-    await sheet.getByRole("button", { name: "Comment", exact: true }).click();
+    await expectEditable(page, title);
+    await documentText(page).getByText(body, { exact: true }).click({ clickCount: 3 });
+    await page.getByRole("toolbar", { name: "Selected text" }).getByRole("button", { name: "Comment", exact: true }).click();
+    const form = page.getByRole("region", { name: "New comment" });
+    await form.getByRole("textbox", { name: "Comment", exact: true }).fill(note);
+    await form.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText("Comment added", { exact: true })).toBeVisible();
-    await expect(sheet).toBeHidden();
-    await expectSaved(page);
+    await expect(form).toHaveCount(0);
   });
 
-  await j.step(3, "Editor › More › Comments: komentar tampil, klik kutipannya membawa ke teks", async () => {
-    await moreAction(page, "Open comments");
-    const sheet = page.getByRole("dialog", { name: "Comments" });
-    await expect(sheet.getByText(note)).toBeVisible();
-    await sheet.getByRole("button", { name: `Go to text: ${body}` }).click();
-    await expect(sheet).toBeHidden();
-    await expectSaved(page);
-    await closeEditor(j, page);
+  await j.step(3, "More actions › Comments: komentar tampil, klik kutipannya membawa ke teks", async () => {
+    const panel = await openPanel(page, "Comments");
+    await expect(panel.getByText(note)).toBeVisible();
+    await panel.getByRole("button", { name: `Go to text: ${body}` }).click();
+    await expect(documentText(page).getByText(body, { exact: true })).toBeInViewport();
+    await closePanel(panel);
+    await closeDocument(j, page);
     await j.account("Sign out");
   });
 
@@ -82,24 +73,22 @@ test("J-W11 Reviewer mengomentari dokumen, penulis melihat komentarnya", async (
     await expect(row.getByText("1 comment", { exact: true })).toBeVisible();
   });
 
-  await j.step(5, "Buka dokumen: Info 1 comment, More › Comments berisi komentar reviewer", async () => {
+  await j.step(5, "Buka dokumen: Info › Open comments 1, More actions › Comments berisi komentar reviewer", async () => {
     await openDocument(page, title);
-    await expectViewing(page, title);
-    const info = await openInfo(page);
-    await expect(info.getByText("1 comment", { exact: true })).toBeVisible();
-    await closeSheet(page, info);
-    await moreAction(page, "Open comments");
-    const sheet = page.getByRole("dialog", { name: "Comments" });
-    await expect(sheet.getByText(note)).toBeVisible();
-    await expect(sheet.getByText("Dev Supervisor")).toBeVisible();
-    await expect(sheet.getByText(body)).toBeVisible();
+    await expectEditable(page, title);
+    const info = await openPanel(page, "Info");
+    await expect(info.getByRole("button", { name: "1", exact: true })).toBeVisible();
+    await closePanel(info);
+    const panel = await openPanel(page, "Comments");
+    await expect(panel.getByText(note)).toBeVisible();
+    await expect(panel.getByText("Dev Supervisor")).toBeVisible();
+    await expect(panel.getByText(body)).toBeVisible();
   });
 
   await j.step(6, "Muat ulang: badge tetap", async () => {
-    await page.keyboard.press("Escape");
     await j.reload();
-    await expectViewing(page, title);
-    const info = await openInfo(page);
-    await expect(info.getByText("1 comment", { exact: true })).toBeVisible();
+    await expectEditable(page, title);
+    const info = await openPanel(page, "Info");
+    await expect(info.getByRole("button", { name: "1", exact: true })).toBeVisible();
   });
 });

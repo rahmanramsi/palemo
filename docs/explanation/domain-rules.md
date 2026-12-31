@@ -557,7 +557,8 @@ implementasi (migrasi `000048`).
   papan, notifikasi, dan sesi memanggil `pg_notify('palemo_events', …)`. Payload berisi `k` (jenis),
   `t` (tenant), `d` (divisi), `id`, dan `u` (sampai 32 user terlibat). Trigger `notifications` adalah
   trigger tingkat statement dengan transition table, sehingga satu insert massal menghasilkan satu
-  sinyal per penerima.
+  sinyal per penerima. Trigger pada item, akses, isi, dan komentar Pengetahuan mengirim `ds` (daftar divisi) dan `u`,
+  masing-masing paling banyak 90 per payload; penerima yang lebih banyak dibagi ke beberapa payload.
 - **Retensi**: notifikasi dibaca lebih dari 90 hari dan semua notifikasi lebih dari 180 hari dihapus
   oleh job harian `collab_notification_retention`.
 
@@ -702,7 +703,7 @@ Keputusan lengkapnya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-ur
 
 ## Batas impor dan dokumen knowledge
 
-Angka batasnya ada di [Siapkan editor dokumen](../how-to/document-editor.md). Bagian ini mencatat alasannya.
+Angka batasnya ada di [Batas dokumen Pengetahuan](../how-to/document-editor.md). Bagian ini mencatat alasannya.
 
 - **Impor KPI**: workbook di-parse oleh `kpiimport.Preparse` sebelum transaksi idempotency dibuka,
   sehingga tidak ada koneksi pool yang dipegang selama parsing. Parser adalah pembaca XML streaming:

@@ -21,7 +21,7 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
     await page.getByRole("textbox", { name: "Unit" }).fill("%");
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
     await page.getByRole("textbox", { name: "Target" }).fill("100");
-    await pickPeople(j, main, "Person in charge", ["Dev Staff"]);
+    await pickPeople(j, main, "PIC", ["Dev Staff"]);
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
     await expectObjectiveOpen(page, objective);
     await j.account("Sign out");

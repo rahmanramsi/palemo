@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "tebal",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "hardBreak",
+            "marks": [
+              {
+                "type": "bold"
+              },
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "c1"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "masih",
+            "marks": [
+              {
+                "type": "bold"
+              },
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "c1"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

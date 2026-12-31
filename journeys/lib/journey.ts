@@ -171,6 +171,7 @@ async function openConsole(page: Page): Promise<Locator> {
   return panelAfter(page, CONSOLE_PANEL, async (root) => {
     await root.getByRole("button", { name: ACCOUNT_BUTTON }).click();
     await page.getByRole("menuitem", { name: CONSOLE_ENTRY }).click();
+    if (hasNavSheet(page)) await expect(navDrawer(page)).toBeHidden();
   });
 }
 
@@ -183,7 +184,8 @@ async function openSpace(page: Page, space: (typeof SPACES)[number]): Promise<Lo
   await expect(shellPanel(root)).toBeVisible();
   if (await shellPanel(root, CONSOLE_PANEL).isVisible()) {
     await shellPanel(root, CONSOLE_PANEL).getByRole("link", { name: OPEN_PALEMO }).click();
-    await expect(shellPanel(root, CONSOLE_PANEL)).toBeHidden();
+    if (hasNavSheet(page)) await expect(navDrawer(page)).toBeHidden();
+    else await expect(shellPanel(root, CONSOLE_PANEL)).toBeHidden();
   }
   return panelAfter(page, space.panel, (shell) =>
     shell.getByRole("navigation", { name: /^(Spaces|Ruang)$/ }).getByRole("link", { name: space.link }).click(),

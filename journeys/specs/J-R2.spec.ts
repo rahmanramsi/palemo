@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { definitionOf } from "../lib/facts";
+import { peopleOf } from "../lib/facts";
 import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
@@ -36,7 +36,7 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
   let kpi = "";
   let pic: Pic = "Dev Staff";
 
-  await j.step(1, "Performance › Operations › Open page › KPIs needing actuals › View all: pilih KPI yang belum diisi dengan penanggung jawab", async () => {
+  await j.step(1, "Performance › Operations › Open page › KPIs needing actuals › View all: pilih KPI yang belum diisi dengan PIC", async () => {
     await openDivisionPerformance(page, "Operations");
     await main.getByRole("button", { name: /^KPIs needing actuals, \d+$/ }).click();
     await page.getByRole("menuitem", { name: "View all" }).click();
@@ -50,12 +50,12 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
     await expectPanel(page, kpi);
     await openPanelPage(page, kpi);
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
-    const picFact = definitionOf(main, "Person in charge");
+    const picFact = peopleOf(main, "PIC");
     await expect(picFact).toHaveText(/^Dev (Staff|Supervisor)$/);
     pic = ((await picFact.textContent()) ?? "").trim() as Pic;
   });
 
-  await j.step(2, `Tasks › Create task "${title}" untuk penanggung jawab, tenggat ${shown(due)}`, async () => {
+  await j.step(2, `Tasks › Create task "${title}" untuk PIC, tenggat ${shown(due)}`, async () => {
     await tasksRegion().getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await expect(dialog).toContainText(`KPI ${kpi}`);
@@ -84,7 +84,7 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
     await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   });
 
-  await j.login(PIC_ACCOUNTS[pic], { as: `Penanggung jawab KPI (${pic})` });
+  await j.login(PIC_ACCOUNTS[pic], { as: `PIC KPI (${pic})` });
 
   await j.step(5, "Divisi aktif Operations, Tasks › Assigned to me: task tindak lanjut tampil dengan asal KPI dan tenggat", async () => {
     await switchDivision(j, "Operations");
@@ -95,10 +95,13 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
     await expect(card.getByRole("time").first()).toHaveAttribute("datetime", new Date(due).toISOString().slice(0, 10));
   });
 
-  await j.step(6, "Buka task, lalu ikuti Part of kembali ke KPI itu", async () => {
+  await j.step(6, "Buka task, lalu ikuti Part of › Open page kembali ke KPI itu", async () => {
     await openTaskDetail(page, title);
     const partOf = main.getByRole("term").filter({ hasText: /^Part of$/ }).locator("xpath=following-sibling::*[1]");
     await partOf.getByRole("link", { name: kpi, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "KPI", exact: true });
+    await expect(sheet.getByRole("heading", { level: 2, name: kpi })).toBeVisible();
+    await sheet.getByRole("link", { name: "Open page", exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
     await expect(followUp()).toBeVisible();

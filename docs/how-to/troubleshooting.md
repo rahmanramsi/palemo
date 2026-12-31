@@ -57,17 +57,6 @@ yang tertahan di `000036`/`000037` atau di `000087` punya langkah sendiri di
 Route klien hanya mendapat `index.html` bila request menerima `text/html`. Tambahkan
 `-H 'Accept: text/html'`.
 
-### `/canvas-editor/` membalas `404`
-
-Editor dokumen belum dipasang di `PALEMO_CANVAS_EDITOR_DIR`. Jalankan
-`./scripts/canvas-editor/install.sh` dari `web`, lalu mulai ulang API. Lihat
-[Siapkan editor dokumen](document-editor.md).
-
-### API berhenti dengan "the document editor must be installed"
-
-Penyebab dan perbaikannya sama dengan masalah di atas. Di luar `APP_ENV=development`, API tidak mau start
-tanpa editor dokumen.
-
 ## Web
 
 Perintah di bagian ini dijalankan dari `web`.

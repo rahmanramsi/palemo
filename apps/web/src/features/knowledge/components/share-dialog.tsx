@@ -10,7 +10,6 @@ import { ShareTargetPicker } from "@/features/knowledge/components/share-target-
 import type { KnowledgeChanges } from "@/features/knowledge/mutations";
 import { SHARES_MAX, sameShares } from "@/features/knowledge/schemas";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
-import { HelpPopover } from "@/shared/display/help-popover";
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 
@@ -55,7 +54,13 @@ export default function ShareDialog({
     }
   };
   return (
-    <ResponsiveDialog open={open} onClose={onClose} title={t`Share`} dirty={changed}>
+    <ResponsiveDialog
+      open={open}
+      onClose={onClose}
+      title={t`Share`}
+      dirty={changed}
+      className="sm:max-w-md"
+    >
       <form
         className="contents"
         onSubmit={(event) => {
@@ -63,15 +68,10 @@ export default function ShareDialog({
           void save();
         }}
       >
-        <OverlayBody>
+        <OverlayBody className="pt-4 md:border-t">
           <FormErrorAlert error={error} />
           <div className="grid gap-1.5 text-sm">
-            <span className="flex items-center gap-1 font-medium">
-              {t`Visible to`}
-              <HelpPopover label={t`Visible to`}>
-                {t`Draft: only you · Published: owning division and recipients`}
-              </HelpPopover>
-            </span>
+            <span className="font-medium">{t`Visible to`}</span>
             <span className="flex flex-wrap gap-1.5">
               {draft ? (
                 <Badge variant="outline">{t`Draft · Only you`}</Badge>
@@ -90,8 +90,12 @@ export default function ShareDialog({
               onValueChange={setShares}
               owningDivisionId={item.division_id}
               known={item.shares}
+              below={
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t`${count} of ${SHARES_MAX} selected`}
+                </span>
+              }
             />
-            <span className="text-xs text-muted-foreground">{t`${count} of ${SHARES_MAX} selected`}</span>
           </div>
         </OverlayBody>
         <OverlayFooter>

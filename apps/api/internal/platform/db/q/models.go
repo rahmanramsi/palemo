@@ -197,8 +197,6 @@ type KnowledgeDocumentVersion struct {
 	ObjectKey             string
 	SizeBytes             int64
 	Sha256                []byte
-	ExtractionStatus      string
-	Reading               []byte
 	DocumentText          string
 	RestoredFromVersionID *uuid.UUID
 	CreatedBy             uuid.UUID
@@ -213,19 +211,17 @@ type KnowledgeDocumentVersion struct {
 }
 
 type KnowledgeDocumentWorking struct {
-	TenantID         uuid.UUID
-	ItemID           uuid.UUID
-	ID               uuid.UUID
-	ObjectKey        string
-	SizeBytes        int64
-	Sha256           []byte
-	ExtractionStatus string
-	Reading          []byte
-	DocumentText     string
-	StartedAt        pgtype.Timestamptz
-	UpdatedBy        uuid.UUID
-	UpdatedAt        pgtype.Timestamptz
-	CommentGroupIds  []string
+	TenantID        uuid.UUID
+	ItemID          uuid.UUID
+	ID              uuid.UUID
+	ObjectKey       string
+	SizeBytes       int64
+	Sha256          []byte
+	DocumentText    string
+	StartedAt       pgtype.Timestamptz
+	UpdatedBy       uuid.UUID
+	UpdatedAt       pgtype.Timestamptz
+	CommentGroupIds []string
 }
 
 type KnowledgeItem struct {

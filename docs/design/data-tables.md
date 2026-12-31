@@ -100,7 +100,8 @@ pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
 | Layar | Kolom desktop (urutan prioritas untuk ponsel) | Filter di URL | Ponsel |
 |---|---|---|---|
 | KPI saya | Tanpa `DataTable`: lembar isian ([KPI saya](screen-patterns.md#kpi-saya)) | `year`, `kpi` | Baris bertumpuk; KPI terbuka di panel layar penuh |
-| Pengetahuan, Notifikasi | Tanpa `DataTable`: [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca) | `q`, `kind`, `status`, `comments`, `source`; `tab`, `filter` | Daftar, lalu isi item di layar yang sama |
+| Pengetahuan | Nama (tautan), jenis, diperbarui oleh, diperbarui, akses | `q`, `kind`, `status`, `comments`, `source`, `sort` | Baris daftar yang membuka dokumen |
+| Notifikasi | Tanpa `DataTable`: [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca) | `tab`, `filter` | Daftar, lalu isi item di layar yang sama |
 | Antrean review | Task (judul membuka Detail task), KPI atau project, PIC utama, **Menunggu** | `status` | Kartu: task, PIC utama, **Menunggu** |
 | Project | Nama (tautan, dengan **Terlambat** di sampingnya), PIC, status, progres (bar dan jumlah selesai; kolom tidak ada saat filter status Selesai atau Dibatalkan), tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, **Terlambat** atau status, progres, tanggal selesai |
 | Tujuan divisi | Tabel pohon (`role="treegrid"`), tanpa `DataTable`: nama, capaian, bobot, realisasi dan target, PIC, aksi ([Tujuan](screen-patterns.md#tujuan)) | `year`, `division`, `group`, `sort`, `risk`, `needs_checkin`, `without_pic`, `show` | Daftar dengan lipatan yang sama |

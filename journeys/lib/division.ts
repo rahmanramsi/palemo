@@ -18,24 +18,40 @@ export async function closeShellDrawer(j: Journey): Promise<void> {
   await closeNav(j.page);
 }
 
+const NO_GOALS = /^No (missions yet|(goals|KPIs) in \d{4})$/;
+
+function goalsOrEmpty(page: Page): Locator {
+  return goalList(page).or(page.getByRole("main").getByText(NO_GOALS)).first();
+}
+
 function divisionOption(page: Page, name: string): Locator {
-  return page.getByRole("option", { name: new RegExp(`^${escapeRe(name)}(\\s*Unread notifications)?$`) });
+  return page.getByRole("option", { name: new RegExp(`^${escapeRe(name)}(\\s*Unread notifications)?((,\\s*|\\s*)reviews waiting)?$`, "i") });
 }
 
 export async function openGoals(j: Journey): Promise<void> {
   await j.nav("Division goals");
   await expect(goalTab(j.page, "Division goals")).toHaveAttribute("aria-selected", "true");
   await expect(j.page).toHaveURL(/\/division(\?|$)/);
-  await expect(goalList(j.page)).toBeVisible();
+  await expect(goalsOrEmpty(j.page)).toBeVisible();
 }
 
+const DIVISION_PICKER = /, (Switch division|Pindah divisi)(,|$)/;
+
 export async function divisionPicker(j: Journey): Promise<Locator> {
-  const picker = (await shellRoot(j)).getByRole("combobox", { name: /, (Switch division|Pindah divisi)(,|$)/ });
+  const picker = (await shellRoot(j)).getByRole("combobox", { name: DIVISION_PICKER });
   await expect(picker).toBeVisible();
   return picker;
 }
 
+async function isOnlyDivision(j: Journey, name: string): Promise<boolean> {
+  const root = await shellRoot(j);
+  const picker = root.getByRole("combobox", { name: DIVISION_PICKER });
+  await expect(picker.or(root.getByText(name, { exact: true })).first()).toBeVisible();
+  return !(await picker.isVisible());
+}
+
 export async function expectActiveDivision(j: Journey, name: string): Promise<void> {
+  if (await isOnlyDivision(j, name)) return expectShellDivision(j, name);
   await (await divisionPicker(j)).click();
   const option = divisionOption(j.page, name);
   await expect(option).toHaveAttribute("aria-selected", "true");
@@ -51,6 +67,7 @@ export async function expectShellDivision(j: Journey, name: string): Promise<voi
 }
 
 export async function switchDivision(j: Journey, name: string): Promise<void> {
+  if (await isOnlyDivision(j, name)) return expectShellDivision(j, name);
   await (await divisionPicker(j)).click();
   const option = divisionOption(j.page, name);
   await expect(option).toBeVisible();
@@ -64,12 +81,10 @@ export async function switchDivision(j: Journey, name: string): Promise<void> {
   await expectActiveDivision(j, name);
 }
 
-const NO_GOALS = /^No (missions yet|(goals|KPIs) in \d{4})$/;
-
 export async function openDivision(j: Journey, name: string): Promise<void> {
   await openGoals(j);
   await chooseDivision(j.page, name);
-  await expect(goalList(j.page).or(j.page.getByRole("main").getByText(NO_GOALS)).first()).toBeVisible();
+  await expect(goalsOrEmpty(j.page)).toBeVisible();
 }
 
 export async function chooseDivision(page: Page, name: string): Promise<void> {
@@ -77,7 +92,7 @@ export async function chooseDivision(page: Page, name: string): Promise<void> {
   const field = main.getByRole("combobox", { name: /^(Division|Divisi)$/ }).first();
   await expect(field).toBeVisible();
   if ((await field.inputValue()) !== name) {
-    await main.getByRole("button", { name: /^(Show divisions|Tampilkan divisi)$/ }).first().click();
+    await field.click();
     await page.getByRole("option", { name, exact: true }).click();
   }
   await expect(field).toHaveValue(name);
@@ -138,8 +153,12 @@ export function goalItems(page: Page): Locator {
   return list.getByRole("row").or(list.getByRole("listitem"));
 }
 
+function missionName(mission: string): RegExp {
+  return new RegExp(`^Mission \\d+: ${escapeRe(mission)}`);
+}
+
 export function missionRow(page: Page, mission: string): Locator {
-  return goalList(page).getByRole("link", { name: new RegExp(`^Mission \\d+: ${escapeRe(mission)}`) });
+  return goalList(page).getByRole("link", { name: missionName(mission) });
 }
 
 export async function revealGoal(page: Page, goal: Locator): Promise<void> {
@@ -151,7 +170,7 @@ export async function revealGoal(page: Page, goal: Locator): Promise<void> {
 
 export async function loadAllGoals(page: Page): Promise<void> {
   const main = page.getByRole("main");
-  await expect(goalList(page).or(main.getByText(NO_GOALS)).first()).toBeVisible();
+  await expect(goalsOrEmpty(page)).toBeVisible();
   const more = main.getByRole("button", { name: "Load more objectives", exact: true });
   for (let round = 0; round < 20 && (await more.isVisible()); round++) {
     const before = await goalItems(page).count();
@@ -194,6 +213,7 @@ export function sidePanel(page: Page, title?: string | RegExp): Locator {
 
 export async function closePanel(page: Page): Promise<void> {
   const panel = sidePanel(page);
+  await expect.poll(() => panel.count(), "dialog di atas panel sudah tertutup").toBeLessThan(2);
   if (await panel.isVisible()) await panel.getByRole("button", { name: "Close", exact: true }).click();
   await expect(panel).toBeHidden();
 }
@@ -267,7 +287,7 @@ export async function addObjectiveDialog(page: Page, mission: string): Promise<L
   await closePanel(page);
   await revealGoal(page, missionRow(page, mission).first());
   await goalItems(page)
-    .filter({ has: missionRow(page, mission) })
+    .filter({ has: page.getByRole("link", { name: missionName(mission) }) })
     .first()
     .getByRole("button", { name: /^Actions for mission \d+$/ })
     .click();

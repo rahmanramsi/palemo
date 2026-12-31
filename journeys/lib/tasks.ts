@@ -36,7 +36,7 @@ export function taskDue(page: Page): Locator {
 export function lane(page: Page, status: string): Locator {
   return tasksBoard(page)
     .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { level: 3, name: new RegExp(`^${status}( \\d+\\+?)?$`) }) });
+    .filter({ has: page.getByRole("heading", { level: 2, name: new RegExp(`^${status}( \\d+\\+?)?$`) }) });
 }
 
 export function laneCards(page: Page, status: string): Locator {
@@ -64,7 +64,7 @@ export async function openTasks(j: Journey): Promise<void> {
 const SEARCH_LIMIT_WINDOW_MS = 65_000;
 
 export async function expectBoardLoaded(page: Page): Promise<void> {
-  const headings = tasksBoard(page).getByRole("heading", { level: 3 });
+  const headings = tasksBoard(page).getByRole("heading", { level: 2 });
   await expect(headings.first()).toBeVisible();
   for (const heading of await headings.all()) await expect(heading).toHaveText(/\d+\+?$/, { timeout: SEARCH_LIMIT_WINDOW_MS });
 }

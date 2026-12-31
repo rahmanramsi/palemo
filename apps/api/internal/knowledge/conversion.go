@@ -17,12 +17,12 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/doctext"
 	"github.com/palemo/palemo/api/internal/docx"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/intconv"
+	"github.com/palemo/palemo/api/internal/richdoc"
 )
 
 const CodeNotConvertible = "document_not_convertible"
@@ -77,7 +77,7 @@ func conversionOf(o originalColumns, losses []byte) (*Conversion, error) {
 
 func lossesOf(counts map[string]int) []Loss {
 	out := []Loss{}
-	for _, k := range canvasdoc.LossKinds {
+	for _, k := range richdoc.LossKinds {
 		if n := counts[k.Name]; n > 0 {
 			out = append(out, Loss{Code: k.Name, Effect: string(k.Effect), Count: intconv.SaturateInt32(n)})
 		}
@@ -87,8 +87,8 @@ func lossesOf(counts map[string]int) []Loss {
 
 type converted struct {
 	content
-	files   map[string]canvasdoc.Picture
-	threads []canvasdoc.Comment
+	files   map[string]richdoc.Picture
+	threads []richdoc.Comment
 	losses  []Loss
 
 	lossesComplete bool
@@ -118,40 +118,40 @@ func convertDocx(ctx context.Context, tenant uuid.UUID, data []byte, version uui
 	case ctx.Err() != nil:
 		return converted{}, ctx.Err()
 	case limited.Err() != nil, errors.Is(err, docx.ErrInvalid), errors.Is(err, docx.ErrUnsafe), errors.Is(err, docx.ErrTooDeep), errors.Is(err, docx.ErrTooLarge),
-		errors.Is(err, canvasdoc.ErrTooComplex), errors.Is(err, canvasdoc.ErrRejected):
+		errors.Is(err, richdoc.ErrTooComplex), errors.Is(err, richdoc.ErrRejected):
 		return converted{}, errNotConvertible
 	}
 	return converted{}, err
 }
 
 func convertOnce(ctx context.Context, file []byte, groupScope string) (converted, error) {
-	imported, err := canvasdoc.Import(ctx, file)
+	imported, err := richdoc.Import(ctx, file)
 	if err != nil {
 		return converted{}, err
 	}
 	return checkConversion(ctx, imported, wordText(ctx, file, imported.Omitted), groupScope)
 }
 
-func checkConversion(ctx context.Context, imported canvasdoc.Imported, source sourceText, groupScope string) (converted, error) {
-	scopeGroups(&imported, groupScope)
-	data, err := canvasdoc.Encode(imported.Document)
+func checkConversion(ctx context.Context, imported richdoc.Imported, source sourceText, groupScope string) (converted, error) {
+	richdoc.ScopeGroups(&imported, func(group string) string { return scopedGroup(groupScope, group) })
+	data, err := richdoc.Encode(imported.Document)
 	if err != nil {
 		return converted{}, err
 	}
-	imported.Document = canvasdoc.Document{}
-	c, err := canvasContent(data)
+	imported.Document = richdoc.Document{}
+	c, err := richContent(data)
 	if err != nil {
 		return converted{}, err
 	}
-	used := make(map[string]canvasdoc.Picture, len(c.pictures))
+	used := make(map[string]richdoc.Picture, len(c.pictures))
 	for _, name := range c.pictures {
 		picture, ok := imported.Pictures[name]
 		if !ok {
-			return converted{}, canvasdoc.ErrRejected
+			return converted{}, richdoc.ErrRejected
 		}
 		used[name] = picture
 	}
-	shown, err := doctext.Canvas(data)
+	shown, err := doctext.Rich(data)
 	if err != nil {
 		return converted{}, err
 	}
@@ -165,40 +165,6 @@ func checkConversion(ctx context.Context, imported canvasdoc.Imported, source so
 func scopedGroup(scope, group string) string {
 	sum := sha256.Sum256([]byte(scope + "\x00" + group))
 	return "w" + hex.EncodeToString(sum[:15])
-}
-
-func scopeGroups(in *canvasdoc.Imported, scope string) {
-	for i := range in.Comments {
-		in.Comments[i].Group = scopedGroup(scope, in.Comments[i].Group)
-	}
-	d := &in.Document.Data
-	for _, list := range [][]canvasdoc.Element{d.Main, d.Header, d.HeaderFirst, d.HeaderEven, d.Footer, d.FooterFirst, d.FooterEven} {
-		scopeElements(list, scope)
-	}
-	for _, notes := range []map[string][]canvasdoc.Element{d.Footnotes, d.Endnotes} {
-		for _, list := range notes {
-			scopeElements(list, scope)
-		}
-	}
-}
-
-func scopeElements(list []canvasdoc.Element, scope string) {
-	for i := range list {
-		e := &list[i]
-		if len(e.GroupIDs) > 0 {
-			scoped := make([]string, len(e.GroupIDs))
-			for j, g := range e.GroupIDs {
-				scoped[j] = scopedGroup(scope, g)
-			}
-			e.GroupIDs = scoped
-		}
-		scopeElements(e.ValueList, scope)
-		for _, row := range e.TrList {
-			for _, cell := range row.TdList {
-				scopeElements(cell.Value, scope)
-			}
-		}
-	}
 }
 
 type stagedWord struct {
@@ -222,7 +188,7 @@ func (s *Service) stageConverted(ctx context.Context, p authz.Principal, id uuid
 	if err := objects.put(ctx, OriginalKey(p.TenantID, id, versionID), bytes.NewReader(original.data), int64(len(original.data)), original.media); err != nil {
 		return nil, err
 	}
-	if err := objects.put(ctx, row.ObjectKey, bytes.NewReader(conv.data), row.SizeBytes, mediaCanvas); err != nil {
+	if err := objects.put(ctx, row.ObjectKey, bytes.NewReader(conv.data), row.SizeBytes, mediaContent); err != nil {
 		return nil, err
 	}
 	if err := objects.addPictures(ctx, conv.files); err != nil {
@@ -257,7 +223,7 @@ func (w *stagedWord) addTo(ctx context.Context, tx pgx.Tx, p authz.Principal, ve
 	}
 	return out, audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.import_document", EntityType: audit.EntityKnowledgeItem,
 		EntityID: id, Before: before, After: audit.Fields{"size_bytes": len(conv.data),
-			"sha256": conv.sha256Hex(), "extraction_status": conv.status, "version": out.Version,
+			"sha256": conv.sha256Hex(), "version": out.Version,
 			"display_version": out.DisplayVersion(), "version_id": w.row.ID.String(), "version_number": number,
 			"original_media_type": w.original.media, "original_size_bytes": len(w.original.data), "original_sha256": hex.EncodeToString(w.original.sum),
 			"pictures": len(conv.files), "comments": len(conv.threads), "losses": conv.losses}})

@@ -10,7 +10,7 @@ test("J-S16 Memindahkan task tanpa PIC yang wajib review ke kolom mana pun tanpa
   const main = page.getByRole("main");
   const dialog = page.getByRole("dialog", { name: "Create task" });
   const notifications = page.getByRole("region", { name: "Notifications" });
-  const dragTo = async (status: string) => dragCard(page, boardCard(page, title), lane(page, status).getByRole("heading", { level: 3 }), "bottom");
+  const dragTo = async (status: string) => dragCard(page, boardCard(page, title), lane(page, status).getByRole("heading", { level: 2 }), "bottom");
 
   await j.step(1, "Tasks › Create task tanpa PIC dengan Requires review, lalu Open task di toast: Detail task menandai Review Required", async () => {
     await openTasks(j);

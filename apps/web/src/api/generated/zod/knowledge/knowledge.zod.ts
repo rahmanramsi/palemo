@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export const listKnowledgeQueryDivisionIdMax = 36;
@@ -37,6 +37,7 @@ export const listKnowledgeQueryQMin = 1;
 export const listKnowledgeQueryQMax = 200;
 
 export const listKnowledgeQueryHasOpenCommentsDefault = false;
+export const listKnowledgeQuerySortDefault = `updated_at_desc`;
 export const listKnowledgeQueryCursorMax = 512;
 
 export const listKnowledgeQueryLimitDefault = 50;
@@ -51,9 +52,21 @@ export const ListKnowledgeQueryParams = zod.object({
   "kind": zod.enum(['sop', 'guide', 'reference', 'note']).optional().describe('Only items of this kind.'),
   "q": zod.string().min(listKnowledgeQueryQMin).max(listKnowledgeQueryQMax).optional().describe('Full-text search (1–200 characters).'),
   "has_open_comments": zod.boolean().default(listKnowledgeQueryHasOpenCommentsDefault).describe('`true` returns only items with `open_comment_count` > 0. Default `false` (no filter).'),
+  "sort": zod.enum(['updated_at_desc', 'updated_at_asc', 'title_asc', 'title_desc', 'kind_asc', 'kind_desc', 'updated_by_asc', 'updated_by_desc']).default(listKnowledgeQuerySortDefault).describe('Order of the list. `title` and `updated_by` (name of `KnowledgeItem.updated_by`) ignore case; `kind` orders by its value (`guide`, `note`, `reference`, `sop`). Equal values are ordered by id in the same direction. The cursor encodes the order: a cursor issued for another `sort` → 400 `invalid_cursor`. Any other value → 400 `invalid_parameter`.'),
   "cursor": zod.string().max(listKnowledgeQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
   "limit": zod.int().min(listKnowledgeQueryLimitMin).max(listKnowledgeQueryLimitMax).default(listKnowledgeQueryLimitDefault).describe('Page size.')
 })
+
+export const listKnowledgeResponseItemsItemUpdatedByNameMax = 200;
+
+export const listKnowledgeResponseItemsItemUpdatedByDivisionIdsMax = 200;
+
+export const listKnowledgeResponseItemsItemUpdatedByTeamsItemNameMax = 200;
+
+export const listKnowledgeResponseItemsItemUpdatedByTeamsMax = 20;
+
+export const listKnowledgeResponseItemsItemUpdatedByOpenTaskCountMin = 0;
+export const listKnowledgeResponseItemsItemUpdatedByOpenTaskCountMax = 2147483647;
 
 export const listKnowledgeResponseItemsItemOpenCommentCountMin = 0;
 export const listKnowledgeResponseItemsItemOpenCommentCountMax = 500;
@@ -96,6 +109,17 @@ export const listKnowledgeResponsePrevCursorMax = 512;
 
 export const ListKnowledgeResponse = zod.object({
   "items": zod.array(zod.object({
+  "updated_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listKnowledgeResponseItemsItemUpdatedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listKnowledgeResponseItemsItemUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listKnowledgeResponseItemsItemUpdatedByTeamsItemNameMax)
+})).max(listKnowledgeResponseItemsItemUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(listKnowledgeResponseItemsItemUpdatedByOpenTaskCountMin).max(listKnowledgeResponseItemsItemUpdatedByOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Who last saved the content; same rule as `KnowledgeDetail.updated_by`.'),
   "open_comment_count": zod.int().min(listKnowledgeResponseItemsItemOpenCommentCountMin).max(listKnowledgeResponseItemsItemOpenCommentCountMax).describe('Comment threads of the item that are not resolved, detached ones included.'),
   "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "id": zod.uuid(),
@@ -249,48 +273,6 @@ export const createKnowledgeResponseDocumentOneUpdatedAtMax = 35;
 export const createKnowledgeResponseDocumentOneVersionNumberMin = 1;
 export const createKnowledgeResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const createKnowledgeResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const createKnowledgeResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const createKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const createKnowledgeResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const createKnowledgeResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const createKnowledgeResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const createKnowledgeResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const createKnowledgeResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const createKnowledgeResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const createKnowledgeResponseReadingOneBlocksItemLevelMin = 0;
-export const createKnowledgeResponseReadingOneBlocksItemLevelMax = 9;
-
-export const createKnowledgeResponseReadingOneBlocksItemNumberMin = 1;
-export const createKnowledgeResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const createKnowledgeResponseReadingOneBlocksItemMarkerMin = 1;
-export const createKnowledgeResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const createKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const createKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const createKnowledgeResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const createKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const createKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const createKnowledgeResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const createKnowledgeResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const createKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
-
-export const createKnowledgeResponseReadingOneBlocksMax = 5000;
-
 
 
 export const CreateKnowledgeResponse = zod.object({
@@ -311,11 +293,10 @@ export const CreateKnowledgeResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(createKnowledgeResponseWorkingCopyOneSizeBytesMin).max(createKnowledgeResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(createKnowledgeResponseWorkingCopyOneSha256Min).max(createKnowledgeResponseWorkingCopyOneSha256Max).regex(createKnowledgeResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(createKnowledgeResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(createKnowledgeResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(createKnowledgeResponseDivisionNameMax),
@@ -363,41 +344,9 @@ export const CreateKnowledgeResponse = zod.object({
   "sha256": zod.string().min(createKnowledgeResponseDocumentOneSha256Min).max(createKnowledgeResponseDocumentOneSha256Max).regex(createKnowledgeResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(createKnowledgeResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(createKnowledgeResponseDocumentOneVersionNumberMin).max(createKnowledgeResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(createKnowledgeResponseReadingOneBlocksItemImageOneNameMin).max(createKnowledgeResponseReadingOneBlocksItemImageOneNameMax).regex(createKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(createKnowledgeResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(createKnowledgeResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(createKnowledgeResponseReadingOneBlocksItemImageOneWidthMin).max(createKnowledgeResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(createKnowledgeResponseReadingOneBlocksItemImageOneHeightMin).max(createKnowledgeResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(createKnowledgeResponseReadingOneBlocksItemLevelMin).max(createKnowledgeResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(createKnowledgeResponseReadingOneBlocksItemNumberMin).max(createKnowledgeResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(createKnowledgeResponseReadingOneBlocksItemMarkerMin).max(createKnowledgeResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(createKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(createKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(createKnowledgeResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(createKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(createKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(createKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(createKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(createKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(createKnowledgeResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
@@ -516,48 +465,6 @@ export const importKnowledgeResponseDocumentOneUpdatedAtMax = 35;
 export const importKnowledgeResponseDocumentOneVersionNumberMin = 1;
 export const importKnowledgeResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const importKnowledgeResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const importKnowledgeResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const importKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const importKnowledgeResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const importKnowledgeResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const importKnowledgeResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const importKnowledgeResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const importKnowledgeResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const importKnowledgeResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const importKnowledgeResponseReadingOneBlocksItemLevelMin = 0;
-export const importKnowledgeResponseReadingOneBlocksItemLevelMax = 9;
-
-export const importKnowledgeResponseReadingOneBlocksItemNumberMin = 1;
-export const importKnowledgeResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const importKnowledgeResponseReadingOneBlocksItemMarkerMin = 1;
-export const importKnowledgeResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const importKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const importKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const importKnowledgeResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const importKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const importKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const importKnowledgeResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const importKnowledgeResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const importKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
-
-export const importKnowledgeResponseReadingOneBlocksMax = 5000;
-
 
 
 export const ImportKnowledgeResponse = zod.object({
@@ -578,11 +485,10 @@ export const ImportKnowledgeResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(importKnowledgeResponseWorkingCopyOneSizeBytesMin).max(importKnowledgeResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(importKnowledgeResponseWorkingCopyOneSha256Min).max(importKnowledgeResponseWorkingCopyOneSha256Max).regex(importKnowledgeResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(importKnowledgeResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(importKnowledgeResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(importKnowledgeResponseDivisionNameMax),
@@ -630,45 +536,13 @@ export const ImportKnowledgeResponse = zod.object({
   "sha256": zod.string().min(importKnowledgeResponseDocumentOneSha256Min).max(importKnowledgeResponseDocumentOneSha256Max).regex(importKnowledgeResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(importKnowledgeResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(importKnowledgeResponseDocumentOneVersionNumberMin).max(importKnowledgeResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(importKnowledgeResponseReadingOneBlocksItemImageOneNameMin).max(importKnowledgeResponseReadingOneBlocksItemImageOneNameMax).regex(importKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(importKnowledgeResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(importKnowledgeResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(importKnowledgeResponseReadingOneBlocksItemImageOneWidthMin).max(importKnowledgeResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(importKnowledgeResponseReadingOneBlocksItemImageOneHeightMin).max(importKnowledgeResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(importKnowledgeResponseReadingOneBlocksItemLevelMin).max(importKnowledgeResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(importKnowledgeResponseReadingOneBlocksItemNumberMin).max(importKnowledgeResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(importKnowledgeResponseReadingOneBlocksItemMarkerMin).max(importKnowledgeResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(importKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(importKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(importKnowledgeResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(importKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(importKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(importKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(importKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(importKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(importKnowledgeResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
- * Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+ * Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
  * @summary Get a knowledge item
  */
 export const getKnowledgePathKnowledgeIdMax = 36;
@@ -767,48 +641,6 @@ export const getKnowledgeResponseDocumentOneUpdatedAtMax = 35;
 export const getKnowledgeResponseDocumentOneVersionNumberMin = 1;
 export const getKnowledgeResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const getKnowledgeResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const getKnowledgeResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const getKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const getKnowledgeResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const getKnowledgeResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const getKnowledgeResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const getKnowledgeResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const getKnowledgeResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const getKnowledgeResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const getKnowledgeResponseReadingOneBlocksItemLevelMin = 0;
-export const getKnowledgeResponseReadingOneBlocksItemLevelMax = 9;
-
-export const getKnowledgeResponseReadingOneBlocksItemNumberMin = 1;
-export const getKnowledgeResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const getKnowledgeResponseReadingOneBlocksItemMarkerMin = 1;
-export const getKnowledgeResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const getKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const getKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const getKnowledgeResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const getKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const getKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const getKnowledgeResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const getKnowledgeResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const getKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
-
-export const getKnowledgeResponseReadingOneBlocksMax = 5000;
-
 
 
 export const GetKnowledgeResponse = zod.object({
@@ -829,11 +661,10 @@ export const GetKnowledgeResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(getKnowledgeResponseWorkingCopyOneSizeBytesMin).max(getKnowledgeResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(getKnowledgeResponseWorkingCopyOneSha256Min).max(getKnowledgeResponseWorkingCopyOneSha256Max).regex(getKnowledgeResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(getKnowledgeResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(getKnowledgeResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(getKnowledgeResponseDivisionNameMax),
@@ -881,41 +712,9 @@ export const GetKnowledgeResponse = zod.object({
   "sha256": zod.string().min(getKnowledgeResponseDocumentOneSha256Min).max(getKnowledgeResponseDocumentOneSha256Max).regex(getKnowledgeResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(getKnowledgeResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(getKnowledgeResponseDocumentOneVersionNumberMin).max(getKnowledgeResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(getKnowledgeResponseReadingOneBlocksItemImageOneNameMin).max(getKnowledgeResponseReadingOneBlocksItemImageOneNameMax).regex(getKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(getKnowledgeResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(getKnowledgeResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(getKnowledgeResponseReadingOneBlocksItemImageOneWidthMin).max(getKnowledgeResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(getKnowledgeResponseReadingOneBlocksItemImageOneHeightMin).max(getKnowledgeResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(getKnowledgeResponseReadingOneBlocksItemLevelMin).max(getKnowledgeResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(getKnowledgeResponseReadingOneBlocksItemNumberMin).max(getKnowledgeResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(getKnowledgeResponseReadingOneBlocksItemMarkerMin).max(getKnowledgeResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(getKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(getKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(getKnowledgeResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(getKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(getKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(getKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(getKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(getKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(getKnowledgeResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
@@ -1045,48 +844,6 @@ export const updateKnowledgeResponseDocumentOneUpdatedAtMax = 35;
 export const updateKnowledgeResponseDocumentOneVersionNumberMin = 1;
 export const updateKnowledgeResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const updateKnowledgeResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const updateKnowledgeResponseReadingOneBlocksItemLevelMin = 0;
-export const updateKnowledgeResponseReadingOneBlocksItemLevelMax = 9;
-
-export const updateKnowledgeResponseReadingOneBlocksItemNumberMin = 1;
-export const updateKnowledgeResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const updateKnowledgeResponseReadingOneBlocksItemMarkerMin = 1;
-export const updateKnowledgeResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const updateKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const updateKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const updateKnowledgeResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const updateKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const updateKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const updateKnowledgeResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const updateKnowledgeResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const updateKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
-
-export const updateKnowledgeResponseReadingOneBlocksMax = 5000;
-
 
 
 export const UpdateKnowledgeResponse = zod.object({
@@ -1107,11 +864,10 @@ export const UpdateKnowledgeResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(updateKnowledgeResponseWorkingCopyOneSizeBytesMin).max(updateKnowledgeResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(updateKnowledgeResponseWorkingCopyOneSha256Min).max(updateKnowledgeResponseWorkingCopyOneSha256Max).regex(updateKnowledgeResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(updateKnowledgeResponseDivisionNameMax),
@@ -1159,41 +915,9 @@ export const UpdateKnowledgeResponse = zod.object({
   "sha256": zod.string().min(updateKnowledgeResponseDocumentOneSha256Min).max(updateKnowledgeResponseDocumentOneSha256Max).regex(updateKnowledgeResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(updateKnowledgeResponseDocumentOneVersionNumberMin).max(updateKnowledgeResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(updateKnowledgeResponseReadingOneBlocksItemImageOneNameMin).max(updateKnowledgeResponseReadingOneBlocksItemImageOneNameMax).regex(updateKnowledgeResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(updateKnowledgeResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(updateKnowledgeResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(updateKnowledgeResponseReadingOneBlocksItemImageOneWidthMin).max(updateKnowledgeResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(updateKnowledgeResponseReadingOneBlocksItemImageOneHeightMin).max(updateKnowledgeResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(updateKnowledgeResponseReadingOneBlocksItemLevelMin).max(updateKnowledgeResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(updateKnowledgeResponseReadingOneBlocksItemNumberMin).max(updateKnowledgeResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(updateKnowledgeResponseReadingOneBlocksItemMarkerMin).max(updateKnowledgeResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(updateKnowledgeResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(updateKnowledgeResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(updateKnowledgeResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(updateKnowledgeResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(updateKnowledgeResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(updateKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(updateKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(updateKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(updateKnowledgeResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
@@ -1344,48 +1068,6 @@ export const putKnowledgeDocumentResponseDocumentOneUpdatedAtMax = 35;
 export const putKnowledgeDocumentResponseDocumentOneVersionNumberMin = 1;
 export const putKnowledgeDocumentResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const putKnowledgeDocumentResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemLevelMin = 0;
-export const putKnowledgeDocumentResponseReadingOneBlocksItemLevelMax = 9;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemNumberMin = 1;
-export const putKnowledgeDocumentResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemMarkerMin = 1;
-export const putKnowledgeDocumentResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksItemRowsMax = 500;
-
-export const putKnowledgeDocumentResponseReadingOneBlocksMax = 5000;
-
 
 
 export const PutKnowledgeDocumentResponse = zod.object({
@@ -1406,11 +1088,10 @@ export const PutKnowledgeDocumentResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(putKnowledgeDocumentResponseWorkingCopyOneSizeBytesMin).max(putKnowledgeDocumentResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(putKnowledgeDocumentResponseWorkingCopyOneSha256Min).max(putKnowledgeDocumentResponseWorkingCopyOneSha256Max).regex(putKnowledgeDocumentResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(putKnowledgeDocumentResponseDivisionNameMax),
@@ -1458,41 +1139,9 @@ export const PutKnowledgeDocumentResponse = zod.object({
   "sha256": zod.string().min(putKnowledgeDocumentResponseDocumentOneSha256Min).max(putKnowledgeDocumentResponseDocumentOneSha256Max).regex(putKnowledgeDocumentResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(putKnowledgeDocumentResponseDocumentOneVersionNumberMin).max(putKnowledgeDocumentResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneNameMin).max(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneNameMax).regex(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneWidthMin).max(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneHeightMin).max(putKnowledgeDocumentResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(putKnowledgeDocumentResponseReadingOneBlocksItemLevelMin).max(putKnowledgeDocumentResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(putKnowledgeDocumentResponseReadingOneBlocksItemNumberMin).max(putKnowledgeDocumentResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(putKnowledgeDocumentResponseReadingOneBlocksItemMarkerMin).max(putKnowledgeDocumentResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(putKnowledgeDocumentResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(putKnowledgeDocumentResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(putKnowledgeDocumentResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemMax)).max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemMax)).max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(putKnowledgeDocumentResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
@@ -1507,11 +1156,6 @@ export const GetKnowledgeDocumentContentParams = zod.object({
   "knowledge_id": zod.uuid().max(getKnowledgeDocumentContentPathKnowledgeIdMax).describe('Knowledge item id.')
 })
 
-export const getKnowledgeDocumentContentResponseContentVersionMin = 1;
-export const getKnowledgeDocumentContentResponseContentVersionMax = 32;
-
-
-export const getKnowledgeDocumentContentResponseContentVersionRegExp = new RegExp('^[0-9A-Za-z.+-]{1,32}$');
 export const getKnowledgeDocumentContentResponseVersionIdMax = 36;
 
 export const getKnowledgeDocumentContentResponseVersionNumberMin = 1;
@@ -1539,10 +1183,9 @@ export const getKnowledgeDocumentContentResponseConversionOneLossesMax = 64;
 
 export const GetKnowledgeDocumentContentResponse = zod.object({
   "content": zod.object({
-  "version": zod.string().min(getKnowledgeDocumentContentResponseContentVersionMin).max(getKnowledgeDocumentContentResponseContentVersionMax).regex(getKnowledgeDocumentContentResponseContentVersionRegExp).describe('Editor version that wrote the content.'),
-  "data": zod.record(zod.string(), zod.unknown()).describe('Element lists `main`, `header`, `footer` (with first-page and even-page variants), `footnotes` and `endnotes`. A picture element has the stored picture name as `value`; `groupIds` mark commented passages.'),
-  "options": zod.record(zod.string(), zod.unknown()).describe('Page size, margins, default font and header and footer positions.')
-}).describe('A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.'),
+  "schema": zod.literal(1).describe('Version of this format.'),
+  "doc": zod.record(zod.string(), zod.unknown()).describe('The `doc` node. Unknown keys and `null` are rejected; an attribute with its default value is left out.\nNodes: `doc` (blocks and tables, at least one); `paragraph` (`textAlign`? center, right, justify); `heading` (`level` 1–6, `textAlign`?); `bulletList`; `orderedList` (`start`? 0–999999999, default 1; `numbering`? lower-alpha, upper-alpha, lower-roman, upper-roman); `listItem` (a paragraph, then blocks); `blockquote`; `codeBlock` (text without marks); `horizontalRule`; `image` (`name` of a stored picture, `alt`? at most 500 characters, `width`? and `height`? 1–10000 px); `table` (only directly in `doc`), `tableRow`, `tableCell` and `tableHeader` (`colspan`?, `rowspan`?, `colwidth`? one number 0–2000 per column, `background`? #rrggbb); `hardBreak`; `text`.\nMarks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, `link` (`href`), `textColor` and `highlight` (`color` #rrggbb in lower case), `comment` (`id`, equal to `KnowledgeComment.group_id`; several may cover the same text).')
+}).describe('A document as Tiptap (ProseMirror) JSON. The server checks every node, mark and attribute against the list in `doc` (`putKnowledgeDocumentContent`); `doc` is declared here only as an open object.'),
   "version_id": zod.uuid().max(getKnowledgeDocumentContentResponseVersionIdMax).nullable().describe('Version the content is from; null for the working copy.'),
   "version_number": zod.int().min(getKnowledgeDocumentContentResponseVersionNumberMin).max(getKnowledgeDocumentContentResponseVersionNumberMax).nullable().describe('`number` of that version; null for the working copy.'),
   "conversion": zod.union([zod.object({
@@ -1561,8 +1204,8 @@ export const GetKnowledgeDocumentContentResponse = zod.object({
 
 /**
  * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`); the item `version` increments and the response has the new `ETag`. Every save without `autosave` adds an immutable version (`listKnowledgeDocumentVersions`). No `Idempotency-Key`: a duplicate retry is rejected with 412 (reload, compare `document.sha256` or `working_copy.sha256`).
- * Body: the document itself (`KnowledgeCanvasContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. Only listed element types and properties are accepted: at most 200000 elements, 5000000 characters, 8 nesting levels, 5000 rows and 63 columns per table, 2000 notes, 1000 different pictures and 2000 different comment groups; a table row covers at most 63 columns, counting spans and cells merged from above, and a document has at most 200000 cells covered from above; no `null` in a list; no control characters in text except tab, line feed, vertical tab, form feed and carriage return; names such as `__proto__` and `constructor` are not allowed as note ids; link addresses follow the rule of the reading view. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
- * The bytes received are stored; the server extracts search text and `reading` from them. The groups in the text decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256, extraction status and version id/number only, never the content. The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
+ * Body: the document itself (`KnowledgeContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. The server checks the whole document against the content model of `KnowledgeContent`: which node may hold which, the attributes and marks of each, and the canonical form (an attribute with its default value or `null` is left out). At most 200000 nodes, 5000000 characters, 40 nesting levels, 5000 rows and 63 columns per table and 200000 covered cells per document (both counting `colspan` and `rowspan`), 1000 different pictures and 2000 different comment ids; no control characters in text except tab, and line feed only in a `codeBlock`; link addresses are `http`, `https`, `mailto` or a path in the app that starts with `/`, at most 2048 characters. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
+ * The bytes received are stored; the server extracts search text from them, cut at 256 KiB. The ids of the `comment` marks decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256 and version id/number only, never the content. Readers with an open stream get `knowledge.changed` (`openEventStream`). The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
  * 409 `division_archived` when the owning division is archived.
  * @summary Save the content of the document
  */
@@ -1577,7 +1220,7 @@ export const PutKnowledgeDocumentContentParams = zod.object({
 export const putKnowledgeDocumentContentQueryAutosaveDefault = false;
 
 export const PutKnowledgeDocumentContentQueryParams = zod.object({
-  "autosave": zod.boolean().default(putKnowledgeDocumentContentQueryAutosaveDefault).describe('`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.')
+  "autosave": zod.boolean().default(putKnowledgeDocumentContentQueryAutosaveDefault).describe('`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.')
 })
 
 export const putKnowledgeDocumentContentHeaderIfMatchMax = 64;
@@ -1588,18 +1231,10 @@ export const PutKnowledgeDocumentContentHeader = zod.object({
   "If-Match": zod.string().max(putKnowledgeDocumentContentHeaderIfMatchMax).describe('ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.')
 })
 
-export const putKnowledgeDocumentContentBodyVersionMin = 1;
-export const putKnowledgeDocumentContentBodyVersionMax = 32;
-
-
-export const putKnowledgeDocumentContentBodyVersionRegExp = new RegExp('^[0-9A-Za-z.+-]{1,32}$');
-
-
 export const PutKnowledgeDocumentContentBody = zod.object({
-  "version": zod.string().min(putKnowledgeDocumentContentBodyVersionMin).max(putKnowledgeDocumentContentBodyVersionMax).regex(putKnowledgeDocumentContentBodyVersionRegExp).describe('Editor version that wrote the content.'),
-  "data": zod.record(zod.string(), zod.unknown()).describe('Element lists `main`, `header`, `footer` (with first-page and even-page variants), `footnotes` and `endnotes`. A picture element has the stored picture name as `value`; `groupIds` mark commented passages.'),
-  "options": zod.record(zod.string(), zod.unknown()).describe('Page size, margins, default font and header and footer positions.')
-}).describe('A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.')
+  "schema": zod.literal(1).describe('Version of this format.'),
+  "doc": zod.record(zod.string(), zod.unknown()).describe('The `doc` node. Unknown keys and `null` are rejected; an attribute with its default value is left out.\nNodes: `doc` (blocks and tables, at least one); `paragraph` (`textAlign`? center, right, justify); `heading` (`level` 1–6, `textAlign`?); `bulletList`; `orderedList` (`start`? 0–999999999, default 1; `numbering`? lower-alpha, upper-alpha, lower-roman, upper-roman); `listItem` (a paragraph, then blocks); `blockquote`; `codeBlock` (text without marks); `horizontalRule`; `image` (`name` of a stored picture, `alt`? at most 500 characters, `width`? and `height`? 1–10000 px); `table` (only directly in `doc`), `tableRow`, `tableCell` and `tableHeader` (`colspan`?, `rowspan`?, `colwidth`? one number 0–2000 per column, `background`? #rrggbb); `hardBreak`; `text`.\nMarks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, `link` (`href`), `textColor` and `highlight` (`color` #rrggbb in lower case), `comment` (`id`, equal to `KnowledgeComment.group_id`; several may cover the same text).')
+}).describe('A document as Tiptap (ProseMirror) JSON. The server checks every node, mark and attribute against the list in `doc` (`putKnowledgeDocumentContent`); `doc` is declared here only as an open object.')
 
 export const putKnowledgeDocumentContentResponseOpenCommentCountMin = 0;
 export const putKnowledgeDocumentContentResponseOpenCommentCountMax = 500;
@@ -1689,48 +1324,6 @@ export const putKnowledgeDocumentContentResponseDocumentOneUpdatedAtMax = 35;
 export const putKnowledgeDocumentContentResponseDocumentOneVersionNumberMin = 1;
 export const putKnowledgeDocumentContentResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemLevelMin = 0;
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemLevelMax = 9;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemNumberMin = 1;
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemMarkerMin = 1;
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsMax = 500;
-
-export const putKnowledgeDocumentContentResponseReadingOneBlocksMax = 5000;
-
 
 
 export const PutKnowledgeDocumentContentResponse = zod.object({
@@ -1751,11 +1344,10 @@ export const PutKnowledgeDocumentContentResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(putKnowledgeDocumentContentResponseWorkingCopyOneSizeBytesMin).max(putKnowledgeDocumentContentResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(putKnowledgeDocumentContentResponseWorkingCopyOneSha256Min).max(putKnowledgeDocumentContentResponseWorkingCopyOneSha256Max).regex(putKnowledgeDocumentContentResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentContentResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentContentResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(putKnowledgeDocumentContentResponseDivisionNameMax),
@@ -1803,41 +1395,9 @@ export const PutKnowledgeDocumentContentResponse = zod.object({
   "sha256": zod.string().min(putKnowledgeDocumentContentResponseDocumentOneSha256Min).max(putKnowledgeDocumentContentResponseDocumentOneSha256Max).regex(putKnowledgeDocumentContentResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentContentResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(putKnowledgeDocumentContentResponseDocumentOneVersionNumberMin).max(putKnowledgeDocumentContentResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneNameMin).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneNameMax).regex(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneWidthMin).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneHeightMin).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(putKnowledgeDocumentContentResponseReadingOneBlocksItemLevelMin).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(putKnowledgeDocumentContentResponseReadingOneBlocksItemNumberMin).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(putKnowledgeDocumentContentResponseReadingOneBlocksItemMarkerMin).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(putKnowledgeDocumentContentResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(putKnowledgeDocumentContentResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemItemMax)).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsItemMax)).max(putKnowledgeDocumentContentResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(putKnowledgeDocumentContentResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
@@ -1874,14 +1434,14 @@ export const addKnowledgeDocumentMediaResponseSizeBytesMax = 20971520;
 
 
 export const AddKnowledgeDocumentMediaResponse = zod.object({
-  "name": zod.string().min(addKnowledgeDocumentMediaResponseNameMin).max(addKnowledgeDocumentMediaResponseNameMax).regex(addKnowledgeDocumentMediaResponseNameRegExp).describe('Name to use as `value` of the picture element and in `getKnowledgeDocumentMedia`.'),
+  "name": zod.string().min(addKnowledgeDocumentMediaResponseNameMin).max(addKnowledgeDocumentMediaResponseNameMax).regex(addKnowledgeDocumentMediaResponseNameRegExp).describe('Name to use as `name` of an `image` node and in `getKnowledgeDocumentMedia`.'),
   "media_type": zod.enum(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
   "size_bytes": zod.int().min(addKnowledgeDocumentMediaResponseSizeBytesMin).max(addKnowledgeDocumentMediaResponseSizeBytesMax)
 }).describe('A picture stored for the document.')
 
 /**
  * Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class).
- * @summary Picture of the knowledge item's document (reading view)
+ * @summary Picture of the knowledge item's document
  */
 export const getKnowledgeDocumentMediaPathKnowledgeIdMax = 36;
 
@@ -1894,7 +1454,7 @@ export const getKnowledgeDocumentMediaPathNameRegExp = new RegExp('^[0-9a-f]{32}
 
 export const GetKnowledgeDocumentMediaParams = zod.object({
   "knowledge_id": zod.uuid().max(getKnowledgeDocumentMediaPathKnowledgeIdMax).describe('Knowledge item id.'),
-  "name": zod.string().min(getKnowledgeDocumentMediaPathNameMin).max(getKnowledgeDocumentMediaPathNameMax).regex(getKnowledgeDocumentMediaPathNameRegExp).describe('`KnowledgeReadingImage.name`, or the picture name used in the content: 32 lowercase hex characters plus `.png`, `.jpg`, `.gif` or `.webp`. Anything else → 404.')
+  "name": zod.string().min(getKnowledgeDocumentMediaPathNameMin).max(getKnowledgeDocumentMediaPathNameMax).regex(getKnowledgeDocumentMediaPathNameRegExp).describe('Picture name used in the content (`name` of an `image` node): 32 lowercase hex characters plus `.png`, `.jpg`, `.gif` or `.webp`. Anything else → 404.')
 })
 
 export const GetKnowledgeDocumentMediaResponse = zod.unknown()
@@ -1959,8 +1519,8 @@ export const listKnowledgeCommentsResponsePrevCursorMax = 512;
 export const ListKnowledgeCommentsResponse = zod.object({
   "items": zod.array(zod.object({
   "author_id": zod.uuid().max(listKnowledgeCommentsResponseItemsItemAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
-  "group_id": zod.string().max(listKnowledgeCommentsResponseItemsItemGroupIdMax).regex(listKnowledgeCommentsResponseItemsItemGroupIdRegExp).nullable().describe('Group in the content (`groupIds`) that marks the passage; null for replies.'),
-  "detached": zod.boolean().describe('True when the thread\'s group is not in the content shown.'),
+  "group_id": zod.string().max(listKnowledgeCommentsResponseItemsItemGroupIdMax).regex(listKnowledgeCommentsResponseItemsItemGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
   "version": zod.int().min(listKnowledgeCommentsResponseItemsItemVersionMin).max(listKnowledgeCommentsResponseItemsItemVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(listKnowledgeCommentsResponseItemsItemEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
   "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
@@ -2013,7 +1573,7 @@ export const createKnowledgeCommentBodyTextMax = 500;
 
 
 export const CreateKnowledgeCommentBody = zod.object({
-  "group_id": zod.string().min(createKnowledgeCommentBodyGroupIdMin).max(createKnowledgeCommentBodyGroupIdMax).regex(createKnowledgeCommentBodyGroupIdRegExp).describe('Group that marks the passage in the content; choose a random value.'),
+  "group_id": zod.string().min(createKnowledgeCommentBodyGroupIdMin).max(createKnowledgeCommentBodyGroupIdMax).regex(createKnowledgeCommentBodyGroupIdRegExp).describe('Id of the `comment` mark on the passage; choose a random value. Names such as `__proto__` and `constructor` → 422.'),
   "anchor_text": zod.string().min(createKnowledgeCommentBodyAnchorTextMin).max(createKnowledgeCommentBodyAnchorTextMax).describe('The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422.'),
   "text": zod.string().min(createKnowledgeCommentBodyTextMin).max(createKnowledgeCommentBodyTextMax).describe('Plain text, trimmed; blank → 422 `required`.')
 })
@@ -2045,8 +1605,8 @@ export const createKnowledgeCommentResponseAnchorTextMax = 160;
 
 export const CreateKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(createKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
-  "group_id": zod.string().max(createKnowledgeCommentResponseGroupIdMax).regex(createKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Group in the content (`groupIds`) that marks the passage; null for replies.'),
-  "detached": zod.boolean().describe('True when the thread\'s group is not in the content shown.'),
+  "group_id": zod.string().max(createKnowledgeCommentResponseGroupIdMax).regex(createKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
   "version": zod.int().min(createKnowledgeCommentResponseVersionMin).max(createKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(createKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
   "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
@@ -2118,8 +1678,8 @@ export const updateKnowledgeCommentResponseAnchorTextMax = 160;
 
 export const UpdateKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(updateKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
-  "group_id": zod.string().max(updateKnowledgeCommentResponseGroupIdMax).regex(updateKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Group in the content (`groupIds`) that marks the passage; null for replies.'),
-  "detached": zod.boolean().describe('True when the thread\'s group is not in the content shown.'),
+  "group_id": zod.string().max(updateKnowledgeCommentResponseGroupIdMax).regex(updateKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
   "version": zod.int().min(updateKnowledgeCommentResponseVersionMin).max(updateKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
   "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
@@ -2219,8 +1779,8 @@ export const createKnowledgeCommentReplyResponseAnchorTextMax = 160;
 
 export const CreateKnowledgeCommentReplyResponse = zod.object({
   "author_id": zod.uuid().max(createKnowledgeCommentReplyResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
-  "group_id": zod.string().max(createKnowledgeCommentReplyResponseGroupIdMax).regex(createKnowledgeCommentReplyResponseGroupIdRegExp).nullable().describe('Group in the content (`groupIds`) that marks the passage; null for replies.'),
-  "detached": zod.boolean().describe('True when the thread\'s group is not in the content shown.'),
+  "group_id": zod.string().max(createKnowledgeCommentReplyResponseGroupIdMax).regex(createKnowledgeCommentReplyResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
   "version": zod.int().min(createKnowledgeCommentReplyResponseVersionMin).max(createKnowledgeCommentReplyResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(createKnowledgeCommentReplyResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
   "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
@@ -2286,8 +1846,8 @@ export const resolveKnowledgeCommentResponseAnchorTextMax = 160;
 
 export const ResolveKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(resolveKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
-  "group_id": zod.string().max(resolveKnowledgeCommentResponseGroupIdMax).regex(resolveKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Group in the content (`groupIds`) that marks the passage; null for replies.'),
-  "detached": zod.boolean().describe('True when the thread\'s group is not in the content shown.'),
+  "group_id": zod.string().max(resolveKnowledgeCommentResponseGroupIdMax).regex(resolveKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
   "version": zod.int().min(resolveKnowledgeCommentResponseVersionMin).max(resolveKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(resolveKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
   "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
@@ -2353,8 +1913,8 @@ export const reopenKnowledgeCommentResponseAnchorTextMax = 160;
 
 export const ReopenKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(reopenKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
-  "group_id": zod.string().max(reopenKnowledgeCommentResponseGroupIdMax).regex(reopenKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Group in the content (`groupIds`) that marks the passage; null for replies.'),
-  "detached": zod.boolean().describe('True when the thread\'s group is not in the content shown.'),
+  "group_id": zod.string().max(reopenKnowledgeCommentResponseGroupIdMax).regex(reopenKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
   "version": zod.int().min(reopenKnowledgeCommentResponseVersionMin).max(reopenKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(reopenKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
   "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
@@ -2480,7 +2040,6 @@ export const ListKnowledgeDocumentVersionsResponse = zod.object({
 }).describe('Who saved (or imported or restored) this version.'),
   "size_bytes": zod.int().min(listKnowledgeDocumentVersionsResponseItemsItemSizeBytesMin).max(listKnowledgeDocumentVersionsResponseItemsItemSizeBytesMax),
   "sha256": zod.string().min(listKnowledgeDocumentVersionsResponseItemsItemSha256Min).max(listKnowledgeDocumentVersionsResponseItemsItemSha256Max).regex(listKnowledgeDocumentVersionsResponseItemsItemSha256RegExp).describe('Lowercase hex SHA-256 of the bytes of this version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "restored_from_number": zod.int().min(listKnowledgeDocumentVersionsResponseItemsItemRestoredFromNumberMin).max(listKnowledgeDocumentVersionsResponseItemsItemRestoredFromNumberMax).nullable().describe('`number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for a save or an import.'),
   "is_current": zod.boolean().describe('True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`).')
 }).describe('One immutable saved version of a knowledge item\'s document (one per save, import or restore).')).max(listKnowledgeDocumentVersionsResponseItemsMax),
@@ -2612,48 +2171,6 @@ export const createKnowledgeDocumentVersionResponseDocumentOneUpdatedAtMax = 35;
 export const createKnowledgeDocumentVersionResponseDocumentOneVersionNumberMin = 1;
 export const createKnowledgeDocumentVersionResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMin = 0;
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMax = 9;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMin = 1;
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMin = 1;
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax = 500;
-
-export const createKnowledgeDocumentVersionResponseReadingOneBlocksMax = 5000;
-
 
 
 export const CreateKnowledgeDocumentVersionResponse = zod.object({
@@ -2674,11 +2191,10 @@ export const CreateKnowledgeDocumentVersionResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(createKnowledgeDocumentVersionResponseWorkingCopyOneSizeBytesMin).max(createKnowledgeDocumentVersionResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(createKnowledgeDocumentVersionResponseWorkingCopyOneSha256Min).max(createKnowledgeDocumentVersionResponseWorkingCopyOneSha256Max).regex(createKnowledgeDocumentVersionResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(createKnowledgeDocumentVersionResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(createKnowledgeDocumentVersionResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(createKnowledgeDocumentVersionResponseDivisionNameMax),
@@ -2726,46 +2242,14 @@ export const CreateKnowledgeDocumentVersionResponse = zod.object({
   "sha256": zod.string().min(createKnowledgeDocumentVersionResponseDocumentOneSha256Min).max(createKnowledgeDocumentVersionResponseDocumentOneSha256Max).regex(createKnowledgeDocumentVersionResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(createKnowledgeDocumentVersionResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(createKnowledgeDocumentVersionResponseDocumentOneVersionNumberMin).max(createKnowledgeDocumentVersionResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMin).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMax).regex(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMin).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMin).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(createKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMin).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(createKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMin).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(createKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMin).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemMax)).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemMax)).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(createKnowledgeDocumentVersionResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
- * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class).
- * @summary One document version with its reading view
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class).
+ * @summary One document version
  */
 export const getKnowledgeDocumentVersionPathKnowledgeIdMax = 36;
 
@@ -2825,48 +2309,6 @@ export const getKnowledgeDocumentVersionResponseSha256RegExp = new RegExp('^[0-9
 export const getKnowledgeDocumentVersionResponseRestoredFromNumberMin = 1;
 export const getKnowledgeDocumentVersionResponseRestoredFromNumberMax = 2147483647;
 
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneNameMin = 36;
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneNameMax = 37;
-
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneSrcMax = 512;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneAltMax = 1000;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneWidthMin = 1;
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneWidthMax = 20000;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneHeightMin = 1;
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneHeightMax = 20000;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemLevelMin = 0;
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemLevelMax = 9;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemNumberMin = 1;
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemNumberMax = 2147483647;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemMarkerMin = 1;
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemMarkerMax = 64;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemInlinesItemTextMax = 10000;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemInlinesItemHrefMax = 2048;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemInlinesMax = 500;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemItemMax = 500;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemMax = 50;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksItemRowsMax = 500;
-
-export const getKnowledgeDocumentVersionResponseReadingBlocksMax = 5000;
-
 
 
 export const GetKnowledgeDocumentVersionResponse = zod.object({
@@ -2881,11 +2323,11 @@ export const GetKnowledgeDocumentVersionResponse = zod.object({
   "code": zod.string().min(getKnowledgeDocumentVersionResponseConversionOneLossesItemCodeMin).max(getKnowledgeDocumentVersionResponseConversionOneLossesItemCodeMax).regex(getKnowledgeDocumentVersionResponseConversionOneLossesItemCodeRegExp).describe('What was changed or left out, for example text_box, equation_layout, remote_image, image_format, nested_table, tracked_changes_accepted or field_frozen. `unknown_markup`: text inside markup the converter does not know, kept as plain text. `hidden_text`: text the original did not show, left out. `unread_part`: a part of the original that could not be read. `missing_text`: the text check found characters in the original that are not in the result and that no other code explains. Clients should show a general text for a value they do not know.'),
   "count": zod.int().min(getKnowledgeDocumentVersionResponseConversionOneLossesItemCountMin).max(getKnowledgeDocumentVersionResponseConversionOneLossesItemCountMax).describe('How often it occurred. For `missing_text`: the number of missing characters, without white space.')
 }).describe('One kind of change made by a conversion.')).max(getKnowledgeDocumentVersionResponseConversionOneLossesMax).describe('Empty when nothing was lost.')
-}).describe('The Word file an imported version was made from, and what the import changed.'),zod.null()]).describe('Same as `KnowledgeDocumentVersion.conversion`.'),
+}).describe('The Word file an imported version was made from, and what the import changed.'),zod.null()]).describe('Set when this version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise.'),
   "name": zod.string().max(getKnowledgeDocumentVersionResponseNameMax).nullable().describe('Name given with `createKnowledgeDocumentVersion`; null for an unnamed version.'),
   "id": zod.uuid(),
-  "number": zod.int().min(getKnowledgeDocumentVersionResponseNumberMin).max(getKnowledgeDocumentVersionResponseNumberMax).describe('Same as `KnowledgeDocumentVersion.number`.'),
-  "created_at": zod.iso.datetime({"offset":true}).max(getKnowledgeDocumentVersionResponseCreatedAtMax),
+  "number": zod.int().min(getKnowledgeDocumentVersionResponseNumberMin).max(getKnowledgeDocumentVersionResponseNumberMax).describe('Document version number to show ("Versi n"): 1 for the first saved document of the item, then +1 per save, import or restore. Independent of the item `version`/`display_version`, which also change on metadata edits.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(getKnowledgeDocumentVersionResponseCreatedAtMax).describe('When this version was saved.'),
   "created_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeDocumentVersionResponseCreatedByNameMax).describe('Display name.'),
@@ -2896,44 +2338,12 @@ export const GetKnowledgeDocumentVersionResponse = zod.object({
   "name": zod.string().max(getKnowledgeDocumentVersionResponseCreatedByTeamsItemNameMax)
 })).max(getKnowledgeDocumentVersionResponseCreatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
   "open_task_count": zod.int().min(getKnowledgeDocumentVersionResponseCreatedByOpenTaskCountMin).max(getKnowledgeDocumentVersionResponseCreatedByOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Who saved (or imported or restored) this version.'),
   "size_bytes": zod.int().min(getKnowledgeDocumentVersionResponseSizeBytesMin).max(getKnowledgeDocumentVersionResponseSizeBytesMax),
-  "sha256": zod.string().min(getKnowledgeDocumentVersionResponseSha256Min).max(getKnowledgeDocumentVersionResponseSha256Max).regex(getKnowledgeDocumentVersionResponseSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
-  "restored_from_number": zod.int().min(getKnowledgeDocumentVersionResponseRestoredFromNumberMin).max(getKnowledgeDocumentVersionResponseRestoredFromNumberMax).nullable(),
-  "is_current": zod.boolean(),
-  "reading": zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneNameMin).max(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneNameMax).regex(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneWidthMin).max(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneHeightMin).max(getKnowledgeDocumentVersionResponseReadingBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(getKnowledgeDocumentVersionResponseReadingBlocksItemLevelMin).max(getKnowledgeDocumentVersionResponseReadingBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(getKnowledgeDocumentVersionResponseReadingBlocksItemNumberMin).max(getKnowledgeDocumentVersionResponseReadingBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(getKnowledgeDocumentVersionResponseReadingBlocksItemMarkerMin).max(getKnowledgeDocumentVersionResponseReadingBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(getKnowledgeDocumentVersionResponseReadingBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(getKnowledgeDocumentVersionResponseReadingBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(getKnowledgeDocumentVersionResponseReadingBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemItemMax)).max(getKnowledgeDocumentVersionResponseReadingBlocksItemRowsItemMax)).max(getKnowledgeDocumentVersionResponseReadingBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(getKnowledgeDocumentVersionResponseReadingBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Reading view of this version. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version.')
-}).describe('One document version with the reading view extracted from it.')
+  "sha256": zod.string().min(getKnowledgeDocumentVersionResponseSha256Min).max(getKnowledgeDocumentVersionResponseSha256Max).regex(getKnowledgeDocumentVersionResponseSha256RegExp).describe('Lowercase hex SHA-256 of the bytes of this version.'),
+  "restored_from_number": zod.int().min(getKnowledgeDocumentVersionResponseRestoredFromNumberMin).max(getKnowledgeDocumentVersionResponseRestoredFromNumberMax).nullable().describe('`number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for a save or an import.'),
+  "is_current": zod.boolean().describe('True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`).')
+}).describe('One immutable saved version of a knowledge item\'s document (one per save, import or restore).')
 
 /**
  * Same visibility and 404 rules as `getKnowledgeDocumentVersion`. A .docx generated on each request from that version with its pictures and the comments whose group it contains; above 52428800 bytes → 409 `document_export_too_large`. The Word file an imported version was made from is at `getKnowledgeDocumentVersionOriginal`. Headers: `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`.
@@ -2984,11 +2394,6 @@ export const GetKnowledgeDocumentVersionContentParams = zod.object({
   "version_id": zod.uuid().max(getKnowledgeDocumentVersionContentPathVersionIdMax).describe('Document version id (`KnowledgeDocumentVersion.id`).')
 })
 
-export const getKnowledgeDocumentVersionContentResponseContentVersionMin = 1;
-export const getKnowledgeDocumentVersionContentResponseContentVersionMax = 32;
-
-
-export const getKnowledgeDocumentVersionContentResponseContentVersionRegExp = new RegExp('^[0-9A-Za-z.+-]{1,32}$');
 export const getKnowledgeDocumentVersionContentResponseVersionIdMax = 36;
 
 export const getKnowledgeDocumentVersionContentResponseVersionNumberMin = 1;
@@ -3016,10 +2421,9 @@ export const getKnowledgeDocumentVersionContentResponseConversionOneLossesMax = 
 
 export const GetKnowledgeDocumentVersionContentResponse = zod.object({
   "content": zod.object({
-  "version": zod.string().min(getKnowledgeDocumentVersionContentResponseContentVersionMin).max(getKnowledgeDocumentVersionContentResponseContentVersionMax).regex(getKnowledgeDocumentVersionContentResponseContentVersionRegExp).describe('Editor version that wrote the content.'),
-  "data": zod.record(zod.string(), zod.unknown()).describe('Element lists `main`, `header`, `footer` (with first-page and even-page variants), `footnotes` and `endnotes`. A picture element has the stored picture name as `value`; `groupIds` mark commented passages.'),
-  "options": zod.record(zod.string(), zod.unknown()).describe('Page size, margins, default font and header and footer positions.')
-}).describe('A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.'),
+  "schema": zod.literal(1).describe('Version of this format.'),
+  "doc": zod.record(zod.string(), zod.unknown()).describe('The `doc` node. Unknown keys and `null` are rejected; an attribute with its default value is left out.\nNodes: `doc` (blocks and tables, at least one); `paragraph` (`textAlign`? center, right, justify); `heading` (`level` 1–6, `textAlign`?); `bulletList`; `orderedList` (`start`? 0–999999999, default 1; `numbering`? lower-alpha, upper-alpha, lower-roman, upper-roman); `listItem` (a paragraph, then blocks); `blockquote`; `codeBlock` (text without marks); `horizontalRule`; `image` (`name` of a stored picture, `alt`? at most 500 characters, `width`? and `height`? 1–10000 px); `table` (only directly in `doc`), `tableRow`, `tableCell` and `tableHeader` (`colspan`?, `rowspan`?, `colwidth`? one number 0–2000 per column, `background`? #rrggbb); `hardBreak`; `text`.\nMarks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, `link` (`href`), `textColor` and `highlight` (`color` #rrggbb in lower case), `comment` (`id`, equal to `KnowledgeComment.group_id`; several may cover the same text).')
+}).describe('A document as Tiptap (ProseMirror) JSON. The server checks every node, mark and attribute against the list in `doc` (`putKnowledgeDocumentContent`); `doc` is declared here only as an open object.'),
   "version_id": zod.uuid().max(getKnowledgeDocumentVersionContentResponseVersionIdMax).nullable().describe('Version the content is from; null for the working copy.'),
   "version_number": zod.int().min(getKnowledgeDocumentVersionContentResponseVersionNumberMin).max(getKnowledgeDocumentVersionContentResponseVersionNumberMax).nullable().describe('`number` of that version; null for the working copy.'),
   "conversion": zod.union([zod.object({
@@ -3037,8 +2441,8 @@ export const GetKnowledgeDocumentVersionContentResponse = zod.object({
 }).describe('Content for the editor.')
 
 /**
- * Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
- * @summary Picture of one document version (reading view of that version)
+ * Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version
  */
 export const getKnowledgeDocumentVersionMediaPathKnowledgeIdMax = 36;
 
@@ -3054,14 +2458,14 @@ export const getKnowledgeDocumentVersionMediaPathNameRegExp = new RegExp('^[0-9a
 export const GetKnowledgeDocumentVersionMediaParams = zod.object({
   "knowledge_id": zod.uuid().max(getKnowledgeDocumentVersionMediaPathKnowledgeIdMax).describe('Knowledge item id.'),
   "version_id": zod.uuid().max(getKnowledgeDocumentVersionMediaPathVersionIdMax).describe('Document version id (`KnowledgeDocumentVersion.id`).'),
-  "name": zod.string().min(getKnowledgeDocumentVersionMediaPathNameMin).max(getKnowledgeDocumentVersionMediaPathNameMax).regex(getKnowledgeDocumentVersionMediaPathNameRegExp).describe('`KnowledgeReadingImage.name` from the reading view of this version, or a picture name from `getKnowledgeDocumentVersionContent`. Same rule as in `getKnowledgeDocumentMedia`.')
+  "name": zod.string().min(getKnowledgeDocumentVersionMediaPathNameMin).max(getKnowledgeDocumentVersionMediaPathNameMax).regex(getKnowledgeDocumentVersionMediaPathNameRegExp).describe('Picture name from `getKnowledgeDocumentVersionContent`. Same rule as in `getKnowledgeDocumentMedia`.')
 })
 
 export const GetKnowledgeDocumentVersionMediaResponse = zod.unknown()
 
 /**
  * Same permission as `putKnowledgeDocumentContent` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
- * Adds a new version whose bytes, SHA-256, extraction status, reading view, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose group is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
+ * Adds a new version whose bytes, SHA-256, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose id is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
  * Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
  * @summary Restore an earlier document version as the new current version
  */
@@ -3178,48 +2582,6 @@ export const restoreKnowledgeDocumentVersionResponseDocumentOneUpdatedAtMax = 35
 export const restoreKnowledgeDocumentVersionResponseDocumentOneVersionNumberMin = 1;
 export const restoreKnowledgeDocumentVersionResponseDocumentOneVersionNumberMax = 2147483647;
 
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMin = 36;
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMin = 1;
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMin = 1;
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMin = 0;
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMax = 9;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMin = 1;
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMax = 2147483647;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMin = 1;
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMax = 64;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesMax = 500;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemMax = 50;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax = 500;
-
-export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksMax = 5000;
-
 
 
 export const RestoreKnowledgeDocumentVersionResponse = zod.object({
@@ -3240,11 +2602,10 @@ export const RestoreKnowledgeDocumentVersionResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(restoreKnowledgeDocumentVersionResponseWorkingCopyOneSizeBytesMin).max(restoreKnowledgeDocumentVersionResponseWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(restoreKnowledgeDocumentVersionResponseWorkingCopyOneSha256Min).max(restoreKnowledgeDocumentVersionResponseWorkingCopyOneSha256Max).regex(restoreKnowledgeDocumentVersionResponseWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(restoreKnowledgeDocumentVersionResponseWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(restoreKnowledgeDocumentVersionResponseWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(restoreKnowledgeDocumentVersionResponseDivisionNameMax),
@@ -3292,41 +2653,9 @@ export const RestoreKnowledgeDocumentVersionResponse = zod.object({
   "sha256": zod.string().min(restoreKnowledgeDocumentVersionResponseDocumentOneSha256Min).max(restoreKnowledgeDocumentVersionResponseDocumentOneSha256Max).regex(restoreKnowledgeDocumentVersionResponseDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(restoreKnowledgeDocumentVersionResponseDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(restoreKnowledgeDocumentVersionResponseDocumentOneVersionNumberMin).max(restoreKnowledgeDocumentVersionResponseDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMin).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameMax).regex(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMin).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMin).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMin).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMin).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMin).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemMax)).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemMax)).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 })
 
 /**
@@ -3441,48 +2770,6 @@ export const closeKnowledgeEditorResponseItemOneDocumentOneUpdatedAtMax = 35;
 export const closeKnowledgeEditorResponseItemOneDocumentOneVersionNumberMin = 1;
 export const closeKnowledgeEditorResponseItemOneDocumentOneVersionNumberMax = 2147483647;
 
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneNameMin = 36;
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneNameMax = 37;
-
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneNameRegExp = new RegExp('^[0-9a-f]{32}\\.(png|jpg|gif|webp)$');
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneSrcMax = 512;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneAltMax = 1000;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneWidthMin = 1;
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneWidthMax = 20000;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneHeightMin = 1;
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneHeightMax = 20000;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemLevelMin = 0;
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemLevelMax = 9;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemNumberMin = 1;
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemNumberMax = 2147483647;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemMarkerMin = 1;
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemMarkerMax = 64;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemInlinesItemTextMax = 10000;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemInlinesItemHrefMax = 2048;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemInlinesMax = 500;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemItemTextMax = 10000;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemItemHrefMax = 2048;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemMax = 500;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemMax = 50;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsMax = 500;
-
-export const closeKnowledgeEditorResponseItemOneReadingOneBlocksMax = 5000;
-
 
 
 export const CloseKnowledgeEditorResponse = zod.object({
@@ -3505,11 +2792,10 @@ export const CloseKnowledgeEditorResponse = zod.object({
   "working_copy": zod.union([zod.object({
   "size_bytes": zod.int().min(closeKnowledgeEditorResponseItemOneWorkingCopyOneSizeBytesMin).max(closeKnowledgeEditorResponseItemOneWorkingCopyOneSizeBytesMax),
   "sha256": zod.string().min(closeKnowledgeEditorResponseItemOneWorkingCopyOneSha256Min).max(closeKnowledgeEditorResponseItemOneWorkingCopyOneSha256Max).regex(closeKnowledgeEditorResponseItemOneWorkingCopyOneSha256RegExp),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "started_at": zod.iso.datetime({"offset":true}).max(closeKnowledgeEditorResponseItemOneWorkingCopyOneStartedAtMax).describe('First autosave of the session.'),
   "updated_at": zod.iso.datetime({"offset":true}).max(closeKnowledgeEditorResponseItemOneWorkingCopyOneUpdatedAtMax).describe('Last autosave.'),
   "updated_by": zod.uuid()
-}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.'),
+}).describe('Autosaved content of the open editing session.'),zod.null()]).describe('Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(closeKnowledgeEditorResponseItemOneDivisionNameMax),
@@ -3557,41 +2843,9 @@ export const CloseKnowledgeEditorResponse = zod.object({
   "sha256": zod.string().min(closeKnowledgeEditorResponseItemOneDocumentOneSha256Min).max(closeKnowledgeEditorResponseItemOneDocumentOneSha256Max).regex(closeKnowledgeEditorResponseItemOneDocumentOneSha256RegExp).describe('Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).'),
   "updated_at": zod.iso.datetime({"offset":true}).max(closeKnowledgeEditorResponseItemOneDocumentOneUpdatedAtMax).describe('When the current document version was saved (save, import or restore).'),
   "updated_by": zod.uuid().describe('User who saved (or imported or restored) the current document version.'),
-  "extraction_status": zod.enum(['ok', 'partial']).describe('Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).'),
   "version_id": zod.uuid().describe('Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`).'),
   "version_number": zod.int().min(closeKnowledgeEditorResponseItemOneDocumentOneVersionNumberMin).max(closeKnowledgeEditorResponseItemOneDocumentOneVersionNumberMax).describe('`KnowledgeDocumentVersion.number` of the current document version.')
-}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.'),
-  "reading": zod.union([zod.object({
-  "blocks": zod.array(zod.object({
-  "image": zod.union([zod.object({
-  "name": zod.string().min(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneNameMin).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneNameMax).regex(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneNameRegExp).describe('Name of the stored picture (`KnowledgeDocumentMedia.name`).'),
-  "src": zod.string().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneSrcMax).describe('Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).'),
-  "alt": zod.string().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneAltMax).nullable().describe('Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).'),
-  "width": zod.int().min(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneWidthMin).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneWidthMax).nullable().describe('Displayed width in CSS pixels from the document layout; null when unknown.'),
-  "height": zod.int().min(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneHeightMin).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemImageOneHeightMax).nullable().describe('Displayed height in CSS pixels; null when unknown.')
-}).describe('A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph\'s text.'),zod.null()]).describe('The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.'),
-  "type": zod.enum(['heading', 'paragraph', 'list_item', 'table']).describe('Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).'),
-  "level": zod.int().min(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemLevelMin).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemLevelMax),
-  "ordered": zod.boolean(),
-  "number": zod.int().min(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemNumberMin).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemNumberMax).optional().describe('Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.'),
-  "number_style": zod.enum(['decimal', 'lower_alpha', 'upper_alpha', 'lower_roman', 'upper_roman']).optional().describe('How the number of an ordered list item is written: 1, a, A, i, I.'),
-  "marker": zod.string().min(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemMarkerMin).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemMarkerMax).optional().describe('Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.'),
-  "continuation": zod.boolean().optional().describe('True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.'),
-  "inlines": zod.array(zod.object({
-  "text": zod.string().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemInlinesItemTextMax),
-  "href": zod.url().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemInlinesItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemInlinesMax),
-  "rows": zod.array(zod.array(zod.array(zod.object({
-  "text": zod.string().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemItemTextMax),
-  "href": zod.url().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemItemHrefMax).nullable().describe('Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).'),
-  "bold": zod.boolean().optional().describe('True for bold text; absent otherwise. A heading that is bold throughout is sent without it.'),
-  "italic": zod.boolean().optional().describe('True for italic text; absent otherwise.')
-}).describe('A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.')).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemMax)).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemMax)).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsMax).describe('Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.')
-}).describe('One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksMax),
-  "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.'),zod.null()]).describe('Reading view extracted from the document; null without a document.')
+}).describe('Metadata of the current document version as stored (content at `getKnowledgeDocumentContent`, a generated Word file at `getKnowledgeDocument`, earlier versions at `listKnowledgeDocumentVersions`).'),zod.null()]).describe('Metadata of the current document version; null when no version has been saved yet.')
 }),zod.null()])
 })
 
@@ -3746,12 +3000,13 @@ export const ListKnowledgeActivityResponse = zod.object({
 })
 
 /**
- * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
  * @summary Knowledge shared with me from other divisions
  */
 export const listSharedKnowledgeQueryQMin = 1;
 export const listSharedKnowledgeQueryQMax = 200;
 
+export const listSharedKnowledgeQuerySortDefault = `updated_at_desc`;
 export const listSharedKnowledgeQueryCursorMax = 512;
 
 export const listSharedKnowledgeQueryLimitDefault = 50;
@@ -3762,9 +3017,21 @@ export const listSharedKnowledgeQueryLimitMax = 100;
 
 export const ListSharedKnowledgeQueryParams = zod.object({
   "q": zod.string().min(listSharedKnowledgeQueryQMin).max(listSharedKnowledgeQueryQMax).optional().describe('Full-text search (1–200 characters), same rule as `GET /knowledge`.'),
+  "sort": zod.enum(['updated_at_desc', 'updated_at_asc', 'title_asc', 'title_desc', 'kind_asc', 'kind_desc', 'updated_by_asc', 'updated_by_desc']).default(listSharedKnowledgeQuerySortDefault).describe('Order of the list. `title` and `updated_by` (name of `KnowledgeItem.updated_by`) ignore case; `kind` orders by its value (`guide`, `note`, `reference`, `sop`). Equal values are ordered by id in the same direction. The cursor encodes the order: a cursor issued for another `sort` → 400 `invalid_cursor`. Any other value → 400 `invalid_parameter`.'),
   "cursor": zod.string().max(listSharedKnowledgeQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
   "limit": zod.int().min(listSharedKnowledgeQueryLimitMin).max(listSharedKnowledgeQueryLimitMax).default(listSharedKnowledgeQueryLimitDefault).describe('Page size.')
 })
+
+export const listSharedKnowledgeResponseItemsItemUpdatedByNameMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemUpdatedByDivisionIdsMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemUpdatedByTeamsItemNameMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemUpdatedByTeamsMax = 20;
+
+export const listSharedKnowledgeResponseItemsItemUpdatedByOpenTaskCountMin = 0;
+export const listSharedKnowledgeResponseItemsItemUpdatedByOpenTaskCountMax = 2147483647;
 
 export const listSharedKnowledgeResponseItemsItemOpenCommentCountMin = 0;
 export const listSharedKnowledgeResponseItemsItemOpenCommentCountMax = 500;
@@ -3807,6 +3074,17 @@ export const listSharedKnowledgeResponsePrevCursorMax = 512;
 
 export const ListSharedKnowledgeResponse = zod.object({
   "items": zod.array(zod.object({
+  "updated_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listSharedKnowledgeResponseItemsItemUpdatedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listSharedKnowledgeResponseItemsItemUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listSharedKnowledgeResponseItemsItemUpdatedByTeamsItemNameMax)
+})).max(listSharedKnowledgeResponseItemsItemUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(listSharedKnowledgeResponseItemsItemUpdatedByOpenTaskCountMin).max(listSharedKnowledgeResponseItemsItemUpdatedByOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Who last saved the content; same rule as `KnowledgeDetail.updated_by`.'),
   "open_comment_count": zod.int().min(listSharedKnowledgeResponseItemsItemOpenCommentCountMin).max(listSharedKnowledgeResponseItemsItemOpenCommentCountMax).describe('Comment threads of the item that are not resolved, detached ones included.'),
   "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "id": zod.uuid(),
@@ -3839,6 +3117,17 @@ export const ListSharedKnowledgeResponse = zod.object({
  * At most 6 items the caller opened (`recordKnowledgeOpen`), most recent first, filtered by the current read rule (an item that is no longer readable or deleted is left out). Not paged.
  * @summary Knowledge items I opened most recently
  */
+export const listRecentKnowledgeResponseItemsItemUpdatedByNameMax = 200;
+
+export const listRecentKnowledgeResponseItemsItemUpdatedByDivisionIdsMax = 200;
+
+export const listRecentKnowledgeResponseItemsItemUpdatedByTeamsItemNameMax = 200;
+
+export const listRecentKnowledgeResponseItemsItemUpdatedByTeamsMax = 20;
+
+export const listRecentKnowledgeResponseItemsItemUpdatedByOpenTaskCountMin = 0;
+export const listRecentKnowledgeResponseItemsItemUpdatedByOpenTaskCountMax = 2147483647;
+
 export const listRecentKnowledgeResponseItemsItemOpenCommentCountMin = 0;
 export const listRecentKnowledgeResponseItemsItemOpenCommentCountMax = 500;
 
@@ -3876,6 +3165,17 @@ export const listRecentKnowledgeResponseItemsMax = 6;
 
 export const ListRecentKnowledgeResponse = zod.object({
   "items": zod.array(zod.object({
+  "updated_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listRecentKnowledgeResponseItemsItemUpdatedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listRecentKnowledgeResponseItemsItemUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listRecentKnowledgeResponseItemsItemUpdatedByTeamsItemNameMax)
+})).max(listRecentKnowledgeResponseItemsItemUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(listRecentKnowledgeResponseItemsItemUpdatedByOpenTaskCountMin).max(listRecentKnowledgeResponseItemsItemUpdatedByOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Who last saved the content; same rule as `KnowledgeDetail.updated_by`.'),
   "open_comment_count": zod.int().min(listRecentKnowledgeResponseItemsItemOpenCommentCountMin).max(listRecentKnowledgeResponseItemsItemOpenCommentCountMax).describe('Comment threads of the item that are not resolved, detached ones included.'),
   "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "id": zod.uuid(),

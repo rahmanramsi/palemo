@@ -36,7 +36,7 @@ const routesOpenedFromAnOrigin = new Set([
   "/_app/kpis/$kpiId",
   "/_app/objectives/$objectiveId/",
   "/_app/projects/$projectId",
-  "/_editor/knowledge/$id/",
+  "/_app/knowledge/$id/",
   "/_app/reviews/$reviewId",
   "/_app/divisions/$divisionId",
   "/_app/scores/$userId",

@@ -8,9 +8,11 @@ import {
   createPinMemory,
   emptyBatch,
   isEmptyBatch,
+  mayChangeKnowledgeLists,
   mayChangeTaskTotals,
   parseSignal,
   pinsAnyOf,
+  showsKnowledgeLists,
   showsOpenTaskCounts,
   showsProjectCounts,
 } from "../src/app/realtime/signals";
@@ -241,5 +243,56 @@ describe("createPinMemory", () => {
     const memory = createPinMemory();
     memory.remember(pinned, new Set([other]), 0);
     expect(memory.recalls(new Set([other]), 0)).toBe(false);
+  });
+});
+
+describe("knowledge signals", () => {
+  const signal = (event: string) => {
+    const batch = emptyBatch();
+    const read = parseSignal(event, JSON.stringify({ id: task }));
+    if (read) addSignal(batch, read);
+    return batch;
+  };
+
+  test("a changed document refreshes that document and its versions only", () => {
+    const batch = signal("knowledge.changed");
+    expect(isEmptyBatch(batch)).toBe(false);
+    const match = batchMatcher(batch);
+    expect(match([`/api/v1/knowledge/${task}`])).toBe(true);
+    expect(match([`/api/v1/knowledge/${task}/activity`, "infinite", 3])).toBe(true);
+    expect(match([`/api/v1/knowledge/${task}/document/versions`, { limit: 10 }])).toBe(true);
+    expect(match([`/api/v1/knowledge/${other}`])).toBe(false);
+    expect(match([`/api/v1/knowledge/${task}/comments`])).toBe(false);
+    expect(match(["knowledge-content", task])).toBe(false);
+  });
+
+  test("a comment refreshes the comments of that document", () => {
+    const match = batchMatcher(signal("knowledge.comments"));
+    expect(match([`/api/v1/knowledge/${task}/comments`, "all"])).toBe(true);
+    expect(match([`/api/v1/knowledge/${task}`])).toBe(false);
+  });
+
+  test("lists wait for their own slower refresh", () => {
+    const batch = signal("knowledge.changed");
+    expect(mayChangeKnowledgeLists(batch)).toBe(true);
+    const match = batchMatcher(batch);
+    for (const path of ["knowledge", "me/shared-knowledge", "me/recent-knowledge"]) {
+      expect(match([`/api/v1/${path}`])).toBe(false);
+      expect(showsKnowledgeLists([`/api/v1/${path}`, { limit: 50 }])).toBe(true);
+    }
+  });
+
+  test("polling covers documents, lists and comments", () => {
+    const batch = emptyBatch();
+    addSignal(batch, { kind: "poll" });
+    const match = batchMatcher(batch);
+    for (const path of [
+      "knowledge",
+      `knowledge/${task}`,
+      `knowledge/${task}/comments`,
+      "me/shared-knowledge",
+      "me/recent-knowledge",
+    ])
+      expect(match([`/api/v1/${path}`])).toBe(true);
   });
 });

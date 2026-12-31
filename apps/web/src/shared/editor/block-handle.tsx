@@ -24,30 +24,12 @@ import {
   unitAtY,
   type Unit,
 } from "@/shared/editor/blocks";
+import { scrollNearEdge } from "@/shared/editor/scroll-edge";
 import { cn } from "@/shared/lib/utils";
 
 const dragStartsAfterPx = 4;
-const scrollEdgePx = 56;
-const scrollStepPx = 12;
 
 type Drag = { unit: Unit; startY: number; moving: boolean };
-
-function scrollParentOf(element: HTMLElement): HTMLElement | Window {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
-  }
-  return window;
-}
-
-function scrollNearEdge(element: HTMLElement, y: number) {
-  const parent = scrollParentOf(element);
-  const bounds =
-    parent instanceof Window
-      ? { top: 0, bottom: parent.innerHeight }
-      : parent.getBoundingClientRect();
-  if (y < bounds.top + scrollEdgePx) parent.scrollBy({ top: -scrollStepPx });
-  else if (y > bounds.bottom - scrollEdgePx) parent.scrollBy({ top: scrollStepPx });
-}
 
 export function BlockHandle({
   editor,

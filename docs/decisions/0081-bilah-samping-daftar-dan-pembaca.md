@@ -2,7 +2,8 @@
 
 Status: Diterima (2026-12-31), diganti sebagian oleh [0083](0083-kalender-tugas.md),
 [0086](0086-rel-dan-ruang.md), [0087](0087-konsol-admin.md),
-[0088](0088-ruang-strategi.md), dan [0089](0089-kelompok-pribadi-tugas.md).
+[0088](0088-ruang-strategi.md), [0089](0089-kelompok-pribadi-tugas.md), dan
+[0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md).
 Diterapkan di kode (migrasi `000094` sampai `000096`).
 
 Bagian yang diganti 0083: Tugas punya dua tampilan. **Kalender** menjadi tampilan ketiga.

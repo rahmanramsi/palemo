@@ -184,8 +184,8 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 ### Satu susunan halaman
 
 Keputusan: [0070](../decisions/0070-satu-susunan-untuk-semua-halaman.md) dan
-[0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md). Dokumen Pengetahuan yang terbuka
-di editor dan halaman masuk punya susunan sendiri.
+[0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md). Dokumen Pengetahuan dan
+halaman masuk punya susunan sendiri.
 
 - **Lakukan**: setiap halaman memakai `PageFrame` (`src/shared/components/page-frame.tsx`).
   - **Bar** minimal 48 px yang menempel di atas: breadcrumb dengan ikon beranda dan judul di kiri; pilihan

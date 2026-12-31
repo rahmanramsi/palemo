@@ -25,7 +25,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { KnowledgeConversion } from './knowledgeConversion.ts';
-import type { KnowledgeExtractionStatus } from './knowledgeExtractionStatus.ts';
 import type { UserSummary } from './userSummary.ts';
 
 /**
@@ -66,7 +65,6 @@ export interface KnowledgeDocumentVersion {
      * @pattern ^[0-9a-f]{64}$
      */
   sha256: string;
-  extraction_status: KnowledgeExtractionStatus;
   /**
      * `number` of the version this one was restored from (`restoreKnowledgeDocumentVersion`); null for a save or an import.
      * @minimum 1

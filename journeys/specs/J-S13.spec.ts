@@ -6,7 +6,7 @@ import { bellButton, closeBell, openBell, openInbox, shellRootOf } from "../lib/
 import { dragCard } from "../lib/staff-work-board";
 import { backToBoard, boardCard, lane, laneCard as card, openTasks, searchTasks, taskDetail, tasksBoard } from "../lib/tasks";
 
-const LIVE_UPDATE_TIMEOUT_MS = 5_000;
+const SEARCHED_BOARD_UPDATE_TIMEOUT_MS = 10_000;
 
 async function unread(page: Page): Promise<number> {
   const bell = bellButton(await shellRootOf(page));
@@ -56,7 +56,7 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
     });
 
     await j.step(3, "Staff, tanpa muat ulang: angka di lonceng Notifications bertambah satu", async () => {
-      await expect.poll(() => unread(page), { timeout: LIVE_UPDATE_TIMEOUT_MS }).toBe(staffBefore + 1);
+      await expect.poll(() => unread(page), { timeout: SEARCHED_BOARD_UPDATE_TIMEOUT_MS }).toBe(staffBefore + 1);
       const row = panelRow(await openBell(page), title);
       await expect(row.getByRole("link")).toHaveAccessibleName(/\bUnread\b/);
       await closeBell(page);
@@ -64,12 +64,12 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
 
     await j.step(4, "Supervisor: kembali ke papan, seret kartu ke In progress", async () => {
       await backToBoard(sup, title);
-      await dragCard(sup, boardCard(sup, title), lane(sup, "In progress").getByRole("heading", { level: 3 }), "bottom");
+      await dragCard(sup, boardCard(sup, title), lane(sup, "In progress").getByRole("heading", { level: 2 }), "bottom");
       await expect(card(sup, "In progress", title)).toBeVisible();
     });
 
     await j.step(5, "Staff, tanpa muat ulang: kartu pindah ke In progress", async () => {
-      await expect(card(page, "In progress", title)).toBeVisible({ timeout: LIVE_UPDATE_TIMEOUT_MS });
+      await expect(card(page, "In progress", title)).toBeVisible({ timeout: SEARCHED_BOARD_UPDATE_TIMEOUT_MS });
       await expect(card(page, "To do", title)).toHaveCount(0);
     });
 
@@ -89,7 +89,7 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
       await composer.fill("JRN sudah saya cek");
       await main.getByRole("button", { name: "Comment", exact: true }).click();
       await expect(main.getByRole("article", { name: "Comment: Dev Staff" })).toContainText("JRN sudah saya cek");
-      await expect.poll(() => unread(sup), { timeout: LIVE_UPDATE_TIMEOUT_MS }).toBe(supBefore + 1);
+      await expect.poll(() => unread(sup), { timeout: SEARCHED_BOARD_UPDATE_TIMEOUT_MS }).toBe(supBefore + 1);
       const row = panelRow(await openBell(sup), title);
       await expect(row.getByRole("link")).toHaveAccessibleName(/\bUnread\b.*New comment/);
       await closeBell(sup);

@@ -85,6 +85,8 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
     const changes = auditDialog(page).getByRole("region", { name: "Perubahan" });
     await expect(changes.getByRole("definition").filter({ hasText: /Sebelum\s*staff\s*Sesudah\s*supervisor/i }).first()).toBeVisible();
     await expect(changes).toContainText(user.name);
+    const showDetails = auditDialog(page).getByRole("button", { name: "Tampilkan detail", exact: true });
+    if (await showDetails.isVisible()) await showDetails.click();
     const entity = auditDialog(page).getByRole("link", { name: new RegExp(division) });
     await expect(entity).toBeVisible();
     await auditDialog(page).getByRole("button", { name: "Tutup" }).last().click();

@@ -24,7 +24,6 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { KnowledgeExtractionStatus } from './knowledgeExtractionStatus.ts';
 
 /**
  * Autosaved content of the open editing session.
@@ -41,7 +40,6 @@ export interface KnowledgeWorkingCopy {
      * @pattern ^[0-9a-f]{64}$
      */
   sha256: string;
-  extraction_status: KnowledgeExtractionStatus;
   /**
      * First autosave of the session.
      * @maxLength 35

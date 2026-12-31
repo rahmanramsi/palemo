@@ -13,7 +13,6 @@ import (
 
 	"github.com/palemo/palemo/api/internal/audit"
 	"github.com/palemo/palemo/api/internal/authz"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/objectstore"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
@@ -80,7 +79,6 @@ type Item struct {
 	PublishedAt      *time.Time
 	Document         *Document
 	Working          *Working
-	Reading          *canvasdoc.Reading
 	OpenCommentCount int32
 }
 
@@ -196,17 +194,6 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 	if err != nil {
 		return Item{}, err
 	}
-	working := workingOf(r)
-	shown := r.DocReading
-	if working != nil {
-		shown = r.WorkReading
-	}
-	var reading *canvasdoc.Reading
-	if doc != nil || working != nil {
-		if reading, err = readingOf(shown); err != nil {
-			return Item{}, err
-		}
-	}
 	return Item{
 		ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
 		AuthorName: r.AuthorName, EditorID: r.EditorID, EditorName: r.EditorName,
@@ -215,7 +202,7 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 		CreatedAt:     r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Shares: shares,
 		CanEdit: canWrite(p, res),
 		Status:  r.Status, PublishedAt: tsPtr(r.PublishedAt),
-		Document: doc, Working: working, Reading: reading,
+		Document: doc, Working: workingOf(r),
 		OpenCommentCount: r.OpenCommentCount,
 	}, nil
 }
@@ -228,6 +215,7 @@ func (i Item) DisplayVersion() int32 {
 }
 
 type ListFilter struct {
+	Sort   pagination.Sort
 	Status *string
 	Kind   *string
 	Q      *string
@@ -238,6 +226,7 @@ type ListFilter struct {
 }
 
 type SharedFilter struct {
+	Sort   pagination.Sort
 	Q      *string
 	Cursor *string
 	Limit  int
@@ -285,13 +274,10 @@ func cursorAt(after []string, backward bool) (time.Time, error) {
 	return t, nil
 }
 
-func listKey(r listRow) ([]string, uuid.UUID) {
-	return []string{r.UpdatedAt.Time.UTC().Format(time.RFC3339Nano)}, r.ID
-}
-
 func listItem(r listRow) Item {
 	return Item{ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
-		AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
+		AuthorName: r.AuthorName, EditorID: r.EditorID, EditorName: r.EditorName, Kind: r.Kind, Title: r.Title,
+		Version: r.Version, VersionOffset: int32(r.VersionOffset),
 		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Status: r.Status,
 		OpenCommentCount: r.OpenCommentCount}
 }
@@ -323,7 +309,7 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 	if f.Kind != nil {
 		kinds = []string{*f.Kind}
 	}
-	fh := pagination.FilterHash("knowledge:updated_desc", filters)
+	fh := pagination.FilterHash("knowledge:"+f.Sort.Tag(), filters)
 
 	var out pagination.Page[Item]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
@@ -340,22 +326,35 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 			return err
 		}
 		qs := deref(f.Q)
-		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]listRow, error) {
-			at, err := cursorAt(after, backward)
-			if err != nil {
-				return nil, err
-			}
-			if !backward {
+		page, err := keysetPage(f.Sort, f.Cursor, f.Limit, fh, sortedList{
+			resolve: sortValueOf(ctx, qq, p.TenantID, f.Sort, func(id uuid.UUID) (bool, error) {
+				res, err := s.readAccess(ctx, qq, p, id)
+				return res.DivisionID == division, err
+			}),
+			timeAsc: func(b timeBound) ([]listRow, error) {
+				rs, err := qq.ListDivisionKnowledgeBefore(ctx, q.ListDivisionKnowledgeBeforeParams{TenantID: p.TenantID, DivisionID: division,
+					Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: b.at, BeforeID: b.id, RowLimit: b.limit})
+				return conv(rs, func(r q.ListDivisionKnowledgeBeforeRow) listRow { return listRow(r) }), err
+			},
+			timeDesc: func(b timeBound) ([]listRow, error) {
 				return qq.ListDivisionKnowledge(ctx, q.ListDivisionKnowledgeParams{TenantID: p.TenantID, DivisionID: division,
 					Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID,
-					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit})
-			}
-			rs, err := qq.ListDivisionKnowledgeBefore(ctx, q.ListDivisionKnowledgeBeforeParams{TenantID: p.TenantID, DivisionID: division,
-				Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID,
-				SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit})
-			return conv(rs, func(r q.ListDivisionKnowledgeBeforeRow) listRow { return listRow(r) }), err
-		}
-		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, listKey, nil, fetch)
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: b.at, AfterID: b.id, RowLimit: b.limit})
+			},
+			textAsc: func(b textBound) ([]listRow, error) {
+				rs, err := qq.ListDivisionKnowledgeByText(ctx, q.ListDivisionKnowledgeByTextParams{TenantID: p.TenantID, DivisionID: division,
+					Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID, SortKey: f.Sort.Key,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterValue: b.value, AfterID: b.id, RowLimit: b.limit})
+				return conv(rs, func(r q.ListDivisionKnowledgeByTextRow) listRow { return listRow(r) }), err
+			},
+			textDesc: func(b textBound) ([]listRow, error) {
+				rs, err := qq.ListDivisionKnowledgeByTextBefore(ctx, q.ListDivisionKnowledgeByTextBeforeParams{TenantID: p.TenantID, DivisionID: division,
+					Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID, SortKey: f.Sort.Key,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, FirstPage: b.first, BeforeValue: b.value, BeforeID: b.id, RowLimit: b.limit})
+				return conv(rs, func(r q.ListDivisionKnowledgeByTextBeforeRow) listRow { return listRow(r) }), err
+			},
+		})
 		if err != nil {
 			return err
 		}
@@ -373,7 +372,7 @@ func (s *Service) ListShared(ctx context.Context, f SharedFilter) (pagination.Pa
 	if err := authz.Require(ctx, authz.ActionKnowledgeList, authz.Resource{}); err != nil {
 		return pagination.Page[Item]{}, err
 	}
-	fh := pagination.FilterHash("knowledge_shared:updated_desc", pagination.Filters{"q": deref(f.Q)})
+	fh := pagination.FilterHash("knowledge_shared:"+f.Sort.Tag(), pagination.Filters{"q": deref(f.Q)})
 
 	var out pagination.Page[Item]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
@@ -383,21 +382,32 @@ func (s *Service) ListShared(ctx context.Context, f SharedFilter) (pagination.Pa
 			return err
 		}
 		qs := deref(f.Q)
-		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]listRow, error) {
-			at, err := cursorAt(after, backward)
-			if err != nil {
-				return nil, err
-			}
-			if !backward {
+		page, err := keysetPage(f.Sort, f.Cursor, f.Limit, fh, sortedList{
+			resolve: sortValueOf(ctx, qq, p.TenantID, f.Sort, func(id uuid.UUID) (bool, error) {
+				_, err := s.readAccess(ctx, qq, p, id)
+				return true, err
+			}),
+			timeAsc: func(b timeBound) ([]listRow, error) {
+				rs, err := qq.ListSharedKnowledgeBefore(ctx, q.ListSharedKnowledgeBeforeParams{TenantID: p.TenantID, ViewerID: p.UserID,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: b.at, BeforeID: b.id, RowLimit: b.limit})
+				return conv(rs, func(r q.ListSharedKnowledgeBeforeRow) listRow { return listRow(r) }), err
+			},
+			timeDesc: func(b timeBound) ([]listRow, error) {
 				rs, err := qq.ListSharedKnowledge(ctx, q.ListSharedKnowledgeParams{TenantID: p.TenantID, ViewerID: p.UserID,
-					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit})
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: b.at, AfterID: b.id, RowLimit: b.limit})
 				return conv(rs, func(r q.ListSharedKnowledgeRow) listRow { return listRow(r) }), err
-			}
-			rs, err := qq.ListSharedKnowledgeBefore(ctx, q.ListSharedKnowledgeBeforeParams{TenantID: p.TenantID, ViewerID: p.UserID,
-				SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit})
-			return conv(rs, func(r q.ListSharedKnowledgeBeforeRow) listRow { return listRow(r) }), err
-		}
-		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, listKey, nil, fetch)
+			},
+			textAsc: func(b textBound) ([]listRow, error) {
+				rs, err := qq.ListSharedKnowledgeByText(ctx, q.ListSharedKnowledgeByTextParams{TenantID: p.TenantID, ViewerID: p.UserID, SortKey: f.Sort.Key,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterValue: b.value, AfterID: b.id, RowLimit: b.limit})
+				return conv(rs, func(r q.ListSharedKnowledgeByTextRow) listRow { return listRow(r) }), err
+			},
+			textDesc: func(b textBound) ([]listRow, error) {
+				rs, err := qq.ListSharedKnowledgeByTextBefore(ctx, q.ListSharedKnowledgeByTextBeforeParams{TenantID: p.TenantID, ViewerID: p.UserID, SortKey: f.Sort.Key,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, FirstPage: b.first, BeforeValue: b.value, BeforeID: b.id, RowLimit: b.limit})
+				return conv(rs, func(r q.ListSharedKnowledgeByTextBeforeRow) listRow { return listRow(r) }), err
+			},
+		})
 		if err != nil {
 			return err
 		}

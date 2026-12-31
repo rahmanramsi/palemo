@@ -161,11 +161,9 @@ const getKnowledge = `-- name: GetKnowledge :one
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at,
        v.size_bytes AS doc_size_bytes, v.sha256 AS doc_sha256,
-       v.extraction_status AS doc_extraction_status, v.reading AS doc_reading,
        v.created_by AS doc_updated_by, v.created_at AS doc_updated_at,
        v.id AS doc_version_id, v.number AS doc_version_number, k.status, k.published_at,
        w.size_bytes AS work_size_bytes, w.sha256 AS work_sha256,
-       w.extraction_status AS work_extraction_status, w.reading AS work_reading,
        w.updated_by AS work_updated_by, w.updated_at AS work_updated_at, w.started_at AS work_started_at,
        e.id AS editor_id, e.display_name AS editor_name, k.open_comment_count,
        v.original_version_id AS doc_original_version_id, v.original_media_type AS doc_original_media_type,
@@ -200,8 +198,6 @@ type GetKnowledgeRow struct {
 	UpdatedAt            pgtype.Timestamptz
 	DocSizeBytes         pgtype.Int8
 	DocSha256            []byte
-	DocExtractionStatus  pgtype.Text
-	DocReading           []byte
 	DocUpdatedBy         *uuid.UUID
 	DocUpdatedAt         pgtype.Timestamptz
 	DocVersionID         *uuid.UUID
@@ -210,8 +206,6 @@ type GetKnowledgeRow struct {
 	PublishedAt          pgtype.Timestamptz
 	WorkSizeBytes        pgtype.Int8
 	WorkSha256           []byte
-	WorkExtractionStatus pgtype.Text
-	WorkReading          []byte
 	WorkUpdatedBy        *uuid.UUID
 	WorkUpdatedAt        pgtype.Timestamptz
 	WorkStartedAt        pgtype.Timestamptz
@@ -242,8 +236,6 @@ func (q *Queries) GetKnowledge(ctx context.Context, arg GetKnowledgeParams) (Get
 		&i.UpdatedAt,
 		&i.DocSizeBytes,
 		&i.DocSha256,
-		&i.DocExtractionStatus,
-		&i.DocReading,
 		&i.DocUpdatedBy,
 		&i.DocUpdatedAt,
 		&i.DocVersionID,
@@ -252,8 +244,6 @@ func (q *Queries) GetKnowledge(ctx context.Context, arg GetKnowledgeParams) (Get
 		&i.PublishedAt,
 		&i.WorkSizeBytes,
 		&i.WorkSha256,
-		&i.WorkExtractionStatus,
-		&i.WorkReading,
 		&i.WorkUpdatedBy,
 		&i.WorkUpdatedAt,
 		&i.WorkStartedAt,
@@ -344,7 +334,7 @@ func (q *Queries) GetKnowledgeDocumentHead(ctx context.Context, arg GetKnowledge
 
 const getKnowledgeDocumentMeta = `-- name: GetKnowledgeDocumentMeta :one
 SELECT v.id AS version_id, v.number AS version_number, v.size_bytes,
-       encode(v.sha256, 'hex')::text AS sha256_hex, v.extraction_status
+       encode(v.sha256, 'hex')::text AS sha256_hex
 FROM knowledge_documents kd
 JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
 WHERE kd.tenant_id = $1 AND kd.item_id = $2
@@ -356,11 +346,10 @@ type GetKnowledgeDocumentMetaParams struct {
 }
 
 type GetKnowledgeDocumentMetaRow struct {
-	VersionID        uuid.UUID
-	VersionNumber    int32
-	SizeBytes        int64
-	Sha256Hex        string
-	ExtractionStatus string
+	VersionID     uuid.UUID
+	VersionNumber int32
+	SizeBytes     int64
+	Sha256Hex     string
 }
 
 func (q *Queries) GetKnowledgeDocumentMeta(ctx context.Context, arg GetKnowledgeDocumentMetaParams) (GetKnowledgeDocumentMetaRow, error) {
@@ -371,15 +360,14 @@ func (q *Queries) GetKnowledgeDocumentMeta(ctx context.Context, arg GetKnowledge
 		&i.VersionNumber,
 		&i.SizeBytes,
 		&i.Sha256Hex,
-		&i.ExtractionStatus,
 	)
 	return i, err
 }
 
 const getKnowledgeDocumentVersion = `-- name: GetKnowledgeDocumentVersion :one
 SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
-       v.sha256, v.extraction_status, r.number AS restored_from_number,
-       (v.id = kd.current_version_id)::boolean AS is_current, v.reading, v.object_key, v.name,
+       v.sha256, r.number AS restored_from_number,
+       (v.id = kd.current_version_id)::boolean AS is_current, v.object_key, v.name,
        v.original_version_id, v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
 JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
@@ -402,10 +390,8 @@ type GetKnowledgeDocumentVersionRow struct {
 	CreatedByName      string
 	SizeBytes          int64
 	Sha256             []byte
-	ExtractionStatus   string
 	RestoredFromNumber pgtype.Int4
 	IsCurrent          bool
-	Reading            []byte
 	ObjectKey          string
 	Name               pgtype.Text
 	OriginalVersionID  *uuid.UUID
@@ -426,10 +412,8 @@ func (q *Queries) GetKnowledgeDocumentVersion(ctx context.Context, arg GetKnowle
 		&i.CreatedByName,
 		&i.SizeBytes,
 		&i.Sha256,
-		&i.ExtractionStatus,
 		&i.RestoredFromNumber,
 		&i.IsCurrent,
-		&i.Reading,
 		&i.ObjectKey,
 		&i.Name,
 		&i.OriginalVersionID,
@@ -442,7 +426,7 @@ func (q *Queries) GetKnowledgeDocumentVersion(ctx context.Context, arg GetKnowle
 }
 
 const getKnowledgeDocumentVersionSource = `-- name: GetKnowledgeDocumentVersionSource :one
-SELECT id, number, object_key, size_bytes, sha256, extraction_status, reading, document_text, comment_group_ids,
+SELECT id, number, object_key, size_bytes, sha256, document_text, comment_group_ids,
        original_version_id, original_media_type, original_size_bytes, original_sha256, conversion_losses
 FROM knowledge_document_versions
 WHERE tenant_id = $1 AND item_id = $2 AND id = $3
@@ -460,8 +444,6 @@ type GetKnowledgeDocumentVersionSourceRow struct {
 	ObjectKey         string
 	SizeBytes         int64
 	Sha256            []byte
-	ExtractionStatus  string
-	Reading           []byte
 	DocumentText      string
 	CommentGroupIds   []string
 	OriginalVersionID *uuid.UUID
@@ -480,8 +462,6 @@ func (q *Queries) GetKnowledgeDocumentVersionSource(ctx context.Context, arg Get
 		&i.ObjectKey,
 		&i.SizeBytes,
 		&i.Sha256,
-		&i.ExtractionStatus,
-		&i.Reading,
 		&i.DocumentText,
 		&i.CommentGroupIds,
 		&i.OriginalVersionID,
@@ -494,7 +474,7 @@ func (q *Queries) GetKnowledgeDocumentVersionSource(ctx context.Context, arg Get
 }
 
 const getKnowledgeWorking = `-- name: GetKnowledgeWorking :one
-SELECT id, object_key, size_bytes, sha256, extraction_status, reading, document_text,
+SELECT id, object_key, size_bytes, sha256, document_text,
        started_at, updated_by, updated_at, encode(sha256, 'hex')::text AS sha256_hex, comment_group_ids
 FROM knowledge_document_working
 WHERE tenant_id = $1 AND item_id = $2
@@ -507,18 +487,16 @@ type GetKnowledgeWorkingParams struct {
 }
 
 type GetKnowledgeWorkingRow struct {
-	ID               uuid.UUID
-	ObjectKey        string
-	SizeBytes        int64
-	Sha256           []byte
-	ExtractionStatus string
-	Reading          []byte
-	DocumentText     string
-	StartedAt        pgtype.Timestamptz
-	UpdatedBy        uuid.UUID
-	UpdatedAt        pgtype.Timestamptz
-	Sha256Hex        string
-	CommentGroupIds  []string
+	ID              uuid.UUID
+	ObjectKey       string
+	SizeBytes       int64
+	Sha256          []byte
+	DocumentText    string
+	StartedAt       pgtype.Timestamptz
+	UpdatedBy       uuid.UUID
+	UpdatedAt       pgtype.Timestamptz
+	Sha256Hex       string
+	CommentGroupIds []string
 }
 
 func (q *Queries) GetKnowledgeWorking(ctx context.Context, arg GetKnowledgeWorkingParams) (GetKnowledgeWorkingRow, error) {
@@ -529,8 +507,6 @@ func (q *Queries) GetKnowledgeWorking(ctx context.Context, arg GetKnowledgeWorki
 		&i.ObjectKey,
 		&i.SizeBytes,
 		&i.Sha256,
-		&i.ExtractionStatus,
-		&i.Reading,
 		&i.DocumentText,
 		&i.StartedAt,
 		&i.UpdatedBy,
@@ -559,16 +535,16 @@ func (q *Queries) InsertKnowledgeDivisionShares(ctx context.Context, arg InsertK
 
 const insertKnowledgeDocumentVersion = `-- name: InsertKnowledgeDocumentVersion :one
 INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, size_bytes, sha256,
-                                         extraction_status, reading, document_text, restored_from_version_id,
+                                         document_text, restored_from_version_id,
                                          created_by, name, comment_group_ids, original_version_id, original_media_type,
                                          original_size_bytes, original_sha256, conversion_losses)
 VALUES ($1, $2, $3,
         (SELECT coalesce(max(e.number), 0) + 1 FROM knowledge_document_versions e
          WHERE e.tenant_id = $1 AND e.item_id = $3),
-        $4, $5, $6, $7, $8::jsonb,
-        $9, $10::uuid, $11, $12::text,
-        $13::text[], $14::uuid, $15::text,
-        $16::bigint, $17::bytea, $18::jsonb)
+        $4, $5, $6,
+        $7, $8::uuid, $9, $10::text,
+        $11::text[], $12::uuid, $13::text,
+        $14::bigint, $15::bytea, $16::jsonb)
 RETURNING number, created_at
 `
 
@@ -579,8 +555,6 @@ type InsertKnowledgeDocumentVersionParams struct {
 	ObjectKey             string
 	SizeBytes             int64
 	Sha256                []byte
-	ExtractionStatus      string
-	Reading               []byte
 	DocumentText          string
 	RestoredFromVersionID *uuid.UUID
 	CreatedBy             uuid.UUID
@@ -606,8 +580,6 @@ func (q *Queries) InsertKnowledgeDocumentVersion(ctx context.Context, arg Insert
 		arg.ObjectKey,
 		arg.SizeBytes,
 		arg.Sha256,
-		arg.ExtractionStatus,
-		arg.Reading,
 		arg.DocumentText,
 		arg.RestoredFromVersionID,
 		arg.CreatedBy,
@@ -816,13 +788,39 @@ func (q *Queries) KnowledgeShareCounts(ctx context.Context, arg KnowledgeShareCo
 	return items, nil
 }
 
+const knowledgeSortValue = `-- name: KnowledgeSortValue :one
+SELECT (CASE $1::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+             ELSE lower(e.display_name) END)::text AS sort_value
+FROM knowledge_items k
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+WHERE k.tenant_id = $2 AND k.id = $3 AND k.deleted_at IS NULL
+`
+
+type KnowledgeSortValueParams struct {
+	SortKey  string
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) KnowledgeSortValue(ctx context.Context, arg KnowledgeSortValueParams) (string, error) {
+	row := q.db.QueryRow(ctx, knowledgeSortValue, arg.SortKey, arg.TenantID, arg.ID)
+	var sort_value string
+	err := row.Scan(&sort_value)
+	return sort_value, err
+}
+
 const listDivisionKnowledge = `-- name: ListDivisionKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = $1
   AND k.division_id = $2
   AND k.deleted_at IS NULL
@@ -867,6 +865,9 @@ type ListDivisionKnowledgeRow struct {
 	UpdatedAt        pgtype.Timestamptz
 	Status           string
 	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
 }
 
 func (q *Queries) ListDivisionKnowledge(ctx context.Context, arg ListDivisionKnowledgeParams) ([]ListDivisionKnowledgeRow, error) {
@@ -905,6 +906,9 @@ func (q *Queries) ListDivisionKnowledge(ctx context.Context, arg ListDivisionKno
 			&i.UpdatedAt,
 			&i.Status,
 			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
 		); err != nil {
 			return nil, err
 		}
@@ -919,10 +923,13 @@ func (q *Queries) ListDivisionKnowledge(ctx context.Context, arg ListDivisionKno
 const listDivisionKnowledgeBefore = `-- name: ListDivisionKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = $1
   AND k.division_id = $2
   AND k.deleted_at IS NULL
@@ -967,6 +974,9 @@ type ListDivisionKnowledgeBeforeRow struct {
 	UpdatedAt        pgtype.Timestamptz
 	Status           string
 	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
 }
 
 func (q *Queries) ListDivisionKnowledgeBefore(ctx context.Context, arg ListDivisionKnowledgeBeforeParams) ([]ListDivisionKnowledgeBeforeRow, error) {
@@ -1005,6 +1015,237 @@ func (q *Queries) ListDivisionKnowledgeBefore(ctx context.Context, arg ListDivis
 			&i.UpdatedAt,
 			&i.Status,
 			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDivisionKnowledgeByText = `-- name: ListDivisionKnowledgeByText :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE $1::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = $2
+  AND k.division_id = $3
+  AND k.deleted_at IS NULL
+  AND k.kind = ANY($4::text[])
+  AND k.open_comment_count >= $5::integer
+  AND k.status = ANY($6::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> $7::uuid)
+  AND (CASE $8::text WHEN 'ids' THEN k.id = ANY($9::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $10::text)
+            ELSE true END)
+  AND (o.value, k.id) > ($11::text, $12::uuid)
+ORDER BY o.value, k.id
+LIMIT $13
+`
+
+type ListDivisionKnowledgeByTextParams struct {
+	SortKey         string
+	TenantID        uuid.UUID
+	DivisionID      uuid.UUID
+	Kinds           []string
+	MinOpenComments int32
+	Statuses        []string
+	CallerID        uuid.UUID
+	SearchMode      string
+	MatchIds        []uuid.UUID
+	Q               string
+	AfterValue      string
+	AfterID         uuid.UUID
+	RowLimit        int32
+}
+
+type ListDivisionKnowledgeByTextRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Status           string
+	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
+}
+
+func (q *Queries) ListDivisionKnowledgeByText(ctx context.Context, arg ListDivisionKnowledgeByTextParams) ([]ListDivisionKnowledgeByTextRow, error) {
+	rows, err := q.db.Query(ctx, listDivisionKnowledgeByText,
+		arg.SortKey,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Kinds,
+		arg.MinOpenComments,
+		arg.Statuses,
+		arg.CallerID,
+		arg.SearchMode,
+		arg.MatchIds,
+		arg.Q,
+		arg.AfterValue,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDivisionKnowledgeByTextRow{}
+	for rows.Next() {
+		var i ListDivisionKnowledgeByTextRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDivisionKnowledgeByTextBefore = `-- name: ListDivisionKnowledgeByTextBefore :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE $1::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = $2
+  AND k.division_id = $3
+  AND k.deleted_at IS NULL
+  AND k.kind = ANY($4::text[])
+  AND k.open_comment_count >= $5::integer
+  AND k.status = ANY($6::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> $7::uuid)
+  AND (CASE $8::text WHEN 'ids' THEN k.id = ANY($9::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $10::text)
+            ELSE true END)
+  AND (CASE WHEN $11::boolean THEN true ELSE (o.value, k.id) < ($12::text, $13::uuid) END)
+ORDER BY o.value DESC, k.id DESC
+LIMIT $14
+`
+
+type ListDivisionKnowledgeByTextBeforeParams struct {
+	SortKey         string
+	TenantID        uuid.UUID
+	DivisionID      uuid.UUID
+	Kinds           []string
+	MinOpenComments int32
+	Statuses        []string
+	CallerID        uuid.UUID
+	SearchMode      string
+	MatchIds        []uuid.UUID
+	Q               string
+	FirstPage       bool
+	BeforeValue     string
+	BeforeID        uuid.UUID
+	RowLimit        int32
+}
+
+type ListDivisionKnowledgeByTextBeforeRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Status           string
+	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
+}
+
+func (q *Queries) ListDivisionKnowledgeByTextBefore(ctx context.Context, arg ListDivisionKnowledgeByTextBeforeParams) ([]ListDivisionKnowledgeByTextBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listDivisionKnowledgeByTextBefore,
+		arg.SortKey,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Kinds,
+		arg.MinOpenComments,
+		arg.Statuses,
+		arg.CallerID,
+		arg.SearchMode,
+		arg.MatchIds,
+		arg.Q,
+		arg.FirstPage,
+		arg.BeforeValue,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDivisionKnowledgeByTextBeforeRow{}
+	for rows.Next() {
+		var i ListDivisionKnowledgeByTextBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
 		); err != nil {
 			return nil, err
 		}
@@ -1018,7 +1259,7 @@ func (q *Queries) ListDivisionKnowledgeBefore(ctx context.Context, arg ListDivis
 
 const listKnowledgeDocumentVersions = `-- name: ListKnowledgeDocumentVersions :many
 SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
-       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       v.sha256, r.number AS restored_from_number,
        (v.id = kd.current_version_id)::boolean AS is_current, v.name, v.original_version_id,
        v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
@@ -1047,7 +1288,6 @@ type ListKnowledgeDocumentVersionsRow struct {
 	CreatedByName      string
 	SizeBytes          int64
 	Sha256             []byte
-	ExtractionStatus   string
 	RestoredFromNumber pgtype.Int4
 	IsCurrent          bool
 	Name               pgtype.Text
@@ -1081,7 +1321,6 @@ func (q *Queries) ListKnowledgeDocumentVersions(ctx context.Context, arg ListKno
 			&i.CreatedByName,
 			&i.SizeBytes,
 			&i.Sha256,
-			&i.ExtractionStatus,
 			&i.RestoredFromNumber,
 			&i.IsCurrent,
 			&i.Name,
@@ -1103,7 +1342,7 @@ func (q *Queries) ListKnowledgeDocumentVersions(ctx context.Context, arg ListKno
 
 const listKnowledgeDocumentVersionsAfter = `-- name: ListKnowledgeDocumentVersionsAfter :many
 SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes,
-       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       v.sha256, r.number AS restored_from_number,
        (v.id = kd.current_version_id)::boolean AS is_current, v.name, v.original_version_id,
        v.original_media_type, v.original_size_bytes, v.original_sha256, v.conversion_losses
 FROM knowledge_document_versions v
@@ -1132,7 +1371,6 @@ type ListKnowledgeDocumentVersionsAfterRow struct {
 	CreatedByName      string
 	SizeBytes          int64
 	Sha256             []byte
-	ExtractionStatus   string
 	RestoredFromNumber pgtype.Int4
 	IsCurrent          bool
 	Name               pgtype.Text
@@ -1166,7 +1404,6 @@ func (q *Queries) ListKnowledgeDocumentVersionsAfter(ctx context.Context, arg Li
 			&i.CreatedByName,
 			&i.SizeBytes,
 			&i.Sha256,
-			&i.ExtractionStatus,
 			&i.RestoredFromNumber,
 			&i.IsCurrent,
 			&i.Name,
@@ -1189,10 +1426,13 @@ func (q *Queries) ListKnowledgeDocumentVersionsAfter(ctx context.Context, arg Li
 const listKnowledgeItemsByIDs = `-- name: ListKnowledgeItemsByIDs :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = $1 AND k.id = ANY($2::uuid[]) AND k.deleted_at IS NULL
 `
 
@@ -1215,6 +1455,8 @@ type ListKnowledgeItemsByIDsRow struct {
 	UpdatedAt        pgtype.Timestamptz
 	Status           string
 	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
 }
 
 func (q *Queries) ListKnowledgeItemsByIDs(ctx context.Context, arg ListKnowledgeItemsByIDsParams) ([]ListKnowledgeItemsByIDsRow, error) {
@@ -1240,6 +1482,8 @@ func (q *Queries) ListKnowledgeItemsByIDs(ctx context.Context, arg ListKnowledge
 			&i.UpdatedAt,
 			&i.Status,
 			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
 		); err != nil {
 			return nil, err
 		}
@@ -1331,10 +1575,13 @@ func (q *Queries) ListKnowledgeShares(ctx context.Context, arg ListKnowledgeShar
 const listSharedKnowledge = `-- name: ListSharedKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = $1
   AND k.deleted_at IS NULL
   AND k.status = 'published'
@@ -1385,6 +1632,9 @@ type ListSharedKnowledgeRow struct {
 	UpdatedAt        pgtype.Timestamptz
 	Status           string
 	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
 }
 
 func (q *Queries) ListSharedKnowledge(ctx context.Context, arg ListSharedKnowledgeParams) ([]ListSharedKnowledgeRow, error) {
@@ -1419,6 +1669,9 @@ func (q *Queries) ListSharedKnowledge(ctx context.Context, arg ListSharedKnowled
 			&i.UpdatedAt,
 			&i.Status,
 			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
 		); err != nil {
 			return nil, err
 		}
@@ -1433,10 +1686,13 @@ func (q *Queries) ListSharedKnowledge(ctx context.Context, arg ListSharedKnowled
 const listSharedKnowledgeBefore = `-- name: ListSharedKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
-       k.open_comment_count
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, ''::text AS sort_value
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
 WHERE k.tenant_id = $1
   AND k.deleted_at IS NULL
   AND k.status = 'published'
@@ -1487,6 +1743,9 @@ type ListSharedKnowledgeBeforeRow struct {
 	UpdatedAt        pgtype.Timestamptz
 	Status           string
 	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
 }
 
 func (q *Queries) ListSharedKnowledgeBefore(ctx context.Context, arg ListSharedKnowledgeBeforeParams) ([]ListSharedKnowledgeBeforeRow, error) {
@@ -1521,6 +1780,241 @@ func (q *Queries) ListSharedKnowledgeBefore(ctx context.Context, arg ListSharedK
 			&i.UpdatedAt,
 			&i.Status,
 			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedKnowledgeByText = `-- name: ListSharedKnowledgeByText :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE $1::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = $2
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = $3::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = $3::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = $2
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = $3::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = $2)
+  AND (CASE $4::text WHEN 'ids' THEN k.id = ANY($5::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $6::text)
+            ELSE true END)
+  AND (o.value, k.id) > ($7::text, $8::uuid)
+ORDER BY o.value, k.id
+LIMIT $9
+`
+
+type ListSharedKnowledgeByTextParams struct {
+	SortKey    string
+	TenantID   uuid.UUID
+	ViewerID   uuid.UUID
+	SearchMode string
+	MatchIds   []uuid.UUID
+	Q          string
+	AfterValue string
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListSharedKnowledgeByTextRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Status           string
+	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
+}
+
+func (q *Queries) ListSharedKnowledgeByText(ctx context.Context, arg ListSharedKnowledgeByTextParams) ([]ListSharedKnowledgeByTextRow, error) {
+	rows, err := q.db.Query(ctx, listSharedKnowledgeByText,
+		arg.SortKey,
+		arg.TenantID,
+		arg.ViewerID,
+		arg.SearchMode,
+		arg.MatchIds,
+		arg.Q,
+		arg.AfterValue,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedKnowledgeByTextRow{}
+	for rows.Next() {
+		var i ListSharedKnowledgeByTextRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedKnowledgeByTextBefore = `-- name: ListSharedKnowledgeByTextBefore :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.status,
+       k.open_comment_count, e.id AS editor_id, e.display_name AS editor_name, o.value AS sort_value
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, kd.updated_by, k.author_id)
+CROSS JOIN LATERAL (SELECT (CASE $1::text WHEN 'title' THEN lower(k.title) WHEN 'kind' THEN k.kind
+                                ELSE lower(e.display_name) END)::text AS value) o
+WHERE k.tenant_id = $2
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = $3::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = $3::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = $2
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = $3::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = $2)
+  AND (CASE $4::text WHEN 'ids' THEN k.id = ANY($5::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $6::text)
+            ELSE true END)
+  AND (CASE WHEN $7::boolean THEN true ELSE (o.value, k.id) < ($8::text, $9::uuid) END)
+ORDER BY o.value DESC, k.id DESC
+LIMIT $10
+`
+
+type ListSharedKnowledgeByTextBeforeParams struct {
+	SortKey     string
+	TenantID    uuid.UUID
+	ViewerID    uuid.UUID
+	SearchMode  string
+	MatchIds    []uuid.UUID
+	Q           string
+	FirstPage   bool
+	BeforeValue string
+	BeforeID    uuid.UUID
+	RowLimit    int32
+}
+
+type ListSharedKnowledgeByTextBeforeRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Status           string
+	OpenCommentCount int32
+	EditorID         uuid.UUID
+	EditorName       string
+	SortValue        string
+}
+
+func (q *Queries) ListSharedKnowledgeByTextBefore(ctx context.Context, arg ListSharedKnowledgeByTextBeforeParams) ([]ListSharedKnowledgeByTextBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listSharedKnowledgeByTextBefore,
+		arg.SortKey,
+		arg.TenantID,
+		arg.ViewerID,
+		arg.SearchMode,
+		arg.MatchIds,
+		arg.Q,
+		arg.FirstPage,
+		arg.BeforeValue,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedKnowledgeByTextBeforeRow{}
+	for rows.Next() {
+		var i ListSharedKnowledgeByTextBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.OpenCommentCount,
+			&i.EditorID,
+			&i.EditorName,
+			&i.SortValue,
 		); err != nil {
 			return nil, err
 		}
@@ -1707,27 +2201,25 @@ func (q *Queries) UpsertKnowledgeRecentOpen(ctx context.Context, arg UpsertKnowl
 
 const upsertKnowledgeWorking = `-- name: UpsertKnowledgeWorking :exec
 INSERT INTO knowledge_document_working (tenant_id, item_id, id, object_key, size_bytes, sha256,
-                                        extraction_status, reading, document_text, updated_by, comment_group_ids)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8::jsonb, $9, $10, $11::text[])
+                                        document_text, updated_by, comment_group_ids)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9::text[])
 ON CONFLICT (tenant_id, item_id) DO UPDATE
 SET id = EXCLUDED.id, object_key = EXCLUDED.object_key, size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256,
-    extraction_status = EXCLUDED.extraction_status, reading = EXCLUDED.reading, document_text = EXCLUDED.document_text,
+    document_text = EXCLUDED.document_text,
     updated_by = EXCLUDED.updated_by, comment_group_ids = EXCLUDED.comment_group_ids, updated_at = now()
 `
 
 type UpsertKnowledgeWorkingParams struct {
-	TenantID         uuid.UUID
-	ItemID           uuid.UUID
-	ID               uuid.UUID
-	ObjectKey        string
-	SizeBytes        int64
-	Sha256           []byte
-	ExtractionStatus string
-	Reading          []byte
-	DocumentText     string
-	UpdatedBy        uuid.UUID
-	CommentGroupIds  []string
+	TenantID        uuid.UUID
+	ItemID          uuid.UUID
+	ID              uuid.UUID
+	ObjectKey       string
+	SizeBytes       int64
+	Sha256          []byte
+	DocumentText    string
+	UpdatedBy       uuid.UUID
+	CommentGroupIds []string
 }
 
 func (q *Queries) UpsertKnowledgeWorking(ctx context.Context, arg UpsertKnowledgeWorkingParams) error {
@@ -1738,8 +2230,6 @@ func (q *Queries) UpsertKnowledgeWorking(ctx context.Context, arg UpsertKnowledg
 		arg.ObjectKey,
 		arg.SizeBytes,
 		arg.Sha256,
-		arg.ExtractionStatus,
-		arg.Reading,
 		arg.DocumentText,
 		arg.UpdatedBy,
 		arg.CommentGroupIds,

@@ -72,8 +72,6 @@ type Options struct {
 	EcopaRoot   EcopaRoutes
 	WebDistDir  string
 
-	CanvasEditorDir string
-
 	Stream http.Handler
 }
 
@@ -183,18 +181,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	rootRoutesAnsweredWithProblemNotIndexHTML := []string{"/auth", "/oidc", "/webhooks", LivezPath, ReadyzPath}
 	spa := web.Wrap(router, router.Pattern, web.Options{Dir: o.WebDistDir, Logger: logger, ClientIP: o.ClientIP, APIPrefix: "/api",
 		Reserved: rootRoutesAnsweredWithProblemNotIndexHTML})
-	canvasDir := o.CanvasEditorDir
-	if canvasDir == "" {
-		canvasDir = config.DefaultCanvasEditorDir
-	}
-	var documentEditor http.Handler = web.NewDocumentEditor(canvasDir)
-	if o.Sessions == nil {
-		documentEditor = http.NotFoundHandler()
-	} else {
-		documentEditor = o.Sessions.RequireSession(documentEditor, logger, failedSessionLimitPerIP)
-	}
-	files := web.Mount(web.DocumentEditorPrefix, documentEditor, spa)
-	return middleware.Chain(files, mws...), nil
+	return middleware.Chain(spa, mws...), nil
 }
 
 func rawBodyLimits(uploadMax int64) map[string]int64 {

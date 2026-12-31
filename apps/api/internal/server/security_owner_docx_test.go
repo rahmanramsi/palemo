@@ -20,7 +20,6 @@ import (
 
 	"github.com/palemo/palemo/api/internal/api/apicodec"
 	"github.com/palemo/palemo/api/internal/api/handlers"
-	"github.com/palemo/palemo/api/internal/canvasdoc"
 	"github.com/palemo/palemo/api/internal/docx"
 	dt "github.com/palemo/palemo/api/internal/docx/docxtest"
 	"github.com/palemo/palemo/api/internal/knowledge"
@@ -44,20 +43,10 @@ func putDoc(path, cookie, version, contentType string, body []byte) *http.Reques
 type docDetail struct {
 	Version  int32 `json:"version"`
 	Document *struct {
-		VersionID        string          `json:"version_id"`
-		Conversion       *conversionJSON `json:"conversion"`
-		Sha256           string          `json:"sha256"`
-		ExtractionStatus string          `json:"extraction_status"`
+		VersionID  string          `json:"version_id"`
+		Conversion *conversionJSON `json:"conversion"`
+		Sha256     string          `json:"sha256"`
 	} `json:"document"`
-	Reading *struct {
-		Blocks []struct {
-			Type    string `json:"type"`
-			Inlines []struct {
-				Text string `json:"text"`
-			} `json:"inlines"`
-		} `json:"blocks"`
-		Truncated bool `json:"truncated"`
-	} `json:"reading"`
 }
 
 func decodeDetail(t *testing.T, w *httptest.ResponseRecorder) docDetail {
@@ -92,7 +81,7 @@ func TestOwnerDocxDocument(t *testing.T) {
 	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", authorC,
 		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Résumé: SOP \"x\"/y"}`), "docx-create"))
 	d := decodeDetail(t, w)
-	if d.Document != nil || d.Reading != nil {
+	if d.Document != nil {
 		t.Fatalf("new item: %s", w.Body)
 	}
 	item := w.Header().Get("Location")
@@ -112,8 +101,8 @@ func TestOwnerDocxDocument(t *testing.T) {
 	d = decodeDetail(t, w)
 	if w.Header().Get("ETag") != `"2"` || d.Version != 2 || d.Document == nil || d.Document.Conversion == nil ||
 		d.Document.Conversion.Original.Sha256 != sha(file) || d.Document.Conversion.Original.SizeBytes != int64(len(file)) || d.Document.Conversion.Original.MediaType != ct ||
-		d.Document.Sha256 == sha(file) || d.Document.ExtractionStatus != canvasdoc.StatusOK || d.Reading == nil || len(d.Reading.Blocks) != 1 ||
-		d.Reading.Blocks[0].Inlines[0].Text != "wombatquokka procedure" {
+		d.Document.Sha256 == sha(file) ||
+		strings.Contains(w.Body.String(), "extraction_status") || strings.Contains(w.Body.String(), "reading") {
 		t.Fatalf("upload: %s %s", w.Header(), w.Body)
 	}
 	id := item[len(item)-36:]
@@ -190,7 +179,7 @@ func TestOwnerDocxDocument(t *testing.T) {
 
 	big := dt.WithImage("photo report", 20<<20)
 	w = do(h, putDoc(doc, authorC, "4", ct, big))
-	if d = decodeDetail(t, w); d.Document.Conversion.Original.SizeBytes != int64(len(big)) || d.Document.ExtractionStatus != canvasdoc.StatusOK {
+	if d = decodeDetail(t, w); d.Document.Conversion.Original.SizeBytes != int64(len(big)) {
 		t.Fatalf("big image: %s", w.Body)
 	}
 

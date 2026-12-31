@@ -41,6 +41,7 @@ export function usePatchKnowledge() {
     mutation: {
       onSuccess: (item) => {
         storeKnowledge(queryClient, item);
+        void invalidateRecentKnowledge(queryClient);
         return invalidateKnowledgeLists(queryClient);
       },
     },

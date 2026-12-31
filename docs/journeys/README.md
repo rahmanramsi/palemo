@@ -9,7 +9,7 @@ sebagai video.
 | Katalog | Isi |
 |---|---|
 | [Shell dan navigasi](shell.md) | Journey navigasi yang berlaku untuk semua role (`J-N`). |
-| [Staff](staff.md) | Staff, penanggung jawab KPI, dan penulis knowledge. |
+| [Staff](staff.md) | Staff, PIC KPI, dan penulis knowledge. |
 | [Supervisor](supervisor.md) | Supervisor divisi dan reviewer. |
 | [Manager](manager.md) | Manager yang memantau semua divisi. |
 | [Admin](admin.md) | Admin organisasi dan pemilik platform. |
@@ -62,7 +62,7 @@ tebal di atas. Pertahankan format ini saat menambah journey.
   otomatis); akun admin menyimpan preferensi Bahasa Indonesia. Nama tombol di katalog ditulis sesuai
   bahasa akun.
 - **Data:**
-  - Divisi **Operations** (misi 3 "Layanan andal") punya KPI seed dengan penanggung jawab staff atau
+  - Divisi **Operations** (misi 3 "Layanan andal") punya KPI seed dengan PIC staff atau
     supervisor: "Tiket selesai tepat waktu", "Inspeksi keselamatan dilakukan", "Volume permintaan
     layanan" (hanya dipantau), "Skor kepuasan pelanggan", dan "Laporan audit internal selesai".
   - **Business Development 2027** hanya dibaca atau dipratinjau; impor tidak pernah dikonfirmasi ke
@@ -111,6 +111,7 @@ Journey berikut tidak lagi punya entri, dan ID-nya tidak dipakai ulang.
 | J-W1 | Membaca SOP warisan KPI dari task dan menautkan SOP lain | Tautan knowledge ke pekerjaan dihapus ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). Pemeriksaan toast setelah keluar pindah ke J-V5, dan membuka task dari Detail KPI ke J-V4. |
 | J-W7 | Menyelesaikan project dan melihatnya di Project durations | Durasi proyek dihapus ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). |
 | J-W10 | Menautkan task dari dalam editor | **Link to work** dan "Used in" dihapus ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). Membuka task lewat tautan di dokumen pindah ke J-W2. |
+| J-W12 | Draf tampil dengan watermark, file tersimpan tanpa watermark | Watermark dihapus ([0093](../decisions/0093-pengetahuan-tabel-dan-dokumen-di-shell.md)). Badge **Draft** dan unduhan `.docx` draf pindah ke J-W9. |
 
 ## Journey yang dijeda
 
@@ -138,7 +139,7 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-A8](admin.md#j-a8--mengatur-integrasi-ecopa-sebagai-pemilik-platform) | Mengatur integrasi Ecopa sebagai pemilik platform | Admin |
 | [J-K1](supervisor.md#j-k1--mengubah-visi-menambah-misi-membuat-objective-tahun-depan) | Mengubah visi, menambah misi, membuat objective tahun depan | Supervisor |
 | [J-K2](manager.md#j-k2--mengimpor-objective-dan-kpi-divisi-dari-excel) | Mengimpor objective dan KPI divisi dari Excel | Manager |
-| [J-K3](staff.md#j-k3--penanggung-jawab-mengisi-realisasi-kpi-dan-melihat-riwayatnya) | Penanggung jawab mengisi realisasi KPI dan melihat riwayatnya | Staff |
+| [J-K3](staff.md#j-k3--pic-mengisi-realisasi-kpi-dan-melihat-riwayatnya) | PIC mengisi realisasi KPI dan melihat riwayatnya | Staff |
 | [J-K5](supervisor.md#j-k5--menandai-kpi-hanya-dipantau) | Menandai KPI "hanya dipantau" | Supervisor |
 | [J-K6](supervisor.md#j-k6--to-fill-in-isi-realisasi-yang-jatuh-tempo) | "To fill in": isi realisasi yang jatuh tempo | Supervisor |
 | [J-K8](staff.md#j-k8--pic-memperbaiki-realisasi-kpi-yang-salah-diisi) | PIC memperbaiki realisasi KPI yang salah diisi | Staff |
@@ -176,9 +177,11 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-S20](staff.md#j-s20--menunda-task-dari-notifications-dan-dari-detail-task) | Menunda task dari Notifications dan dari Detail task | Staff |
 | [J-S21](staff.md#j-s21--mengurungkan-pindah-status-dan-ganti-pic-lewat-toast-undo) | Mengurungkan pindah status dan ganti PIC lewat toast Undo | Staff |
 | [J-S22](staff.md#j-s22--menemukan-task-lewat-nomornya-di-search) | Menemukan task lewat nomornya di Search | Staff |
+| [J-S23](staff.md#j-s23--mengatur-task-saya-di-kelompok-pribadi) | Mengatur task saya di kelompok pribadi | Staff |
 | [J-T1](supervisor.md#j-t1--menugaskan-task-ke-dua-pic-dengan-reviewer-khusus-sampai-disetujui) | Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui | Supervisor |
 | [J-T2](supervisor.md#j-t2--memindahkan-task-project-di-board-sampai-done) | Memindahkan task project di Board sampai Done | Supervisor |
 | [J-T3](supervisor.md#j-t3--menambah-kolom-kustom-di-board-project-lalu-memindahkan-kartu-ke-kolom-itu) | Menambah kolom kustom di Board project lalu memindahkan kartu ke kolom itu | Supervisor |
+| [J-T4](supervisor.md#j-t4--mengatur-jadwal-project-di-timeline) | Mengatur jadwal project di Timeline | Supervisor |
 | [J-V0](supervisor.md#j-v0--menambah-kpi-dengan-pic-lalu-pic-mengisi-realisasinya) | Menambah KPI dengan PIC lalu PIC mengisi realisasinya | Supervisor |
 | [J-V0b](supervisor.md#j-v0b--memperbarui-nilai-periode-kpi-dan-melihat-capaian) | Memperbarui nilai periode KPI dan melihat capaian | Supervisor |
 | [J-V2](supervisor.md#j-v2--memutuskan-review-yang-paling-lama-menunggu-setujui-dan-minta-revisi) | Memutuskan review yang paling lama menunggu: setujui dan minta revisi | Supervisor |
@@ -196,6 +199,6 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-W8](supervisor.md#j-w8--supervisor-menulis-knowledge-untuk-divisinya-divisi-lain-tidak-melihatnya) | Supervisor menulis knowledge untuk divisinya; divisi lain tidak melihatnya | Supervisor |
 | [J-W9](staff.md#j-w9--staff-membuat-dokumen-baru-menyimpannya-sebagai-draf-lalu-membagikannya-ke-divisi) | Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagikannya ke divisi | Staff |
 | [J-W11](staff.md#j-w11--reviewer-mengomentari-dokumen-penulis-melihat-komentarnya) | Reviewer mengomentari dokumen, penulis melihat komentarnya | Staff |
-| [J-W12](staff.md#j-w12--draf-tampil-dengan-watermark-file-tersimpan-tanpa-watermark) | Draf tampil dengan watermark, file tersimpan tanpa watermark | Staff |
-| [J-W13](supervisor.md#j-w13--pembaca-membuka-dokumen-dari-beranda-dalam-viewing-dan-tidak-bisa-mengubahnya) | Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa mengubahnya | Supervisor |
+| [J-W13](supervisor.md#j-w13--pembaca-membuka-dokumen-dari-beranda-tidak-bisa-mengubahnya-dan-melihat-perubahan-tanpa-muat-ulang) | Pembaca membuka dokumen dari beranda, tidak bisa mengubahnya, dan melihat perubahan tanpa muat ulang | Supervisor |
+| [J-W14](supervisor.md#j-w14--mendiskusikan-kalimat-dokumen-lewat-komentar-di-margin) | Mendiskusikan kalimat dokumen lewat komentar di margin | Supervisor |
 

@@ -41,11 +41,18 @@ const passingSearch = new Set([
   "team",
 ]);
 
-export function addressToKeep(pathname: string, searchStr: string): string | null {
+const panelSearch = ["at", "kpi", "show"];
+
+export function addressToKeep(
+  pathname: string,
+  searchStr: string,
+  panelsFillScreen = false,
+): string | null {
   if (pagesNotKept.test(pathname) || redirectingPages.test(pathname)) return null;
   const params = new URLSearchParams(searchStr);
   if (params.has("checkin")) params.delete("kpi");
   for (const key of [...params.keys()]) if (passingSearch.has(key)) params.delete(key);
+  if (panelsFillScreen) for (const key of panelSearch) params.delete(key);
   const search = params.toString();
   return search ? `${pathname}?${search}` : pathname;
 }

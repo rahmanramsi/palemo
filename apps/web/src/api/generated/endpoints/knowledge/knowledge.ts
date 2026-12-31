@@ -108,10 +108,6 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
-  KnowledgeCanvasContent
-} from '../../model/knowledgeCanvasContent.ts';
-
-import type {
   KnowledgeCloseResult
 } from '../../model/knowledgeCloseResult.ts';
 
@@ -132,6 +128,10 @@ import type {
 } from '../../model/knowledgeCommentText.ts';
 
 import type {
+  KnowledgeContent
+} from '../../model/knowledgeContent.ts';
+
+import type {
   KnowledgeCreate
 } from '../../model/knowledgeCreate.ts';
 
@@ -148,8 +148,8 @@ import type {
 } from '../../model/knowledgeDocumentMedia.ts';
 
 import type {
-  KnowledgeDocumentVersionDetail
-} from '../../model/knowledgeDocumentVersionDetail.ts';
+  KnowledgeDocumentVersion
+} from '../../model/knowledgeDocumentVersion.ts';
 
 import type {
   KnowledgeDocumentVersionList
@@ -330,7 +330,7 @@ export const getListKnowledgeUrl = (params: ListKnowledgeParams,) => {
 }
 
 /**
- * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export const listKnowledge = async (params: ListKnowledgeParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeList> => {
@@ -378,7 +378,7 @@ export type ListKnowledgeQueryError = ErrorType<InvalidCursorResponse | Unauthor
 
 
 /**
- * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -392,7 +392,7 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -406,7 +406,7 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -414,7 +414,7 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, in the order of `sort` (newest update first by default). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays that of `sort`. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -607,7 +607,7 @@ export const useImportKnowledge = <TError = ErrorType<BadRequestResponse | Unaut
 }
 
 /**
- * Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+ * Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
  * @summary Get a knowledge item
  */
 export const getKnowledge = async (knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
@@ -655,7 +655,7 @@ export type GetKnowledgeQueryError = ErrorType<InvalidCursorResponse | Unauthori
 
 
 /**
- * Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+ * Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
  * @summary Get a knowledge item
  */
 export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -669,7 +669,7 @@ export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+ * Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
  * @summary Get a knowledge item
  */
 export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -683,7 +683,7 @@ export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+ * Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
  * @summary Get a knowledge item
  */
 export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -691,7 +691,7 @@ export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Not readable (see `listKnowledge`) → 404. Metadata and the reading view; the document itself is at `getKnowledgeDocumentContent`.
+ * Not readable (see `listKnowledge`) → 404. Metadata only; the document itself is at `getKnowledgeDocumentContent`.
  * @summary Get a knowledge item
  */
 export function useGetKnowledge<TData = Awaited<ReturnType<typeof getKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1193,13 +1193,13 @@ export const getPutKnowledgeDocumentContentUrl = (knowledgeId: string,
 
 /**
  * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`); the item `version` increments and the response has the new `ETag`. Every save without `autosave` adds an immutable version (`listKnowledgeDocumentVersions`). No `Idempotency-Key`: a duplicate retry is rejected with 412 (reload, compare `document.sha256` or `working_copy.sha256`).
- * Body: the document itself (`KnowledgeCanvasContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. Only listed element types and properties are accepted: at most 200000 elements, 5000000 characters, 8 nesting levels, 5000 rows and 63 columns per table, 2000 notes, 1000 different pictures and 2000 different comment groups; a table row covers at most 63 columns, counting spans and cells merged from above, and a document has at most 200000 cells covered from above; no `null` in a list; no control characters in text except tab, line feed, vertical tab, form feed and carriage return; names such as `__proto__` and `constructor` are not allowed as note ids; link addresses follow the rule of the reading view. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
- * The bytes received are stored; the server extracts search text and `reading` from them. The groups in the text decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256, extraction status and version id/number only, never the content. The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
+ * Body: the document itself (`KnowledgeContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. The server checks the whole document against the content model of `KnowledgeContent`: which node may hold which, the attributes and marks of each, and the canonical form (an attribute with its default value or `null` is left out). At most 200000 nodes, 5000000 characters, 40 nesting levels, 5000 rows and 63 columns per table and 200000 covered cells per document (both counting `colspan` and `rowspan`), 1000 different pictures and 2000 different comment ids; no control characters in text except tab, and line feed only in a `codeBlock`; link addresses are `http`, `https`, `mailto` or a path in the app that starts with `/`, at most 2048 characters. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
+ * The bytes received are stored; the server extracts search text from them, cut at 256 KiB. The ids of the `comment` marks decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256 and version id/number only, never the content. Readers with an open stream get `knowledge.changed` (`openEventStream`). The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
  * 409 `division_archived` when the owning division is archived.
  * @summary Save the content of the document
  */
 export const putKnowledgeDocumentContent = async (knowledgeId: string,
-    knowledgeCanvasContent: KnowledgeCanvasContent,
+    knowledgeContent: KnowledgeContent,
     headers: PutKnowledgeDocumentContentHeaders,
     params?: PutKnowledgeDocumentContentParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
 
@@ -1208,7 +1208,7 @@ export const putKnowledgeDocumentContent = async (knowledgeId: string,
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(knowledgeCanvasContent)
+    body: JSON.stringify(knowledgeContent)
   }
 );}
 
@@ -1246,14 +1246,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PutKnowledgeDocumentContentMutationResult = NonNullable<Awaited<ReturnType<typeof putKnowledgeDocumentContent>>>
-    export type PutKnowledgeDocumentContentMutationBody = BodyType<KnowledgeCanvasContent>
+    export type PutKnowledgeDocumentContentMutationBody = BodyType<KnowledgeContent>
     export type PutKnowledgeDocumentContentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type PutKnowledgeDocumentContentMutationVariables = {knowledgeId: string;data: BodyType<KnowledgeCanvasContent>;headers: PutKnowledgeDocumentContentHeaders;params?: PutKnowledgeDocumentContentParams}
+    export type PutKnowledgeDocumentContentMutationVariables = {knowledgeId: string;data: BodyType<KnowledgeContent>;headers: PutKnowledgeDocumentContentHeaders;params?: PutKnowledgeDocumentContentParams}
 
     /**
  * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`); the item `version` increments and the response has the new `ETag`. Every save without `autosave` adds an immutable version (`listKnowledgeDocumentVersions`). No `Idempotency-Key`: a duplicate retry is rejected with 412 (reload, compare `document.sha256` or `working_copy.sha256`).
- * Body: the document itself (`KnowledgeCanvasContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. Only listed element types and properties are accepted: at most 200000 elements, 5000000 characters, 8 nesting levels, 5000 rows and 63 columns per table, 2000 notes, 1000 different pictures and 2000 different comment groups; a table row covers at most 63 columns, counting spans and cells merged from above, and a document has at most 200000 cells covered from above; no `null` in a list; no control characters in text except tab, line feed, vertical tab, form feed and carriage return; names such as `__proto__` and `constructor` are not allowed as note ids; link addresses follow the rule of the reading view. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
- * The bytes received are stored; the server extracts search text and `reading` from them. The groups in the text decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256, extraction status and version id/number only, never the content. The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
+ * Body: the document itself (`KnowledgeContent`), `application/json`, at most 33554432 bytes (32 MiB) → 413. JSON that cannot be read → 400 `malformed_json`. The server checks the whole document against the content model of `KnowledgeContent`: which node may hold which, the attributes and marks of each, and the canonical form (an attribute with its default value or `null` is left out). At most 200000 nodes, 5000000 characters, 40 nesting levels, 5000 rows and 63 columns per table and 200000 covered cells per document (both counting `colspan` and `rowspan`), 1000 different pictures and 2000 different comment ids; no control characters in text except tab, and line feed only in a `codeBlock`; link addresses are `http`, `https`, `mailto` or a path in the app that starts with `/`, at most 2048 characters. Anything else → 422 `document_content_rejected`. A picture name that was not stored for this item (`addKnowledgeDocumentMedia`) → 422 `document_media_unknown`. Neither answer repeats the content.
+ * The bytes received are stored; the server extracts search text from them, cut at 256 KiB. The ids of the `comment` marks decide which comments are shown as detached (`KnowledgeComment.detached`). Audited as `knowledge_item.put_document` (`knowledge_item.autosave_document` with `autosave=true`) with size, SHA-256 and version id/number only, never the content. Readers with an open stream get `knowledge.changed` (`openEventStream`). The permission is checked before the body is read. The body must arrive within 15 seconds plus 1 second per 256 KiB, at most 2 minutes. When too many large documents are being saved at once the request waits, at most 1 minute → 503 `timeout`. Rate limited (default class).
  * 409 `division_archived` when the owning division is archived.
  * @summary Save the content of the document
  */
@@ -1355,7 +1355,7 @@ export const useAddKnowledgeDocumentMedia = <TError = ErrorType<BadRequestRespon
 
 /**
  * Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class).
- * @summary Picture of the knowledge item's document (reading view)
+ * @summary Picture of the knowledge item's document
  */
 export const getKnowledgeDocumentMedia = async (knowledgeId: string,
     name: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
@@ -1406,7 +1406,7 @@ export type GetKnowledgeDocumentMediaQueryError = ErrorType<InvalidCursorRespons
 
 /**
  * Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class).
- * @summary Picture of the knowledge item's document (reading view)
+ * @summary Picture of the knowledge item's document
  */
 export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -1421,7 +1421,7 @@ export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof g
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class).
- * @summary Picture of the knowledge item's document (reading view)
+ * @summary Picture of the knowledge item's document
  */
 export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -1436,7 +1436,7 @@ export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof g
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class).
- * @summary Picture of the knowledge item's document (reading view)
+ * @summary Picture of the knowledge item's document
  */
 export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -1445,7 +1445,7 @@ export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof g
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Returns one picture stored for the item (`addKnowledgeDocumentMedia` or an import), also before saved content names it. Same visibility as `getKnowledge`: not readable, deleted, another tenant's item or `name` not stored for this item → 404 `not_found` (one indistinguishable answer). `Content-Type` is the type found in the bytes when the picture was stored; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400` (safe because the name is a hash of the bytes). At most 2 pictures per user (4 in total) are read at once; further requests wait within the request deadline (503 `timeout` when it passes). Not audited (read). Rate limited (default class).
- * @summary Picture of the knowledge item's document (reading view)
+ * @summary Picture of the knowledge item's document
  */
 export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2279,13 +2279,13 @@ export const useCreateKnowledgeDocumentVersion = <TError = ErrorType<BadRequestR
 }
 
 /**
- * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class).
- * @summary One document version with its reading view
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class).
+ * @summary One document version
  */
 export const getKnowledgeDocumentVersion = async (knowledgeId: string,
-    versionId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDocumentVersionDetail> => {
+    versionId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDocumentVersion> => {
 
-  return apiFetch<KnowledgeDocumentVersionDetail>(getGetKnowledgeDocumentVersionUrl(knowledgeId,versionId),
+  return apiFetch<KnowledgeDocumentVersion>(getGetKnowledgeDocumentVersionUrl(knowledgeId,versionId),
   {
     ...options,
     method: 'GET'
@@ -2330,8 +2330,8 @@ export type GetKnowledgeDocumentVersionQueryError = ErrorType<InvalidCursorRespo
 
 
 /**
- * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class).
- * @summary One document version with its reading view
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class).
+ * @summary One document version
  */
 export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2345,8 +2345,8 @@ export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class).
- * @summary One document version with its reading view
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class).
+ * @summary One document version
  */
 export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2360,8 +2360,8 @@ export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class).
- * @summary One document version with its reading view
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class).
+ * @summary One document version
  */
 export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2369,8 +2369,8 @@ export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content for the editor at `getKnowledgeDocumentVersionContent`. Not audited (read). Rate limited (default class).
- * @summary One document version with its reading view
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata. A generated Word file is at `getKnowledgeDocumentVersionFile`, the content at `getKnowledgeDocumentVersionContent`, its pictures at `getKnowledgeDocumentVersionMedia`. Not audited (read). Rate limited (default class).
+ * @summary One document version
  */
 export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2764,8 +2764,8 @@ export const getGetKnowledgeDocumentVersionMediaUrl = (knowledgeId: string,
 }
 
 /**
- * Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
- * @summary Picture of one document version (reading view of that version)
+ * Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version
  */
 export const getKnowledgeDocumentVersionMedia = async (knowledgeId: string,
     versionId: string,
@@ -2818,8 +2818,8 @@ export type GetKnowledgeDocumentVersionMediaQueryError = ErrorType<InvalidCursor
 
 
 /**
- * Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
- * @summary Picture of one document version (reading view of that version)
+ * Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version
  */
 export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2834,8 +2834,8 @@ export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<t
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
- * @summary Picture of one document version (reading view of that version)
+ * Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version
  */
 export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2850,8 +2850,8 @@ export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<t
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
- * @summary Picture of one document version (reading view of that version)
+ * Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version
  */
 export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2860,8 +2860,8 @@ export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<t
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns one picture for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
- * @summary Picture of one document version (reading view of that version)
+ * Returns one picture of a version's content. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not stored for the item → 404 `not_found` (one indistinguishable answer). Otherwise identical to `getKnowledgeDocumentMedia`: the same headers and the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version
  */
 export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  knowledgeId: string,
@@ -2893,7 +2893,7 @@ export const getRestoreKnowledgeDocumentVersionUrl = (knowledgeId: string,
 
 /**
  * Same permission as `putKnowledgeDocumentContent` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
- * Adds a new version whose bytes, SHA-256, extraction status, reading view, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose group is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
+ * Adds a new version whose bytes, SHA-256, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose id is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
  * Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
  * @summary Restore an earlier document version as the new current version
  */
@@ -2950,7 +2950,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * Same permission as `putKnowledgeDocumentContent` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
- * Adds a new version whose bytes, SHA-256, extraction status, reading view, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose group is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
+ * Adds a new version whose bytes, SHA-256, search text and `conversion` are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. The working copy, when present, is first kept as a version. Earlier versions are kept unchanged. Comments are not restored: they belong to the item, and those whose id is missing from the restored text become `detached`. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like a save and returns the updated item with its new `ETag`.
  * Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
  * @summary Restore an earlier document version as the new current version
  */
@@ -3186,7 +3186,7 @@ export const getListSharedKnowledgeUrl = (params?: ListSharedKnowledgeParams,) =
 }
 
 /**
- * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
  * @summary Knowledge shared with me from other divisions
  */
 export const listSharedKnowledge = async (params?: ListSharedKnowledgeParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeList> => {
@@ -3234,7 +3234,7 @@ export type ListSharedKnowledgeQueryError = ErrorType<InvalidCursorResponse | Un
 
 
 /**
- * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
  * @summary Knowledge shared with me from other divisions
  */
 export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -3248,7 +3248,7 @@ export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSha
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
  * @summary Knowledge shared with me from other divisions
  */
 export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -3262,7 +3262,7 @@ export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSha
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
  * @summary Knowledge shared with me from other divisions
  */
 export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -3270,7 +3270,7 @@ export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSha
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, in the order of `sort` (newest update first by default). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search, `sort` and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
  * @summary Knowledge shared with me from other divisions
  */
 export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

@@ -587,7 +587,7 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
 **Peta** menampilkan satu divisi dari atas ke bawah: visi, misi, objective, KPI.
 
 - Seret menggeser. Roda, cubit, dan tombol **Perbesar** dan **Perkecil** mengubah ukuran. **Paskan ke layar**
-  menampilkan seluruh peta, dan **Peta mini** bisa disembunyikan. Tampilan awal menjaga kartu tidak tertutup kontrol
+  menampilkan seluruh peta, dan **Peta mini** bisa disembunyikan. Tampilan awal, kartu yang dibuka, dan kartu yang difokus dijaga tidak tertutup kontrol
   di pojok; bila tidak ada tempat, **Peta mini** awalnya tersembunyi. Pilihan user selalu didahulukan.
 - **Keyboard**: panah berpindah antarkartu; `+`, `-`, dan `0` mengatur ukuran.
 - Tombol di bawah kartu membuka cabangnya dan menyebut jumlah anaknya. Cabang yang terbuka ada di alamat (`?open=`).
@@ -675,210 +675,107 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
 - Angka di dashboard sama persis dengan respons API. Pembulatan memakai satu helper format persen
   di `src/shared/lib`, sehingga tidak ada pembulatan berbeda antarlayar.
 
-## Knowledge: dokumen di editor penuh
+## Pengetahuan: dokumen di dalam aplikasi
 
-Knowledge mengikuti pola editor dokumen (Google Docs, Notion, Confluence): dokumen dibuat dengan satu
-klik, ditulis di layar penuh, dan disimpan otomatis. Setiap dokumen, termasuk untuk pembaca, terbuka
-di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman baca terpisah
-([ADR 0036](../decisions/0036-dokumen-knowledge-langsung-di-editor.md),
-[ADR 0064](../decisions/0064-canvas-editor-menggantikan-wordcraft.md)). Pola ini menggantikan form
-"judul, jenis, divisi, lalu editor" yang dipakai sebelumnya. Riset pendukung ada di
-[riset aplikasi pembanding](../../apps/web/research/ux-benchmark-apps.md).
+Pengetahuan mengikuti pola halaman Asana: daftar berupa tabel, dan dokumen terbuka di dalam aplikasi sebagai halaman
+menyambung yang langsung bisa diketik
+([ADR 0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md),
+[ADR 0093](../decisions/0093-pengetahuan-tabel-dan-dokumen-di-shell.md)).
+
+### Daftar Pengetahuan
+
+- **Lakukan**: tabel selebar halaman berisi nama, jenis, diperbarui oleh, diperbarui, dan akses. Klik judul membuka
+  dokumen. Urutan kolom diterapkan server, bukan hanya pada baris yang sudah dimuat.
+- **Lakukan**: panel Pengetahuan memuat **Semua dokumen**, **Dibagikan ke saya**, **Draf saya**, **Terakhir dibuka**,
+  dan **Disematkan**. Jenis, asal, dan komentar terbuka ada di **Filter**. Filter aktif tampil sebagai chip.
+- **Jangan**: bidang baca, tombol **Buka** atau **Ubah** di baris; mengubah urutan **Terakhir dibuka** saat dokumen
+  yang sudah tampil dibuka; tab "Semua / Draf saya" (lihat
+  [Filter memakai kontrol filter, bukan tab](navigation-pages-and-settings.md#filter-memakai-kontrol-filter-bukan-tab)).
+- **Cek**: urutkan menurut nama, muat lebih banyak, lalu buka dokumen dan kembali: urutan, filter, dan posisi gulir sama.
+- **Status**: S
 
 ### Dokumen baru dengan satu klik
 
-- **Lakukan**: **New document** di daftar Knowledge membuka menu template (Blank, SOP, Guide) dan
-  **Import Word file**. Memilih template langsung membuat draf privat (`status=draft`,
-  `Idempotency-Key`) dan membuka editor.
-- **Lakukan**: **Import Word file** membuka pemilih file, lalu membuat draf dari file itu dalam satu
-  permintaan (`POST /knowledge/import`). Judulnya dari nama file. Selama impor, tombol menampilkan
-  **Importing…** dengan **Cancel** di sebelahnya. Dokumen lalu terbuka dengan laporan bagian yang diubah
-  atau dihilangkan, bila ada. Impor ke dokumen yang sudah ada tetap di menu **⋯** editor.
-- **Jangan**: meninggalkan dokumen kosong saat impor gagal, dibatalkan, atau halaman ditinggalkan.
-- **Jangan**: form judul, jenis, divisi, atau berbagi sebelum editor terbuka.
-- **Cek**: dari daftar Knowledge, pilih **New document › SOP**. Editor terbuka dengan heading SOP,
-  kursor berada di paragraf pertama di bawah heading pertama (bukan di heading), dan mengetik tanpa
-  klik tersimpan sebagai paragraf biasa.
+- **Lakukan**: **Dokumen baru** langsung membuat draf privat (`status=draft`, `Idempotency-Key`) dengan kursor di judul.
+  Halaman kosong menawarkan **SOP**, **Panduan**, dan **Impor file Word**. Pilihan itu hilang saat orang mulai menulis.
+- **Lakukan**: setelah impor, tampilkan bagian file Word yang diubah atau dihilangkan, bila ada.
+- **Jangan**: form judul, jenis, divisi, atau berbagi sebelum dokumen terbuka; meninggalkan dokumen kosong di daftar.
+- **Cek**: klik **Dokumen baru**, ketik judul, Enter, lalu ketik isi tanpa menyentuh mouse. Keduanya tersimpan.
 - **Status**: S
 
-### Editor layar penuh dengan bar atas tipis
+### Membaca dan mengubah
 
-- **Lakukan**: dokumen memakai layout `_editor` tanpa shell aplikasi (`/knowledge/$id`;
-  `/knowledge/$id/edit` hanya mengalihkan ke sana dengan `replace`). Bar atas dalam Editing berisi,
-  berurutan: Kembali (`Esc`), judul yang bisa diubah langsung, badge Draft, tab toolbar, status simpan,
-  **Share**, dan menu **⋯**. Ponsel punya bar sendiri (lihat [Dokumen di ponsel](#dokumen-di-ponsel)).
-  Kembali dan `Esc` menutup sesi lalu kembali ke layar asal (riwayat browser; tanpa riwayat: daftar
-  asal atau daftar Knowledge).
-- **Jangan**: tombol Simpan; panel samping metadata; aksi lain di bar atas selain yang disebut di
-  atas.
-- **Cek**: di 1280 px dan 768 px, bar atas tidak terpotong dan **⋯** terlihat. Tekan `Esc` di isi
-  dokumen: kembali ke layar asal. `Esc` di field judul hanya membatalkan perubahan judul.
+- **Lakukan**: orang yang boleh mengubah langsung mengetik, juga pada dokumen terbit. Pembaca melihat halaman yang sama
+  tanpa alat. Izin diputuskan server.
+- **Lakukan**: perubahan dokumen terbit tampil di layar pembaca begitu tersimpan, tanpa memindahkan posisi baca.
+- **Lakukan**: versi lama hanya baca, dengan bar versi dan **Pulihkan**.
+- **Lakukan**: kerangka berukuran sama dengan halaman yang sudah siap, sehingga tidak ada yang bergeser saat editor
+  dimuat.
+- **Jangan**: mode **Viewing** dan **Editing** di desktop; watermark; tampilan kertas.
+- **Cek**: jalankan J-W13. Buka dokumen terbit sebagai pembaca di jendela kedua, ubah sebagai penulis: teksnya berubah
+  tanpa muat ulang.
 - **Status**: S
 
-### Viewing dan Editing
+### Alat menulis
 
-- **Lakukan**: mode awal mengikuti `can_edit` dari API. Editor membuka draf dalam Editing dan dokumen
-  terbit dalam Viewing, dengan **Edit** untuk berpindah ke Editing; autosave dokumen terbit langsung
-  terlihat oleh pembaca, jadi Editing harus disengaja. Pembaca dan versi lama (`?version=`) selalu
-  dalam Viewing. Bar atas Viewing berisi: Kembali, judul (`h1`), badge Draft, badge **Viewing** (ikon
-  mata), **Edit** (editor), **Share** (bila boleh berbagi), dan **⋯**. Viewing memakai mode hanya baca
-  canvas-editor, tanpa toolbar.
-  Versi lama menampilkan banner versi di bawah bar atas dengan **Back to current version** dan, untuk
-  editor, **Restore version N**. Selama Viewing, region tersembunyi-visual **Document text** memuat
-  struktur baca dari server untuk pembaca layar. Selama editor dimuat, kerangka bar atas `h-14`
-  dan kanvas berukuran tetap.
-- **Jangan**: status simpan, Undo, Redo, atau judul yang bisa diubah dalam Viewing; menyimpan atau menutup sesi (`POST /close`) bila user tidak masuk ke Editing.
-- **Pengecualian**: di ponsel, draf yang sudah berisi terbuka dalam mode baca; **Edit** membuka mode ubah.
-  Draf baru yang masih kosong langsung terbuka dalam mode ubah.
-- **Cek**: jalankan J-W13. Sebagai pembaca, ketik di kanvas lalu tekan `Ctrl+S`: isi tetap dan tidak
-  ada permintaan `PUT`, `POST`, `PATCH`, atau `DELETE` ke `/api/v1/knowledge`.
+- **Lakukan**: satu baris alat yang tidak berubah menurut posisi kursor. Alat yang tidak muat masuk ke **⋯** di ujungnya.
+  Baris itu memakai `role="toolbar"` dengan satu tab stop. `Alt+F10` pindah ke alat dan `Esc` kembali ke teks.
+- **Lakukan**: **+** dan `/` menyisipkan blok. Pegangan di kiri blok memindahkannya, juga dengan `Alt+Shift+↑/↓`.
+  Tabel punya pegangan baris dan kolom.
+- **Lakukan**: teks terpilih menampilkan **Komentar** dan **Buat tugas**.
+- **Jangan**: tab alat, atau alat tabel yang menggeser baris alat.
+- **Cek**: di 1024 px setiap alat terlihat atau ada di **⋯**. Pakai semuanya hanya dengan keyboard.
 - **Status**: S
 
-### Panel Info
+### Menu dan panel dokumen
 
-- **Lakukan**: **⋯ › Info** membuka sheet **Info** berisi Kind (deskripsi di tooltip), Status (dengan
-  waktu terbit), Division, Shared with (status berbagi dan nama target), Author, Created, Updated
-  (oleh siapa), Version (bila ada dokumen tersimpan), Comments (bila ada komentar terbuka), dan
-  **Edit details** untuk editor.
-- **Jangan**: meta dokumen di bar atas selain badge Draft.
-- **Cek**: buka **⋯ › Info** di 360 px: judul dan nama panjang membungkus tanpa scroll horizontal.
-- **Status**: S
-
-### Toolbar editor
-
-- **Lakukan**: tab **Home**, **Insert**, dan **Layout** berada di bar atas 56 px; tab **Table** hanya
-  tampil saat kursor di tabel. Tombol tab yang dipilih berada di satu baris 48 px di bawahnya, tinggi
-  36 px (44 px di pointer kasar). Tombol yang tidak muat masuk ke **⋯** di ujung baris. Bar bawah 32 px
-  berisi halaman, jumlah kata, dan zoom.
-- **Lakukan**: baris tombol memakai `role="toolbar"` dengan satu tab stop; panah, Home, dan End berpindah
-  tombol. `Alt+F10` pindah dari teks ke toolbar, `Esc` kembali ke teks. Pintasan tampil di tooltip.
-- **Lakukan**: file editor diunduh hanya saat dokumen dibuka, dan font pengganti (Carlito, Arimo, Tinos)
-  hanya saat dokumen memakainya.
-- **Jangan**: penggaris, galeri gaya, tab File, Draw, atau References; animasi saat ganti tab; gulir
-  menyamping di toolbar.
-- **Cek**: di 1280 px dan 768 px, setiap tombol terlihat atau ada di **⋯**. Jelajahi toolbar hanya dengan
-  keyboard.
-- **Status**: S
-
-### Dokumen di ponsel
-
-- **Lakukan**: di bawah 768 px, dokumen tampil sebagai teks selebar layar. Mode baca memakai struktur baca
-  dari server (16 px) dan tidak memuat editor. Bar atasnya berisi Kembali, judul, **Edit**, dan **⋯**.
-- **Lakukan**: **Edit** membuka editor di posisi baca yang sama. Bar atasnya berisi **Done**, **Undo**,
-  **Redo**, **Aa** (format), **+** (gambar, tautan, tabel), dan **⋯**, masing-masing minimal 44 px. Judul
-  yang bisa diubah dan status simpan berada di baris kedua. **Done** menunggu simpan selesai.
-- **Lakukan**: draf baru yang masih kosong langsung terbuka di editor dengan kursor siap mengetik. Keyboard
-  layar tampil bila browser mengizinkannya; bila tidak, ketukan pertama di dokumen membukanya.
-- **Lakukan**: paragraf rata kiri-kanan tampil rata kiri saat mengubah. Ini hanya tampilan: dokumen tetap
-  menyimpan rata kiri-kanan, dan **Page view** menampilkannya.
-- **Lakukan**: **Aa** dan **+** membuka panel bawah tanpa menghilangkan pilihan teks; baris kursor tetap
-  terlihat di atas panel dan di atas keyboard.
-- **Lakukan**: **⋯** juga memuat **Contents** (minimal tiga judul), **Page view**, dan **Share**.
-  **Page view** menampilkan tata letak asli, hanya baca, dengan cubit atau tombol zoom.
-- **Jangan**: menyimpan lebar kertas atau perataan tampilan ponsel ke dokumen; menentukan ponsel dari user
-  agent; tombol salin, potong, atau tempel.
-- **Cek**: buka, ubah, dan simpan di 320, 360, dan 390 px. Ukuran kertas, margin, lebar kolom tabel, dan
-  ukuran gambar di dokumen tersimpan tidak berubah.
-- **Status**: S
-
-### Aksi lain di menu ⋯
-
-- **Lakukan**: menu **⋯** berisi, berurutan: Info, Comments, Version history, Name version dan Import Word
-  file (hanya Editing), Activity, Download DOCX, Download original file (bila versi itu berasal dari file
-  Word), lalu Delete document (editor; destruktif, terakhir). Pembaca tidak melihat Name version, Import
-  Word file, dan Delete document. Item yang tidak bisa dipakai tetap tampil nonaktif dengan alasannya
-  (mis. "Nothing saved yet").
-- **Jangan**: item yang hilang tanpa alasan; Delete di posisi selain terakhir.
-- **Cek**: buka **⋯** sebagai penulis dan sebagai pembaca; urutan dan item sesuai daftar di atas.
-- **Status**: S
-
-### Tautan di dalam dokumen
-
-- **Lakukan**: `Ctrl+K` / `Cmd+K` membuka panel **Link** dengan field **Link address**. Penulis menempelkan
-  alamat halaman Palemo atau situs lain. Palemo tidak punya pemilih pekerjaan di editor, dan tautan di
-  dokumen tidak tercatat di pekerjaan yang dituju ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge)).
-- **Lakukan**: tautan ke rute Palemo di origin yang sama dibuka oleh router di tab yang sama; tautan lain
-  dibuka di tab baru dengan `noopener,noreferrer`. Dalam Editing, tautan diikuti dengan `Ctrl`/`Cmd`+klik;
-  dalam Viewing, dengan klik biasa.
-- **Jangan**: menyisipkan URL relatif (Word dan PDF tidak bisa membukanya).
-- **Cek**: jalankan J-W2.
+- **Lakukan**: Komentar, Riwayat versi, dan Cari ada di ujung baris alat. **⋯** memuat aksi lain sesuai hak, dengan
+  **Hapus dokumen** terakhir.
+- **Lakukan**: Komentar, Riwayat versi, Info, dan Aktivitas terbuka di panel samping. Info memuat jenis, status, divisi,
+  berbagi, pembuat, dan waktu.
+- **Cek**: buka setiap panel di 390 px: judul dan nama panjang membungkus tanpa gulir menyamping.
 - **Status**: S
 
 ### Komentar dokumen
 
-- **Lakukan**: pilih teks lalu **Comment** di tab Insert (`Ctrl+Alt+M`) untuk menulis komentar di sheet
-  **Comments**. Badge "N comments" (komentar terbuka, tanpa balasan) tampil di baris daftar Knowledge dan
-  di panel **Info**. **⋯ › Comments** membuka sheet yang sama dalam Viewing dan Editing, dengan penulis,
-  waktu, teks yang dikomentari, balasan, dan status Resolved. Klik kutipan memindahkan tampilan ke teksnya;
-  bila teksnya sudah dihapus, badge **Text removed** tampil. Filter **Comments = Has open comments** ada di
-  daftar (`?comments=open`).
-- **Lakukan**: komentar yang belum dikirim tidak hilang tanpa konfirmasi saat layar ditutup.
-- **Jangan**: sistem notifikasi baru untuk komentar; menampilkan komentar draf kepada orang yang tidak
-  bisa membaca draf.
+- **Lakukan**: komentar tampil di margin sejajar teksnya, tanpa menggeser teks. Bila ruangnya kurang dari 1080 px,
+  **Tampilan lebar** menyala, atau panel lain terbuka, komentar ada di panel.
+- **Lakukan**: komentar yang teksnya dihapus tetap ada dengan label **Teks dihapus**. Menyelesaikan komentar bisa
+  diurungkan. Komentar yang belum dikirim tidak hilang tanpa konfirmasi.
+- **Jangan**: menampilkan komentar draf kepada orang yang tidak bisa membaca draf.
 - **Cek**: jalankan J-W11.
 - **Status**: S
 
-### Watermark draf
+### Tautan di dalam dokumen
 
-- **Lakukan**: dokumen berstatus Draft menampilkan watermark diagonal "DRAFT" (id: "DRAF"). Watermark hanya
-  bagian dari tampilan dan tidak pernah masuk ke isi yang disimpan. Setelah **Publish**, watermark hilang
-  dari dokumen yang terbuka. **Download DOCX** dari draf tidak bertanda watermark.
-- **Jangan**: watermark dalam file yang tersimpan, versi terbit, atau salinan konflik.
-- **Cek**: jalankan J-W12.
+- **Lakukan**: `Ctrl+K` / `Cmd+K` membuka isian tautan. Tautan ke halaman Palemo dibuka di tab yang sama; tautan lain di
+  tab baru dengan `noopener,noreferrer`. Saat mengubah, tautan diikuti dengan `Ctrl`/`Cmd`+klik.
+- **Jangan**: pemilih pekerjaan di editor ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge)).
+- **Cek**: jalankan J-W2.
+- **Status**: S
+
+### Dokumen di ponsel
+
+- **Lakukan**: di bawah 768 px dokumen terbuka untuk dibaca, lalu **Ubah**. Draf kosong langsung bisa diketik. Mode ubah
+  berisi **Selesai**, **Urungkan**, **Ulangi**, **Aa**, dan **+**, masing-masing minimal 44 px.
+- **Lakukan**: **Aa** dan **+** membuka panel bawah tanpa menghilangkan pilihan teks. **Selesai** menunggu simpan selesai.
+- **Jangan**: kehilangan posisi baca saat berpindah mode; tombol salin, potong, atau tempel.
+- **Cek**: buka, ubah, dan simpan di 320, 360, dan 390 px.
 - **Status**: S
 
 ### Simpan otomatis dan versi per sesi
 
-- **Lakukan**: perubahan disimpan otomatis ±2 detik setelah berhenti mengetik, saat tab
-  disembunyikan, dan saat editor ditutup. `Ctrl+S` / `Cmd+S` menyimpan
-  seketika. Status simpan memakai `role="status"`: Saving…, Saved, atau Not saved dengan
-  **Retry**. Satu versi dibuat per sesi: saat editor ditutup, setelah 30 menit tanpa aktivitas, atau
-  lewat **Name version**. Konflik `412` menghentikan simpan otomatis sampai pengguna memilih.
-- **Jangan**: versi per simpan otomatis; menutup editor saat ada perubahan yang gagal disimpan tanpa
-  konfirmasi.
-- **Cek**: ketik, tunggu status Saved, tutup editor, lalu buka **Version history**: ada satu versi
-  baru.
+- **Lakukan**: perubahan disimpan otomatis ±2 detik setelah berhenti mengetik, saat tab disembunyikan, dan saat dokumen
+  ditutup. `Ctrl+S` / `Cmd+S` menyimpan seketika. Satu versi dibuat per sesi: saat dokumen ditutup, setelah 30 menit
+  tanpa aktivitas, atau lewat **Beri nama versi**. Konflik `412` menghentikan simpan otomatis sampai orangnya memilih.
+- **Jangan**: versi per simpan otomatis; meninggalkan dokumen saat ada perubahan yang gagal disimpan tanpa konfirmasi.
+- **Cek**: ubah dokumen yang sama di dua tab. Tab kedua menampilkan pilihan, dan teksnya masih ada.
 - **Status**: S
 
 ### Draf privat
 
-- **Lakukan**: dokumen baru adalah draf yang hanya terlihat oleh pembuatnya ("Draft · Only you").
-  **Share › Publish** membuatnya terlihat sesuai berbagi. Draf kosong dihapus saat editor ditutup, kecuali menjadi bukti KPI.
-  Privasi draf ditegakkan di API (authz dan query), bukan hanya di UI.
+- **Lakukan**: dokumen baru adalah draf yang hanya terlihat oleh pembuatnya. **Terbitkan** membuatnya terlihat sesuai
+  berbagi. Draf kosong dihapus saat ditinggalkan, kecuali menjadi bukti KPI. Privasi draf ditegakkan di API.
 - **Jangan**: menampilkan target berbagi divisi pada draf seolah sudah terlihat.
-- **Cek**: jalankan J-W9: supervisor tidak menemukan draf staff sampai draf itu dipublikasikan.
-- **Status**: S
-
-### Tampilan cadangan
-
-- **Lakukan**: bila editor gagal dimuat, layar menampilkan struktur baca dari server (`reading`) di kolom
-  baca ±72ch, dengan **Preview shortened** dan **Download DOCX** bila struktur itu terpotong.
-- **Jangan**: membuka editor yang bisa diubah sebagai ganti Viewing yang gagal.
-- **Status**: S
-
-### Struktur baca
-
-- **Lakukan**: tebal, miring, tautan (juga di sel tabel), dan nomor daftar tampil seperti di dokumen, di
-  ponsel dan di tampilan cadangan. Daftar memakai `<ol type start>` bertingkat; nomor bentuk lain
-  (`a)`, `1.2.`) menjadi penanda butir, bukan teks, sehingga posisi baca tetap dihitung dari teks saja.
-- **Jangan**: merender HTML dari dokumen atau menghitung nomor di web; nomor datang dari server.
-- **Cek**: nomor pada judul, nomor daftar di dalam sel, dan nomor butir yang hanya berisi gambar tidak tampil.
-- **Status**: S
-
-### Daftar Knowledge
-
-- **Lakukan**: [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca) dengan kelompok **Recently
-  opened** (paling banyak 6) dan **Other documents**. Dokumen terpilih (`?doc=ID`) menampilkan struktur bacanya
-  di kanan, dengan **Open** untuk dokumen penuh dan **Edit** bila boleh mengubah.
-- **Lakukan**: di ponsel, baris langsung membuka dokumen penuh.
-- **Lakukan**: panel Pengetahuan memuat pilihan yang sering dipakai (**Semua dokumen**, **Dibagikan ke saya**, **Draf
-  saya**, **Ada komentar terbuka**, dan jenis dokumen) dan **Disematkan**. Pilihan itu memakai filter yang sama dengan
-  halaman, sehingga alamatnya sama.
-- **Lakukan**: dokumen disematkan dari menunya. Batas dan sifatnya sama dengan sematan task dan project
-  ([0086](../decisions/0086-rel-dan-ruang.md)).
-- **Lakukan**: filter **Show** (All documents / My drafts, `?status=draft`) bagi yang boleh menulis, bersama
-  **Comments** (Has open comments), **Kind**, dan **Source**. Filter aktif tampil sebagai chip di atas daftar.
-- **Jangan**: mengubah tinggi **Recently opened** saat datanya berisi, karena daftar di bawahnya akan bergeser.
-- **Jangan**: tab "All / My drafts" (lihat
-  [Filter memakai kontrol filter, bukan tab](navigation-pages-and-settings.md#filter-memakai-kontrol-filter-bukan-tab)).
+- **Cek**: jalankan J-W9: supervisor tidak menemukan draf staff sampai draf itu diterbitkan.
 - **Status**: S

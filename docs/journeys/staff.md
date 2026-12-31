@@ -1,4 +1,4 @@
-# Staff (termasuk penanggung jawab KPI dan penulis knowledge)
+# Staff (termasuk PIC KPI dan penulis knowledge)
 
 ## J-S1 — Melihat pekerjaan terlambat, hari ini, dan minggu ini
 
@@ -158,7 +158,7 @@
   6. Buka KPI milik orang lain ("Skor kepuasan pelanggan"), lalu kembali ke objective.
 - **Kriteria berhasil:** menu "More" di bar atas Goals hanya berisi "About division", "Open activity", dan "Export Excel"; baris
   objective menampilkan capaian (%), dan panahnya menampilkan KPI saya; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
-  orang lain; panel KPI saya menampilkan Person in charge "Dev Staff" dan bobot (%), panel KPI orang lain
+  orang lain; panel KPI saya menampilkan PIC "Dev Staff" dan bobot (%), panel KPI orang lain
   tidak menyebut "Dev Staff" sebagai PIC; tidak ada kontrol "Add objective", "Edit objective",
   "Delete objective", "Add KPI", "Edit KPI", "Delete KPI", "Edit vision and missions", "Add mission", atau
   "Import from Excel" di Goals maupun di panel misi, objective, dan KPI; menu aksi KPI milik orang lain hanya berisi
@@ -263,7 +263,7 @@
   2. Ketik judul di "Search".
   3. "Filter" › Due "Due today", lalu "Filter" › Due "No due date".
   4. Bilah samping › Tasks › "Assigned to me"; Tasks › "All tasks".
-  5. "Filter" › Project › pilih project pertama; lalu pilih "All projects".
+  5. "Filter" › Project › pilih project pertama; lalu tekan "Clear selection" di kolom Project.
   6. Muat ulang.
   7. "Filter" › "Clear filters".
 - **Kriteria berhasil:** item nav "Tasks" aktif; setelah pencarian kolom To do hanya berisi kartu itu dan
@@ -271,21 +271,21 @@
   (`due=none`), tombol "Filter, 1 active" tampil, dan pencarian tetap; "Assigned to me" dan "All tasks" di
   bilah samping mengganti lingkup dengan filter yang sama: URL memuat `view=assigned` lalu tidak lagi memuat
   `view`, `q` dan `due=none` tetap, dan kartu tetap tampil; memilih project bersama "No due date" menampilkan "Filter, 2
-  active", URL memuat `project` dan `due=none`, dan kartu task lepas hilang; "All projects" menghapus
+  active", URL memuat `project` dan `due=none`, dan kartu task lepas hilang; "Clear selection" mengembalikan "All projects", menghapus
   `project` dan kartu tampil lagi; setelah muat ulang "Search" masih berisi judul, Due tetap "No due date",
   dan kolom To do hanya berisi kartu itu; "Clear filters" menghapus `due`, pencarian dan kartu tetap.
 - **Data:** task lepas JRN baru.
 - **Ponsel (360×780):** tidak
 
-## J-K3 — Penanggung jawab mengisi realisasi KPI dan melihat riwayatnya
+## J-K3 — PIC mengisi realisasi KPI dan melihat riwayatnya
 
-- **Role:** Penanggung jawab KPI — Staff (`staff@palemo.test`)
-- **Tujuan:** Sebagai penanggung jawab KPI saya ingin menemukan KPI saya dari beranda dan mengisi realisasi periode ini
+- **Role:** PIC KPI — Staff (`staff@palemo.test`)
+- **Tujuan:** Sebagai PIC KPI saya ingin menemukan KPI saya dari beranda dan mengisi realisasi periode ini
   supaya capaian KPI divisi terbarui.
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals › My KPIs.
 - **Langkah:**
   1. Dari beranda buka ruang Strategy › Goals › My KPIs (di ponsel lewat "Open navigation"); temukan "Tiket
-     selesai tepat waktu".
+     selesai tepat waktu". Bila semua periodenya sudah terisi, hapus realisasi terakhirnya lewat panel KPI.
   2. Isi nilai periode terbuka (mis. 91) di barisnya, tambah catatan lewat ikon klip
      (kolomnya langsung terlihat di atas bar "Save"), lalu "Save 1 actual".
   3. Buka baris KPI; panelnya tampil di samping daftar (di ponsel satu layar).
@@ -294,19 +294,19 @@
 - **Kriteria berhasil:** toast sukses; rincian KPI menampilkan nilai baru di periode itu dan "Last actual"
   sesuai periode; Activity mencatat realisasi ("Actual saved"); setelah muat ulang nilai tetap; setelah panel ditutup
   daftar My KPIs tampil dan "Goals" aktif di ruang Strategy.
-- **Data:** KPI seed Operations dengan penanggung jawab staff.
+- **Data:** KPI seed Operations dengan PIC staff.
 - **Ponsel (360×780):** ya
 
 ## J-K8 — PIC memperbaiki realisasi KPI yang salah diisi
 
-- **Role:** Supervisor (`supervisor@palemo.test`, menyiapkan KPI) → Penanggung jawab KPI — Staff
+- **Role:** Supervisor (`supervisor@palemo.test`, menyiapkan KPI) → PIC KPI — Staff
   (`staff@palemo.test`)
-- **Tujuan:** Sebagai penanggung jawab KPI saya ingin memperbaiki realisasi yang salah saya isi supaya
+- **Tujuan:** Sebagai PIC KPI saya ingin memperbaiki realisasi yang salah saya isi supaya
   capaian KPI divisi memakai angka yang benar.
 - **Titik awal:** Beranda supervisor (Tasks) › ruang Strategy › Goals, lalu beranda staff › Goals › My KPIs.
 - **Langkah:**
   1. Supervisor membuat objective "JRN objective K8 ‹waktu›" di misi "Layanan andal" dan menambah KPI
-     bulanan (unit %, baseline 0, target 100) dengan Person in charge "Dev Staff"; keluar.
+     bulanan (unit %, baseline 0, target 100) dengan PIC "Dev Staff"; keluar.
   2. Staff: Goals › My KPIs › isi periode berjalan KPI itu dengan nilai salah 60, simpan.
   3. Buka KPI itu dari daftar My KPIs.
   4. Periods › "Edit actual" periode itu, ganti menjadi 85 dengan catatan "JRN koreksi salah
@@ -320,8 +320,8 @@
 
 ## J-K10 — PIC melampirkan bukti hasil saat mengisi realisasi KPI
 
-- **Role:** Penanggung jawab KPI — Staff (`staff@palemo.test`)
-- **Tujuan:** Sebagai penanggung jawab KPI saya ingin melampirkan laporan dan berkas hasil kerja saat
+- **Role:** PIC KPI — Staff (`staff@palemo.test`)
+- **Tujuan:** Sebagai PIC KPI saya ingin melampirkan laporan dan berkas hasil kerja saat
   mengisi realisasi supaya atasan bisa memeriksa dasar angka itu di riwayat periode.
 - **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals › My KPIs.
 - **Langkah:**
@@ -336,7 +336,7 @@
 - **Kriteria berhasil:** ketiga bukti tampil di bawah barisnya sebelum disimpan; toast "1 actual saved"; di rincian KPI periode itu menampilkan "3 evidence items", dan daftarnya memuat tautan
   "Laporan inspeksi" ke alamat yang diisi serta tombol unduh berkas PDF dan foto; setelah muat ulang
   penanda bukti tetap ada.
-- **Data:** KPI seed Operations dengan penanggung jawab staff; bukti dibuat oleh journey (foto 5 MB
+- **Data:** KPI seed Operations dengan PIC staff; bukti dibuat oleh journey (foto 5 MB
   dibuat dengan ffmpeg).
 - **Ponsel (360×780):** tidak
 
@@ -348,23 +348,22 @@
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. "Create task" (judul JRN), "Open task" di toast, dan salin alamat halaman task.
-  2. Knowledge › "New document" › SOP; ubah judul menjadi "JRN SOP ‹waktu›", ketik "JRN langkah
-     pertama" di dokumen, tutup editor; buka lagi dari "Recently opened" (draf terbuka dalam
-     Editing); "Share" › "Publish"; tutup editor dan buka lagi. Sesi pembuatan menjadi Version 1; sesi
+  2. Knowledge › "New document" › "SOP" di halaman kosong; isi judul "JRN SOP ‹waktu›", ketik "JRN langkah
+     pertama" di akhir dokumen; kembali ke daftar lewat "Knowledge" di bar atas; buka lagi; "More actions" ›
+     "Info"; "Publish" › "Publish"; kembali ke daftar dan buka lagi. Sesi pembuatan menjadi Version 1; sesi
      publikasi tidak mengubah isi, jadi tidak menambah versi.
-  3. "Edit" di bar atas, tambah paragraf "JRN langkah kedua", pilih kalimat itu (Home, Shift+End),
-     `Ctrl+K`, isi alamat task di "Link address", Enter; tutup
-     editor (Version 2); buka lagi dari "Recently opened".
+  3. Langsung tambah paragraf "JRN langkah kedua", pilih kalimat itu (klik tiga kali), `Ctrl+K`, isi alamat
+     task di "Link address", Enter; kembali ke daftar (Version 2); buka lagi.
   4. Keluar.
   5. Supervisor: Knowledge › cari judulnya › buka.
   6. Muat ulang.
-  7. Klik tautan "JRN langkah kedua" di kanvas.
-- **Kriteria berhasil:** panel "Info" menampilkan jenis SOP dan divisi Operations, toast "Published",
-  dokumen terbit terbuka dalam Viewing, dan "Info" menampilkan status berbagi "Division Operations";
-  "JRN langkah kedua" menjadi tautan ke task; SOP terbuka bagi supervisor dalam Viewing dengan
-  "JRN langkah pertama" dan "JRN langkah kedua" di region "Document text", dan Version history menandai
-  Version 2 (sesi edit) sebagai "Current" dari 2 versi; isi dan versi tetap setelah muat ulang; klik
-  tautan membuka halaman task di aplikasi pada tab yang sama, tanpa tab baru.
+  7. `Ctrl`+klik (`Cmd`+klik di macOS) tautan "JRN langkah kedua" di teks.
+- **Kriteria berhasil:** kursor berada di judul saat dokumen baru terbuka; panel "Info" menampilkan jenis SOP
+  dan divisi Operations; toast "Published"; dokumen terbit langsung bisa diketik tanpa tombol "Edit", dan "Info"
+  menampilkan status berbagi "Division Operations"; "JRN langkah kedua" menjadi tautan ke task; supervisor
+  melihat "JRN langkah pertama" dan "JRN langkah kedua", dan "Version history" menandai Version 2 (sesi ubah)
+  sebagai "Current" dari 2 versi; isi dan versi tetap setelah muat ulang; tautan membuka halaman task di aplikasi
+  pada tab yang sama, tanpa tab baru.
 - **Data:** knowledge JRN dan task JRN baru di Operations.
 - **Ponsel (360×780):** tidak
 
@@ -376,23 +375,20 @@
   perubahan yang keliru bisa dibatalkan tanpa kehilangan riwayat.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › "Blank document"; tanpa klik, ketik "JRN teks satu"; ubah judul menjadi
-     "JRN versi ‹waktu›"; tutup editor.
-  2. Buka draf dari daftar (terbuka dalam Editing; di ponsel: "Edit"); ganti isi menjadi "JRN teks dua"; tutup editor;
-     buka lagi.
-  3. "More" › "Open version history": buka "Version 1".
+  1. "New document"; ketik judul "JRN versi ‹waktu›", Enter, ketik "JRN teks satu"; kembali ke daftar (di ponsel:
+     "Done" dulu).
+  2. Buka draf dari daftar (di ponsel: "Edit"); ganti isi menjadi "JRN teks dua"; kembali ke daftar; buka lagi.
+  3. "More actions" › "Version history": buka "Version 1".
   4. Baca tampilan versi 1.
   5. "Restore version 1" dan konfirmasi.
   6. Muat ulang; buka "Version history".
-  7. "More" › "Delete document" dan konfirmasi.
-- **Kriteria berhasil:** fokus berada di isi dokumen saat editor terbuka, dan teks yang diketik tanpa
-  klik tersimpan (status "Saved"); setelah ditutup, dokumen tampil di "Recently opened"; setelah sesi
-  kedua, editor hanya memuat "JRN teks dua"; riwayat berisi 2 versi (Version 2 "Current"); versi 1
-  terbuka dalam Viewing dengan banner "Version 1", memuat "JRN teks satu" tanpa "JRN teks dua", dan link
-  "Back to current version"; setelah pulihkan, toast "Version 1 restored"; setelah muat ulang, editor
-  memuat "JRN teks satu"
-  tanpa banner versi lama, dan riwayat berisi 3 versi (Version 3 "Current", "Restored from version 1";
-  Version 2; Version 1); setelah dihapus, dokumen tidak ada di daftar Knowledge.
+  7. "More actions" › "Delete document" dan konfirmasi.
+- **Kriteria berhasil:** Enter di judul memindahkan kursor ke isi, dan teks yang diketik tersimpan (status
+  "Saved"); dokumen tampil di daftar; setelah sesi kedua, dokumen hanya memuat "JRN teks dua"; riwayat berisi 2
+  versi (Version 2 "Current"); versi 1 terbuka hanya baca dengan bar "Version 1", memuat "JRN teks satu" tanpa
+  "JRN teks dua", dan tautan "Back to current version"; setelah pulihkan, toast "Version 1 restored" dan bar versi
+  hilang; setelah muat ulang, dokumen memuat "JRN teks satu", dan riwayat berisi 3 versi (Version 3 "Current",
+  "Restored from version 1"; Version 2; Version 1); setelah dihapus, dokumen tidak ada di daftar Knowledge.
 - **Data:** knowledge baru JRN (dihapus di langkah 7).
 - **Ponsel (360×780):** ya
 
@@ -403,13 +399,13 @@
   dibaca saat luring.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. Siapkan SOP JRN: "New document" › SOP, tulis isi, tutup editor, buka lagi
-     dari "Recently opened", "Share" › "Publish", lalu tutup editor ("Back").
+  1. Siapkan SOP JRN: "New document" › "SOP", isi judul dan teks, kembali ke daftar, buka lagi, "Publish" ›
+     "Publish", lalu kembali ke daftar.
   2. Knowledge: ketik kata kunci di Search, filter Kind = SOP.
-  3. Buka hasil.
-  4. "More" › "Download DOCX".
-- **Kriteria berhasil:** hasil tersaring sesuai kata kunci dan jenis; dokumen terbit terbuka dalam
-  Viewing dengan isinya di region "Document text"; unduhan berupa file `.docx` berukuran > 0.
+  3. Klik judul di tabel.
+  4. "More actions" › "Download DOCX".
+- **Kriteria berhasil:** tabel hanya memuat baris yang sesuai kata kunci dan berjenis SOP; dokumen terbit terbuka
+  dengan isinya; unduhan berupa file `.docx` yang memuat teks SOP.
 - **Data:** knowledge SOP JRN baru.
 - **Ponsel (360×780):** tidak
 
@@ -421,22 +417,21 @@
   lalu membagikannya ke divisi saat siap.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › "Blank document"; tanpa klik, ketik "JRN
-     catatan serah terima shift"; ubah judul.
-  2. Tutup editor; filter Show = "My drafts".
-  3. Buka draf (terbuka dalam Editing; di ponsel: "Edit"); "More" › "Open info"; tutup editor; keluar.
+  1. "New document"; ketik judul, Enter, ketik "JRN catatan serah terima shift".
+  2. Kembali ke daftar (di ponsel: "Done" dulu); filter Show = "My drafts".
+  3. Buka draf (di ponsel: "Edit"); "More actions" › "Download DOCX"; "More actions" › "Info"; kembali ke
+     daftar; keluar.
   4. Supervisor: Knowledge › cari judul draf; keluar.
-  5. Staff: Knowledge › Show = "My drafts" › buka draf › "Share" › "Publish"; "More" › "Open info";
-     tutup editor.
+  5. Staff: Knowledge › Show = "My drafts" › buka draf › "Publish" › "Publish" (di ponsel "Publish" ada di
+     "More actions"); "More actions" › "Info"; kembali ke daftar.
   6. Knowledge › Show = "My drafts" › cari judulnya; keluar.
-  7. Supervisor: Knowledge › cari judulnya › buka; "More" › "Open info".
-- **Kriteria berhasil:** editor terbuka layar penuh dengan "Share" dan "More" terlihat (di ponsel
-  "Share" ada di "More"); teks yang diketik tanpa klik tersimpan; setelah ditutup, dokumen tampil
-  di "Recently opened" dan di filter My drafts dengan badge "Draft"; draf terbuka dalam Editing dengan
-  isinya, dan "Info" menampilkan "Draft · Only you"; supervisor tidak menemukan draf ("No results for
-  …"); setelah publikasi, "Info" menampilkan "Division Operations" tanpa "Draft · Only you", dan My
-  drafts tidak lagi memuatnya; supervisor membuka dokumen dalam Viewing dengan isinya di region
-  "Document text", dan "Info" menampilkan "Updated … by Dev Staff".
+  7. Supervisor: Knowledge › cari judulnya › buka; "More actions" › "Info".
+- **Kriteria berhasil:** dokumen baru terbuka di dalam aplikasi (di desktop bilah samping tetap terlihat) dengan
+  kursor di judul dan badge "Draft"; judul dan isi yang diketik tanpa mouse tersimpan; dokumen tampil di daftar dan
+  di filter My drafts dengan akses "Only me" (di ponsel tanda "Draft"); draf terbuka lagi dengan isinya, file
+  `.docx` draf memuat isi itu, dan "Info" menampilkan "Only you"; supervisor tidak menemukan draf ("No
+  results for …"); setelah publikasi, badge "Draft" hilang, "Info" menampilkan "Division Operations" tanpa "Only
+  you", dan My drafts tidak lagi memuatnya; supervisor membaca isi dokumen, dan "Info" menampilkan "Dev Staff".
 - **Data:** knowledge JRN baru.
 - **Ponsel (360×780):** ya
 
@@ -445,39 +440,20 @@
 - **Role:** Penulis knowledge — Staff (`staff@palemo.test`) → Reviewer — Supervisor
   (`supervisor@palemo.test`) → Staff
 - **Tujuan:** Sebagai penulis knowledge saya ingin tahu dokumen mana yang punya komentar terbuka dan
-  membacanya tanpa membuka editor.
+  membacanya di samping teksnya.
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
-  1. "New document" › "Blank document"; judul dan isi; tutup editor; buka lagi; "Share" › "Publish";
-     tutup editor; keluar.
-  2. Supervisor: Knowledge › cari judul › buka (Viewing) › "Edit"; pilih baris pertama; `Ctrl+Alt+M`; ketik
-     komentar di sheet Comments; "Comment".
-  3. "More" › "Open comments" › klik kutipan komentar; tutup editor; keluar.
+  1. "New document"; judul dan isi; kembali ke daftar; buka lagi; "Publish" › "Publish"; kembali ke daftar; keluar.
+  2. Supervisor: Knowledge › cari judul › buka; pilih kalimat (klik tiga kali); "Comment" di atas teks terpilih;
+     ketik komentar; "Send".
+  3. "More actions" › "Comments" › klik kutipan komentar; kembali ke daftar; keluar.
   4. Staff: Knowledge › filter Comments = "Has open comments".
-  5. Buka dokumen › "More" › "Open info"; "More" › "Open comments".
-  6. Muat ulang; "More" › "Open info".
-- **Kriteria berhasil:** sheet Comments di editor memuat komentar dan klik menutup sheet; daftar dengan
-  filter memuat dokumen dengan badge "1 comment"; dokumen terbuka dalam Viewing dan "Info" menampilkan
-  "1 comment"; sheet Comments
-  menampilkan teks komentar, nama "Dev Supervisor", dan teks yang dikomentari; badge tetap setelah muat
-  ulang.
-- **Data:** knowledge JRN baru.
-- **Ponsel (360×780):** tidak
-
-## J-W12 — Draf tampil dengan watermark, file tersimpan tanpa watermark
-
-- **Role:** Penulis knowledge — Staff (`staff@palemo.test`)
-- **Tujuan:** Sebagai penulis knowledge saya ingin draf jelas bertanda DRAFT di editor, tanpa
-  tanda itu ikut tersimpan atau terbit.
-- **Titik awal:** Beranda › Knowledge.
-- **Langkah:**
-  1. "New document" › "Blank document"; judul dan isi.
-  2. "More" › "Download DOCX".
-  3. "Share" › "Publish" dari editor.
-  4. Tutup editor; buka lagi dari "Recently opened" dan muat ulang (Viewing); "More" ›
-     "Download DOCX".
-- **Kriteria berhasil:** editor draf menampilkan watermark diagonal "DRAFT" (screenshot langkah 1); DOCX draf dan DOCX terbit tidak memuat bentuk `PowerPlusWaterMarkObject`; DOCX draf
-  memuat isi; setelah publikasi badge Draft dan watermark hilang dari editor.
+  5. Buka dokumen › "More actions" › "Info"; "More actions" › "Comments".
+  6. Muat ulang; "More actions" › "Info".
+- **Kriteria berhasil:** toast "Comment added"; panel "Comments" memuat komentar, dan klik kutipannya
+  menampilkan teks yang dikomentari; daftar dengan filter memuat dokumen dengan tanda 1 komentar; "Info"
+  menampilkan "Open comments" 1; panel "Comments" menampilkan teks komentar, nama "Dev Supervisor", dan teks yang
+  dikomentari; jumlahnya tetap setelah muat ulang.
 - **Data:** knowledge JRN baru.
 - **Ponsel (360×780):** tidak
 
@@ -525,7 +501,7 @@
   3. "Add attachment" lagi dan pilih "palsu.pdf" (isinya HTML); tutup baris yang ditolak dengan "Dismiss".
   4. "Preview Foto lokasi.png", lalu tutup pratinjau.
   5. Kembali ke papan, lalu buka kartu lagi.
-  6. "Delete Notulen salah.pdf" dan konfirmasi "Delete".
+  6. "Delete Notulen salah.pdf" dan konfirmasi "Delete attachment".
   7. Kembali ke papan, muat ulang, lalu buka kartu lagi.
   8. "Add attachment" dan pilih "Foto kamera lokasi.jpg" (foto kamera 4032×3024, sekitar 5 MB);
      pratinjau, tutup, lalu muat ulang.
@@ -720,4 +696,26 @@
   tepat satu kartu, yaitu task itu; Detail task
   menampilkan h1 judul dan nomor yang sama, juga setelah muat ulang.
 - **Data:** task JRN baru milik staff di Operations (prefix `OPE`).
+- **Ponsel (360×780):** ya
+
+## J-S23 — Mengatur task saya di kelompok pribadi
+
+- **Role:** Staff (`staff@palemo.test`)
+- **Tujuan:** Sebagai staff saya ingin mengelompokkan task saya menurut kapan akan saya kerjakan supaya
+  rencana hari ini jelas tanpa mengubah status atau tenggat yang dilihat tim.
+- **Titik awal:** Beranda (Tasks).
+- **Langkah:**
+  1. "Create task" dua kali: "JRN rencana ‹waktu› satu" dan "JRN rencana ‹waktu› dua".
+  2. Tasks › "Assigned to me" › tab "List"; ketik awal judul di "Search".
+  3. Pada task pertama buka "Actions", lalu pilih "Today".
+  4. Seret task kedua ke "Today" (di ponsel lewat "Actions").
+  5. "Actions" › "Move up", lalu "Move down" pada task kedua.
+  6. "Actions" › "Later" pada task kedua, lalu "Undo" di toast.
+  7. Muat ulang.
+  8. Buka task pertama.
+- **Kriteria berhasil:** daftar menampilkan kelompok Recently assigned, Today, Next week, dan Later; task baru
+  mula-mula ada di Recently assigned; setiap pemindahan menampilkan task hanya di kelompok tujuan; "Move up" dan
+  "Move down" mengubah urutan; "Undo" mengembalikan task ke Today; setelah muat ulang kelompok dan
+  urutannya tetap; status task tetap To do.
+- **Data:** dua task JRN baru milik staff di Operations.
 - **Ponsel (360×780):** ya

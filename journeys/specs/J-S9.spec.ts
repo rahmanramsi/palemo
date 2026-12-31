@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { definitionOf } from "../lib/facts";
+import { definitionOf, peopleOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import { backToObjective, expectObjectiveOpen, goalActions, goalList, objectiveKpi, objectivePanel, openGoals, openMission, openObjectiveKpi, switchDivision } from "../lib/division";
 import { openMoreMenu } from "../lib/new-work";
@@ -40,7 +40,7 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     const mission = await openMission(page, "Layanan andal");
     const row = mission.getByRole("row").filter({ has: page.getByRole("link", { name: OBJECTIVE, exact: true }) });
     await expect(row).toBeVisible();
-    await expect(row.getByRole("progressbar", { name: `Achievement of ${OBJECTIVE}` })).toHaveAttribute("aria-valuetext", /\d+%/);
+    await expect(row.getByRole("cell", { name: /^\d+%$/ })).toBeVisible();
     const toggle = row.getByRole("button", { name: new RegExp(`^KPIs of ${OBJECTIVE}, \\d+$`) });
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -66,7 +66,7 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
 
   await j.step(5, "Buka KPI saya: PIC saya dan bobot, tetap baca saja, kembali ke objective dengan Back", async () => {
     const kpi = await openObjectiveKpi(page, MY_KPI);
-    await expect(definitionOf(kpi, "Person in charge")).toHaveText("Dev Staff");
+    await expect(peopleOf(kpi, "PIC")).toHaveText("Dev Staff");
     await expect(definitionOf(kpi, "Weight")).toHaveText(/^\d+%$/);
     await expectNoEditControls(main);
     await backToObjective(page, OBJECTIVE);
@@ -74,8 +74,8 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
 
   await j.step(6, "Buka KPI orang lain: PIC bukan saya, kembali ke objective", async () => {
     const kpi = await openObjectiveKpi(page, OTHERS_KPI);
-    await expect(definitionOf(kpi, "Person in charge")).toBeVisible();
-    await expect(definitionOf(kpi, "Person in charge")).not.toContainText("Dev Staff");
+    await expect(peopleOf(kpi, "PIC").first()).toBeVisible();
+    await expect(peopleOf(kpi, "PIC").filter({ hasText: "Dev Staff" })).toHaveCount(0);
     await backToObjective(page, OBJECTIVE);
   });
 });

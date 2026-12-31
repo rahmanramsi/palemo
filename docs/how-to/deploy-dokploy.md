@@ -6,21 +6,10 @@ tidak ada registry. Alasannya ada di [0078](../decisions/0078-paket-production-d
 | File | Isi |
 |---|---|
 | `compose.production.yaml` | `palemo`, `postgres`, `seaweedfs`, dan dua langkah sekali jalan: `migrate` dan `object-store-certificate`. |
-| `Dockerfile` | Image aplikasi (API, web, editor dokumen, migrasi) dan image PostgreSQL dengan role serta skrip pemulihan. |
+| `Dockerfile` | Image aplikasi (API, web, migrasi) dan image PostgreSQL dengan role serta skrip pemulihan. |
 | `production.env.example` | Daftar variabel, tanpa nilai. |
 
 Batas memori: `palemo` 1,5 GB, `postgres` 512 MB, `seaweedfs` 512 MB.
-
-## Siapkan token editor
-
-Kode editor dokumen ada di repo privat. Build membutuhkan token yang hanya bisa membacanya:
-
-1. Di GitHub, buat **fine-grained personal access token** milik organisasi pemilik repo editor.
-2. Pilih **Only select repositories**, lalu repo editor saja, dengan izin **Contents: Read-only**.
-3. Isi tanggal kedaluwarsa, dan catat untuk diperbarui.
-
-Token dipakai sebagai build secret. Token tidak masuk ke image, build argument, log, atau container. Token
-tersimpan di tab **Environment** Dokploy dan di `.env` di server, jadi batasi akses ke keduanya.
 
 ## Buat aplikasi di Dokploy
 
@@ -43,7 +32,6 @@ Salin isi `production.env.example` ke tab **Environment**, lalu ganti setiap nil
 | `PALEMO_SECRET_KEYS` | `echo "k1:$(openssl rand -base64 32)"` |
 | `PALEMO_OBJECT_STORE_ACCESS_KEY` | `openssl rand -hex 16` |
 | `PALEMO_OBJECT_STORE_SECRET_KEY` | `openssl rand -hex 32` |
-| `CANVAS_EDITOR_TOKEN` | Token dari langkah di atas. |
 
 Untuk `TRUSTED_PROXY_CIDRS`, jalankan di server:
 

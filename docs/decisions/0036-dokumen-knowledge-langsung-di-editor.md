@@ -1,7 +1,8 @@
 # 0036. Dokumen knowledge langsung terbuka di editor
 
-Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md) dan
-[0064](0064-canvas-editor-menggantikan-wordcraft.md) (editor, format dokumen, dan penguncian mode baca)
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md),
+[0092](0092-dokumen-pengetahuan-memakai-tiptap.md) (editor, format dokumen, dan struktur baca), dan
+[0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md) (layar penuh, mode Viewing dan Editing)
 
 Bagian yang diganti: **Link to work** di bar atas dan menu ⋯, serta chip **Used in** di panel **Info**.
 Bar atas penulis berisi judul, status simpan, Undo, dan Redo. Aturan membuka tautan di dalam dokumen

@@ -34,7 +34,7 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail tanpa
 
 - **Lakukan**: fakta kunci paling banyak 5 pasangan label-nilai sebagai `<dl>` di panel **Properti**, atau di
   bawah judul bila panel tidak muat, diurutkan menurut prioritas agar bisa dipotong di ponsel. Satu KPI atau status boleh tampil
-  lebih besar. Aksi per baris punya nama aksesibel yang menyebut field ("Ubah penanggung jawab"). Setiap fakta
+  lebih besar. Aksi per baris punya nama aksesibel yang menyebut field ("Ubah PIC"). Setiap fakta
   tampil sekali di halaman.
 - **Jangan**: lebih dari 5 pasangan; data tabular atau daftar di strip fakta;
   mengulang status header di strip.
@@ -65,8 +65,8 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail tanpa
 
 ### Urutan bagian menurut frekuensi
 
-- **Lakukan**: urutkan bagian dari yang paling sering dipakai role itu. Field terpenting (PIC atau
-  penanggung jawab, tenggat) di atas. Tampilkan hanya informasi yang relevan dengan role dan tugasnya.
+- **Lakukan**: urutkan bagian dari yang paling sering dipakai role itu. Field terpenting (PIC,
+  tenggat) di atas. Tampilkan hanya informasi yang relevan dengan role dan tugasnya.
 - **Jangan**: menampilkan semua field API di detail; bagian yang jarang dipakai di atas bagian kerja
   harian.
 - **Cek**: untuk role utama layar, bagian pertama di bawah fakta kunci adalah yang dipakai dalam

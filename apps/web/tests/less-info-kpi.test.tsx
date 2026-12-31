@@ -193,7 +193,7 @@ describe("KPI detail", () => {
     expect(empty).not.toContain(">Last actual</dt>");
     expect(empty).not.toContain("Not measured");
     expect(empty).toContain(`>Target ${currentYear()}</dt>`);
-    expect(empty).toContain(">Person in charge</dt>");
+    expect(empty).toContain(">PIC</dt>");
     const filled = await detail(measured());
     expect(filled).toContain(">Achievement </span>76%");
     expect(filled).toContain("Actual to date: ");

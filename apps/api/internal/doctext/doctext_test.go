@@ -20,9 +20,11 @@ func word(body string) []byte {
 		dt.Part{Name: "word/h.xml", Data: []byte(`<w:hdr><w:p><w:r><w:t>kepala</w:t></w:r></w:p></w:hdr>`)})
 }
 
-func canvas(t *testing.T, data string) *doctext.Tally {
+func text(s string) string { return `{"type":"text","text":"` + s + `"}` }
+
+func rich(t *testing.T, content string) *doctext.Tally {
 	t.Helper()
-	out, err := doctext.Canvas([]byte(`{"version":"1","data":` + data + `,"options":{}}`))
+	out, err := doctext.Rich([]byte(`{"schema":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[` + content + `]}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,33 +37,33 @@ func TestMissingCountsTheTextThatIsNotInTheResult(t *testing.T) {
 	mark := func(kind string) string { return `<w:r><w:fldChar w:fldCharType="` + kind + `"/></w:r>` }
 	pageField := `<w:p>` + mark("begin") + `<w:r><w:instrText> PAGE </w:instrText></w:r>` + mark("separate") + `<w:r><w:t>12</w:t></w:r>` + mark("end") + `</w:p>`
 	cases := map[string]struct {
-		body, data string
-		missing    int64
+		body, content string
+		missing       int64
 	}{
-		"same text":           {run("Satu dua"), `{"main":[{"value":"satu"},{"value":"\nDUA"}]}`, 0},
-		"one word missing":    {run("satu dua"), `{"main":[{"value":"satu"}]}`, 3},
-		"text order":          {run("satu dua"), `{"main":[{"value":"dua satu"}]}`, 0},
-		"foreign element":     {run("a<x>bcd</x>"), `{"main":[{"value":"a"}]}`, 3},
-		"text in a table":     {run("xyz"), `{"main":[{"type":"table","value":"","trList":[{"tdList":[{"value":[{"value":"xy"}]}]}]}]}`, 1},
-		"text in a link":      {run("xyz"), `{"main":[{"valueList":[{"value":"xyz"}],"type":"hyperlink","value":""}]}`, 0},
-		"picture name":        {run("abc"), `{"main":[{"type":"image","value":"abc.png"}]}`, 3},
-		"page number":         {pageField, `{"main":[{"value":"1","pageNumberKind":"pageNo"}]}`, 0},
-		"deleted text":        {`<w:p><w:del><w:r><w:delText>abc</w:delText></w:r></w:del><w:moveFrom><w:r><w:t>abc</w:t></w:r></w:moveFrom></w:p>`, `{"main":[]}`, 0},
-		"known symbol":        {`<w:p><w:r><w:sym w:char="F0B7"/></w:r></w:p>`, `{"main":[{"value":"•"}]}`, 0},
-		"missing symbol":      {`<w:p><w:r><w:sym w:char="F0B7"/></w:r></w:p>`, `{"main":[]}`, 1},
-		"referenced note":     {`<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>`, `{"footnotes":{"fn1":[{"value":"catatan"}],"fn2":[{"value":"x"}]},"main":[{"type":"noteRef","value":"1","noteId":"fn1"}]}`, 0},
-		"empty note":          {`<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>`, `{"main":[{"type":"noteRef","value":"1","noteId":"fn1"}],"footnotes":{"fn1":[]}}`, 7},
-		"note text in main":   {`<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>`, `{"main":[{"value":"catatan"}]}`, 7},
-		"header":              {`<w:sectPr><w:headerReference r:id="h"/></w:sectPr>`, `{"main":[],"header":[{"value":"kepala"}]}`, 0},
-		"missing header":      {`<w:sectPr><w:headerReference r:id="h"/></w:sectPr>`, `{"main":[]}`, 6},
-		"choice and fallback": {`<mc:AlternateContent><mc:Choice>` + run("ab") + `</mc:Choice><mc:Fallback>` + run("ab") + `</mc:Fallback></mc:AlternateContent>`, `{"main":[{"value":"ab"}]}`, 0},
+		"same text":           {run("Satu dua"), text("satu") + "," + text(" DUA"), 0},
+		"one word missing":    {run("satu dua"), text("satu"), 3},
+		"text order":          {run("satu dua"), text("dua satu"), 0},
+		"foreign element":     {run("a<x>bcd</x>"), text("a"), 3},
+		"text in a table":     {run("xyz"), `{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[` + text("xy") + `]}]}]}`, 1},
+		"text with marks":     {run("xyz"), `{"type":"text","marks":[{"type":"link","attrs":{"href":"https://a.id"}}],"text":"xyz"}`, 0},
+		"link address":        {run("abc"), `{"type":"text","marks":[{"type":"link","attrs":{"href":"abc"}}],"text":"x"}`, 3},
+		"picture name":        {run("abc"), `{"type":"image","attrs":{"name":"abc","alt":"abc"}}`, 3},
+		"attribute as a name": {run("text"), `{"type":"image","attrs":{"alt":"text","name":"x"}}`, 4},
+		"page number":         {pageField, "", 0},
+		"deleted text":        {`<w:p><w:del><w:r><w:delText>abc</w:delText></w:r></w:del><w:moveFrom><w:r><w:t>abc</w:t></w:r></w:moveFrom></w:p>`, "", 0},
+		"known symbol":        {`<w:p><w:r><w:sym w:char="F0B7"/></w:r></w:p>`, text("•"), 0},
+		"missing symbol":      {`<w:p><w:r><w:sym w:char="F0B7"/></w:r></w:p>`, "", 1},
+		"note text":           {`<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>`, text("1") + "," + text("catatan"), 0},
+		"missing note":        {`<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>`, text("1"), 7},
+		"missing header":      {`<w:sectPr><w:headerReference r:id="h"/></w:sectPr>`, "", 6},
+		"choice and fallback": {`<mc:AlternateContent><mc:Choice>` + run("ab") + `</mc:Choice><mc:Fallback>` + run("ab") + `</mc:Fallback></mc:AlternateContent>`, text("ab"), 0},
 	}
 	for name, c := range cases {
 		source, err := doctext.ReadWord(context.Background(), word(c.body), nil)
 		if err != nil || !source.Complete {
 			t.Fatalf("%s: %v, complete %v", name, err, source.Complete)
 		}
-		if got := doctext.Missing(source.Text, canvas(t, c.data), nil); got != c.missing {
+		if got := doctext.Missing(source.Text, rich(t, c.content), nil); got != c.missing {
 			t.Errorf("%s: %d missing, want %d", name, got, c.missing)
 		}
 	}
@@ -76,12 +78,15 @@ func TestOmittedTextIsNotMissing(t *testing.T) {
 	}
 	omitted := &doctext.Tally{}
 	omitted.Add(doctext.Main, "dua", 1)
-	if n := doctext.Missing(source.Text, canvas(t, `{"main":[{"value":"satu"}]}`), omitted); n != 0 {
+	if n := doctext.Missing(source.Text, rich(t, text("satu")), omitted); n != 0 {
 		t.Fatalf("%d missing", n)
 	}
+	if n := doctext.Missing(source.Text, rich(t, ""), omitted); n != 4 {
+		t.Fatalf("%d missing, want the word nobody recorded", n)
+	}
 	omitted.Add(doctext.Notes, "satu", 1)
-	if n := doctext.Missing(source.Text, canvas(t, `{"main":[]}`), omitted); n != 4 {
-		t.Fatalf("%d missing: text left out of the notes explains a gap in the main text", n)
+	if n := doctext.Missing(source.Text, rich(t, ""), omitted); n != 0 {
+		t.Fatalf("%d missing: the document has one flow, so notes explain gaps in the main text", n)
 	}
 }
 
@@ -90,6 +95,15 @@ func TestReadWordRefusesDeepNestingAndBadFiles(t *testing.T) {
 	for name, data := range map[string][]byte{"no zip": []byte("x"), "deep": word(strings.Repeat("<a>", 5000) + strings.Repeat("</a>", 5000)), "broken": word("<w:p")} {
 		if _, err := doctext.ReadWord(context.Background(), data, nil); err == nil {
 			t.Errorf("%s: read", name)
+		}
+	}
+}
+
+func TestRichRefusesWhatIsNotADocument(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"", "[]", `"text"`, `{"doc":`, `{"doc":{"text":"a"}`} {
+		if _, err := doctext.Rich([]byte(raw)); err == nil {
+			t.Errorf("%q: read", raw)
 		}
 	}
 }

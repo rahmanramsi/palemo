@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "paragraph",
+    "content": [
+      {
+        "type": "text",
+        "text": "a"
+      }
+    ]
+  }
+}

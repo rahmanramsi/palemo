@@ -1,5 +1,5 @@
 const wordList = /mso-list:\s*(?!ignore|none)[^;"']*?level(\d+)/i;
-const wordMarker = "[style*='mso-list'][style*='gnore']";
+const wordMarker = (attribute: string) => `[${attribute}*='mso-list'][${attribute}*='gnore']`;
 const orderedMarker = /^\s*\(?([0-9]+|[a-z]+)[.)]/i;
 const blockTags =
   "address, article, blockquote, dd, div, dl, dt, h1, h2, h3, h4, h5, h6, li, ol, p, pre, section, table, tbody, td, tfoot, th, thead, tr, ul";
@@ -8,30 +8,48 @@ const startsInsideTable = /^(?:\s*<meta[^>]*>)*\s*<(?:tr|td|th|tbody|thead|colgr
 
 type OpenList = { level: number; list: HTMLElement; item: HTMLElement };
 
-function markerOf(paragraph: Element): string {
-  const markers = [...paragraph.querySelectorAll(wordMarker)];
+function markerOf(paragraph: Element, styleAttribute: string): string {
+  const markers = [...paragraph.querySelectorAll(wordMarker(styleAttribute))];
   const text = markers.map((marker) => marker.textContent).join("");
   markers.forEach((marker) => marker.remove());
   return text;
 }
 
-function newList(marker: string, page: Document): HTMLElement {
+const wordListName = /mso-list:\s*(\S+)/i;
+
+export type WordListOptions = {
+  style?: (list: HTMLElement, marker: string) => void;
+  keepsListsApart?: boolean;
+  styleAttribute?: string;
+};
+
+function newList(marker: string, page: Document, style: WordListOptions["style"]): HTMLElement {
   const ordered = orderedMarker.exec(marker)?.[1];
   const list = page.createElement(ordered === undefined ? "ul" : "ol");
   const start = Number(ordered);
   if (Number.isInteger(start) && start !== 1) list.setAttribute("start", String(start));
+  style?.(list, marker);
   return list;
 }
 
-function rebuildWordLists(page: Document) {
+export function rebuildWordLists(
+  root: ParentNode,
+  page: Document,
+  { style, keepsListsApart = false, styleAttribute = "style" }: WordListOptions = {},
+) {
   let open: OpenList[] = [];
+  let openName: string | undefined;
   let previous: Element | null = null;
-  for (const paragraph of page.querySelectorAll("p[style*='mso-list']")) {
-    const level = Number(wordList.exec(paragraph.getAttribute("style") ?? "")?.[1]);
+  for (const paragraph of root.querySelectorAll(`p[${styleAttribute}*='mso-list']`)) {
+    const look = paragraph.getAttribute(styleAttribute) ?? "";
+    const level = Number(wordList.exec(look)?.[1]);
     if (!level) continue;
-    const root = open[0]?.list;
-    if (!root || root !== previous || paragraph.previousElementSibling !== root) open = [];
-    const marker = markerOf(paragraph);
+    const first = open[0]?.list;
+    if (!first || first !== previous || paragraph.previousElementSibling !== first) open = [];
+    const name = wordListName.exec(look)?.[1];
+    if (keepsListsApart && level === 1 && name !== openName) open = [];
+    if (open.length === 0) openName = name;
+    const marker = markerOf(paragraph, styleAttribute);
     while (open.length > 1 && (open.at(-1)?.level ?? 0) > level) open.pop();
     const item = page.createElement("li");
     item.append(...paragraph.childNodes);
@@ -41,7 +59,7 @@ function rebuildWordLists(page: Document) {
       parent.item = item;
       paragraph.remove();
     } else {
-      const list = newList(marker, page);
+      const list = newList(marker, page, style);
       list.append(item);
       if (parent) {
         parent.item.append(list);
@@ -86,7 +104,7 @@ export function pastedHtml(html: string): string {
   if (!needsWork) return html;
   const source = startsInsideTable.test(html) ? `<table>${html}</table>` : html;
   const page = new DOMParser().parseFromString(source, "text/html");
-  rebuildWordLists(page);
+  rebuildWordLists(page, page);
   tablesToLines(page);
   const last = page.body.lastElementChild;
   if (last?.matches("hr")) last.after(page.createElement("p"));

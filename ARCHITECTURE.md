@@ -9,11 +9,10 @@ tautan; cari dengan pencarian simbol di editor.
 Palemo melayani banyak organisasi (tenant) dari satu instalasi. Setiap organisasi Ecopa
 terhubung ke satu tenant Palemo, dan user masuk lewat Ecopa (OIDC).
 
-Satu biner Go (`apps/api/`) menyajikan tiga hal dari satu origin:
+Satu biner Go (`apps/api/`) menyajikan dua hal dari satu origin:
 
 - API JSON di `/api/v1`, sesuai kontrak `apps/api/openapi.yaml`;
-- aplikasi web React (`apps/web/`) hasil build;
-- file editor dokumen (canvas-editor) di `/canvas-editor/`, hanya untuk user yang sudah masuk.
+- aplikasi web React (`apps/web/`) hasil build.
 
 Data disimpan di PostgreSQL 18 dengan Row-Level Security. Byte dokumen Knowledge disimpan di object
 storage yang kompatibel dengan S3 (SeaweedFS di lingkungan lokal).
@@ -23,8 +22,7 @@ hasilnya.
 
 ## API (`apps/api/`)
 
-API Go menyajikan kontrak `apps/api/openapi.yaml`, aplikasi web, dan file editor dokumen dari satu biner dan satu
-origin. Folder di bawah ini relatif terhadap `apps/api/`.
+API Go menyajikan kontrak `apps/api/openapi.yaml` dan aplikasi web dari satu biner dan satu origin. Folder di bawah ini relatif terhadap `apps/api/`.
 
 ```
 cmd/api/                    composition root: config → logger → pool → server.NewHandler → http.Server
@@ -48,7 +46,7 @@ internal/platform/
   middleware/               RequestID, AccessLog, Recover, APISecurityHeaders, BodyLimit, CrossOrigin, …
   reqctx/                   nilai konteks per request
   cookies/                  nama dan atribut cookie (termasuk mode cookie lokal)
-internal/web/               penyaji SPA (web.go) dan file editor dokumen (documenteditor.go)
+internal/web/               penyaji SPA (web.go)
 api-contract/               ruleset vacuum dan baseline oasdiff (openapi.baseline.yaml)
 db/                         migrasi dan query sqlc (apps/api/db/README.md)
 deploy/                     postgres/ (setelan role) dan idp/ (Keycloak dev)

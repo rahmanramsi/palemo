@@ -758,24 +758,6 @@ func (e KnowledgeDocumentMediaMediaType) Valid() bool {
 	}
 }
 
-// Defines values for KnowledgeExtractionStatus.
-const (
-	Ok      KnowledgeExtractionStatus = "ok"
-	Partial KnowledgeExtractionStatus = "partial"
-)
-
-// Valid indicates whether the value is a known member of the KnowledgeExtractionStatus enum.
-func (e KnowledgeExtractionStatus) Valid() bool {
-	switch e {
-	case Ok:
-		return true
-	case Partial:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for KnowledgeKind.
 const (
 	KnowledgeKindGuide     KnowledgeKind = "guide"
@@ -818,57 +800,6 @@ func (e KnowledgeOriginalFileMediaType) Valid() bool {
 	}
 }
 
-// Defines values for KnowledgeReadingBlockType.
-const (
-	Heading   KnowledgeReadingBlockType = "heading"
-	ListItem  KnowledgeReadingBlockType = "list_item"
-	Paragraph KnowledgeReadingBlockType = "paragraph"
-	Table     KnowledgeReadingBlockType = "table"
-)
-
-// Valid indicates whether the value is a known member of the KnowledgeReadingBlockType enum.
-func (e KnowledgeReadingBlockType) Valid() bool {
-	switch e {
-	case Heading:
-		return true
-	case ListItem:
-		return true
-	case Paragraph:
-		return true
-	case Table:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for KnowledgeReadingNumberStyle.
-const (
-	Decimal    KnowledgeReadingNumberStyle = "decimal"
-	LowerAlpha KnowledgeReadingNumberStyle = "lower_alpha"
-	LowerRoman KnowledgeReadingNumberStyle = "lower_roman"
-	UpperAlpha KnowledgeReadingNumberStyle = "upper_alpha"
-	UpperRoman KnowledgeReadingNumberStyle = "upper_roman"
-)
-
-// Valid indicates whether the value is a known member of the KnowledgeReadingNumberStyle enum.
-func (e KnowledgeReadingNumberStyle) Valid() bool {
-	switch e {
-	case Decimal:
-		return true
-	case LowerAlpha:
-		return true
-	case LowerRoman:
-		return true
-	case UpperAlpha:
-		return true
-	case UpperRoman:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for KnowledgeShareType.
 const (
 	KnowledgeShareTypeDivision KnowledgeShareType = "division"
@@ -881,6 +812,42 @@ func (e KnowledgeShareType) Valid() bool {
 	case KnowledgeShareTypeDivision:
 		return true
 	case KnowledgeShareTypeTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KnowledgeSort.
+const (
+	KindAsc       KnowledgeSort = "kind_asc"
+	KindDesc      KnowledgeSort = "kind_desc"
+	TitleAsc      KnowledgeSort = "title_asc"
+	TitleDesc     KnowledgeSort = "title_desc"
+	UpdatedAtAsc  KnowledgeSort = "updated_at_asc"
+	UpdatedAtDesc KnowledgeSort = "updated_at_desc"
+	UpdatedByAsc  KnowledgeSort = "updated_by_asc"
+	UpdatedByDesc KnowledgeSort = "updated_by_desc"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeSort enum.
+func (e KnowledgeSort) Valid() bool {
+	switch e {
+	case KindAsc:
+		return true
+	case KindDesc:
+		return true
+	case TitleAsc:
+		return true
+	case TitleDesc:
+		return true
+	case UpdatedAtAsc:
+		return true
+	case UpdatedAtDesc:
+		return true
+	case UpdatedByAsc:
+		return true
+	case UpdatedByDesc:
 		return true
 	default:
 		return false
@@ -3093,9 +3060,6 @@ type ImportSummary struct {
 	WarningCount int32               `json:"warning_count"`
 }
 
-// KnowledgeCanvasContent A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.
-type KnowledgeCanvasContent = jsontext.Value
-
 // KnowledgeCloseResult defines model for KnowledgeCloseResult.
 type KnowledgeCloseResult struct {
 	// Discarded True when an empty draft was deleted.
@@ -3118,13 +3082,13 @@ type KnowledgeComment struct {
 	CanEdit   bool                         `json:"can_edit"`
 	CreatedAt nullable.Nullable[time.Time] `json:"created_at"`
 
-	// Detached True when the thread's group is not in the content shown.
+	// Detached True when no `comment` mark in the content shown has the thread's `group_id`.
 	Detached bool `json:"detached"`
 
 	// EditedAt Last edit of the text; null when never edited.
 	EditedAt nullable.Nullable[time.Time] `json:"edited_at"`
 
-	// GroupId Group in the content (`groupIds`) that marks the passage; null for replies.
+	// GroupId Id of the `comment` mark on the passage in the content; null for replies.
 	GroupId nullable.Nullable[string] `json:"group_id"`
 
 	// Id Comment id (UUID), stable.
@@ -3144,7 +3108,7 @@ type KnowledgeCommentCreate struct {
 	// AnchorText The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422.
 	AnchorText string `json:"anchor_text"`
 
-	// GroupId Group that marks the passage in the content; choose a random value.
+	// GroupId Id of the `comment` mark on the passage; choose a random value. Names such as `__proto__` and `constructor` → 422.
 	GroupId string `json:"group_id"`
 
 	// Text Plain text, trimmed; blank → 422 `required`.
@@ -3167,6 +3131,9 @@ type KnowledgeCommentText struct {
 	// Text Plain text, trimmed; blank → 422 `required`.
 	Text string `json:"text"`
 }
+
+// KnowledgeContent A document as Tiptap (ProseMirror) JSON. The server checks every node, mark and attribute against the list in `doc` (`putKnowledgeDocumentContent`); `doc` is declared here only as an open object.
+type KnowledgeContent = jsontext.Value
 
 // KnowledgeConversion The Word file an imported version was made from, and what the import changed.
 type KnowledgeConversion struct {
@@ -3242,9 +3209,6 @@ type KnowledgeDetail struct {
 	// PublishedAt When the item was published; null for a draft.
 	PublishedAt nullable.Nullable[time.Time] `json:"published_at"`
 
-	// Reading Reading view extracted from the document; null without a document.
-	Reading nullable.Nullable[KnowledgeReading] `json:"reading"`
-
 	// Shares Divisions and teams the item is shared with (besides the owning division).
 	Shares []KnowledgeShare `json:"shares"`
 
@@ -3259,7 +3223,7 @@ type KnowledgeDetail struct {
 	// Version Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.
 	Version int32 `json:"version"`
 
-	// WorkingCopy Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version.
+	// WorkingCopy Autosaved content not yet kept as a version (`putKnowledgeDocumentContent?autosave=true`). When present, `getKnowledgeDocumentContent` and `getKnowledgeDocument` return it instead of the current version.
 	WorkingCopy nullable.Nullable[KnowledgeWorkingCopy] `json:"working_copy"`
 }
 
@@ -3267,9 +3231,6 @@ type KnowledgeDetail struct {
 type KnowledgeDocument struct {
 	// Conversion Set when the current version was made by importing a Word file, also when it is a restored or named copy of such a version; null otherwise.
 	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
-
-	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
-	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
 
 	// Sha256 Lowercase hex SHA-256 of the stored bytes (content fingerprint; concurrency uses the item `ETag`).
 	Sha256    string `json:"sha256"`
@@ -3290,8 +3251,8 @@ type KnowledgeDocument struct {
 
 // KnowledgeDocumentContent Content for the editor.
 type KnowledgeDocumentContent struct {
-	// Content A document in the format of the editor. The server checks every element and property against its own list (`putKnowledgeDocumentContent`); `data` and `options` are described here only as open objects.
-	Content KnowledgeCanvasContent `json:"content"`
+	// Content A document as Tiptap (ProseMirror) JSON. The server checks every node, mark and attribute against the list in `doc` (`putKnowledgeDocumentContent`); `doc` is declared here only as an open object.
+	Content KnowledgeContent `json:"content"`
 
 	// Conversion Set when this content is the direct result of a Word import, also when it is a restored or named copy of such a version; null for the working copy and for content saved in the editor.
 	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
@@ -3307,7 +3268,7 @@ type KnowledgeDocumentContent struct {
 type KnowledgeDocumentMedia struct {
 	MediaType KnowledgeDocumentMediaMediaType `json:"media_type"`
 
-	// Name Name to use as `value` of the picture element and in `getKnowledgeDocumentMedia`.
+	// Name Name to use as `name` of an `image` node and in `getKnowledgeDocumentMedia`.
 	Name      string `json:"name"`
 	SizeBytes int64  `json:"size_bytes"`
 }
@@ -3325,10 +3286,7 @@ type KnowledgeDocumentVersion struct {
 
 	// CreatedBy Who saved (or imported or restored) this version.
 	CreatedBy UserSummary `json:"created_by"`
-
-	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
-	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
-	Id               uuid.UUID                 `json:"id"`
+	Id        uuid.UUID   `json:"id"`
 
 	// IsCurrent True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`).
 	IsCurrent bool `json:"is_current"`
@@ -3347,33 +3305,6 @@ type KnowledgeDocumentVersion struct {
 	SizeBytes int64  `json:"size_bytes"`
 }
 
-// KnowledgeDocumentVersionDetail One document version with the reading view extracted from it.
-type KnowledgeDocumentVersionDetail struct {
-	// Conversion Same as `KnowledgeDocumentVersion.conversion`.
-	Conversion nullable.Nullable[KnowledgeConversion] `json:"conversion"`
-	CreatedAt  time.Time                              `json:"created_at"`
-
-	// CreatedBy Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
-	CreatedBy UserSummary `json:"created_by"`
-
-	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
-	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
-	Id               uuid.UUID                 `json:"id"`
-	IsCurrent        bool                      `json:"is_current"`
-
-	// Name Name given with `createKnowledgeDocumentVersion`; null for an unnamed version.
-	Name nullable.Nullable[string] `json:"name"`
-
-	// Number Same as `KnowledgeDocumentVersion.number`.
-	Number int32 `json:"number"`
-
-	// Reading Reading view of this version. Picture `src` URLs point to `getKnowledgeDocumentVersionMedia` of this version.
-	Reading            KnowledgeReading         `json:"reading"`
-	RestoredFromNumber nullable.Nullable[int32] `json:"restored_from_number"`
-	Sha256             string                   `json:"sha256"`
-	SizeBytes          int64                    `json:"size_bytes"`
-}
-
 // KnowledgeDocumentVersionList defines model for KnowledgeDocumentVersionList.
 type KnowledgeDocumentVersionList struct {
 	Items []KnowledgeDocumentVersion `json:"items"`
@@ -3384,9 +3315,6 @@ type KnowledgeDocumentVersionList struct {
 	// PrevCursor Opaque cursor for the previous (newer) page; null on the first page.
 	PrevCursor nullable.Nullable[string] `json:"prev_cursor"`
 }
-
-// KnowledgeExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
-type KnowledgeExtractionStatus string
 
 // KnowledgeItem List item (no body).
 type KnowledgeItem struct {
@@ -3415,6 +3343,9 @@ type KnowledgeItem struct {
 	Status    KnowledgeStatus `json:"status"`
 	Title     string          `json:"title"`
 	UpdatedAt time.Time       `json:"updated_at"`
+
+	// UpdatedBy Who last saved the content; same rule as `KnowledgeDetail.updated_by`.
+	UpdatedBy UserSummary `json:"updated_by"`
 
 	// Version Concurrency version (the item `ETag` of `GET /knowledge/{knowledge_id}`); not for display. Show `display_version` instead.
 	Version int32 `json:"version"`
@@ -3456,76 +3387,6 @@ type KnowledgePermissions struct {
 	CanEdit bool `json:"can_edit"`
 }
 
-// KnowledgeReading Accessible lightweight reading view extracted by the server from the document (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text with bold, italic and list numbers; no HTML. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when text was cut. Bold and italic (and links in cells) are left out before any text is.
-type KnowledgeReading struct {
-	Blocks    []KnowledgeReadingBlock `json:"blocks"`
-	Truncated bool                    `json:"truncated"`
-}
-
-// KnowledgeReadingBlock One block of the reading view, in document order. `number`, `number_style`, `marker` and `continuation` are sent only where they apply; every other property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.
-type KnowledgeReadingBlock struct {
-	// Continuation True for a further paragraph of the `list_item` before it, which has no number or bullet of its own.
-	Continuation *bool `json:"continuation,omitempty"`
-
-	// Image The picture of a picture block (a `paragraph` with empty `inlines`); null on every other block.
-	Image   nullable.Nullable[KnowledgeReadingImage] `json:"image"`
-	Inlines []KnowledgeReadingInline                 `json:"inlines"`
-	Level   int32                                    `json:"level"`
-
-	// Marker Text in front of an ordered `list_item` when it is not `number` in `number_style` followed by a full stop, for example `a)` or `1.2.`. Plain text.
-	Marker *string `json:"marker,omitempty"`
-
-	// Number Place of an ordered `list_item` in its list, as the document counts it: starts where the list starts and goes on after other content.
-	Number *int32 `json:"number,omitempty"`
-
-	// NumberStyle How the number of an ordered list item is written: 1, a, A, i, I.
-	NumberStyle *KnowledgeReadingNumberStyle `json:"number_style,omitempty"`
-	Ordered     bool                         `json:"ordered"`
-
-	// Rows Simple table: rows of cells, each cell its runs (empty for an empty cell). At most 4000 characters per cell; paragraphs in a cell are separated by a line break; lists in a cell have no numbers.
-	Rows [][][]KnowledgeReadingInline `json:"rows"`
-
-	// Type Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).
-	Type KnowledgeReadingBlockType `json:"type"`
-}
-
-// KnowledgeReadingBlockType Clients should skip unknown future block types. A picture is sent as a `paragraph` block with empty `inlines` and `image` set (see `KnowledgeReadingBlock.image`).
-type KnowledgeReadingBlockType string
-
-// KnowledgeReadingImage A picture embedded in the document (PNG, JPEG, GIF or WebP). An inline picture inside a paragraph is emitted as its own picture block (`paragraph`, empty `inlines`, `image` set) right after that paragraph's text.
-type KnowledgeReadingImage struct {
-	// Alt Alternative text from the document (picture description, else title); null when the document gives none (render `alt=""` only for decorative use, otherwise label it as an image).
-	Alt nullable.Nullable[string] `json:"alt"`
-
-	// Height Displayed height in CSS pixels; null when unknown.
-	Height nullable.Nullable[int32] `json:"height"`
-
-	// Name Name of the stored picture (`KnowledgeDocumentMedia.name`).
-	Name string `json:"name"`
-
-	// Src Same-origin URL of the bytes, ready for `<img src>`: `/api/v1/knowledge/{knowledge_id}/document/media/{name}` (`getKnowledgeDocumentMedia`). The name is a hash of the bytes, so the URL never changes meaning. In `getKnowledgeDocumentVersion` the URL is `/api/v1/knowledge/{knowledge_id}/document/versions/{version_id}/media/{name}` (`getKnowledgeDocumentVersionMedia`).
-	Src string `json:"src"`
-
-	// Width Displayed width in CSS pixels from the document layout; null when unknown.
-	Width nullable.Nullable[int32] `json:"width"`
-}
-
-// KnowledgeReadingInline A run of plain text, optionally a link, bold or italic. Never HTML; render as text. Neighbouring runs with the same link and marks are one run. The text of a block or cell is the text of its runs, one after the other.
-type KnowledgeReadingInline struct {
-	// Bold True for bold text; absent otherwise. A heading that is bold throughout is sent without it.
-	Bold *bool `json:"bold,omitempty"`
-
-	// Href Absolute `http`/`https` URL of a hyperlink, else null (other schemes and internal anchors are dropped, their text kept).
-	Href nullable.Nullable[string] `json:"href"`
-
-	// Italic True for italic text; absent otherwise.
-	Italic *bool  `json:"italic,omitempty"`
-	Text   string `json:"text"`
-}
-
-// KnowledgeReadingNumberStyle How the number of an ordered list item is written: 1, a, A, i, I.
-type KnowledgeReadingNumberStyle string
-
 // KnowledgeShare defines model for KnowledgeShare.
 type KnowledgeShare struct {
 	Id   uuid.UUID          `json:"id"`
@@ -3542,6 +3403,9 @@ type KnowledgeShareInput struct {
 
 // KnowledgeShareType defines model for KnowledgeShareType.
 type KnowledgeShareType string
+
+// KnowledgeSort defines model for KnowledgeSort.
+type KnowledgeSort string
 
 // KnowledgeStatus `draft`: readable and editable by its author only, left out of other people's lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).
 type KnowledgeStatus string
@@ -3568,10 +3432,8 @@ type KnowledgeVersionCreate struct {
 
 // KnowledgeWorkingCopy Autosaved content of the open editing session.
 type KnowledgeWorkingCopy struct {
-	// ExtractionStatus Server-side text extraction of the stored content. `ok`: search text and reading view are complete; `partial`: cut at the bounds (search text 256 KiB, reading view limits).
-	ExtractionStatus KnowledgeExtractionStatus `json:"extraction_status"`
-	Sha256           string                    `json:"sha256"`
-	SizeBytes        int64                     `json:"size_bytes"`
+	Sha256    string `json:"sha256"`
+	SizeBytes int64  `json:"size_bytes"`
 
 	// StartedAt First autosave of the session.
 	StartedAt time.Time `json:"started_at"`
@@ -6969,6 +6831,9 @@ type ListKnowledgeParams struct {
 	// HasOpenComments `true` returns only items with `open_comment_count` > 0. Default `false` (no filter).
 	HasOpenComments *bool `form:"has_open_comments,omitempty" json:"has_open_comments,omitempty"`
 
+	// Sort Order of the list. `title` and `updated_by` (name of `KnowledgeItem.updated_by`) ignore case; `kind` orders by its value (`guide`, `note`, `reference`, `sop`). Equal values are ordered by id in the same direction. The cursor encodes the order: a cursor issued for another `sort` → 400 `invalid_cursor`. Any other value → 400 `invalid_parameter`.
+	Sort *KnowledgeSort `form:"sort,omitempty" json:"sort,omitempty"`
+
 	// Cursor Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -7077,7 +6942,7 @@ type PutKnowledgeDocumentParams struct {
 
 // PutKnowledgeDocumentContentParams defines parameters for PutKnowledgeDocumentContent.
 type PutKnowledgeDocumentContentParams struct {
-	// Autosave `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text and `reading` follow it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.
+	// Autosave `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.
 	Autosave *bool `form:"autosave,omitempty" json:"autosave,omitempty"`
 
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
@@ -7412,6 +7277,9 @@ type ListMyReviewsParamsStatus string
 type ListSharedKnowledgeParams struct {
 	// Q Full-text search (1–200 characters), same rule as `GET /knowledge`.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Sort Order of the list. `title` and `updated_by` (name of `KnowledgeItem.updated_by`) ignore case; `kind` orders by its value (`guide`, `note`, `reference`, `sop`). Equal values are ordered by id in the same direction. The cursor encodes the order: a cursor issued for another `sort` → 400 `invalid_cursor`. Any other value → 400 `invalid_parameter`.
+	Sort *KnowledgeSort `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Cursor Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -8155,7 +8023,7 @@ type UpdateKnowledgeCommentJSONRequestBody = KnowledgeCommentText
 type CreateKnowledgeCommentReplyJSONRequestBody = KnowledgeCommentText
 
 // PutKnowledgeDocumentContentJSONRequestBody defines body for PutKnowledgeDocumentContent for application/json ContentType.
-type PutKnowledgeDocumentContentJSONRequestBody = KnowledgeCanvasContent
+type PutKnowledgeDocumentContentJSONRequestBody = KnowledgeContent
 
 // CreateKnowledgeDocumentVersionJSONRequestBody defines body for CreateKnowledgeDocumentVersion for application/json ContentType.
 type CreateKnowledgeDocumentVersionJSONRequestBody = KnowledgeVersionCreate
@@ -8563,7 +8431,7 @@ type ServerInterface interface {
 	// AddKnowledgeDocumentMedia Add a picture to the document
 	// (POST /knowledge/{knowledge_id}/document/media)
 	AddKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params AddKnowledgeDocumentMediaParams)
-	// GetKnowledgeDocumentMedia Picture of the knowledge item's document (reading view)
+	// GetKnowledgeDocumentMedia Picture of the knowledge item's document
 	// (GET /knowledge/{knowledge_id}/document/media/{name})
 	GetKnowledgeDocumentMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, name string)
 	// ListKnowledgeDocumentVersions Version history of the knowledge item's document
@@ -8572,7 +8440,7 @@ type ServerInterface interface {
 	// CreateKnowledgeDocumentVersion Keep the working copy as a version, optionally named
 	// (POST /knowledge/{knowledge_id}/document/versions)
 	CreateKnowledgeDocumentVersion(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, params CreateKnowledgeDocumentVersionParams)
-	// GetKnowledgeDocumentVersion One document version with its reading view
+	// GetKnowledgeDocumentVersion One document version
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id})
 	GetKnowledgeDocumentVersion(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId)
 	// GetKnowledgeDocumentVersionContent Content of one document version for the editor
@@ -8581,7 +8449,7 @@ type ServerInterface interface {
 	// GetKnowledgeDocumentVersionFile Download one document version as a Word file
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/file)
 	GetKnowledgeDocumentVersionFile(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId)
-	// GetKnowledgeDocumentVersionMedia Picture of one document version (reading view of that version)
+	// GetKnowledgeDocumentVersionMedia Picture of one document version
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/media/{name})
 	GetKnowledgeDocumentVersionMedia(w http.ResponseWriter, r *http.Request, knowledgeId KnowledgeId, versionId KnowledgeDocumentVersionId, name string)
 	// GetKnowledgeDocumentVersionOriginal Download the Word file a version was imported from
@@ -10458,6 +10326,19 @@ func (siw *ServerInterfaceWrapper) ListKnowledge(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "has_open_comments"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "has_open_comments", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
 		}
 		return
 	}
@@ -14094,6 +13975,19 @@ func (siw *ServerInterfaceWrapper) ListSharedKnowledge(w http.ResponseWriter, r 
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
 		}
 		return
 	}
@@ -35517,7 +35411,7 @@ type GetKnowledgeDocumentVersion200ResponseHeaders struct {
 }
 
 type GetKnowledgeDocumentVersion200JSONResponse struct {
-	Body    KnowledgeDocumentVersionDetail
+	Body    KnowledgeDocumentVersion
 	Headers GetKnowledgeDocumentVersion200ResponseHeaders
 }
 
@@ -76758,7 +76652,7 @@ type StrictServerInterface interface {
 	// AddKnowledgeDocumentMedia Add a picture to the document
 	// (POST /knowledge/{knowledge_id}/document/media)
 	AddKnowledgeDocumentMedia(ctx context.Context, request AddKnowledgeDocumentMediaRequestObject) (AddKnowledgeDocumentMediaResponseObject, error)
-	// GetKnowledgeDocumentMedia Picture of the knowledge item's document (reading view)
+	// GetKnowledgeDocumentMedia Picture of the knowledge item's document
 	// (GET /knowledge/{knowledge_id}/document/media/{name})
 	GetKnowledgeDocumentMedia(ctx context.Context, request GetKnowledgeDocumentMediaRequestObject) (GetKnowledgeDocumentMediaResponseObject, error)
 	// ListKnowledgeDocumentVersions Version history of the knowledge item's document
@@ -76767,7 +76661,7 @@ type StrictServerInterface interface {
 	// CreateKnowledgeDocumentVersion Keep the working copy as a version, optionally named
 	// (POST /knowledge/{knowledge_id}/document/versions)
 	CreateKnowledgeDocumentVersion(ctx context.Context, request CreateKnowledgeDocumentVersionRequestObject) (CreateKnowledgeDocumentVersionResponseObject, error)
-	// GetKnowledgeDocumentVersion One document version with its reading view
+	// GetKnowledgeDocumentVersion One document version
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id})
 	GetKnowledgeDocumentVersion(ctx context.Context, request GetKnowledgeDocumentVersionRequestObject) (GetKnowledgeDocumentVersionResponseObject, error)
 	// GetKnowledgeDocumentVersionContent Content of one document version for the editor
@@ -76776,7 +76670,7 @@ type StrictServerInterface interface {
 	// GetKnowledgeDocumentVersionFile Download one document version as a Word file
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/file)
 	GetKnowledgeDocumentVersionFile(ctx context.Context, request GetKnowledgeDocumentVersionFileRequestObject) (GetKnowledgeDocumentVersionFileResponseObject, error)
-	// GetKnowledgeDocumentVersionMedia Picture of one document version (reading view of that version)
+	// GetKnowledgeDocumentVersionMedia Picture of one document version
 	// (GET /knowledge/{knowledge_id}/document/versions/{version_id}/media/{name})
 	GetKnowledgeDocumentVersionMedia(ctx context.Context, request GetKnowledgeDocumentVersionMediaRequestObject) (GetKnowledgeDocumentVersionMediaResponseObject, error)
 	// GetKnowledgeDocumentVersionOriginal Download the Word file a version was imported from

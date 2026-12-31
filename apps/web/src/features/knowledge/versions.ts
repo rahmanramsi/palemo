@@ -13,7 +13,7 @@ import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { KnowledgeDocumentVersion } from "@/api/generated/model/knowledgeDocumentVersion";
 import type { KnowledgeOriginalFile } from "@/api/generated/model/knowledgeOriginalFile";
 import { documentFileName } from "@/features/knowledge/document";
-import { contentMark } from "@/features/knowledge/editor/use-document-session";
+import { contentMark } from "@/features/knowledge/document/use-document-session";
 import {
   fetchLatestKnowledge,
   invalidateKnowledgeLists,

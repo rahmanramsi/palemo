@@ -112,9 +112,11 @@ generate.
 - Pemilih **Share with** tidak pernah membuka daftar di atas field. Saat dibuka, field digulir ke
   atas (`scroll-mb-72`, sama dengan tinggi maksimum daftar) atau daftar diperkecil ke
   `--available-height`. Daftar tidak pernah menutupi label.
-- Palemo mendeklarasikan sendiri antarmuka canvas-editor yang dipakainya di
-  `features/knowledge/canvas/editor-library.ts`. File editor diunduh dari `/canvas-editor/` saat dokumen
-  dibuka; lihat [Siapkan editor dokumen](../how-to/document-editor.md).
+- Editor dokumen ada di `features/knowledge/document/editor` dan dimuat lazy. Editor yang sama dipakai untuk
+  membaca dan mengubah ([ADR 0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)).
+- Isi dari server diterapkan ke editor yang terbuka lewat `applyRemote`, yang hanya mengganti bagian yang
+  berbeda, sehingga kursor dan posisi gulir tetap. Isi tidak pernah diganti selama ada perubahan yang belum
+  tersimpan.
 
 ### Zona waktu dan pencarian tersimpan
 
@@ -142,7 +144,7 @@ Kebijakan ketat ini bekerja karena hal berikut:
 - `index.html` tidak berisi script atau style inline. Script tema dimuat dari
   `public/theme-init.js`.
 - `build.assetsInlineLimit: 0` mencegah aset menjadi URI `data:`.
-- Font di-self-host (`@fontsource-variable/inter`), tanpa CDN font. Font dokumen Knowledge dimuat hanya di editor.
+- Font di-self-host (`@fontsource-variable/inter`), tanpa CDN font.
 - `style-src 'unsafe-inline'` tidak diperlukan. Base UI hanya menyisipkan satu elemen `<style>`
   (`.base-ui-disable-scrollbar`). `src/app/App.tsx` membungkus aplikasi dengan
   `<CSPProvider disableStyleElements>`, dan aturan itu didefinisikan di `src/styles/globals.css`.

@@ -48,21 +48,21 @@ func (f *fixture) handlerWith(t *testing.T, store objectstore.Store, log io.Writ
 	return f.handler(t, handlers.New(d), server.Options{})
 }
 
-func (w *canvasWorld) open(h http.Handler) string {
+func (w *documentWorld) open(h http.Handler) string {
 	rw := do(h, req(http.MethodGet, w.item+"/document/content", w.cookie, ""))
 	return itoa(int32(rw.Code)) + rw.Body.String()
 }
 
-func (w *canvasWorld) write(h http.Handler, text string, autosave bool) int {
+func (w *documentWorld) write(h http.Handler, text string, autosave bool) int {
 	version := strings.Trim(do(h, req(http.MethodGet, w.item, w.cookie, "")).Header().Get("ETag"), `"`)
-	r := putContent(w.item, w.cookie, version, canvasText(text))
+	r := putContent(w.item, w.cookie, version, richText(text))
 	if autosave {
 		r.URL.RawQuery = "autosave=true"
 	}
 	return do(h, r).Code
 }
 
-func (w *canvasWorld) startSession(t *testing.T, h http.Handler) {
+func (w *documentWorld) startSession(t *testing.T, h http.Handler) {
 	t.Helper()
 	if code := w.write(h, "stored", false); code != http.StatusOK {
 		t.Fatalf("save = %d", code)
@@ -72,7 +72,7 @@ func (w *canvasWorld) startSession(t *testing.T, h http.Handler) {
 	}
 }
 
-func (w *canvasWorld) workingKey(t *testing.T) string {
+func (w *documentWorld) workingKey(t *testing.T) string {
 	t.Helper()
 	key := ""
 	w.db.Seed(t, w.tenant, func(tx pgx.Tx) error {
@@ -83,21 +83,21 @@ func (w *canvasWorld) workingKey(t *testing.T) string {
 
 func TestWorkingObjectIsDeletedOnlyAfterTheCommit(t *testing.T) {
 	t.Parallel()
-	calls := map[string]func(w *canvasWorld, t *testing.T) *http.Request{
-		"close": func(w *canvasWorld, _ *testing.T) *http.Request {
+	calls := map[string]func(w *documentWorld, t *testing.T) *http.Request{
+		"close": func(w *documentWorld, _ *testing.T) *http.Request {
 			return dsIdem(http.MethodPost, w.item+"/close", w.cookie, "")
 		},
-		"named version": func(w *canvasWorld, t *testing.T) *http.Request {
+		"named version": func(w *documentWorld, t *testing.T) *http.Request {
 			return ifMatchReq(http.MethodPost, w.item+"/document/versions", w.cookie, w.version(t), dsKey(), `{"name":"Final"}`)
 		},
-		"restore": func(w *canvasWorld, t *testing.T) *http.Request {
+		"restore": func(w *documentWorld, t *testing.T) *http.Request {
 			return restoreReq(w.item+"/document/versions/"+w.detail(t).Document.VersionID+"/restore", w.cookie, w.version(t), dsKey())
 		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			w := newCanvasWorld(t)
+			w := newDocumentWorld(t)
 			store := &hookedStore{Store: w.store}
 			h := w.handlerWith(t, store, io.Discard)
 			w.startSession(t, h)
@@ -134,18 +134,18 @@ func TestWorkingObjectIsDeletedOnlyAfterTheCommit(t *testing.T) {
 
 func TestItemOpensWhenItsSessionObjectIsMissing(t *testing.T) {
 	t.Parallel()
-	steps := map[string]func(w *canvasWorld, h http.Handler) int{
-		"save":              func(w *canvasWorld, h http.Handler) int { return w.write(h, "next", false) },
-		"autosave":          func(w *canvasWorld, h http.Handler) int { return w.write(h, "next", true) },
-		"autosave the same": func(w *canvasWorld, h http.Handler) int { return w.write(h, "session", true) },
-		"close": func(w *canvasWorld, h http.Handler) int {
+	steps := map[string]func(w *documentWorld, h http.Handler) int{
+		"save":              func(w *documentWorld, h http.Handler) int { return w.write(h, "next", false) },
+		"autosave":          func(w *documentWorld, h http.Handler) int { return w.write(h, "next", true) },
+		"autosave the same": func(w *documentWorld, h http.Handler) int { return w.write(h, "session", true) },
+		"close": func(w *documentWorld, h http.Handler) int {
 			return do(h, dsIdem(http.MethodPost, w.item+"/close", w.cookie, "")).Code
 		},
 	}
 	for name, step := range steps {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			w := newCanvasWorld(t)
+			w := newDocumentWorld(t)
 			var log bytes.Buffer
 			h := w.handlerWith(t, w.store, &log)
 			w.startSession(t, h)
@@ -174,7 +174,7 @@ func TestItemOpensWhenItsSessionObjectIsMissing(t *testing.T) {
 
 func TestOpenLooksAgainWhenTheSessionMovedOn(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	var log bytes.Buffer
 	store := &hookedStore{Store: w.store}
 	h, plain := w.handlerWith(t, store, &log), w.handlerWith(t, w.store, io.Discard)
@@ -196,14 +196,14 @@ func TestOpenLooksAgainWhenTheSessionMovedOn(t *testing.T) {
 	}
 }
 
-func TestCanvasSavePermissionComesBeforeTheBody(t *testing.T) {
+func TestDocumentSavePermissionComesBeforeTheBody(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
-	w.save(t, canvasText("first"))
+	w := newDocumentWorld(t)
+	w.save(t, richText("first"))
 	outsider := w.login(t, w.addUser(t, w.tenant, "outsider@example.test", "staff"))
 	r := putContent(w.item, outsider, w.version(t), "")
 	body := &countedBody{}
-	r.Body, r.ContentLength = body, knowledge.MaxCanvasBytes
+	r.Body, r.ContentLength = body, knowledge.MaxContentBytes
 	r.Header.Set("Content-Type", "application/json")
 	if rw := do(w.h, r); rw.Code != http.StatusForbidden && rw.Code != http.StatusNotFound {
 		t.Fatalf("save of an outsider = %d %s", rw.Code, rw.Body)
@@ -218,16 +218,15 @@ type countedBody struct{ reads int }
 func (b *countedBody) Read([]byte) (int, error) { b.reads++; return 0, io.ErrUnexpectedEOF }
 func (b *countedBody) Close() error             { return nil }
 
-func TestCanvasRefusesContentThatCannotBeKept(t *testing.T) {
+func TestDocumentRefusesContentThatCannotBeKept(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
-	row := `{"height":1,"tdList":[` + strings.TrimSuffix(strings.Repeat(`{"colspan":1,"rowspan":5000,"value":[]},`, 63), ",") + `]}`
+	w := newDocumentWorld(t)
+	cell := `{"type":"tableCell","attrs":{"colspan":63,"rowspan":5000},"content":[{"type":"paragraph"}]}`
 	for name, body := range map[string]string{
-		"spans":   canvasDoc(`{"type":"table","value":"","trList":[` + strings.TrimSuffix(strings.Repeat(row+",", 50), ",") + `]}`),
-		"nul":     canvasText(`a \u0000 b`),
-		"control": canvasText(`a \u0001 b`),
-		"null":    canvasDoc(`{"value":"a"},null`),
-		"note":    `{"version":"1","data":{"main":[{"value":"a"}],"footnotes":{"__proto__":[{"value":"x"}]}},"options":{}}`,
+		"spans":   richDoc(`{"type":"table","content":[{"type":"tableRow","content":[` + cell + `]}]}`),
+		"nul":     richText(`a \u0000 b`),
+		"control": richText(`a \u0001 b`),
+		"null":    richDoc(`{"type":"paragraph"},null`),
 	} {
 		if rw := do(w.h, putContent(w.item, w.cookie, w.version(t), body)); rw.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s = %d %s", name, rw.Code, rw.Body)
@@ -235,9 +234,9 @@ func TestCanvasRefusesContentThatCannotBeKept(t *testing.T) {
 	}
 }
 
-func TestCanvasImportWithRepeatedCommentIDs(t *testing.T) {
+func TestDocumentImportWithRepeatedCommentIDs(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	const ns = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"`
 	c := func(id, para, text string) string {
 		return `<w:comment w:id="` + id + `" w:author="R"><w:p w14:paraId="` + para + `"><w:r><w:t>` + text + `</w:t></w:r></w:p></w:comment>`
@@ -268,9 +267,9 @@ func TestCanvasImportWithRepeatedCommentIDs(t *testing.T) {
 
 func TestCommentsReturnWithARestoredImport(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	imported := w.importFile(t, docWithComments()).Document.VersionID
-	mustStatus(t, do(w.h, putContent(w.item, w.cookie, w.version(t), canvasText("replaced"))), http.StatusOK)
+	mustStatus(t, do(w.h, putContent(w.item, w.cookie, w.version(t), richText("replaced"))), http.StatusOK)
 	w.restore(t, imported)
 	content := string(w.content(t).Content)
 	attached := 0
@@ -286,12 +285,12 @@ func TestCommentsReturnWithARestoredImport(t *testing.T) {
 
 func TestDownloadLeavesOutAMissingPicture(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	var log bytes.Buffer
 	h := w.handlerWith(t, w.store, &log)
 	name := w.picture(t)
-	w.save(t, canvasText("stored"))
-	mustStatus(t, do(h, autosaveContent(w.item, w.cookie, w.version(t), pictureCanvas(name))), http.StatusOK)
+	w.save(t, richText("stored"))
+	mustStatus(t, do(h, autosaveContent(w.item, w.cookie, w.version(t), pictureDoc(name))), http.StatusOK)
 	key := ""
 	w.db.Seed(t, w.tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(), `SELECT object_key FROM knowledge_document_media WHERE item_id = $1`, w.id).Scan(&key)
@@ -309,17 +308,17 @@ func TestDownloadLeavesOutAMissingPicture(t *testing.T) {
 	}
 }
 
-func TestCanvasWithoutAVersionOpensEmptyWhenItsSessionObjectIsMissing(t *testing.T) {
+func TestDocumentWithoutAVersionOpensEmptyWhenItsSessionObjectIsMissing(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
-	mustStatus(t, do(w.h, autosaveContent(w.item, w.cookie, w.version(t), canvasText("session"))), http.StatusOK)
+	w := newDocumentWorld(t)
+	mustStatus(t, do(w.h, autosaveContent(w.item, w.cookie, w.version(t), richText("session"))), http.StatusOK)
 	if err := w.store.Delete(context.Background(), w.workingKey(t)); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.content(t); got.VersionID != nil || strings.Contains(string(got.Content), "session") {
 		t.Fatalf("content = %+v", got)
 	}
-	w.save(t, canvasText("again"))
+	w.save(t, richText("again"))
 	if got := w.content(t); !strings.Contains(string(got.Content), "again") {
 		t.Fatalf("content = %s", got.Content)
 	}
@@ -327,7 +326,7 @@ func TestCanvasWithoutAVersionOpensEmptyWhenItsSessionObjectIsMissing(t *testing
 
 func TestAMissingOriginalDoesNotStopTheItem(t *testing.T) {
 	t.Parallel()
-	w := newCanvasWorld(t)
+	w := newDocumentWorld(t)
 	imported := w.importFile(t, dt.Minimal("isi")).Document.VersionID
 	if err := w.store.Delete(context.Background(), knowledge.OriginalKey(w.tenant, w.id, uuid.MustParse(imported))); err != nil {
 		t.Fatal(err)

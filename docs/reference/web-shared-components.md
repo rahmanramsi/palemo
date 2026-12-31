@@ -43,7 +43,7 @@ Rincian komponen picker:
 
 ### PeoplePicker
 
-Dipakai untuk Penanggung jawab KPI, orang di Project, PIC Task, anggota tim, dan supervisor.
+Dipakai untuk PIC KPI, orang di Project, PIC Task, anggota tim, dan supervisor.
 
 Sumber datanya `GET /people`: user aktif di tenant pemanggil yang boleh dibaca pemanggil. Pencarian
 server memakai debounce 300 ms, request hanya selama terbuka, request yang tergantikan dibatalkan
@@ -314,6 +314,6 @@ Kedua slot time-tracking disembunyikan selama `timeTrackingShown` di
 |---|---|
 | `/reviews` | `status`=pending\|decided, cursor, limit |
 | `/reviews/$reviewId` | Mengalihkan (replace) ke `/tasks/$taskId` dengan `from` yang sama |
-| `/knowledge` | q, kind, division_id, status=draft, cursor, limit |
-| `/knowledge/$id` | Dokumen dan editor; layout `_editor` layar penuh, tanpa AppShell |
+| `/knowledge` | q, kind, division_id, status=draft, sort, cursor, limit |
+| `/knowledge/$id` | Dokumen di dalam AppShell; `version` membuka versi lama |
 | `/admin/audit` | entity_type, entity_id, actor_id, from, to sebagai "YYYY-MM-DD", cursor, limit |
