@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "tebal",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " miring",
+            "marks": [
+              {
+                "type": "italic"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " garis",
+            "marks": [
+              {
+                "type": "underline"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " coret",
+            "marks": [
+              {
+                "type": "strike"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " kode",
+            "marks": [
+              {
+                "type": "code"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "bawah",
+            "marks": [
+              {
+                "type": "subscript"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "atas",
+            "marks": [
+              {
+                "type": "superscript"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " warna",
+            "marks": [
+              {
+                "type": "textColor",
+                "attrs": {
+                  "color": "#c0392b"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " sorot",
+            "marks": [
+              {
+                "type": "highlight",
+                "attrs": {
+                  "color": "#fff59d"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " semua",
+            "marks": [
+              {
+                "type": "bold"
+              },
+              {
+                "type": "italic"
+              },
+              {
+                "type": "underline"
+              },
+              {
+                "type": "strike"
+              },
+              {
+                "type": "code"
+              },
+              {
+                "type": "textColor",
+                "attrs": {
+                  "color": "#1a5276"
+                }
+              },
+              {
+                "type": "highlight",
+                "attrs": {
+                  "color": "#d5f5e3"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "textAlign": "center"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "rata tengah"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "textAlign": "right"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "rata kanan"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "textAlign": "justify"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "rata\tkiri kanan"
+          },
+          {
+            "type": "hardBreak"
+          },
+          {
+            "type": "text",
+            "text": "baris kedua"
+          }
+        ]
+      }
+    ]
+  }
+}

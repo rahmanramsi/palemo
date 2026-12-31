@@ -1,0 +1,310 @@
+.doc-text {
+  position: relative;
+  outline: none;
+  font-size: 1rem;
+  line-height: 1.6;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+  caret-color: var(--foreground);
+}
+.doc-text [contenteditable="false"] {
+  white-space: normal;
+}
+.doc-text > * + * {
+  margin-top: 10px;
+}
+.doc-text :is(li, td, th, blockquote) > * + * {
+  margin-top: 6px;
+}
+.doc-text :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  scroll-margin-top: 24px;
+}
+.doc-text [data-level="1"] {
+  font-size: 1.4375rem;
+}
+.doc-text [data-level="2"] {
+  font-size: 1.1875rem;
+}
+.doc-text [data-level="3"] {
+  font-size: 1.0625rem;
+}
+.doc-text > * + [data-level] {
+  margin-top: 22px;
+}
+.doc-text [data-align="center"] {
+  text-align: center;
+}
+.doc-text [data-align="right"] {
+  text-align: right;
+}
+.doc-text [data-align="justify"] {
+  text-align: justify;
+}
+.doc-text :is(ul, ol) {
+  padding-inline-start: 26px;
+}
+.doc-text ul {
+  list-style: disc;
+}
+.doc-text ul ul {
+  list-style: circle;
+}
+.doc-text ul ul ul {
+  list-style: square;
+}
+.doc-text ol {
+  list-style: decimal;
+}
+.doc-text ol[data-numbering="lower-alpha"] {
+  list-style: lower-alpha;
+}
+.doc-text ol[data-numbering="upper-alpha"] {
+  list-style: upper-alpha;
+}
+.doc-text ol[data-numbering="lower-roman"] {
+  list-style: lower-roman;
+}
+.doc-text ol[data-numbering="upper-roman"] {
+  list-style: upper-roman;
+}
+.doc-text li + li {
+  margin-top: 4px;
+}
+.doc-text li > :is(ul, ol) {
+  margin-top: 4px;
+}
+.doc-text a {
+  color: var(--mark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.doc-text[contenteditable="false"] a {
+  cursor: pointer;
+}
+.doc-text blockquote {
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--border);
+}
+.doc-text pre {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--muted);
+  font:
+    0.875rem/1.55 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+}
+.doc-text code {
+  font:
+    0.875em ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.doc-text pre code {
+  font: inherit;
+}
+.doc-text :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.doc-text hr {
+  height: 0;
+  margin-block: 20px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.doc-text > hr + * {
+  margin-top: 20px;
+}
+.doc-text sub,
+.doc-text sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+.doc-text img:not(.ProseMirror-separator) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 2px;
+}
+.doc-picture-waiting {
+  width: 240px;
+  max-width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 2px;
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .doc-picture-waiting {
+    animation: doc-waiting 1.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes doc-waiting {
+  to {
+    opacity: 0.5;
+  }
+}
+
+.doc-text .doc-table {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.doc-text table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.doc-text :is(td, th) {
+  position: relative;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 34%, transparent);
+  text-align: start;
+  vertical-align: top;
+  line-height: 1.45;
+}
+.doc-text th {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  font-weight: 600;
+}
+.doc-text .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--mark) 22%, transparent);
+}
+
+.doc-text span[data-color] {
+  color: var(--ink);
+}
+.dark .doc-text span[data-color] {
+  color: var(--ink-dark);
+}
+.doc-text a span[data-color],
+.doc-text span[data-color] a {
+  color: inherit;
+}
+.doc-text mark {
+  background: none;
+  color: inherit;
+}
+.doc-text mark[data-color] {
+  background: var(--fill);
+  color: var(--fill-text);
+}
+.doc-text mark[data-surface="light"] span[data-color] {
+  color: var(--ink);
+}
+.doc-text mark[data-surface="dark"] span[data-color] {
+  color: var(--ink-dark);
+}
+.doc-text mark[data-surface="mid"] span[data-color],
+.doc-text mark[data-color] a {
+  color: inherit;
+}
+.doc-text [data-background] {
+  background: var(--fill);
+  color: var(--fill-text);
+}
+.doc-text [data-background] a {
+  color: inherit;
+}
+.doc-text [data-background] :is(code, pre) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.doc-text [data-background][data-surface="light"] span[data-color] {
+  color: var(--ink);
+}
+.doc-text [data-background][data-surface="dark"] span[data-color] {
+  color: var(--ink-dark);
+}
+.doc-text [data-background][data-surface="mid"] span[data-color] {
+  color: inherit;
+}
+.dark .doc-text [data-background] {
+  background: var(--fill-dark);
+  color: var(--foreground);
+}
+.dark .doc-text [data-background] span[data-color] {
+  color: var(--ink-dark);
+}
+.doc-text [data-background] mark[data-surface="light"] span[data-color] {
+  color: var(--ink);
+}
+.doc-text [data-background] mark[data-surface="dark"] span[data-color] {
+  color: var(--ink-dark);
+}
+.doc-text [data-background] mark[data-surface="mid"] span[data-color] {
+  color: inherit;
+}
+
+.doc-text [data-comment]:not([data-hidden]) {
+  background: color-mix(in oklab, var(--mark) 18%, transparent);
+  border-bottom: 2px solid color-mix(in oklab, var(--mark) 60%, transparent);
+  cursor: pointer;
+}
+.doc-text [data-comment][data-shown],
+.doc-text [data-comment-draft] {
+  background: color-mix(in oklab, var(--mark) 34%, transparent);
+}
+.doc-text .doc-selection,
+.doc-text ::selection,
+.doc-text::selection {
+  background: color-mix(in oklab, var(--mark) 34%, transparent);
+}
+
+.doc-text > .doc-blank {
+  position: relative;
+}
+.doc-text.ProseMirror-focused > .doc-blank::before {
+  content: attr(data-hint);
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--placeholder);
+  pointer-events: none;
+}
+
+.doc-text.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.doc-text.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+.doc-text .ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.doc-text .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.doc-text .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--foreground);
+}
+.doc-text.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+::highlight(doc-find) {
+  background-color: #ffe58a;
+  color: #1a1a1a;
+}
+::highlight(doc-find-now) {
+  background-color: #ff9f40;
+  color: #1a1a1a;
+}

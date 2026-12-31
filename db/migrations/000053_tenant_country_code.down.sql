@@ -1,1 +1,0 @@
-ALTER TABLE tenant_settings DROP COLUMN IF EXISTS country_code;

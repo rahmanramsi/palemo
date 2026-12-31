@@ -1,0 +1,75 @@
+name: palemo_v2
+
+services:
+  postgres:
+    image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    container_name: palemo_v2_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PALEMO_V2_SUPERUSER_PASSWORD:-postgres_dev}
+      POSTGRES_DB: palemo_dev
+      PALEMO_OWNER_PASSWORD: ${PALEMO_V2_OWNER_PASSWORD:-palemo_owner_dev}
+      PALEMO_APP_PASSWORD: ${PALEMO_V2_APP_PASSWORD:-palemo_app_dev}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - palemo_v2_pgdata:/var/lib/postgresql
+      - ./deploy/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d palemo_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.60@sha256:0a796e4ce986c7ebe3993de8b356ef5c702fe113f18ce999b82f872170e98bae
+    container_name: palemo_v2_seaweedfs
+    command:
+      - server
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.autoCreateBucket=false
+    ports:
+      - "127.0.0.1:58333:8333"
+    volumes:
+      - palemo_v2_seaweedfs:/data
+    configs:
+      - source: seaweedfs_s3
+        target: /etc/seaweedfs/s3.json
+        mode: 0444
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+
+configs:
+  seaweedfs_s3:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "palemo_api",
+            "credentials": [
+              {
+                "accessKey": "${PALEMO_OBJECT_STORE_ACCESS_KEY:-palemo_s3_dev}",
+                "secretKey": "${PALEMO_OBJECT_STORE_SECRET_KEY:-palemo_s3_dev_secret}"
+              }
+            ],
+            "actions": [
+              "Admin:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}",
+              "Read:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}",
+              "Write:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}",
+              "List:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}"
+            ]
+          }
+        ]
+      }
+
+volumes:
+  palemo_v2_pgdata:
+  palemo_v2_seaweedfs:

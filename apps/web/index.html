@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Palemo</title>
+    <script src="/theme-init.js"></script>
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot-shell" aria-hidden="true">
+      <div class="boot-rail">
+        <i class="boot-tile"></i>
+        <i class="boot-space"></i><i class="boot-space"></i><i class="boot-space"></i>
+      </div>
+      <div class="boot-side">
+        <div class="boot-top"><i class="boot-tile"></i><i class="boot-name"></i></div>
+        <i class="boot-find"></i>
+        <i class="boot-menu"></i>
+        <div class="boot-account"><i></i><i class="boot-name"></i></div>
+      </div>
+      <div class="boot-main">
+        <div class="b-bar"><i></i></div>
+        <div class="b-tabs"><i></i><i></i></div>
+        <div class="b-page">
+          <i class="b-title"></i><i class="b-meta"></i><i class="b-toolbar"></i
+          ><i class="b-body"></i>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

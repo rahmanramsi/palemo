@@ -1,91 +1,63 @@
-ifeq ($(OS),Windows_NT)
-SHELL := powershell.exe
-.SHELLFLAGS := -NoProfile -Command
-PREPARE_ENV = if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-CHECK_PHP = if (-not (Get-Command $(PHP) -ErrorAction SilentlyContinue)) { throw "PHP 8.1+ is required" }
-CHECK_COMPOSER = if (-not (Get-Command $(COMPOSER) -ErrorAction SilentlyContinue)) { throw "Composer is required" }
-CHECK_NPM = if (-not (Get-Command $(NPM) -ErrorAction SilentlyContinue)) { throw "Node.js/npm is required" }
-WEB_INSTALL = Set-Location web; $(NPM) install
-WEB_DEV = Set-Location web; $(NPM) run dev -- --host 127.0.0.1 --strictPort
-WEB_TYPECHECK = Set-Location web; $(NPM) run typecheck
-WEB_BUILD = Set-Location web; $(NPM) run build
-else
-SHELL := /bin/sh
-PREPARE_ENV = test -f .env || cp .env.example .env
-CHECK_PHP = command -v $(PHP) >/dev/null
-CHECK_COMPOSER = command -v $(COMPOSER) >/dev/null
-CHECK_NPM = command -v $(NPM) >/dev/null
-WEB_INSTALL = cd web && $(NPM) install
-WEB_DEV = cd web && $(NPM) run dev -- --host 127.0.0.1 --strictPort
-WEB_TYPECHECK = cd web && $(NPM) run typecheck
-WEB_BUILD = cd web && $(NPM) run build
-endif
-
--include .env
-export
-
-PHP ?= php
-COMPOSER ?= composer
-NPM ?= npm
-PHP_PGSQL = $(PHP) -d extension=pdo_pgsql -d extension=pgsql -d extension=gd -d upload_max_filesize=10M -d post_max_size=12M
-
+SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help setup check-tools dev backend frontend migrate-up migrate-down fmt typecheck test build clean
+BUN ?= $(if $(wildcard .bin/bun),$(CURDIR)/.bin/bun,bun)
+export BUN
+export PATH := $(CURDIR)/.bin:$(PATH)
 
+.PHONY: help
 help:
-	@echo "Palemo Laravel + React development"
-	@echo "  make setup         Install Composer and npm dependencies"
-	@echo "  make dev           Run Laravel API (:8080) and Vite UI (:5173)"
-	@echo "  make backend       Run only the Laravel API"
-	@echo "  make frontend      Run only the Vite frontend"
-	@echo "  make migrate-up    Apply PostgreSQL migrations"
-	@echo "  make migrate-down  Roll back one migration"
-	@echo "  make test          Run Laravel tests and frontend typecheck"
-	@echo "  make build         Optimize Laravel and build frontend"
+	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_-]+:.*## /{printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup:
-	@$(PREPARE_ENV)
-	$(COMPOSER) --working-dir=backend install
-	$(WEB_INSTALL)
+.PHONY: tools
+tools:
+	@scripts/install-tools.sh
 
-check-tools:
-	@$(CHECK_PHP)
-	@$(CHECK_COMPOSER)
-	@$(CHECK_NPM)
-	@$(PHP) --version
-	@$(COMPOSER) --version
-	@$(NPM) --version
+.PHONY: install
+install: tools ## Pasang dependensi web, journey, dan Go serta perkakas yang dipin
+	cd apps/web && $(BUN) install --frozen-lockfile
+	cd journeys && $(BUN) install --frozen-lockfile
+	scripts/checks/go-cache.sh
 
-dev: check-tools
-	@echo "Frontend: http://localhost:5173"
-	@echo "Laravel API: http://localhost:8080"
-	@$(MAKE) --no-print-directory -j2 backend frontend
+.PHONY: check-fast
+check-fast: tools ## Sebelum commit: semua pemeriksaan tanpa Docker dan database (ONLY="nama ..." untuk sebagian)
+	@$(BUN) scripts/checks/run.ts $(ONLY)
 
-backend:
-	$(PHP_PGSQL) -S 127.0.0.1:8080 -t backend/public backend/server.php
+.PHONY: check-web
+check-web: ## Build production web dan anggaran bundel
+	@scripts/checks/web.sh
 
-frontend:
-	$(WEB_DEV)
+.PHONY: check-supply
+check-supply: tools ## Celah dependensi, lisensi, rahasia di riwayat, dan pengecualian; butuh jaringan
+	@scripts/checks/supply.sh $(ONLY)
 
-migrate-up:
-	$(PHP_PGSQL) backend/bin/migrate.php up
+.PHONY: check-api
+check-api: ## Tes Go dengan race, dengan dan tanpa tag devlogin; butuh Postgres
+	@scripts/checks/api.sh
 
-migrate-down:
-	$(PHP_PGSQL) backend/bin/migrate.php down
+.PHONY: check
+check: ## Sebelum push: check-fast, check-web, check-supply, check-api
+	@$(MAKE) --no-print-directory check-fast
+	@$(MAKE) --no-print-directory check-web
+	@$(MAKE) --no-print-directory check-supply
+	@$(MAKE) --no-print-directory check-api
 
-fmt:
-	$(PHP) backend/vendor/bin/pint
+.PHONY: check-image
+check-image: ## Bangun dan pindai image, lalu naikkan Compose production dari volume kosong; butuh Docker
+	@scripts/install-tools.sh trivy docker-compose
+	@scripts/checks/image.sh
 
-typecheck:
-	$(WEB_TYPECHECK)
+.PHONY: check-red
+check-red: tools ## Buktikan tiap pagar menangkap cacat buatan (ONLY="nama ..." untuk sebagian)
+	@$(BUN) scripts/checks/red.ts $(ONLY)
 
-test:
-	$(PHP_PGSQL) backend/vendor/bin/phpunit -c backend/phpunit.xml
-	$(WEB_TYPECHECK)
+.PHONY: hooks-install
+hooks-install: ## Pasang hook git: check-fast sebelum commit, check sebelum push
+	@scripts/hooks.sh install
 
-build:
-	$(PHP_PGSQL) backend/artisan optimize
-	$(WEB_BUILD)
+.PHONY: hooks-remove
+hooks-remove: ## Lepas hook git yang dipasang hooks-install
+	@scripts/hooks.sh remove
 
-clean:
-	$(PHP) backend/artisan optimize:clear
+.PHONY: load-data load-run load-budgets load-report load-env
+load-data load-run load-budgets load-report load-env: ## Uji beban, manual di mesin yang sepi (lihat docs/reference/load-tests.md)
+	@$(MAKE) --no-print-directory -C apps/api $@ S="$(S)" ARGS="$(ARGS)"

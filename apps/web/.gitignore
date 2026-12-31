@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.tanstack
+# src/api/generated and src/routeTree.gen.ts are committed on purpose (D2).

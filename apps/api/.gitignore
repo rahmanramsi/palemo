@@ -1,0 +1,13 @@
+# Local tool binaries (golangci-lint, migrate) and build output
+/.bin/
+/bin/
+# Local environment (copy from .env.example; never commit real secrets)
+.env
+.env.*
+!.env.example
+# Test/coverage artifacts
+*.test
+*.out
+coverage.*
+# go build ./cmd/api output
+/api

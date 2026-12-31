@@ -1,0 +1,29 @@
+import { useLingui } from "@lingui/react/macro";
+
+import { useSignOut } from "@/app/sign-out";
+import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
+
+export default function SignOutAllDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useLingui();
+  const signOut = useSignOut();
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!signOut.isPending) onOpenChange(next);
+      }}
+      title={t`Sign out of all devices?`}
+      description={t`Including this device`}
+      confirmLabel={t`Sign out of all devices`}
+      destructive
+      pending={signOut.isPending}
+      onConfirm={() => signOut.mutate("all_devices")}
+    />
+  );
+}

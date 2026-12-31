@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "awal "
+          },
+          {
+            "type": "text",
+            "text": "satu ",
+            "marks": [
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "c1"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "dua",
+            "marks": [
+              {
+                "type": "bold"
+              },
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "c1"
+                }
+              },
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "w_2-x"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " tiga",
+            "marks": [
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "w_2-x"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "judul",
+            "marks": [
+              {
+                "type": "comment",
+                "attrs": {
+                  "id": "c3"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

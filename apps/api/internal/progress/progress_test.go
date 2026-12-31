@@ -1,0 +1,87 @@
+package progress
+
+import (
+	"testing"
+	"time"
+)
+
+func TestRiskRuleAtItsBoundaries(t *testing.T) {
+	t.Parallel()
+	f := func(v float64) *float64 { return &v }
+	finish := Date(2026, time.January, 11)
+	tests := []struct {
+		name string
+		got  Risk
+		want Risk
+	}{
+		{"nothing done before the end is on_track", Rule(f(0), false), OnTrack},
+		{"nil progress before the end is on_track", Rule(nil, false), OnTrack},
+		{"past end below 100 is late", Rule(f(99.99), true), Late},
+		{"past end at 100 is on_track", Rule(f(100), true), OnTrack},
+		{"nil progress past end is late", Rule(nil, true), Late},
+		{"project on finish day not late", ProjectRisk(0, 10, finish, finish), OnTrack},
+		{"project day after finish late", ProjectRisk(9, 10, finish, finish.AddDate(0, 0, 1)), Late},
+		{"project done after finish", ProjectRisk(10, 10, finish, finish.AddDate(0, 0, 1)), OnTrack},
+		{"project without tasks after finish", ProjectRisk(0, 0, finish, finish.AddDate(0, 0, 1)), Late},
+		{"kpi no actual on Dec 31", KPIRisk(nil, 2026, Date(2026, time.December, 31), false), NotMeasured},
+		{"kpi no actual after year", KPIRisk(nil, 2025, Date(2026, time.January, 1), false), Late},
+		{"kpi future year", KPIRisk(nil, 2027, Date(2026, time.June, 1), false), NotMeasured},
+		{"kpi measured 0 on Dec 31", KPIRisk(f(0), 2026, Date(2026, time.December, 31), false), OnTrack},
+		{"kpi below target after year", KPIRisk(f(99), 2025, Date(2026, time.January, 1), false), Late},
+		{"kpi achieved after year", KPIRisk(f(120), 2025, Date(2026, time.March, 1), false), OnTrack},
+		{"monitoring kpi after year", KPIRisk(nil, 2025, Date(2026, time.March, 1), true), NotMeasured},
+		{"objective no kpis after year", ObjectiveRisk(nil, 2025, Date(2026, time.January, 1)), Late},
+		{"objective no kpis this year", ObjectiveRisk(nil, 2026, Date(2026, time.February, 1)), NotMeasured},
+	}
+	for _, tc := range tests {
+		if tc.got != tc.want {
+			t.Errorf("%s: got %s, want %s", tc.name, tc.got, tc.want)
+		}
+	}
+	if a := KPIAchievement(100, 50, f(75)); a == nil || *a != 50 {
+		t.Errorf("lower_is_better achievement = %v, want 50", a)
+	}
+}
+
+func TestObjectiveAchievementCapsEachKPIAt120WithoutLowerBoundKeepingKPIRaw(t *testing.T) {
+	t.Parallel()
+	f := func(v float64) *float64 { return &v }
+	if got := CappedKPIAchievement(f(300)); *got != AchievementCapPercent {
+		t.Errorf("capped(300) = %v", *got)
+	}
+	if got := CappedKPIAchievement(f(-50)); *got != -50 {
+		t.Errorf("capped(-50) = %v, want -50 (no lower bound)", *got)
+	}
+	if CappedKPIAchievement(nil) != nil {
+		t.Error("capped(nil) must stay nil")
+	}
+	raw := f(300)
+	got := ObjectiveAchievement([]Weighted{{Weight: 50, Achievement: raw}, {Weight: 50, Achievement: f(60)}})
+	if got == nil || *got != 90 {
+		t.Errorf("objective = %v, want 90 ((120+60)/2)", got)
+	}
+	if *raw != 300 {
+		t.Error("the KPI's own achievement must not be modified")
+	}
+}
+
+func TestObjectiveAchievementRenormalisesOverMeasuredScoredKPIsIgnoringMonitoring(t *testing.T) {
+	t.Parallel()
+	f := func(v float64) *float64 { return &v }
+	got, cov := ObjectiveAchievementCoverage([]Weighted{
+		{Weight: 50, Achievement: f(80)},
+		{Weight: 30, Achievement: nil},
+		{Weight: 20, Achievement: f(40)},
+		{Weight: 100, Achievement: f(500), Monitoring: true},
+	})
+	want := (50*80.0 + 20*40.0) / 70
+	if got == nil || *got < want-1e-9 || *got > want+1e-9 {
+		t.Errorf("objective = %v, want %v", got, want)
+	}
+	if cov != (Coverage{Scored: 3, Measured: 2, MeasuredWeight: 70}) {
+		t.Errorf("coverage = %+v", cov)
+	}
+	if a, c := ObjectiveAchievementCoverage([]Weighted{{Weight: 100, Achievement: f(90), Monitoring: true}}); a != nil || c.Scored != 0 {
+		t.Errorf("only monitoring KPIs: %v %+v, want nil", a, c)
+	}
+}

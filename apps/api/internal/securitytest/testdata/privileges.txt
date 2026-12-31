@@ -1,0 +1,125 @@
+table audit_events: palemo_app INSERT SELECT
+table division_members: palemo_app DELETE INSERT SELECT UPDATE
+table division_missions: palemo_app INSERT SELECT UPDATE
+table divisions: palemo_app INSERT SELECT UPDATE
+table ecopa_config_integration: palemo_app INSERT SELECT UPDATE
+table ecopa_integration_state: palemo_app INSERT SELECT UPDATE
+table ecopa_webhook_receipts: palemo_app DELETE INSERT SELECT
+table idempotency_keys: palemo_app DELETE INSERT SELECT UPDATE
+table knowledge_document_comments: palemo_app DELETE INSERT SELECT
+table knowledge_document_media: palemo_app INSERT SELECT
+table knowledge_document_versions: palemo_app DELETE INSERT SELECT
+table knowledge_document_working: palemo_app DELETE INSERT SELECT UPDATE
+table knowledge_documents: palemo_app INSERT SELECT UPDATE
+table knowledge_items: palemo_app INSERT SELECT UPDATE
+table knowledge_recent_opens: palemo_app DELETE INSERT SELECT UPDATE
+table knowledge_shares: palemo_app DELETE INSERT SELECT
+table kpi_checkin_evidence: palemo_app DELETE INSERT SELECT
+table kpi_checkin_feedback: palemo_app INSERT SELECT
+table kpi_checkins: palemo_app DELETE INSERT SELECT UPDATE
+table kpi_former_pics: palemo_app DELETE INSERT SELECT
+table kpi_pics: palemo_app DELETE INSERT SELECT UPDATE
+table kpis: palemo_app INSERT SELECT UPDATE
+table my_task_places: palemo_app DELETE INSERT SELECT UPDATE
+table notification_undo_tokens: palemo_app DELETE INSERT SELECT UPDATE
+table notifications: palemo_app DELETE INSERT SELECT UPDATE
+table objective_people: palemo_app DELETE INSERT SELECT
+table objectives: palemo_app INSERT SELECT UPDATE
+table oidc_login_states: palemo_app DELETE INSERT SELECT UPDATE
+table oidc_logout_tokens: palemo_app DELETE INSERT SELECT
+table oidc_pending_onboardings: palemo_app DELETE INSERT SELECT UPDATE
+table personal_score_checks: palemo_app INSERT SELECT
+table personal_score_kpis: palemo_app INSERT SELECT
+table personal_score_projects: palemo_app INSERT SELECT
+table personal_scores: palemo_app INSERT SELECT
+table platform_audit_events: palemo_app INSERT SELECT
+table project_board_columns: palemo_app DELETE INSERT SELECT UPDATE
+table project_people: palemo_app DELETE INSERT SELECT
+table projects: palemo_app INSERT SELECT UPDATE
+table recurring_series: palemo_app INSERT SELECT UPDATE
+table review_reviewers: palemo_app INSERT SELECT
+table reviews: palemo_app INSERT SELECT UPDATE
+table river_job: palemo_app DELETE INSERT SELECT UPDATE
+table river_leader: palemo_app DELETE INSERT SELECT UPDATE
+table river_notification: palemo_app DELETE INSERT SELECT UPDATE
+table river_queue: palemo_app DELETE INSERT SELECT UPDATE
+table sessions: palemo_app DELETE INSERT SELECT UPDATE
+table stored_files: palemo_app INSERT SELECT UPDATE
+table task_assignees: palemo_app DELETE INSERT SELECT UPDATE
+table task_attachments: palemo_app INSERT SELECT UPDATE
+table task_comment_mentions: palemo_app DELETE INSERT SELECT
+table task_comment_revisions: palemo_app DELETE INSERT SELECT
+table task_comments: palemo_app INSERT SELECT UPDATE
+table task_followers: palemo_app DELETE INSERT SELECT UPDATE
+table task_former_assignees: palemo_app DELETE INSERT SELECT
+table task_label_links: palemo_app DELETE INSERT SELECT UPDATE
+table task_labels: palemo_app DELETE INSERT SELECT UPDATE
+table task_reviewers: palemo_app DELETE INSERT SELECT UPDATE
+table task_snoozes: palemo_app DELETE INSERT SELECT UPDATE
+table tasks: palemo_app INSERT SELECT UPDATE
+table team_members: palemo_app DELETE INSERT SELECT
+table teams: palemo_app INSERT SELECT UPDATE
+table tenant_file_usage: palemo_app INSERT SELECT UPDATE
+table tenants: palemo_app SELECT
+table time_entries: palemo_app INSERT SELECT UPDATE
+table users: palemo_app INSERT SELECT UPDATE
+table work_pins: palemo_app DELETE INSERT SELECT UPDATE
+columns knowledge_document_comments: palemo_app UPDATE body edited_at passage resolved_at resolved_by version
+columns knowledge_document_versions: palemo_app UPDATE number
+columns personal_score_checks: palemo_app UPDATE checked_at checked_by note
+columns personal_scores: palemo_app UPDATE unlock_reason unlocked_at unlocked_by
+columns tenants: palemo_app UPDATE audit_retention_days name timezone version
+sequence river_job_id_seq: palemo_app SELECT USAGE
+sequence river_notification_id_seq: palemo_app SELECT USAGE
+function app_current_tenant_id(): palemo_app EXECUTE
+function app_prefix_tsquery(text): palemo_app EXECUTE
+function audit_purge_expired(uuid,integer): palemo_app EXECUTE
+function auth_ecopa_user_refs_by_sub(text): palemo_app EXECUTE
+function auth_provision_tenant_for_ecopa_org(text,text,text,text,text,boolean): palemo_app EXECUTE
+function auth_tenant_id_by_ecopa_org(text): palemo_app EXECUTE
+function is_only_score_setter(uuid,uuid): palemo_app EXECUTE
+function knowledge_search_ids(text,integer): palemo_app EXECUTE
+function kpi_checkin_due(text,text,integer,date,boolean): palemo_app EXECUTE
+function kpi_checkin_due_from(text,text,integer,date,date,boolean): palemo_app EXECUTE
+function kpi_checkin_due_period(text,integer,date): palemo_app EXECUTE
+function kpi_checkin_due_period_from(text,integer,date,date): palemo_app EXECUTE
+function kpi_checkin_needs(text,text,integer,date,boolean,bigint): palemo_app EXECUTE
+function kpi_checkin_needs_from(text,text,integer,date,date,boolean,bigint): palemo_app EXECUTE
+function kpi_checkin_overdue(text,text,integer,date,bigint): palemo_app EXECUTE
+function kpi_checkin_overdue_from(text,text,integer,date,date,bigint): palemo_app EXECUTE
+function kpi_checkin_tracked_from(text,integer,date): palemo_app EXECUTE
+function kpi_overdue_before(text,integer,date): palemo_app EXECUTE
+function kpi_period_end(text,date): palemo_app EXECUTE
+function kpi_period_months(text): palemo_app EXECUTE
+function kpi_period_start(text,date): palemo_app EXECUTE
+function kpi_periods_before_tracked_from(text,integer,date): palemo_app EXECUTE
+function kpi_periods_completed(text,integer,date): palemo_app EXECUTE
+function kpi_periods_overdue(text,integer,date): palemo_app EXECUTE
+function kpi_periods_overdue_from(text,integer,date,date): palemo_app EXECUTE
+function lock_score_setters(uuid): palemo_app EXECUTE
+function maint_list_tenants(uuid,integer,boolean): palemo_app EXECUTE
+function maint_purge_expired_idempotency_keys(integer): palemo_app EXECUTE
+function palemo_notify_knowledge(text,uuid,uuid,uuid[],uuid[]): palemo_app EXECUTE
+function palemo_signal_knowledge(text,uuid,uuid): palemo_app EXECUTE
+function palemo_signal_task(text,uuid,uuid): palemo_app EXECUTE
+function progress_kpi_achievement(double precision,double precision,double precision): palemo_app EXECUTE
+function progress_kpi_checkin_actual(text,double precision,double precision,double precision): palemo_app EXECUTE
+function progress_kpi_monitoring(boolean,double precision): palemo_app EXECUTE
+function progress_kpi_risk(double precision,integer,date,boolean): palemo_app EXECUTE
+function progress_kpi_value(text,bigint,bigint,double precision): palemo_app EXECUTE
+function progress_project_finish_passed(date,date,date): palemo_app EXECUTE
+function progress_project_outcome(text,date,date,date,integer,date): palemo_app EXECUTE
+function progress_risk(double precision,boolean): palemo_app EXECUTE
+function progress_year_risk(double precision,integer,date): palemo_app EXECUTE
+function river_job_state_in_bitmask(bit,river_job_state): palemo_app EXECUTE
+function task_counts_done(text,boolean,uuid,uuid): palemo_app EXECUTE
+function task_counts_open(text,uuid): palemo_app EXECUTE
+function task_counts_total(text,uuid): palemo_app EXECUTE
+function task_earns_project_points(text,boolean,uuid,uuid,uuid): palemo_app EXECUTE
+function task_in_due_scope(uuid): palemo_app EXECUTE
+function task_is_open(text): palemo_app EXECUTE
+function task_is_rejected(uuid,uuid): palemo_app EXECUTE
+function task_last_review_approved(uuid,uuid): palemo_app EXECUTE
+function task_prefix_base(text): palemo_app EXECUTE
+function task_search_ids(text,integer): palemo_app EXECUTE
+function task_status_rank(text): palemo_app EXECUTE

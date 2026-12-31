@@ -1,0 +1,58 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react";
+import { Trans } from "@lingui/react/macro";
+import { CircleAlertIcon } from "lucide-react";
+
+import { isApiError } from "@/api/client";
+import { problemMessage } from "@/api/problem-messages";
+import { Button } from "@/components/ui/button";
+import { RequestIdCopy } from "@/shared/async/request-id";
+import { cn } from "@/shared/lib/utils";
+
+function retryBodyMessage(error: unknown, hasTitle: boolean): MessageDescriptor | null {
+  if (!isApiError(error)) return hasTitle ? null : msg`Not available right now`;
+  if (error.retryAfter !== undefined && error.retryAfter > 0) return problemMessage(error);
+  if (error.status === 0) return msg`Not connected · Check your connection`;
+  if (error.status === 429) return msg`Too many requests`;
+  if (error.status === 503 || error.status === 504) return msg`Not available right now`;
+  if (error.status >= 500) return hasTitle ? null : msg`Not available right now`;
+  return problemMessage(error);
+}
+
+export function ErrorState({
+  error,
+  title,
+  onRetry,
+  className,
+}: {
+  error: unknown;
+  title?: string | undefined;
+  onRetry?: () => void;
+  className?: string | undefined;
+}) {
+  const { i18n } = useLingui();
+  const requestId = isApiError(error) ? error.requestId : undefined;
+  const canRetry = !(isApiError(error) && (error.status === 403 || error.status === 404));
+  const showRetry = Boolean(onRetry) && canRetry;
+  const body = showRetry ? retryBodyMessage(error, Boolean(title)) : problemMessage(error);
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "grid justify-items-center gap-3 rounded-lg border bg-card px-4 py-10 text-center",
+        className,
+      )}
+    >
+      <CircleAlertIcon aria-hidden="true" className="size-6 text-destructive" />
+      {title ? <p className="font-heading text-sm font-semibold">{title}</p> : null}
+      {body ? <p className="max-w-[55ch] text-sm break-words">{i18n._(body)}</p> : null}
+      {requestId ? <RequestIdCopy requestId={requestId} /> : null}
+      {showRetry ? (
+        <Button type="button" variant="outline" onClick={onRetry}>
+          <Trans>Try again</Trans>
+        </Button>
+      ) : null}
+    </div>
+  );
+}

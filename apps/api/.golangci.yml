@@ -1,0 +1,56 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - gosec
+    - bodyclose
+    - noctx
+    - errorlint
+    - sqlclosecheck
+    - rowserrcheck
+    - contextcheck
+    - nilerr
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+    errcheck:
+      check-type-assertions: true
+    gosec:
+      excludes:
+        - G104
+    staticcheck:
+      checks: ["all", "-ST1000", "-ST1020", "-ST1021", "-ST1022"]
+  exclusions:
+    generated: strict
+    presets:
+      - std-error-handling
+    paths:
+      - research
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx]
+      - path: internal/ecopa/onboarding/onboarding_test\.go
+        linters: [bodyclose]
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    generated: strict
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,30 @@
+import { Link, type LinkOptions } from "@tanstack/react-router";
+import { ClockIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+const lateLinkClass =
+  "relative z-10 inline-flex min-h-6 items-center gap-1 rounded-sm font-medium text-status-late underline underline-offset-4 hover:decoration-2 pointer-coarse:min-h-11";
+
+export function LateLine({
+  children,
+  link,
+}: {
+  children: ReactNode;
+  link: LinkOptions | undefined;
+}) {
+  const content = (
+    <>
+      <ClockIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      {children}
+    </>
+  );
+  return link ? (
+    <Link {...link} className={lateLinkClass}>
+      {content}
+    </Link>
+  ) : (
+    <span className="inline-flex min-h-6 items-center gap-1 font-medium text-status-late">
+      {content}
+    </span>
+  );
+}

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "bulletList"
+      }
+    ]
+  }
+}

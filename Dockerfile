@@ -1,25 +1,42 @@
-FROM node:20-alpine AS web-build
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-debian@sha256:93d5032fe06d163427822dc1598f420363759bb18155c9cc90eb1be05a64a19e AS web-dependencies
 WORKDIR /src/web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci
-COPY web/ ./
-RUN npm run build
+COPY apps/web/package.json apps/web/bun.lock ./
+RUN bun install --frozen-lockfile
 
-FROM composer:2 AS php-deps
-WORKDIR /app/backend
-COPY backend/composer.json backend/composer.lock ./
-RUN composer install --no-dev --prefer-dist --no-interaction --no-scripts --optimize-autoloader
+FROM web-dependencies AS web
+COPY apps/web ./
+RUN bun run build
 
-FROM php:8.1-cli-alpine
-RUN apk add --no-cache postgresql-dev && docker-php-ext-install pdo_pgsql
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS api
+ARG TARGETOS
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+WORKDIR /src/api
+COPY apps/api ./
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/palemo-api ./cmd/api
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	GOOS=$TARGETOS GOARCH=$TARGETARCH go build -modfile=tools.mod -trimpath -tags 'postgres pgx5' \
+	-o /out/migrate github.com/golang-migrate/migrate/v4/cmd/migrate
+
+FROM postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc AS database
+RUN apt-get purge -y --auto-remove gnupg dirmngr && rm -rf /var/lib/apt/lists/* /usr/local/bin/gosu
+COPY --chmod=0755 apps/api/deploy/production/run-as-user.sh /usr/local/bin/gosu
+COPY --chmod=0755 apps/api/deploy/postgres/initdb/01-roles.sh /docker-entrypoint-initdb.d/01-roles.sh
+COPY --chmod=0755 apps/api/deploy/production/restore-database.sh /usr/local/bin/palemo-restore-database
+COPY --chmod=0755 apps/api/deploy/production/object-store-certificate.sh /usr/local/bin/palemo-object-store-certificate
+
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS palemo
+RUN apk upgrade --no-cache
+COPY --from=api /usr/local/go/lib/time/zoneinfo.zip /usr/local/share/zoneinfo.zip
+COPY --from=api /out/palemo-api /out/migrate /usr/local/bin/
+COPY apps/api/db/migrations /app/migrations
+COPY --from=web /src/web/dist /app/web
+ENV APP_ENV=production \
+	HTTP_ADDR=0.0.0.0:8081 \
+	WEB_DIST_DIR=/app/web \
+	ZONEINFO=/usr/local/share/zoneinfo.zip
 WORKDIR /app
-COPY backend ./backend
-COPY db ./db
-COPY internal/openapi/openapi.yaml ./internal/openapi/openapi.yaml
-COPY --from=php-deps /app/backend/vendor ./backend/vendor
-COPY --from=web-build /src/web/dist/index.html ./backend/public/spa/index.html
-COPY --from=web-build /src/web/dist/assets ./backend/public/assets
-RUN rm -f backend/bootstrap/cache/*.php && chown -R www-data:www-data backend/storage backend/bootstrap/cache
-USER www-data
-EXPOSE 8080
-ENTRYPOINT ["php","backend/artisan","serve","--host=0.0.0.0","--port=8080"]
+USER 65532:65532
+EXPOSE 8081
+CMD ["palemo-api"]

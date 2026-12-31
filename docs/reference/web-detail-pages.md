@@ -1,0 +1,207 @@
+# Halaman detail web
+
+Referensi ini memuat bingkai halaman detail di `web`: `PageFrame`, pembantu di `src/shared/detail`, dan aturan
+header, bar bawah, kolom, dan state. Katalog ekspor ada di [Komponen bersama web](web-shared-components.md).
+
+Pedoman: [Halaman detail](../design/detail-pages.md#halaman-detail),
+[Satu header detail](../design/detail-pages.md#satu-header-detail) sampai
+[Detail memakai kerangka bersama](../design/detail-pages-data-and-navigation.md#detail-memakai-kerangka-bersama).
+
+Semua halaman berdiri di atas `PageFrame` (`shared/components/page-frame.tsx`). Detail task menambah `TaskFrame`
+dan halaman Tujuan `GoalsFrame`. Isi objective dan KPI dipakai di halamannya sendiri dan di panel samping. Sheet memakai `DetailSummary`. Tidak
+ada fitur yang membangun header, skeleton, atau state tidak ditemukan sendiri.
+
+```tsx
+const query = useProject(projectId);
+if (query.data) return <ProjectView project={query.data} />;
+return (
+  <DetailFallback                       // skeleton, retryable error, or "<Object> not available"
+    query={query}
+    validId={isRecordId(projectId)}     // malformed id → not available, no request needed
+    objectName={t`Project`}
+    errorTitle={t`Project couldn’t be loaded`}
+    unavailable={{ title: t`Project not available`, list: { label: t`Go to Projects`, link: { to: "/projects" } } }}
+  />
+);
+
+// ProjectView
+const crumbs = useOriginCrumbs([{ label: t`Projects`, link: { to: "/projects" } }]); // hierarchy, or the area it was opened from
+const [frameRef, panel] = useSidePanel(DETAIL_PANEL_STORAGE_KEY);
+<PageFrame
+  title={project.name}                  // the page <h1>, last breadcrumb item
+  documentTitle={`${project.name} – ${t`Projects`}`}   // PageFrame adds "– Palemo"
+  crumbs={crumbs}
+  frameRef={frameRef}
+  panel={{ id: DETAIL_PANEL_ID, label: t`Properties`, state: panel, content: <ProjectPanel … /> }}
+  actions={…}                           // bar actions, then the "More" menu, then the ONE filled action
+  after={dialogs}                       // lazy overlays of the page
+>
+  {panel.fits ? null : <ProjectProperties … />}   // the panel content, in the column when it does not fit
+  <ProjectTasksSection … />
+</PageFrame>
+```
+
+`DetailFallback` dan `DetailSkeleton` memakai bingkai dan panel yang sama; `actions` menyediakan tempat aksi bar
+dari petunjuk `/me`.
+
+## Header, aksi, dan fakta
+
+- **Breadcrumb dan induk**: mulai 768 px tampil breadcrumb (`nav aria-label="Breadcrumb"`) dan `<h1>` adalah
+  item terakhirnya (`aria-current="page"`). Di bawah 768 px tampil satu tautan ke crumb terakhir dan judul.
+  Tidak pernah keduanya. Pedoman:
+  [Breadcrumb di desktop, tautan induk di ponsel](../design/detail-pages-data-and-navigation.md#breadcrumb-di-desktop-tautan-induk-di-ponsel).
+- **Aksi**: tampilkan hanya yang diizinkan `permissions` di respons, apa pun route asalnya. Aksi
+  yang tidak pernah dimiliki Role dihilangkan. Aksi yang diblokir state masuk ke "More" sebagai
+  nonaktif dengan `disabledReason`, yang tampil di bawah labelnya dan terbaca di layar sentuh. Aksi
+  destruktif membuka `ConfirmDialog` dengan "<Verb> <object>" + "Cancel". Pedoman:
+  [Aksi dari `permissions` di respons](../design/detail-pages-data-and-navigation.md#aksi-dari-permissions-di-respons) dan
+  [Konfirmasi destruktif menyebut aksi dan objek](../design/ui-messages.md#konfirmasi-destruktif-menyebut-aksi-dan-objek).
+- **Fakta**: `<dl>` di panel **Properti** bila bingkai minimal 800 px (`useSidePanel`), selain itu di bawah
+  judul. Tampilkan hanya yang berisi. Jangan ulangi status header di sana. Pedoman:
+  [Ringkasan fakta kunci](../design/detail-pages.md#ringkasan-fakta-kunci).
+- **Item menu bercentang**: `DetailAction.checked` membuat item "More" menjadi `menuitemcheckbox` dan
+  menu tetap terbuka setelah dipilih, mis. "Requires review".
+- **Setiap fakta sekali**: satu nilai muncul di satu tempat (meta header, fakta, atau bagian). Kata
+  nilai kosong adalah "Not set". Fakta memakai `DueDate stacked`: baris tanggal dan baris konteks,
+  tanpa "·". Pedoman:
+  [Pakai glosarium di semua tempat](../design/glossary.md#pakai-glosarium-di-semua-tempat).
+- **Judul tab halaman record**: `documentTitle` di `PageFrame`: "<name> – <module> – Palemo". Halaman edit dan halaman lain
+  tentang satu record memakai "<name> – Edit – Projects – Palemo" (kinerja
+  divisi: "<division> – Performance – Palemo"). Pedoman:
+  [Judul dokumen](../design/detail-pages-data-and-navigation.md#judul-dokumen).
+- **Sorotan navigasi**: `useSetOwnedNavArea` menandai item panel ruang dengan href itu sebagai halaman saat
+  ini selama detail terpasang. Pedoman:
+  [Sidebar dua level dan breadcrumb di level ketiga](../design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga).
+
+## Bar bawah
+
+Pedoman: [Aksi utama dalam jangkauan jempol](../design/detail-pages-data-and-navigation.md#aksi-utama-dalam-jangkauan-jempol).
+
+Hanya Detail task yang punya bar bawah: `TaskBottomBar` di `features/tasks/detail/task-frame.tsx`,
+berisi kotak komentar atau, bagi yang boleh memutuskan review yang menunggu, tombol keputusan.
+Halaman detail lain tidak punya bar bawah.
+
+- **Tinggi bar**: `useDetailBarHeight` menjaga `--detail-bar-h` sama dengan tinggi bar yang terukur.
+  `--sticky-footer-h` (scroll padding) memakainya.
+- **Bar tidak menutupi field yang difokus**: bar membawa `data-detail-bar`. base.css
+  menambahkan tingginya ke `scroll-padding-block-end` (`--sticky-footer-h`), dan
+  `useKeepFocusAboveBar` menggulir field yang difokus atau membesar (dan keyboard ponsel yang
+  terbuka) tepat di atas bar.
+
+## Edit dan error aksi
+
+Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-ukuran).
+
+- **Edit di tempat**: mode edit mempertahankan bentuk bagian. Contoh: bobot KPI menjadi field di
+  setiap baris atau kartu KPI (`useWeightEditor` → `input(kpi)`), dengan total + Cancel / Save di bar
+  yang menempel di bawah (`data-sticky-footer` untuk scroll padding). Tidak pernah editor terpisah
+  yang menyembunyikan nilai.
+- **Edit langsung (Task)**: `features/tasks/inline`. Setiap kontrol memakai versi task saat dibuka, dan
+  `useDirectSave` menjalankan satu simpan per task pada satu waktu, termasuk urungkan. `412` pada
+  pilihan menampilkan toast dengan "Reload"; pada judul dan deskripsi, `saveText` mengirim ulang paling
+  banyak 3 kali bila teks itu tidak diubah orang lain. Field terkunci memakai `LockedValue`.
+  Tidak ada `?edit=`; tautan lama membuka task tanpa dialog.
+- **Edit record lain**: tidak ada form di dalam mode lihat. Field record diedit di `ResponsiveDialog`
+  yang dibuka dari "More" atau dari "Edit" sebuah bagian (visi dan misi
+  divisi: `?about=vision`). Urutan footer dialog: Cancel, lalu Save yang bernama; dialog visi dan misi
+  memakai "Save" saja.
+- **Error aksi satu klik**: `useActionErrorToast()` (`shared/async/action-error-toast`) →
+  `(error, reload)`. `412` mendapat "This changed since you opened it." + "Reload" (tanpa
+  menyalahkan, satu kalimat); error lain mendapat pesan problem-nya. Klik cepat pada satu baris
+  dikirim berurutan dengan versi terbaru yang diketahui, jadi user tidak pernah
+  berkonflik dengan dirinya sendiri. Pedoman:
+  [Konflik versi selalu terlihat](../design/detail-pages.md#konflik-versi-selalu-terlihat) dan
+  [Kegagalan disebut spesifik, penyebab tidak dikarang](../design/ui-messages.md#kegagalan-disebut-spesifik-penyebab-tidak-dikarang).
+
+## Isi kolom
+
+- **Daftar anak**: daftar KPI atau Task tampil sebelum informasi pendukung, sehingga pekerjaan harian mudah
+  dicapai. Pedoman:
+  [Isi utama dan panel metadata](../design/detail-pages.md#isi-utama-dan-panel-metadata),
+  [Urutan bagian menurut frekuensi](../design/detail-pages.md#urutan-bagian-menurut-frekuensi),
+  [Daftar anak dibatasi](../design/detail-pages-data-and-navigation.md#daftar-anak-dibatasi).
+- **Tabel daftar anak**: `DataTable`-nya memakai `cardsBelow="container"`: kartu selama
+  kontainernya lebih sempit dari 48rem, tabel bila ada ruang; `cardsBelow="reader"` memakai ambang yang lebih
+  kecil untuk bidang baca. Tidak pernah
+  scroll ke samping.
+- **Batas baris**: tampilkan 10 baris dan "View all (n)". Project: `?tasks=all` membuka pencarian +
+  pager di tempat. Objective: `?kpis=all`.
+- **Lebar tabel**: tabel wajib muat di kolomnya pada 1280 px. Beri `width` pada setiap kolom kecuali
+  nama (layout tetap). Lipat nilai sekunder ke baris kedua sel nama (KPI: direction · weight · PIC)
+  dan pasangkan nilai terkait dalam satu sel (KPI Target dengan "From <start>"), bukan menambah
+  kolom. Nama mendapat `minWidth`.
+- **Teks panjang**: nama dan teks bebas di sel, fakta, dan kartu memakai `[overflow-wrap:anywhere]`
+  atau `truncate` + `title`. Setiap leluhur flex/grid butuh `min-w-0`, dan grid kartu butuh dasar
+  `grid-cols-1` (= `minmax(0,1fr)`). Tanpa itu satu kata panjang melebarkan halaman. Pedoman:
+  [Satu kolom, panel samping di bawah](../design/detail-pages-data-and-navigation.md#satu-kolom-panel-samping-di-bawah).
+- **Sel tabel sempit**: sel tidak pernah meluber ke kolom berikutnya. `ProgressBar stacked` (nilai
+  di atas bar selebar penuh) untuk kolom ≤ 7rem; bar inline menyusut sebelum nilainya. Pasangan
+  angka ("3 of 8") tetap satu baris dan kolomnya diukur untuk locale terpanjang; rentang tanggal
+  dibungkus (seimbang). Daftar berdampingan hanya bila setiap tabel tetap muat; ringkasan divisi
+  menumpuk keempat daftarnya.
+- **Bagian**: `DetailSection id title action card?` (h2 + aksi di baris judul; `detail/detail-section.tsx`).
+  Tombol Save tidak pernah ada di panel; orang diubah di `ResponsiveDialog`.
+- **Activity**: hanya histori yang dimiliki API. Task: histori review. Project,
+  Objective, dan Task: sheet aktivitas (`features/audit/record-activity-sheet.tsx`) dibuka dari
+  "Open activity". Urutannya terbaru dulu, pengulangan
+  digabung, halaman cursor "Show older activity", chunk dimuat saat digulir mendekat, dengan error
+  dan retry sendiri.
+  Pedoman: [Riwayat dan aktivitas dalam satu aliran](../design/detail-pages-data-and-navigation.md#riwayat-dan-aktivitas-dalam-satu-aliran),
+  [Bagian bawah dimuat saat terlihat](../design/detail-pages-data-and-navigation.md#bagian-bawah-dimuat-saat-terlihat).
+
+## State dan sheet
+
+- **State**: `DetailSkeleton` punya bar, panel, dan ukuran yang sama dengan halaman yang dimuat.
+- **Tidak tersedia**: `DetailUnavailable` adalah satu halaman untuk 404/403/400/422/id rusak, tanpa
+  status code, ID request, ikon merah, atau breadcrumb. Tautannya ke daftar yang diberikan hanya bila
+  Role punya daftar itu di navigasinya; selain itu ke beranda Role. Path tak
+  dikenal di dalam aplikasi: `routes/_app/$.tsx` menampilkan "Page not available" di shell. Pedoman:
+  [Tidak ditemukan dan tanpa akses tampil sama](../design/detail-pages-data-and-navigation.md#tidak-ditemukan-dan-tanpa-akses-tampil-sama).
+- **Sheet**: `<DetailSummary status facts>{sections}</DetailSummary>` di dalam `SideSheet` /
+  `ResponsiveDialog`. Judul overlay menyebut record; tanpa breadcrumb atau `<h1>` kedua.
+- **Mulai aplikasi**: `index.html` punya skeleton shell statis (`#boot-shell`, diberi gaya di
+  base.css, ditampilkan oleh `data-boot` dari theme-init.js) selama JS dan `GET /me` dimuat.
+  Pedoman: [Memuat tanpa layout shift](../design/detail-pages-data-and-navigation.md#memuat-tanpa-layout-shift).
+
+## Objek dengan halaman saudara
+
+Pedoman: [Halaman saudara satu objek](../design/navigation-pages-and-settings.md#halaman-saudara-satu-objek).
+
+**Tujuan** (`GoalsFrame`, `features/objectives/goals/goals-frame.tsx`,
+[ADR 0088](../decisions/0088-ruang-strategi.md)) membungkus `/division/map`, `/division`, dan `/my-kpis`:
+
+- Bar atas: judul **Tujuan**, **Tahun** (`?year=`, terbawa ke Kinerja), bantuan membaca, dan menu ⋯ dengan **Tentang
+  divisi**, **Ubah visi dan misi**, aktivitas, laporan kinerja, impor, ekspor, dan daftar divisi, sesuai izin.
+- Tab `GoalsTabs` (`app/shell/strategy/goals-tabs.tsx`): tautan dengan `role="tab"`. Tab terakhir diingat per user.
+- `DivisionAbout` (visi dan supervisor) di `PanelSheet` (`?about=division`).
+- `DivisionStatementDialog` untuk `?about=vision|mission` dan `?editMission=`. Dialog dimiliki bingkai, jadi simpan tetap
+  di halaman.
+- `?division=` yang tidak dikenal atau terlarang menampilkan `DetailUnavailable`.
+
+### Panel samping
+
+`GoalPanelHost` (halaman Tujuan, objective, dan KPI) dan `PanelHost` (`features/dashboard/panel`: Kinerja, Beban kerja, dan
+Anggota) memakai alamat yang sama:
+
+- `?show=` berisi paling banyak enam item `jenis.id` yang dipisah `_`, mis. `objective.ID_kpi.ID`. Jenisnya `mission`,
+  `objective`, `kpi`, `division`, dan `person` (`person.ID.ID_DIVISI`).
+- Membuka panel menambah satu entri riwayat. Item berikutnya mengganti entri itu, sehingga Kembali browser menutup panel.
+- **Cari** membuka KPI dan orang di panel halaman lewat `setRecordOpener` (`app/shell/open-record.ts`). Di halaman tanpa
+  panel, `RecordSheet` membukanya sebagai sheet (`?peek=`, `?member=`).
+
+Membuat objective tidak pindah halaman; toast menawarkan membukanya. Setelah KPI dibuat di halaman formulirnya, pengguna
+kembali ke halaman asal dengan baris KPI itu terlihat (`goal-return.ts`).
+
+## Route yang memakai bingkai
+
+- `PageFrame` dengan panel: `projects/$projectId`.
+- `PageFrame` dengan panel samping: `objectives/$objectiveId`, `kpis/$kpiId`, `division/members`, `overview`, dan
+  `workload`.
+- `TaskFrame`: `tasks/$taskId`.
+- `GoalsFrame`: `division`, `division/map`, dan `my-kpis`.
+- Halaman tim: `admin/divisions/$divisionId` (konsol admin) dan `divisions/$divisionId` (hanya lihat).
+- `reviews/$reviewId` tidak punya halaman: `ReviewRedirect` memuat review lalu mengalihkan ke
+  `tasks/$taskId` dengan `from` yang sama. `DetailFallback` tampil bila review tidak tersedia.
+- `DetailSummary`: sheet event audit dan sheet tim divisi (tampilan baca saja).
+- Form KPI ada di `objectives/$objectiveId/kpis/$kpiId/edit`.
+- User tidak punya sheet detail (daftar + dialog aksi saja).

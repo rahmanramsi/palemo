@@ -1,0 +1,23 @@
+package: gen
+output: internal/api/gen/api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: false
+output-options:
+  exclude-operation-ids:
+    - getLivez
+    - getReadyz
+    - ecopaLoginRedirect
+    - ecopaLoginCallback
+    - ecopaWebhook
+    - oidcBackchannelLogout
+    - openEventStream
+  nullable-type: true
+  type-mapping:
+    string:
+      formats:
+        uuid:
+          type: uuid.UUID
+          import: uuid

@@ -1,0 +1,556 @@
+.tl {
+  --lane: 2.25rem;
+  --bar: 1.75rem;
+  --side: 12.5rem;
+  --head: 3.5rem;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tl[data-scale="week"] {
+  --px: 48px;
+}
+.tl[data-scale="month"] {
+  --px: 16px;
+}
+.tl[data-scale="quarter"] {
+  --px: 6px;
+}
+.tl-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tl-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+.tl-frame > .cal-status {
+  position: absolute;
+  z-index: 5;
+  left: calc(var(--side) + 12px);
+  bottom: 12px;
+  max-width: calc(100% - var(--side) - 24px);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+}
+.tl-frame > .cal-status:empty {
+  display: none;
+}
+.tl-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow-anchor: none;
+}
+.tl-canvas {
+  position: relative;
+  min-height: 100%;
+}
+.tl-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: var(--head);
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tl-corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--side);
+  height: calc(var(--head) - 1px);
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+.tl-period,
+.tl-unit,
+.tl-lit {
+  position: absolute;
+  height: calc(var(--head) / 2 - 1px);
+  display: flex;
+  align-items: center;
+}
+.tl-period {
+  top: 0;
+  overflow: clip;
+  border-left: 1px solid var(--border);
+  font-weight: 600;
+}
+.tl-period > span {
+  position: sticky;
+  left: var(--side);
+  padding: 0 8px;
+}
+.tl-unit {
+  top: calc(var(--head) / 2);
+  padding-left: 8px;
+  overflow: clip;
+  border-left: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+[data-scale="week"] .tl-unit {
+  justify-content: center;
+  padding: 0;
+  font-size: 0.75rem;
+}
+.tl-unit[data-today] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.tl-dot {
+  position: absolute;
+  bottom: -4px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--mark);
+}
+.tl-flag {
+  position: absolute;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5px;
+  rotate: 45deg;
+  border: 2px solid var(--foreground);
+  background: var(--card);
+}
+.tl-lit {
+  top: calc(var(--head) / 2);
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: 6px 6px 0 0;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 500;
+  pointer-events: none;
+}
+.tl-lines {
+  position: absolute;
+  top: var(--head);
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(5 * var(--px)),
+      color-mix(in oklab, var(--foreground) 4%, transparent) calc(5 * var(--px))
+    ),
+    linear-gradient(to right, var(--border) 1px, transparent 1px);
+  background-size: calc(7 * var(--px)) 100%;
+}
+[data-scale="week"] .tl-lines {
+  background-size:
+    calc(7 * var(--px)) 100%,
+    var(--px) 100%;
+}
+[data-scale="quarter"] .tl-lines {
+  background-size:
+    calc(7 * var(--px)) 100%,
+    0 0;
+}
+.tl-lines > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.tl-month {
+  border-left: 1px solid var(--border);
+}
+.tl-over {
+  background: color-mix(in oklab, var(--mark) 20%, transparent);
+}
+.tl-now {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--mark);
+}
+.tl-due {
+  border-left: 1px dashed var(--muted-foreground);
+}
+.tl-wait {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  opacity: 0;
+  animation: tl-wait 200ms ease 300ms forwards;
+}
+@keyframes tl-wait {
+  to {
+    opacity: 1;
+  }
+}
+.tl-rail {
+  position: absolute;
+  inset: var(--head) 0 0;
+  pointer-events: none;
+}
+.tl-rail > div {
+  position: sticky;
+  left: 0;
+  width: var(--side);
+  height: 100%;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+.tl-group {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.tl-side {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: var(--side);
+  height: 100%;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+.tl-side h3 {
+  position: sticky;
+  top: var(--head);
+  display: flex;
+  align-items: center;
+  height: calc(var(--lane) - 1px);
+  padding: 0 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.tl-fold {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  border-radius: 6px;
+  text-align: left;
+}
+.tl-fold > * {
+  flex: none;
+}
+.tl-fold > .tl-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.tl-fold[aria-expanded="true"] .tl-chevron {
+  transform: rotate(90deg);
+}
+.tl-fold:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.tl-count {
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.tl-empty {
+  position: absolute;
+  inset: 0 0 0 var(--side);
+  cursor: cell;
+}
+.tl-bar {
+  position: absolute;
+  z-index: 1;
+  height: var(--lane);
+  display: flex;
+  align-items: center;
+}
+.tl-hit {
+  display: flex;
+  align-items: center;
+  height: var(--bar);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.tl-hit:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.tl-fill {
+  position: relative;
+  flex: none;
+  height: 100%;
+  display: block;
+  overflow: clip;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--on-fill);
+}
+.tl-hit:active .tl-fill {
+  background: color-mix(in oklab, var(--fill) 88%, var(--foreground));
+}
+.tl-bar[data-closed] .tl-fill {
+  opacity: 0.6;
+}
+.tl-bar[data-saving] {
+  opacity: 0.6;
+}
+.tl-label {
+  position: sticky;
+  left: var(--side);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 9px;
+}
+.tl-out {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 17rem;
+  padding: 0 4px 0 6px;
+}
+.tl-bar[data-tone="late"] .tl-out > .cal-icon {
+  color: var(--destructive);
+}
+.tl-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  max-width: 33%;
+  cursor: ew-resize;
+}
+.tl-grip[data-grip="start"] {
+  left: 0;
+}
+.tl-grip[data-grip="end"] {
+  right: 0;
+}
+.tl-menu {
+  flex: none;
+  position: absolute;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--foreground);
+  opacity: 0;
+}
+.tl-menu[data-after] {
+  position: static;
+}
+.tl-menu > svg {
+  width: 1rem;
+  height: 1rem;
+}
+.tl-menu:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.tl-bar:focus-within .tl-menu,
+.tl-bar[data-asked] .tl-menu {
+  opacity: 1;
+}
+.tl .cal-check {
+  top: calc((var(--lane) - var(--bar)) / 2);
+  right: auto;
+  width: 1.625rem;
+  height: var(--bar);
+}
+.tl-bar[data-lifted] {
+  z-index: 2;
+}
+.tl-bar[data-lifted] .tl-fill {
+  box-shadow: 0 4px 12px var(--shade);
+}
+.tl[data-dragging] * {
+  cursor: grabbing;
+}
+.tl:is([data-dragging="start"], [data-dragging="end"]) * {
+  cursor: ew-resize;
+}
+.tl[data-dragging] :is(.tl-menu, .cal-check) {
+  visibility: hidden;
+}
+.tl-slot {
+  position: absolute;
+  z-index: 2;
+  height: var(--lane);
+  display: flex;
+  align-items: center;
+}
+.tl-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--popover);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 6px 20px var(--shade);
+}
+.tl-panel {
+  flex: none;
+  width: 15rem;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+.tl-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--head);
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+.tl-panel-head > h3 {
+  font-weight: 600;
+}
+.tl-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+}
+.tl-undated {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 3.25rem;
+}
+.tl-undated > a {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.tl-undated > a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.tl-undated-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.tl-undated-status > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.tl-undated[data-lifted] {
+  opacity: 0.4;
+}
+.tl-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  max-width: 16rem;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px var(--shade);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-100vw, 0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tl-fold:hover,
+  .tl-undated:hover {
+    background: var(--muted);
+  }
+  .tl-bar:hover .tl-menu {
+    opacity: 1;
+  }
+  .tl-bar:hover .tl-fill {
+    background: color-mix(in oklab, var(--fill) 88%, var(--foreground));
+  }
+  .tl-bar .cal-check:hover svg {
+    opacity: 1;
+  }
+}
+@media (pointer: coarse) {
+  .tl {
+    --lane: 3rem;
+    --bar: 2.75rem;
+    --side: 13.25rem;
+  }
+  .tl-menu {
+    width: 2.75rem;
+    height: 2.75rem;
+    opacity: 1;
+    background: none;
+  }
+  .tl-grip {
+    width: 14px;
+  }
+  .tl .cal-check {
+    width: 1.75rem;
+  }
+  .tl-undated > a {
+    min-height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-chevron {
+    transition: none;
+  }
+}

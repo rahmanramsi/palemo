@@ -1,0 +1,9 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@import "./theme.css";
+@import "./tokens.css";
+@import "./base.css";
+
+@custom-variant pointer-coarse (@media (pointer: coarse) or (width < 48rem));

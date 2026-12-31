@@ -1,0 +1,26 @@
+name: palemo_v2_idp
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: palemo_v2_keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?run deploy/idp/setup.sh first}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      PALEMO_IDP_CLIENT_SECRET: ${PALEMO_IDP_CLIENT_SECRET:?run deploy/idp/setup.sh first}
+      PALEMO_IDP_USER_PASSWORD: ${PALEMO_IDP_USER_PASSWORD:?run deploy/idp/setup.sh first}
+    ports:
+      - "127.0.0.1:8180:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./realm-palemo.json:/opt/keycloak/data/import/realm-palemo.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 40

@@ -2,6 +2,11 @@
 
 ## Status: Approved | Fase: 4
 
+> **Palemo:** dokumen memakai Tiptap dengan isi JSON, bukan Markdown, dan disimpan otomatis ±2 detik setelah berhenti mengetik.
+> Tab dokumen, cover, dan sumber eksternal tidak ada. Lihat [ADR 0092](../../docs/decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)
+> dan [ADR 0093](../../docs/decisions/0093-pengetahuan-tabel-dan-dokumen-di-shell.md).
+> Komentar pembaca dan waktu versi dibuat: [ADR 0094](../../docs/decisions/0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md).
+
 ## Tujuan
 Menyediakan ruang dokumentasi terstruktur (gaya Notion) untuk Wiki, catatan meeting,
 decision log, dan lessons learned, agar pengetahuan tim tidak hilang atau terkubur di
@@ -85,6 +90,9 @@ GET              /api/v1/search?q=&type=wiki|meeting|decision|lesson
    tipe konten sekaligus, bukan hanya Wiki.
 3. Decision Log dan Lessons Learned bisa di-link ke Project tertentu dan muncul di tab
    "Knowledge" pada halaman detail project tersebut.
+
+   > **Palemo:** tautan knowledge ke pekerjaan dan bagian knowledge di halaman project dihapus pada
+   > 2026-12-23. Knowledge tetap ada, juga sebagai bukti realisasi KPI. Lihat [ADR 0058](../../docs/decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge).
 
 - Knowledge items dapat menyimpan hingga 20 external resources sebagai JSON (url, google_docs) tanpa server-side fetching. URL divalidasi dan Google Docs publik dikenali sebagai tipe khusus.
 

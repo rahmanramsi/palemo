@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "image",
+        "attrs": {
+          "name": "0123456789abcdef0123456789abcdef.png"
+        }
+      },
+      {
+        "type": "image",
+        "attrs": {
+          "name": "0123456789abcdef0123456789abcdef.png",
+          "alt": "Bagan alur",
+          "width": 640,
+          "height": 360
+        }
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "keterangan"
+          }
+        ]
+      },
+      {
+        "type": "image",
+        "attrs": {
+          "name": "fedcba9876543210fedcba9876543210.webp",
+          "width": 1,
+          "height": 10000
+        }
+      },
+      {
+        "type": "horizontalRule"
+      }
+    ]
+  }
+}

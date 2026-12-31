@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "http",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "http://contoh.id"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " https",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "https://contoh.id/a?b=c&d=e#f"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " surat",
+            "marks": [
+              {
+                "type": "bold"
+              },
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "mailto:info@contoh.id"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " aplikasi",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "/knowledge/01a2c96f-4f05-795c-af03-25a0849d06dc"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

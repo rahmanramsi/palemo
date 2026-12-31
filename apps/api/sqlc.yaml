@@ -1,0 +1,43 @@
+version: "2"
+rules:
+  - name: tenant-where
+    message: "query must filter WHERE tenant_id = $n as the first predicate (or INSERT with a tenant_id column); name it Global* only for reviewed pre-tenant lookups"
+    rule: >-
+      !query.name.startsWith("Global") &&
+      !(query.sql.matches("(?is)^\\s*(--[^\\n]*\\n\\s*)*INSERT\\s+INTO\\s+\\w+\\s*\\([^)]*\\btenant_id\\b") ||
+        query.sql.matches("(?is)\\bWHERE\\s+(\\w+\\.)?tenant_id\\s*=\\s*\\$\\d+\\s*(AND\\b|$|\\)|ORDER|LIMIT|GROUP|RETURNING|FOR\\b)") ||
+        query.sql.matches("(?is)^\\s*(SELECT\\s[^;]*?\\sFROM|UPDATE)\\s+tenants\\s+(SET\\s[^;]*?\\s)?WHERE\\s+id\\s*=\\s*\\$\\d+\\s*(AND\\b|$|RETURNING|FOR\\b)"))
+  - name: no-block-comment
+    message: "block comments are not allowed in queries (they survive sqlc rewriting and can spoof the tenant rule)"
+    rule: query.sql.contains("/*")
+  - name: tenant-no-or
+    message: "OR is not allowed in tenant-scoped queries (precedence can bypass the tenant predicate); use IN/ANY or split the query"
+    rule: >-
+      !query.name.startsWith("Global") && query.sql.matches("(?i)\\bOR\\b")
+sql:
+  - engine: postgresql
+    schema: [db/migrations, internal/auth/devlogindb/dev_login.sql]
+    queries: db/queries
+    rules:
+      - tenant-where
+      - no-block-comment
+      - tenant-no-or
+    gen:
+      go:
+        package: q
+        out: internal/platform/db/q
+        sql_package: pgx/v5
+        emit_json_tags: false
+        emit_interface: false
+        emit_empty_slices: true
+        overrides:
+          - db_type: uuid
+            go_type:
+              import: uuid
+              type: UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: uuid
+              type: UUID
+              pointer: true

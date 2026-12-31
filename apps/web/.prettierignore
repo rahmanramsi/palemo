@@ -1,0 +1,12 @@
+node_modules
+dist
+bun.lock
+# Generated code (never formatted or edited by hand)
+src/api/generated
+src/routeTree.gen.ts
+src/locales/**/*.js
+src/locales/**/*.ts
+src/locales/**/*.po
+# Planning documents owned by other agents/humans
+*.md
+research
