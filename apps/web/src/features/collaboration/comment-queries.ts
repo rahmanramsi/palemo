@@ -60,7 +60,7 @@ export function useCreateComment(taskId: string) {
   );
   return async (body: string) => {
     const comment = await create(body);
-    await refresh();
+    void refresh();
     return comment;
   };
 }

@@ -1,4 +1,4 @@
-import { getSchema } from "@tiptap/core";
+import { useLingui } from "@lingui/react/macro";
 import { useBlocker } from "@tanstack/react-router";
 import {
   useEffect,
@@ -11,24 +11,17 @@ import {
 import { createPortal } from "react-dom";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { openDescription } from "@/features/tasks/description/from-markdown";
+import { blockSetFor } from "@/shared/editor/block-set";
 import { PlainEditor } from "@/features/tasks/description/plain-editor";
-import {
-  RichEditor,
-  type EditorActions,
-  type EditorStart,
-} from "@/features/tasks/description/rich-editor";
+import { RichEditor, type EditorActions } from "@/shared/editor/rich-editor";
 import { SaveProblem, SaveStatus } from "@/features/tasks/description/save-status";
-import { descriptionExtensions } from "@/features/tasks/description/schema";
+import { isSubmitKey } from "@/shared/editor/submit-key";
+import type { EditorStart } from "@/shared/editor/start-editing";
 import { useDescriptionAutosave } from "@/features/tasks/description/use-description-autosave";
 import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { textBaseOf } from "@/features/tasks/inline/use-direct-save";
 import { useReachableWithKeyboard } from "@/features/tasks/inline/use-reachable-with-keyboard";
 import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
-
-const readingSchema = getSchema(
-  descriptionExtensions({ taskCheckbox: "", openToggle: "", closeToggle: "" }),
-);
 
 export type EditorLeave = { openToggles: boolean[]; returnFocus: boolean };
 
@@ -38,6 +31,7 @@ export default function DescriptionEditor({
   height,
   openToggles,
   slot,
+  readTyped,
   onLeave,
 }: {
   task: TaskDetail;
@@ -45,11 +39,13 @@ export default function DescriptionEditor({
   height: number;
   openToggles: readonly boolean[];
   slot: HTMLElement | null;
+  readTyped: () => string;
   onLeave: (leave: EditorLeave) => void;
 }) {
+  const { t } = useLingui();
   const { autosave, state } = useDescriptionAutosave(task);
   const [source] = useState(() => task.description ?? "");
-  const [isRich] = useState(() => openDescription(readingSchema, source) !== null);
+  const [isRich] = useState(() => blockSetFor(source, "full", false) !== null);
   const boxRef = useRef<HTMLDivElement>(null);
   const actions = useRef<EditorActions>(null);
   const menuOpen = useRef(false);
@@ -96,13 +92,15 @@ export default function DescriptionEditor({
     if (event.relatedTarget instanceof Element && isInside(event.relatedTarget)) return;
     void leave(false);
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+  const leaveOnKey = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing || deleted) return;
-    const submits = event.key === "Enter" && (event.metaKey || event.ctrlKey);
-    if (event.key !== "Escape" && !submits) return;
+    if (event.key !== "Escape" && !isSubmitKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
     void leave(true);
+  };
+  const leaveBeforeEditor = (event: KeyboardEvent) => {
+    if (isSubmitKey(event) && boxRef.current?.contains(event.target as Element)) leaveOnKey(event);
   };
   const takeTheirs = () => {
     const text = autosave.takeTheirs();
@@ -112,9 +110,17 @@ export default function DescriptionEditor({
   const editor = isRich ? (
     <RichEditor
       ref={actions}
+      tools="full"
+      nodes="full"
+      blocksBesideText
+      attributes={{ "aria-label": t`Description` }}
+      placeholder={t`Add description`}
+      placeholderOnEveryLine
+      textClassName="min-h-6 text-base/6 md:text-sm/6"
       locked={deleted}
       source={source}
       start={start}
+      readTyped={readTyped}
       height={height}
       openToggles={openToggles}
       slot={slot}
@@ -124,10 +130,22 @@ export default function DescriptionEditor({
       }}
     />
   ) : (
-    <PlainEditor ref={actions} locked={deleted} source={source} onChange={autosave.change} />
+    <PlainEditor
+      ref={actions}
+      locked={deleted}
+      source={source}
+      readTyped={readTyped}
+      onChange={autosave.change}
+    />
   );
   return (
-    <div ref={boxRef} onBlur={onBlur} onKeyDown={onKeyDown} data-description-editor="">
+    <div
+      ref={boxRef}
+      onBlur={onBlur}
+      onKeyDownCapture={leaveBeforeEditor}
+      onKeyDown={leaveOnKey}
+      data-description-editor=""
+    >
       {editor}
       {deleted ? null : (
         <SaveProblem

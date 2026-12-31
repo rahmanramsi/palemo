@@ -4,7 +4,8 @@ Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md)
 
 Bagian yang diganti 0058: setelan batas tampil **Disematkan** (kini selalu 5, sisanya di balik **Tampilkan n
-lainnya**) dan aksi **Hapus** notifikasi. Ditambah 0060: daftar perubahan task yang punya **Urungkan**.
+lainnya**) dan aksi **Hapus** notifikasi. Ditambah 0060 dan [0084](0084-urungkan-hapus-tugas.md): daftar perubahan
+task yang punya **Urungkan**.
 
 Keputusan ini mengganti sebagian [0043](0043-komentar-follow-dan-mention-task.md) (pemulihan follow
 lewat urungkan). Aturan follow, unfollow, dan `muted_at` di 0043 tetap berlaku.

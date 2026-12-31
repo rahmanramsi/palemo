@@ -232,6 +232,14 @@ Kuota per kelas ada di `internal/platform/ratelimit/ratelimit.go`. `GET /search`
   paling lama 60 detik (`422 undo_expired`), dan hanya selama task belum berubah (`412 version_mismatch`).
   Review tanpa keputusan mendapat `409 invalid_status_transition`
   ([aturan lengkap](../explanation/domain-rules.md#urungkan-keputusan-review)).
+- **`POST /tasks/{id}/restore`**: tanpa body, wajib `Idempotency-Key`. Hanya orang yang menghapus (`403`), paling lama
+  60 detik (`422 undo_expired`). Induk, project, atau KPI yang sudah dihapus menghasilkan `409 task_parent_deleted`
+  ([aturan lengkap](../explanation/domain-rules.md#urungkan-hapus-task)).
+- **Markdown** pada komentar, deskripsi tugas, seri berulang, dan proyek, serta catatan review: paling banyak 50
+  tingkat kutipan atau daftar dalam satu baris. Lebih dari itu mendapat `422` dengan kode field `invalid_format`.
+- **`GET /tasks` dengan `range_from` dan `range_to`**: paling banyak 42 hari, dan tidak bisa digabung dengan `overdue`,
+  `due`, `parent_id`, `archived`, `board_column_id`, atau `sort` selain `due` (`400 invalid_parameter`;
+  [aturan lengkap](../explanation/domain-rules.md#rentang-tanggal-di-daftar-task)).
 - **Nama referensi** (`refnames.Resolve`) hanya mengembalikan nama tampilan untuk record hidup yang
   boleh dibaca pemanggil menurut aturan `GET` record itu sendiri. Selain itu id-nya tidak muncul,
   sehingga nama tidak pernah mengungkap keberadaan record yang tidak terbaca. Nama tampilan user

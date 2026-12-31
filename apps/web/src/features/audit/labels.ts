@@ -123,6 +123,7 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "task.create": msg`Task created`,
   "task.update": msg`Task changed`,
   "task.delete": msg`Task deleted`,
+  "task.restore": msg`Task deletion undone`,
   "task.archive": msg`Task archived`,
   "task.unarchive": msg`Task restored`,
   "task.column": msg`Task board column changed`,

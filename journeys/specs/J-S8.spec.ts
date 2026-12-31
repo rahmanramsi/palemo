@@ -85,7 +85,6 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
     await expect(decisionSection(page).getByText("Submission #2")).toBeVisible();
     await expect(decisionSection(page).getByText(resubmitNote)).toBeVisible();
     await main.getByRole("button", { name: "Approve task" }).click();
-    await page.getByRole("alertdialog", { name: `Approve task “${title}”?` }).getByRole("button", { name: "Approve task" }).click();
     await expect(decisionAnnouncement(page, `Approved “${title}”`)).toBeVisible();
   });
 

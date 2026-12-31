@@ -19,8 +19,8 @@ import {
 import { toast } from "@/components/ui/toast-manager";
 import {
   boardColumnsWithRejected,
-  type Decision,
   type MovePlan,
+  type NotedDecision,
 } from "@/features/tasks/board/board-model";
 import { decidableReview } from "@/features/reviews/decision-model";
 import { useTaskDecision } from "@/features/reviews/decision-context";
@@ -29,6 +29,7 @@ import { openReviewNote } from "@/features/tasks/board/review-note-store";
 import { useMoveTask } from "@/features/tasks/mutations";
 import { fetchLatestTask } from "@/features/tasks/queries";
 import { submittedReviewId } from "@/features/tasks/undo/task-undo-model";
+import { useReviewApproval } from "@/features/tasks/undo/use-review-approval";
 import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { TaskStatusBadge, taskStatusLabels } from "@/shared/display/task-status";
@@ -71,7 +72,7 @@ export function TaskStatusMenuOptions({
   );
 }
 
-type Pending = { task: TaskDetail; reviewId: string; decision: Decision };
+type Pending = { task: TaskDetail; reviewId: string; decision: NotedDecision };
 
 export function TaskStatusControl({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
@@ -80,6 +81,7 @@ export function TaskStatusControl({ task }: { task: TaskDetail }) {
   const showError = useActionErrorToast();
   const { move, isPending } = useMoveTask();
   const { offerMove } = useTaskUndo();
+  const { approve } = useReviewApproval();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const decision = useTaskDecision(task);
@@ -127,6 +129,10 @@ export function TaskStatusControl({ task }: { task: TaskDetail }) {
           : review?.permissions?.can_decide === true;
       if (!review || !allowed) {
         toast.add({ type: "error", title: t`Only a reviewer can decide` });
+        return;
+      }
+      if (plan.decision === "approve") {
+        await approve(detail, review.id);
         return;
       }
       setPending({ task: detail, reviewId: review.id, decision: plan.decision });

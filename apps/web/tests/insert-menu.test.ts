@@ -1,7 +1,7 @@
 import { setupI18n } from "@lingui/core";
 import { describe, expect, test } from "bun:test";
 
-import { matchingGroups } from "../src/features/tasks/description/insert-items";
+import { matchingGroups } from "../src/shared/editor/insert-items";
 
 const i18n = setupI18n({ locale: "en", messages: { en: {} } });
 

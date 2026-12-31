@@ -492,6 +492,65 @@ SET deleted_at = now(),
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
 RETURNING id;
 
+-- name: DeletedTaskScope :one
+SELECT division_id, parent_task_id
+FROM tasks
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LockDeletedTask :one
+SELECT id, division_id, kpi_id, project_id, parent_task_id, status, version, created_by, deleted_at, archived_at, archived_by
+FROM tasks
+WHERE tenant_id = @tenant_id AND id = @id
+FOR UPDATE;
+
+-- name: TaskDeleteEvent :one
+SELECT a.actor_id, a.after
+FROM audit_events a
+WHERE a.tenant_id = @tenant_id AND a.entity_type = 'task' AND a.entity_id = @task_id AND a.action = 'task.delete'
+  AND a.created_at = @deleted_at
+ORDER BY a.id DESC
+LIMIT 1;
+
+-- name: RestoreDeletedTask :one
+UPDATE tasks
+SET deleted_at = NULL,
+    version = version + 1
+WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NOT NULL
+RETURNING version;
+
+-- name: ReattachReleasedSubtasks :many
+WITH old AS (
+    SELECT s.id,
+           EXISTS (SELECT 1 FROM audit_events u
+                   WHERE u.tenant_id = s.tenant_id AND u.entity_type = 'task' AND u.entity_id = s.id AND u.action = 'task.unarchive'
+                     AND u.actor_id = @actor_id::uuid AND u.created_at = @released_at AND u.after ->> 'with_parent' = 'true')
+               AND s.archived_at IS NULL AS rearchive
+    FROM tasks s
+    WHERE s.tenant_id = @tenant_id AND s.division_id = @division_id AND s.parent_task_id IS NULL
+      AND s.id IN (SELECT a.entity_id
+                   FROM audit_events a
+                   WHERE a.tenant_id = @tenant_id AND a.actor_id = @actor_id::uuid AND a.created_at = @released_at
+                     AND a.entity_type = 'task' AND a.action = 'task.parent'
+                     AND a.before ->> 'parent_task_id' = (@parent_id::uuid)::text)
+      AND NOT EXISTS (SELECT 1 FROM audit_events l
+                      WHERE l.tenant_id = s.tenant_id AND l.entity_type = 'task' AND l.entity_id = s.id AND l.action = 'task.parent'
+                        AND l.created_at > @released_at)
+      AND s.kpi_id IS NOT DISTINCT FROM sqlc.narg(kpi_id)::uuid
+      AND s.project_id IS NOT DISTINCT FROM sqlc.narg(project_id)::uuid
+      AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.tenant_id = s.tenant_id AND c.parent_task_id = s.id AND c.deleted_at IS NULL)
+    ORDER BY s.id
+    FOR UPDATE OF s
+)
+UPDATE tasks t
+SET parent_task_id = @parent_id::uuid,
+    archived_at = CASE WHEN old.rearchive THEN sqlc.narg(archived_at)::timestamptz ELSE t.archived_at END,
+    archived_by = CASE WHEN old.rearchive THEN sqlc.narg(archived_by)::uuid ELSE t.archived_by END,
+    archived_with_parent = old.rearchive,
+    version = CASE WHEN t.deleted_at IS NULL THEN t.version + 1 ELSE t.version END
+FROM old
+WHERE t.tenant_id = @tenant_id AND t.id = old.id
+RETURNING t.id, old.rearchive::boolean AS rearchived, t.version, (t.deleted_at IS NOT NULL)::boolean AS deleted;
+
 -- name: ListSubtasks :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
@@ -670,7 +729,7 @@ SELECT EXISTS (
 WITH old AS (
     SELECT s.id, s.archived_with_parent, s.version
     FROM tasks s
-    WHERE s.tenant_id = @tenant_id AND s.parent_task_id = @parent_id
+    WHERE s.tenant_id = @tenant_id AND s.parent_task_id = @parent_id AND s.deleted_at IS NULL
     ORDER BY s.id
     FOR UPDATE
 )
@@ -682,7 +741,7 @@ SET parent_task_id = NULL,
     version = t.version + 1
 FROM old
 WHERE t.tenant_id = @tenant_id AND t.id = old.id
-RETURNING t.id, (t.deleted_at IS NULL)::boolean AS live, old.archived_with_parent AS was_archived_with_parent, old.version AS before_version, t.version;
+RETURNING t.id, old.archived_with_parent AS was_archived_with_parent, old.version AS before_version, t.version;
 
 -- name: ArchiveSubtasksWithParent :many
 WITH old AS (

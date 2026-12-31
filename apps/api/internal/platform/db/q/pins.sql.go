@@ -43,7 +43,7 @@ WHERE wp.tenant_id = $1 AND wp.user_id = $2 AND wp.division_id = $3
   AND NOT EXISTS (
     SELECT 1 FROM tasks t
     WHERE t.tenant_id = wp.tenant_id AND t.id = wp.item_id AND wp.item_type = 'task'
-      AND t.division_id = wp.division_id AND t.deleted_at IS NULL AND t.parent_task_id IS NULL)
+      AND t.division_id = wp.division_id AND coalesce(t.deleted_at, 'infinity') > $4::timestamptz AND t.parent_task_id IS NULL)
   AND NOT EXISTS (
     SELECT 1 FROM projects pr
     WHERE pr.tenant_id = wp.tenant_id AND pr.id = wp.item_id AND wp.item_type = 'project'
@@ -51,13 +51,19 @@ WHERE wp.tenant_id = $1 AND wp.user_id = $2 AND wp.division_id = $3
 `
 
 type DeleteStaleMyPinsParams struct {
-	TenantID   uuid.UUID
-	UserID     uuid.UUID
-	DivisionID uuid.UUID
+	TenantID     uuid.UUID
+	UserID       uuid.UUID
+	DivisionID   uuid.UUID
+	DeletedAfter pgtype.Timestamptz
 }
 
 func (q *Queries) DeleteStaleMyPins(ctx context.Context, arg DeleteStaleMyPinsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStaleMyPins, arg.TenantID, arg.UserID, arg.DivisionID)
+	result, err := q.db.Exec(ctx, deleteStaleMyPins,
+		arg.TenantID,
+		arg.UserID,
+		arg.DivisionID,
+		arg.DeletedAfter,
+	)
 	if err != nil {
 		return 0, err
 	}

@@ -31,6 +31,7 @@ Kolom terakhir menautkan ke bagian dokumen pola yang menjelaskan cara memakainya
 | Tanggal | `DateField` | `pickers/date-field.tsx` | [Tanggal](../../../../docs/reference/web-shared-components.md#tanggal-dengan-datefield) |
 | Format angka, tanggal, persen | `useFormat` | `lib/format.ts` | [Tampilan nilai](../../../../docs/reference/web-shared-components.md#tampilan-nilai) |
 | Badge dan progres | `StatusBadge`, `RiskBadge`, `ProgressBar` | `display/` | [Tampilan nilai](../../../../docs/reference/web-shared-components.md#tampilan-nilai) |
+| Isian teks panjang berformat | `MarkdownEditor`, `isBlankMarkdown`, `markdownLength` | `editor/` | |
 | Markdown dari user | `LazySafeMarkdown`, `preloadSafeMarkdown` | `lib/lazy-safe-markdown.tsx` | [Markdown aman](../../../../docs/reference/web-shared-components.md#markdown-aman) |
 | Menampilkan aksi sesuai izin | `usePermissions`, `canEdit` | `lib/permissions.ts` | [Izin tampilan](../../../../docs/reference/web-shared-components.md#izin-tampilan) |
 | Tanggal di zona Organisasi | `useOrgTimeZone`, `todayInZone`, `dayStartInZone`, `addDays` | `lib/org-date.ts` | [Zona waktu Organisasi](../../../../docs/reference/web-shared-components.md#zona-waktu-organisasi) |

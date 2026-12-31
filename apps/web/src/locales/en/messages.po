@@ -86,6 +86,11 @@ msgstr "{0, plural, one {# minute ago} other {# minutes ago}}"
 msgid "{0, plural, one {# project late} other {# projects late}}"
 msgstr "{0, plural, one {# project late} other {# projects late}}"
 
+#. placeholder {0}: list.length
+#: src/features/tasks/calendar/phone-month.tsx
+msgid "{0, plural, one {# task} other {# tasks}}"
+msgstr "{0, plural, one {# task} other {# tasks}}"
+
 #. placeholder {0}: d.team_count
 #: src/features/org/components/divisions-section.tsx
 msgid "{0, plural, one {# team} other {# teams}}"
@@ -138,6 +143,7 @@ msgid "{count, plural, one {# member} other {# members}}"
 msgstr "{count, plural, one {# member} other {# members}}"
 
 #: src/features/collaboration/components/inbox-row.tsx
+#: src/features/tasks/calendar/calendar-week.tsx
 msgid "{count, plural, one {# more} other {# more}}"
 msgstr "{count, plural, one {# more} other {# more}}"
 
@@ -226,6 +232,14 @@ msgstr "{label} ({n})"
 #: src/app/shell/nav-menu.tsx
 msgid "{label} waiting"
 msgstr "{label} waiting"
+
+#: src/features/tasks/calendar/phone-month.tsx
+msgid "{late, plural, one {# overdue} other {# overdue}}"
+msgstr "{late, plural, one {# overdue} other {# overdue}}"
+
+#: src/features/tasks/calendar/calendar-labels.ts
+msgid "{late, plural, one {Overdue by # day} other {Overdue by # days}}"
+msgstr "{late, plural, one {Overdue by # day} other {Overdue by # days}}"
 
 #: src/features/dashboard/components/division-summary.tsx
 msgid "{late} late"
@@ -625,6 +639,9 @@ msgid "Actions for {name}"
 msgstr "Actions for {name}"
 
 #: src/features/reviews/components/review-queue-cells.tsx
+#: src/features/tasks/calendar/bar-menu.tsx
+#: src/features/tasks/calendar/calendar-bar.tsx
+#: src/features/tasks/calendar/phone-month.tsx
 msgid "Actions for {title}"
 msgstr "Actions for {title}"
 
@@ -789,7 +806,7 @@ msgid "Add column"
 msgstr "Add column"
 
 #: src/features/tasks/components/task-details-section.tsx
-#: src/features/tasks/description/rich-editor.tsx
+#: src/features/tasks/description/description-editor.tsx
 msgid "Add description"
 msgstr "Add description"
 
@@ -839,6 +856,7 @@ msgid "Add mission"
 msgstr "Add mission"
 
 #: src/features/tasks/board/use-card-moves.ts
+#: src/features/tasks/calendar/use-calendar-changes.ts
 #: src/features/tasks/components/task-status-control.tsx
 msgid "Add note"
 msgstr "Add note"
@@ -1118,23 +1136,13 @@ msgstr "Applies to the whole organization"
 msgid "Apply"
 msgstr "Apply"
 
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Apply link"
 msgstr "Apply link"
 
-#: src/features/tasks/board/board-decision-dialog.tsx
-msgid "Approve “{title}”?"
-msgstr "Approve “{title}”?"
-
-#: src/features/reviews/components/review-decision-form.tsx
 #: src/features/reviews/labels.ts
-#: src/features/tasks/board/board-decision-dialog.tsx
 msgid "Approve task"
 msgstr "Approve task"
-
-#: src/features/reviews/components/review-decision-form.tsx
-msgid "Approve task “{taskTitle}”?"
-msgstr "Approve task “{taskTitle}”?"
 
 #: src/features/reviews/components/task-decision.tsx
 msgid "Approve<0> task</0>"
@@ -1146,7 +1154,6 @@ msgid "Approved"
 msgstr "Approved"
 
 #: src/features/reviews/components/decision-announcement.tsx
-#: src/features/tasks/board/board-decision-dialog.tsx
 #: src/features/tasks/undo/use-review-approval.ts
 msgid "Approved “{title}”"
 msgstr "Approved “{title}”"
@@ -1436,7 +1443,7 @@ msgstr "Blank document"
 msgid "Blocked"
 msgstr "Blocked"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Blocks"
 msgstr "Blocks"
 
@@ -1478,7 +1485,7 @@ msgid "Body"
 msgstr "Body"
 
 #: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Bold"
 msgstr "Bold"
 
@@ -1500,7 +1507,8 @@ msgid "Browser language"
 msgstr "Browser language"
 
 #: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/format-toolbar.tsx
+#: src/shared/editor/insert-items.ts
 msgid "Bulleted list"
 msgstr "Bulleted list"
 
@@ -1514,11 +1522,19 @@ msgstr "Calculated from tasks · View only"
 msgid "Calculated score"
 msgstr "Calculated score"
 
+#: src/features/tasks/board/view-tabs.tsx
+msgid "Calendar"
+msgstr "Calendar"
+
 #: src/shared/pickers/date-field-popup.tsx
 msgid "Calendar couldn’t be loaded · Enter the date in the field"
 msgstr "Calendar couldn’t be loaded · Enter the date in the field"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/features/tasks/calendar/calendar-toolbar.tsx
+msgid "Calendar range"
+msgstr "Calendar range"
+
+#: src/shared/editor/insert-items.ts
 msgid "Callout"
 msgstr "Callout"
 
@@ -1539,7 +1555,6 @@ msgstr "Can’t be saved · Unsupported content"
 #: src/features/objectives/components/objective-reader.tsx
 #: src/features/org/components/audit-retention-section.tsx
 #: src/features/projects/components/project-status-dialog.tsx
-#: src/features/tasks/components/delete-task-dialog.tsx
 msgid "Can’t be undone"
 msgstr "Can’t be undone"
 
@@ -1585,6 +1600,7 @@ msgstr "Can’t review your own task"
 #: src/features/reviews/components/review-decision-form.tsx
 #: src/features/tasks/board/board-columns-dialog.tsx
 #: src/features/tasks/board/quick-add.tsx
+#: src/features/tasks/calendar/day-add.tsx
 #: src/features/tasks/inline/task-title-editor.tsx
 #: src/features/tasks/labels/manage-labels-dialog.tsx
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
@@ -1645,6 +1661,10 @@ msgstr "Cell colour"
 msgid "Change {name}’s role to {roleName}?"
 msgstr "Change {name}’s role to {roleName}?"
 
+#: src/features/tasks/calendar/bar-menu.tsx
+msgid "Change due date"
+msgstr "Change due date"
+
 #: src/features/my-kpis/components/entry-input.tsx
 #: src/shared/forms/number-input.tsx
 msgid "Change sign"
@@ -1696,12 +1716,12 @@ msgstr "Checked"
 msgid "Checking the file…"
 msgstr "Checking the file…"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Checklist"
 msgstr "Checklist"
 
 #: src/features/audit/labels.ts
-#: src/features/tasks/description/rich-editor.tsx
+#: src/shared/editor/rich-editor.tsx
 msgid "Checklist item"
 msgstr "Checklist item"
 
@@ -1907,15 +1927,15 @@ msgstr "Closed year · Only admins can approve"
 msgid "Closed year · View only"
 msgstr "Closed year · View only"
 
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Code"
 msgstr "Code"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Code block"
 msgstr "Code block"
 
-#: src/features/tasks/description/rich-editor.tsx
+#: src/shared/editor/rich-editor.tsx
 msgid "Collapse"
 msgstr "Collapse"
 
@@ -2123,10 +2143,16 @@ msgstr "Create project"
 
 #: src/features/objectives/components/kpi-view.tsx
 #: src/features/projects/components/project-detail-page.tsx
+#: src/features/tasks/calendar/calendar-week.tsx
+#: src/features/tasks/calendar/day-add.tsx
 #: src/features/tasks/team/tasks-page.tsx
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Create task"
 msgstr "Create task"
+
+#: src/features/tasks/calendar/calendar-week.tsx
+msgid "Create task, {day}"
+msgstr "Create task, {day}"
 
 #: src/features/org/components/create-team-dialog.tsx
 #: src/features/org/components/teams-section.tsx
@@ -2202,6 +2228,10 @@ msgstr "Date"
 #: src/features/projects/components/projects-page.tsx
 msgid "Dates"
 msgstr "Dates"
+
+#: src/features/tasks/calendar/use-calendar-changes.ts
+msgid "Dates {range}"
+msgstr "Dates {range}"
 
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/recurrence.tsx
@@ -2302,8 +2332,8 @@ msgstr "Definition shortened"
 #: src/features/ecopa/components/api-token-section.tsx
 #: src/features/knowledge/canvas/comments/document-comments-sheet.tsx
 #: src/features/knowledge/canvas/table-tools.tsx
-#: src/features/tasks/description/block-handle.tsx
 #: src/features/tasks/labels/manage-labels-dialog.tsx
+#: src/shared/editor/block-handle.tsx
 msgid "Delete"
 msgstr "Delete"
 
@@ -2421,14 +2451,9 @@ msgstr "Delete row or column"
 msgid "Delete table"
 msgstr "Delete table"
 
-#: src/features/tasks/components/delete-task-dialog.tsx
 #: src/features/tasks/components/task-actions.tsx
 msgid "Delete task"
 msgstr "Delete task"
-
-#: src/features/tasks/components/delete-task-dialog.tsx
-msgid "Delete task “{title}”?"
-msgstr "Delete task “{title}”?"
 
 #: src/features/objectives/components/checkin-dialog.tsx
 msgid "Delete the actual for {period}?"
@@ -2448,7 +2473,7 @@ msgstr "Delete this comment?"
 #: src/features/projects/components/project-fields.tsx
 #: src/features/projects/components/project-overview.tsx
 #: src/features/tasks/components/task-details-section.tsx
-#: src/features/tasks/description/rich-editor.tsx
+#: src/features/tasks/description/description-editor.tsx
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Description"
@@ -2508,7 +2533,7 @@ msgstr "Discard my value"
 msgid "Dismiss {name}"
 msgstr "Dismiss {name}"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Divider"
 msgstr "Divider"
 
@@ -2835,6 +2860,7 @@ msgid "Due"
 msgstr "Due"
 
 #: src/features/tasks/board/board-due.tsx
+#: src/features/tasks/calendar/use-calendar-changes.ts
 #: src/shared/display/due-date.tsx
 msgid "Due {date}"
 msgstr "Due {date}"
@@ -2851,6 +2877,10 @@ msgstr "Due date"
 #: src/features/tasks/undo/use-task-undo.ts
 msgid "Due date changed"
 msgstr "Due date changed"
+
+#: src/features/tasks/calendar/bar-menu.tsx
+msgid "Due date: {title}"
+msgstr "Due date: {title}"
 
 #: src/features/audit/field-labels.ts
 msgid "Due day"
@@ -3271,8 +3301,8 @@ msgstr "Enter an objective name"
 msgid "Enter Ecopa account ID"
 msgstr "Enter Ecopa account ID"
 
+#: src/features/reviews/components/review-note-field.tsx
 #: src/features/reviews/schemas.ts
-#: src/features/tasks/board/board-decision-dialog.tsx
 msgid "Enter notes for the PIC"
 msgstr "Enter notes for the PIC"
 
@@ -3377,7 +3407,7 @@ msgstr "Evidence required"
 msgid "Evidence to add"
 msgstr "Evidence to add"
 
-#: src/features/tasks/description/rich-editor.tsx
+#: src/shared/editor/rich-editor.tsx
 msgid "Expand"
 msgstr "Expand"
 
@@ -3789,15 +3819,15 @@ msgstr "Header and footer"
 msgid "Heading {number}"
 msgstr "Heading {number}"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Heading 1"
 msgstr "Heading 1"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Heading 2"
 msgstr "Heading 2"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Heading 3"
 msgstr "Heading 3"
 
@@ -3952,11 +3982,11 @@ msgstr "Info"
 #: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
 #: src/features/knowledge/canvas/phone-editing/phone-editing-screen.tsx
 #: src/features/knowledge/canvas/table-tools.tsx
-#: src/features/tasks/description/insert-menu.tsx
+#: src/shared/editor/insert-menu.tsx
 msgid "Insert"
 msgstr "Insert"
 
-#: src/features/tasks/description/block-handle.tsx
+#: src/shared/editor/block-handle.tsx
 msgid "Insert block below"
 msgstr "Insert block below"
 
@@ -4030,7 +4060,7 @@ msgid "Invalid response from Ecopa"
 msgstr "Invalid response from Ecopa"
 
 #: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Italic"
 msgstr "Italic"
 
@@ -4217,6 +4247,7 @@ msgstr "KPI couldn’t be loaded"
 #: src/features/audit/labels.ts
 #: src/features/objectives/components/kpi-section.tsx
 #: src/features/objectives/components/kpi-view.tsx
+#: src/features/tasks/undo/use-delete-task.tsx
 msgid "KPI deleted"
 msgstr "KPI deleted"
 
@@ -4552,7 +4583,7 @@ msgstr "Line spacing"
 #: src/features/knowledge/canvas/insert-tools.tsx
 #: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
 #: src/features/objectives/components/checkin-evidence.tsx
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Link"
 msgstr "Link"
 
@@ -4566,7 +4597,7 @@ msgstr "Link account"
 
 #: src/features/knowledge/canvas/insert-tools.tsx
 #: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Link address"
 msgstr "Link address"
 
@@ -4612,6 +4643,7 @@ msgstr "Load latest version"
 
 #: src/app/shell/notifications/notifications-panel.tsx
 #: src/features/people/components/person-division.tsx
+#: src/features/tasks/calendar/calendar-status.tsx
 #: src/features/tasks/subtasks/task-subtasks.tsx
 msgid "Load more"
 msgstr "Load more"
@@ -4761,6 +4793,8 @@ msgstr "Mark as read"
 msgid "Mark as unread"
 msgstr "Mark as unread"
 
+#: src/features/tasks/calendar/bar-menu.tsx
+#: src/features/tasks/calendar/calendar-bar.tsx
 #: src/features/tasks/components/task-actions.tsx
 msgid "Mark done"
 msgstr "Mark done"
@@ -4972,6 +5006,7 @@ msgid "Monitoring only"
 msgstr "Monitoring only"
 
 #: src/features/dashboard/components/achievement-by-month.tsx
+#: src/features/tasks/calendar/calendar-toolbar.tsx
 msgid "Month"
 msgstr "Month"
 
@@ -5048,7 +5083,7 @@ msgstr "Move {name} up"
 msgid "Move {title}"
 msgstr "Move {title}"
 
-#: src/features/tasks/description/block-handle.tsx
+#: src/shared/editor/block-handle.tsx
 msgid "Move down"
 msgstr "Move down"
 
@@ -5056,7 +5091,7 @@ msgstr "Move down"
 msgid "Move mission {position}"
 msgstr "Move mission {position}"
 
-#: src/features/tasks/description/block-handle.tsx
+#: src/shared/editor/block-handle.tsx
 msgid "Move or delete block"
 msgstr "Move or delete block"
 
@@ -5066,11 +5101,12 @@ msgstr "Move or delete block"
 msgid "Move to"
 msgstr "Move to"
 
-#: src/features/tasks/description/block-handle.tsx
+#: src/shared/editor/block-handle.tsx
 msgid "Move up"
 msgstr "Move up"
 
 #: src/features/tasks/board/use-card-moves.ts
+#: src/features/tasks/calendar/use-calendar-changes.ts
 #: src/features/tasks/components/task-actions.tsx
 #: src/features/tasks/components/task-status-control.tsx
 msgid "Moved to {statusName}"
@@ -5202,7 +5238,12 @@ msgstr "Newest"
 msgid "Next"
 msgstr "Next"
 
+#: src/features/tasks/calendar/calendar-toolbar.tsx
+msgid "Next month"
+msgstr "Next month"
+
 #: src/features/dashboard/components/week-picker.tsx
+#: src/features/tasks/calendar/calendar-toolbar.tsx
 msgid "Next week"
 msgstr "Next week"
 
@@ -5321,6 +5362,7 @@ msgstr "No divisions yet"
 msgid "No drafts"
 msgstr "No drafts"
 
+#: src/features/tasks/calendar/use-calendar-changes.ts
 #: src/features/tasks/filters/task-filter-bar.tsx
 #: src/features/tasks/team/task-list.tsx
 #: src/shared/display/due-date.tsx
@@ -5375,8 +5417,8 @@ msgid "No labels"
 msgstr "No labels"
 
 #: src/app/shell/search/search-dialog.tsx
-#: src/features/tasks/description/insert-menu.tsx
 #: src/features/tasks/labels/label-picker.tsx
+#: src/shared/editor/insert-menu.tsx
 #: src/shared/forms/select-field.tsx
 #: src/shared/pickers/option-multi-picker.tsx
 #: src/shared/pickers/remote-select.tsx
@@ -5472,6 +5514,7 @@ msgstr "No periods"
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
+#: src/features/tasks/calendar/bar-menu.tsx
 msgid "No permission"
 msgstr "No permission"
 
@@ -5490,6 +5533,7 @@ msgstr "No person in charge"
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/projects/components/projects-page.tsx
 #: src/features/scores/components/people-scores.tsx
+#: src/features/tasks/calendar/calendar-labels.ts
 #: src/features/tasks/filters/filter-fields.tsx
 #: src/features/tasks/inline/pic-control.tsx
 #: src/features/tasks/inline/pic-list.tsx
@@ -5559,6 +5603,7 @@ msgstr "No sync runs yet"
 
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/projects/components/project-cells.tsx
+#: src/features/tasks/calendar/task-calendar.tsx
 #: src/features/tasks/subtasks/parent-dialog.tsx
 #: src/features/tasks/team/task-list.tsx
 msgid "No tasks"
@@ -5572,6 +5617,7 @@ msgid "No tasks match “{0}”"
 msgstr "No tasks match “{0}”"
 
 #: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/calendar/task-calendar.tsx
 #: src/features/tasks/team/task-list.tsx
 msgid "No tasks match these filters"
 msgstr "No tasks match these filters"
@@ -5667,6 +5713,10 @@ msgstr "Not a Word file (.docx)"
 #: src/features/objectives/components/evidence-item.tsx
 msgid "Not accessible"
 msgstr "Not accessible"
+
+#: src/features/tasks/calendar/calendar-status.tsx
+msgid "Not all tasks shown"
+msgstr "Not all tasks shown"
 
 #: src/features/audit/components/record-activity.tsx
 msgid "Not available"
@@ -5767,10 +5817,6 @@ msgstr "Not signed in"
 msgid "Note"
 msgstr "Note"
 
-#: src/features/tasks/board/board-decision-dialog.tsx
-msgid "Note (optional)"
-msgstr "Note (optional)"
-
 #: src/features/tasks/board/board-note-dialog.tsx
 msgid "Note added"
 msgstr "Note added"
@@ -5845,7 +5891,8 @@ msgid "Number too large: {text}"
 msgstr "Number too large: {text}"
 
 #: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/format-toolbar.tsx
+#: src/shared/editor/insert-items.ts
 msgid "Numbered list"
 msgstr "Numbered list"
 
@@ -6072,6 +6119,7 @@ msgstr "Open pages bar"
 msgid "Open recurring series"
 msgstr "Open recurring series"
 
+#: src/features/tasks/calendar/bar-menu.tsx
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Open task"
 msgstr "Open task"
@@ -6270,6 +6318,14 @@ msgstr "Parent task"
 msgid "Parent task changed"
 msgstr "Parent task changed"
 
+#: src/features/tasks/undo/use-delete-task.tsx
+msgid "Parent task deleted"
+msgstr "Parent task deleted"
+
+#: src/api/problem-codes.ts
+msgid "Parent task, project, or KPI deleted"
+msgstr "Parent task, project, or KPI deleted"
+
 #: src/features/reviews/components/reviews-page.tsx
 #: src/features/tasks/detail/task-properties.tsx
 #: src/features/tasks/inline/part-of-control.tsx
@@ -6296,8 +6352,8 @@ msgid "Paste one column at a time"
 msgstr "Paste one column at a time"
 
 #: src/app/shell/search/search-dialog.tsx
-#: src/features/collaboration/components/comment-composer.tsx
 #: src/features/scores/components/people-scores.tsx
+#: src/shared/editor/mention-menu.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "People"
 msgstr "People"
@@ -6418,6 +6474,7 @@ msgstr "PIC not found: {pic}"
 msgid "PIC not imported: {pic}"
 msgstr "PIC not imported: {pic}"
 
+#: src/features/tasks/calendar/calendar-labels.ts
 #: src/features/tasks/inline/pic-control.tsx
 #: src/shared/display/pic-avatars.tsx
 msgid "PIC: {names}"
@@ -6545,7 +6602,12 @@ msgstr "Previous"
 msgid "Previous attempt: {label}"
 msgstr "Previous attempt: {label}"
 
+#: src/features/tasks/calendar/calendar-toolbar.tsx
+msgid "Previous month"
+msgstr "Previous month"
+
 #: src/features/dashboard/components/week-picker.tsx
+#: src/features/tasks/calendar/calendar-toolbar.tsx
 msgid "Previous week"
 msgstr "Previous week"
 
@@ -6662,6 +6724,7 @@ msgid "Project created"
 msgstr "Project created"
 
 #: src/features/audit/labels.ts
+#: src/features/tasks/undo/use-delete-task.tsx
 msgid "Project deleted"
 msgstr "Project deleted"
 
@@ -6824,7 +6887,7 @@ msgstr "Queue"
 msgid "Queued"
 msgstr "Queued"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Quote"
 msgstr "Quote"
 
@@ -7089,7 +7152,7 @@ msgstr "Remove from parent"
 #: src/features/knowledge/canvas/editor-texts.ts
 #: src/features/knowledge/canvas/insert-tools.tsx
 #: src/features/knowledge/canvas/phone-editing/insert-drawer.tsx
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Remove link"
 msgstr "Remove link"
 
@@ -7470,6 +7533,7 @@ msgstr "Reviewers only"
 msgid "Reviews couldn’t be loaded"
 msgstr "Reviews couldn’t be loaded"
 
+#: src/app/shell/active-division-picker.tsx
 #: src/features/collaboration/components/inbox-reader.tsx
 msgid "Reviews waiting"
 msgstr "Reviews waiting"
@@ -8001,6 +8065,11 @@ msgstr "Show knowledge"
 msgid "Show less"
 msgstr "Show less"
 
+#: src/features/tasks/calendar/calendar-week.tsx
+msgctxt "calendar"
+msgid "Show less"
+msgstr "Show less"
+
 #: src/features/audit/components/audit-diff.tsx
 #: src/shared/display/clamped-text.tsx
 msgid "Show more"
@@ -8405,13 +8474,17 @@ msgid "Storage full"
 msgstr "Storage full"
 
 #: src/features/knowledge/canvas/home-tools.tsx
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Strikethrough"
 msgstr "Strikethrough"
 
 #: src/features/knowledge/canvas/home-tools.tsx
 msgid "Style"
 msgstr "Style"
+
+#: src/features/tasks/calendar/calendar-labels.ts
+msgid "Sub-task of {parent}"
+msgstr "Sub-task of {parent}"
 
 #: src/features/tasks/subtasks/task-subtasks.tsx
 msgid "Sub-task title"
@@ -8450,6 +8523,8 @@ msgid "Submit “{title}” for review?"
 msgstr "Submit “{title}” for review?"
 
 #: src/features/reviews/components/submit-review-dialog.tsx
+#: src/features/tasks/calendar/bar-menu.tsx
+#: src/features/tasks/calendar/calendar-bar.tsx
 msgid "Submit for review"
 msgstr "Submit for review"
 
@@ -8459,6 +8534,7 @@ msgstr "Submit<0> for review</0>"
 
 #: src/features/audit/labels.ts
 #: src/features/tasks/board/use-card-moves.ts
+#: src/features/tasks/calendar/use-calendar-changes.ts
 #: src/features/tasks/components/task-status-control.tsx
 msgid "Submitted for review"
 msgstr "Submitted for review"
@@ -8503,8 +8579,8 @@ msgid "Switch division"
 msgstr "Switch division"
 
 #: src/app/shell/active-division-picker.tsx
-msgid "Switch division, unread notifications in another division"
-msgstr "Switch division, unread notifications in another division"
+msgid "Switch division, other divisions: {elsewhere}"
+msgstr "Switch division, other divisions: {elsewhere}"
 
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Sync accounts now"
@@ -8610,10 +8686,6 @@ msgstr "Task"
 msgid "Task “{title}” created"
 msgstr "Task “{title}” created"
 
-#: src/features/tasks/components/delete-task-dialog.tsx
-msgid "Task “{title}” deleted"
-msgstr "Task “{title}” deleted"
-
 #: src/features/audit/labels.ts
 msgid "Task archived"
 msgstr "Task archived"
@@ -8639,6 +8711,7 @@ msgid "Task created"
 msgstr "Task created"
 
 #: src/features/audit/labels.ts
+#: src/features/tasks/undo/use-delete-task.tsx
 msgid "Task deleted"
 msgstr "Task deleted"
 
@@ -8646,6 +8719,10 @@ msgstr "Task deleted"
 msgctxt "band on an open task page"
 msgid "Task deleted"
 msgstr "Task deleted"
+
+#: src/features/audit/labels.ts
+msgid "Task deletion undone"
+msgstr "Task deletion undone"
 
 #: src/api/problem-codes.ts
 msgid "Task done or rejected · Can’t be changed"
@@ -8663,10 +8740,6 @@ msgstr "Task in review · Can’t be changed"
 msgid "Task labels changed"
 msgstr "Task labels changed"
 
-#: src/features/reviews/components/review-decision-form.tsx
-msgid "Task marked done"
-msgstr "Task marked done"
-
 #: src/features/audit/labels.ts
 msgid "Task moved"
 msgstr "Task moved"
@@ -8674,6 +8747,10 @@ msgstr "Task moved"
 #: src/features/tasks/components/task-page.tsx
 msgid "Task not available"
 msgstr "Task not available"
+
+#: src/features/tasks/undo/use-delete-task.tsx
+msgid "Task not restored"
+msgstr "Task not restored"
 
 #: src/features/projects/components/project-tasks-section.tsx
 msgid "Task pages"
@@ -8699,6 +8776,10 @@ msgstr "Task returned to review"
 msgid "Task submitted"
 msgstr "Task submitted"
 
+#: src/features/tasks/calendar/day-add.tsx
+msgid "Task title, {day}"
+msgstr "Task title, {day}"
+
 #: src/features/collaboration/components/inbox-subject.tsx
 msgid "Task unavailable"
 msgstr "Task unavailable"
@@ -8722,6 +8803,7 @@ msgstr "Tasks"
 #: src/features/objectives/components/kpi-tasks.tsx
 #: src/features/people/components/person-division.tsx
 #: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/calendar/calendar-status.tsx
 msgid "Tasks couldn’t be loaded"
 msgstr "Tasks couldn’t be loaded"
 
@@ -8814,7 +8896,7 @@ msgstr "Template"
 
 #: src/features/audit/field-labels.ts
 #: src/features/knowledge/canvas/phone-editing/format-drawer.tsx
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Text"
 msgstr "Text"
 
@@ -8838,7 +8920,7 @@ msgstr "Text effects"
 msgid "Text extraction"
 msgstr "Text extraction"
 
-#: src/features/tasks/description/format-toolbar.tsx
+#: src/shared/editor/format-toolbar.tsx
 msgid "Text format"
 msgstr "Text format"
 
@@ -9185,11 +9267,13 @@ msgid "To fill in"
 msgstr "To fill in"
 
 #: src/features/tasks/board/board-due.tsx
+#: src/features/tasks/calendar/calendar-toolbar.tsx
+#: src/features/tasks/calendar/calendar-week.tsx
 #: src/features/tasks/team/task-list.tsx
 msgid "Today"
 msgstr "Today"
 
-#: src/features/tasks/description/insert-items.ts
+#: src/shared/editor/insert-items.ts
 msgid "Toggle"
 msgstr "Toggle"
 
@@ -9267,7 +9351,9 @@ msgstr "Troubleshooting"
 #: src/features/dashboard/components/kpi-menu.tsx
 #: src/features/tasks/attachments/task-attachments.tsx
 #: src/features/tasks/board/load-more-mark.tsx
+#: src/features/tasks/calendar/calendar-status.tsx
 #: src/features/tasks/description/save-status.tsx
+#: src/features/tasks/undo/use-delete-task.tsx
 #: src/shared/async/error-state.tsx
 #: src/shared/list-reader/list-groups.tsx
 #: src/shared/lookups/division-lookup-error.tsx
@@ -9314,8 +9400,10 @@ msgstr "Underline"
 #: src/features/my-kpis/use-undo-entries.ts
 #: src/features/org/components/archive-division-dialog.tsx
 #: src/features/reviews/mutations.ts
+#: src/features/tasks/calendar/use-calendar-changes.ts
 #: src/features/tasks/components/task-actions.tsx
 #: src/features/tasks/inline/use-offer-patch-undo.ts
+#: src/features/tasks/undo/use-delete-task.tsx
 #: src/features/tasks/undo/use-task-undo.ts
 msgid "Undo"
 msgstr "Undo"
@@ -9363,7 +9451,7 @@ msgid "Unknown division"
 msgstr "Unknown division"
 
 #: src/features/collaboration/components/comment-item.tsx
-#: src/features/collaboration/components/task-comments.tsx
+#: src/shared/editor/rich-editor.tsx
 msgid "Unknown person"
 msgstr "Unknown person"
 
@@ -9406,6 +9494,10 @@ msgstr "Unread"
 #: src/app/shell/active-division-picker.tsx
 msgid "Unread notifications"
 msgstr "Unread notifications"
+
+#: src/app/shell/active-division-picker.tsx
+msgid "Unread notifications, reviews waiting"
+msgstr "Unread notifications, reviews waiting"
 
 #: src/features/knowledge/canvas/page/conversion-losses.ts
 msgid "Unreadable parts"
@@ -9662,6 +9754,7 @@ msgid "Webhook URL"
 msgstr "Webhook URL"
 
 #: src/features/dashboard/components/week-picker.tsx
+#: src/features/tasks/calendar/calendar-toolbar.tsx
 msgid "Week"
 msgstr "Week"
 

@@ -133,7 +133,7 @@ func (h *TaskHandlers) CreateRecurringSeries(ctx context.Context, req gen.Create
 	in.ProjectID, _ = taskIDIn(v, "project_id", b.ProjectId)
 	in.AssigneeIDs, _ = taskPeopleIn(v, "assignee_ids", b.AssigneeIds, reviewroute.MaxAssignees)
 	in.ReviewerIDs, _ = taskPeopleIn(v, "reviewer_ids", b.ReviewerIds, reviewroute.MaxReviewers)
-	in.Description, _ = optionalText(v, "description", b.Description, taskMaxDescription)
+	in.Description, _ = optionalMarkdown(v, "description", b.Description, taskMaxDescription)
 	if p := taskPriorityIn(v, b.Priority); p != nil {
 		in.Priority = *p
 	}
@@ -189,7 +189,7 @@ func (h *TaskHandlers) UpdateRecurringSeries(ctx context.Context, req gen.Update
 		s := requiredName(v, "title", *b.Title, taskMaxTitle)
 		in.Title = &s
 	}
-	in.Description, in.SetDescription = optionalText(v, "description", b.Description, taskMaxDescription)
+	in.Description, in.SetDescription = optionalMarkdown(v, "description", b.Description, taskMaxDescription)
 	in.Priority = taskPriorityIn(v, b.Priority)
 	in.AssigneeIDs, in.SetAssignees = taskPeopleIn(v, "assignee_ids", b.AssigneeIds, reviewroute.MaxAssignees)
 	in.ReviewerIDs, in.SetReviewers = taskPeopleIn(v, "reviewer_ids", b.ReviewerIds, reviewroute.MaxReviewers)

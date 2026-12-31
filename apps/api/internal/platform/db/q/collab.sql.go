@@ -2841,6 +2841,56 @@ func (q *Queries) RemoveTaskFollower(ctx context.Context, arg RemoveTaskFollower
 	return result.RowsAffected(), nil
 }
 
+const reviewNotesForNotices = `-- name: ReviewNotesForNotices :many
+SELECT r.id, r.task_id, r.status, false AS requested, left(r.notes, 1000)::text AS note
+FROM reviews r
+WHERE r.tenant_id = $1 AND r.id = ANY($2::uuid[]) AND r.notes <> ''
+UNION ALL
+SELECT r.id, r.task_id, r.status, true AS requested, left(r.submit_notes, 1000)::text AS note
+FROM reviews r
+WHERE r.tenant_id = $1 AND r.id = ANY($3::uuid[]) AND r.submit_notes <> ''
+`
+
+type ReviewNotesForNoticesParams struct {
+	TenantID     uuid.UUID
+	DecidedIds   []uuid.UUID
+	RequestedIds []uuid.UUID
+}
+
+type ReviewNotesForNoticesRow struct {
+	ID        uuid.UUID
+	TaskID    uuid.UUID
+	Status    string
+	Requested bool
+	Note      string
+}
+
+func (q *Queries) ReviewNotesForNotices(ctx context.Context, arg ReviewNotesForNoticesParams) ([]ReviewNotesForNoticesRow, error) {
+	rows, err := q.db.Query(ctx, reviewNotesForNotices, arg.TenantID, arg.DecidedIds, arg.RequestedIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewNotesForNoticesRow{}
+	for rows.Next() {
+		var i ReviewNotesForNoticesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.Status,
+			&i.Requested,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewStatusForNotice = `-- name: ReviewStatusForNotice :one
 SELECT r.status
 FROM reviews r

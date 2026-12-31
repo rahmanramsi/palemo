@@ -4,12 +4,12 @@ import { meQueryKey } from "@/api/me-session";
 import {
   addSignal,
   batchMatcher,
+  createPinMemory,
   emptyBatch,
   flushDelay,
   isEmptyBatch,
   mayChangeTaskTotals,
   parseSignal,
-  pinsAnyOf,
   searchesTasks,
   showsOpenTaskCounts,
   showsPins,
@@ -33,6 +33,7 @@ let failures = 0;
 let interrupted = false;
 let holds = 0;
 let pending = emptyBatch();
+const pinMemory = createPinMemory();
 let flushedAt = Number.NEGATIVE_INFINITY;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
@@ -77,10 +78,12 @@ function flush() {
     scheduleProjectCounts();
   }
   const matches = batchMatcher(batch);
+  for (const query of client.getQueryCache().findAll()) {
+    if (showsPins(query.queryKey)) pinMemory.remember(query.state.data, batch.tasks, flushedAt);
+  }
+  const pinsChanged = pinMemory.recalls(batch.tasks, flushedAt);
   void client.invalidateQueries({
-    predicate: (query) =>
-      matches(query.queryKey) ||
-      (showsPins(query.queryKey) && pinsAnyOf(query.state.data, batch.tasks)),
+    predicate: (query) => matches(query.queryKey) || (pinsChanged && showsPins(query.queryKey)),
   });
 }
 
@@ -181,6 +184,7 @@ function stop() {
   flushTimer = undefined;
   flushedAt = Number.NEGATIVE_INFINITY;
   pending = emptyBatch();
+  pinMemory.clear();
   failures = 0;
   interrupted = false;
   client = null;

@@ -498,6 +498,7 @@ func dsCases() map[string]dsCase {
 		"getTaskByKey":               get(func(w *dsWorld, s dsSet) string { return "/api/v1/tasks/by-key" + q(w) + "&key=" + w.taskKey(s.task) }),
 		"updateTask":                 match(0, http.MethodPatch, func(_ *dsWorld, s dsSet) string { return task(s) }, "tasks", func(s dsSet) uuid.UUID { return s.task }, `{"title":"Renamed"}`),
 		"deleteTask":                 plain(3, http.MethodDelete, func(_ *dsWorld, s dsSet) string { return task(s) }),
+		"restoreTask":                idem(3, http.MethodPost, func(_ *dsWorld, s dsSet) string { return task(s) + "/restore" }, nil),
 		"submitTask":                 idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return task(s) + "/submit" }, func(*dsWorld, dsSet) string { return `{}` }),
 		"moveTask":                   idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return task(s) + "/move" }, func(*dsWorld, dsSet) string { return `{"status":"in_progress"}` }),
 		"setTaskLabels":              idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return task(s) + "/labels" }, func(_ *dsWorld, s dsSet) string { return `{"label_ids":["` + id(s.label) + `"]}` }),

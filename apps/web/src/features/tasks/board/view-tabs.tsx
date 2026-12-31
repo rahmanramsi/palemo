@@ -1,51 +1,63 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
+import { CalendarDaysIcon, Columns3Icon, ListIcon, type LucideIcon } from "lucide-react";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export type TaskView = "list" | "board";
+type View = "list" | "board" | "calendar";
 type Search = Record<string, unknown>;
 
-export function ViewTabs({
+const icons: Record<View, LucideIcon> = {
+  board: Columns3Icon,
+  list: ListIcon,
+  calendar: CalendarDaysIcon,
+};
+
+export function ViewTabs<T extends View>({
   view,
   order,
   searchFor,
+  intents,
   replace = false,
-  onBoardIntent,
+  iconsOnly = false,
 }: {
-  view: TaskView;
-  order: readonly TaskView[];
-  searchFor: (view: TaskView) => Search;
+  view: T;
+  order: readonly T[];
+  searchFor: (view: T, current: Search) => Search;
+  intents: Partial<Record<View, () => void>>;
   replace?: boolean;
-  onBoardIntent?: () => void;
+  iconsOnly?: boolean;
 }) {
   const { t } = useLingui();
-  const labels: Record<TaskView, string> = { list: t`List`, board: t`Board` };
+  const labels: Record<View, string> = { list: t`List`, board: t`Board`, calendar: t`Calendar` };
   return (
     <Tabs value={view} className="shrink-0">
       <TabsList aria-label={t`View`} data-task-view-tabs="">
-        {order.map((value) => (
-          <TabsTrigger
-            key={value}
-            value={value}
-            nativeButton={false}
-            className="px-2.5"
-            data-task-view={value}
-            {...(value === "board"
-              ? { onPointerEnter: onBoardIntent, onFocus: onBoardIntent }
-              : {})}
-            render={
-              <Link
-                to="."
-                search={((prev: Search) => ({ ...prev, ...searchFor(value) })) as never}
-                replace={replace}
-                resetScroll={false}
-              />
-            }
-          >
-            {labels[value]}
-          </TabsTrigger>
-        ))}
+        {order.map((value) => {
+          const Icon: LucideIcon = icons[value];
+          return (
+            <TabsTrigger
+              key={value}
+              value={value}
+              nativeButton={false}
+              className={iconsOnly ? "min-w-10" : "px-2.5"}
+              aria-label={iconsOnly ? labels[value] : undefined}
+              data-task-view={value}
+              onPointerEnter={intents[value]}
+              onFocus={intents[value]}
+              render={
+                <Link
+                  to="."
+                  search={((current: Search) => searchFor(value, current)) as never}
+                  replace={replace}
+                  resetScroll={false}
+                />
+              }
+            >
+              {iconsOnly ? <Icon aria-hidden="true" /> : labels[value]}
+            </TabsTrigger>
+          );
+        })}
       </TabsList>
     </Tabs>
   );

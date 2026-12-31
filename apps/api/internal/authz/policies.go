@@ -216,6 +216,7 @@ var Policies = map[string]Policy{
 	"getTask":       {Pattern: "GET /tasks/{task_id}", Action: ActionTaskRead, Resource: ResHandler, Scope: ScopeDivision},
 	"getTaskByKey":  {Pattern: "GET /tasks/by-key", Action: ActionTaskRead, Resource: ResDivisionQuery, Scope: ScopeDivision},
 	"updateTask":    {Pattern: "PATCH /tasks/{task_id}", Action: ActionTaskUpdate, Resource: ResHandler, Scope: ScopeDivision},
+	"restoreTask":   {Pattern: "POST /tasks/{task_id}/restore", Action: ActionTaskDelete, Resource: ResHandler, Scope: ScopeDivision},
 	"deleteTask":    {Pattern: "DELETE /tasks/{task_id}", Action: ActionTaskDelete, Resource: ResHandler, Scope: ScopeDivision},
 	"submitTask":    {Pattern: "POST /tasks/{task_id}/submit", Action: ActionTaskSubmit, Resource: ResHandler, Scope: ScopeDivision},
 	"moveTask":      {Pattern: "POST /tasks/{task_id}/move", Action: ActionTaskMove, Resource: ResHandler, Scope: ScopeDivision},

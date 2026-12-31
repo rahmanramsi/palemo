@@ -724,7 +724,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID, version int32, check
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "task.delete", EntityType: audit.EntityTask, EntityID: id,
-			Before: lockedFields(cur)})
+			Before: lockedFields(cur), After: audit.Fields{"deleted": true, "version": cur.Version + 1}})
 	})
 }
 

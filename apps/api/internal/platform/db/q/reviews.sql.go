@@ -789,6 +789,95 @@ func (q *Queries) ListDecidedReviewsBefore(ctx context.Context, arg ListDecidedR
 	return items, nil
 }
 
+const listOtherDivisionsWithPendingReview = `-- name: ListOtherDivisionsWithPendingReview :many
+WITH waiting AS (
+    SELECT r.division_id, r.task_id
+    FROM divisions sd
+    CROSS JOIN LATERAL (
+        SELECT r.division_id, r.task_id
+        FROM reviews r
+        JOIN tasks st ON st.tenant_id = r.tenant_id AND st.id = r.task_id AND st.deleted_at IS NULL
+        WHERE r.tenant_id = sd.tenant_id AND r.reviewer_pool = 'supervisors' AND r.status = 'pending'
+          AND r.division_id = sd.id
+          AND r.assignee_id <> $6::uuid AND r.submitted_by <> $6::uuid
+          AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $6::uuid)
+        LIMIT 1) r
+    WHERE sd.tenant_id = $1 AND sd.id = ANY($7::uuid[])
+    UNION ALL
+    SELECT r.division_id, r.task_id
+    FROM task_reviewers tr
+    JOIN reviews r ON r.tenant_id = tr.tenant_id AND r.task_id = tr.task_id
+    WHERE tr.tenant_id = $1 AND tr.user_id = $6::uuid
+      AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
+      AND r.assignee_id <> $6::uuid AND r.submitted_by <> $6::uuid
+      AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $6::uuid)
+    UNION ALL
+    SELECT r.division_id, r.task_id
+    FROM reviews r
+    WHERE r.tenant_id = $1 AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
+      AND EXISTS (SELECT 1 FROM review_reviewers rr
+                  WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $6::uuid)
+      AND r.assignee_id <> $6::uuid AND r.submitted_by <> $6::uuid
+      AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $6::uuid)
+    UNION ALL
+    SELECT r.division_id, r.task_id
+    FROM reviews r
+    WHERE r.tenant_id = $1 AND r.reviewer_pool = $8::text AND r.status = 'pending'
+      AND r.assignee_id <> $6::uuid AND r.submitted_by <> $6::uuid
+      AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $6::uuid)
+)
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = $1 AND d.deleted_at IS NULL AND d.archived_at IS NULL AND d.id <> $2::uuid
+  AND NOT (NOT $3::boolean AND d.id <> ALL($4::uuid[]))
+  AND EXISTS (SELECT 1
+              FROM waiting w
+              JOIN tasks t ON t.tenant_id = d.tenant_id AND t.id = w.task_id AND t.deleted_at IS NULL
+              WHERE w.division_id = d.id)
+ORDER BY d.id
+LIMIT $5
+`
+
+type ListOtherDivisionsWithPendingReviewParams struct {
+	TenantID              uuid.UUID
+	ActiveDivisionID      uuid.UUID
+	SeesAllDivisions      bool
+	MemberDivisionIds     []uuid.UUID
+	RowLimit              int32
+	UserID                uuid.UUID
+	SupervisedDivisionIds []uuid.UUID
+	RolePool              string
+}
+
+func (q *Queries) ListOtherDivisionsWithPendingReview(ctx context.Context, arg ListOtherDivisionsWithPendingReviewParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOtherDivisionsWithPendingReview,
+		arg.TenantID,
+		arg.ActiveDivisionID,
+		arg.SeesAllDivisions,
+		arg.MemberDivisionIds,
+		arg.RowLimit,
+		arg.UserID,
+		arg.SupervisedDivisionIds,
+		arg.RolePool,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingReviews = `-- name: ListPendingReviews :many
 WITH drive AS MATERIALIZED (
     SELECT n.n < 10000 AND n.n < (SELECT count(*) FROM (SELECT 1 FROM reviews r

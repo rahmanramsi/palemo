@@ -69,7 +69,10 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
         },
       ]}
       leading={
-        <span title={name} className="min-w-0 truncate text-sm text-muted-foreground lg:hidden">
+        <span
+          title={name}
+          className="min-w-0 truncate text-sm text-muted-foreground max-md:ms-1.5 lg:hidden"
+        >
           {name}
         </span>
       }

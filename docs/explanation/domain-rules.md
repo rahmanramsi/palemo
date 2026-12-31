@@ -223,6 +223,35 @@ dengan `undo_move: true` dan status sebelumnya (`reviews.requireOwnMoveToDone`).
 - **Notifikasi** keputusan itu dihapus. Timer yang berhenti karena keputusan tidak dijalankan lagi.
 - **Audit**: `review.undo_decision` dan `task.undo_review_decision`. Event keputusan semula tetap ada.
 
+## Urungkan hapus task
+
+`POST /tasks/{id}/restore` memulihkan task yang baru dihapus (`internal/tasks/restore.go`,
+[0084](../decisions/0084-urungkan-hapus-tugas.md)).
+
+- **Diterima hanya bila** pemanggil yang menghapus task itu dan masih boleh menghapusnya (`403`), penghapusannya
+  paling lama 60 detik yang lalu menurut server (`422 undo_expired`), dan task belum berubah sejak itu
+  (`412 version_mismatch`). Task yang tidak terhapus mendapat `409 invalid_status_transition`.
+- **Tempatnya harus masih ada**: induk, project, atau KPI yang sudah dihapus menghasilkan `409 task_parent_deleted`,
+  dengan `errors[0].field` berisi `parent_task_id`, `project_id`, atau `kpi_id`. Project yang sudah ditutup menghasilkan
+  `409 project_closed`.
+- **Sub-task** yang dilepas oleh penghapusan itu terhubung lagi bila belum punya induk lain dan masih di KPI dan project
+  yang sama. Perubahan lain padanya dipertahankan. Sub-task yang sudah dihapus lebih dulu tetap terhapus.
+- **Pin** disembunyikan sejak task dihapus dan barisnya dibersihkan setelah 2 menit. **Berkas lampiran** baru
+  dibersihkan setelah 24 jam. **Timer** yang berhenti tidak dijalankan lagi.
+- **Notifikasi** tampil lagi. Notifikasi dan pengingat tenggat yang jatuh saat task terhapus tidak dikirim.
+- **Audit**: `task.delete`, `task.restore`, dan `task.parent` untuk setiap sub-task yang terhubung lagi.
+
+## Rentang tanggal di daftar task
+
+`GET /tasks` dengan `range_from` dan `range_to` mengisi **Kalender** ([0083](../decisions/0083-kalender-tugas.md)).
+
+- **Hasil**: task terbuka yang tidak diarsip, di luar project tertutup, dan punya tenggat, dengan rentang mulai sampai
+  tenggat yang bersinggungan. Task tanpa tanggal mulai dihitung di tenggatnya.
+- **Batas**: keduanya wajib bersama, inklusif, paling banyak 42 hari. Urut tenggat lalu id, 100 per halaman;
+  `next_cursor` berarti masih ada.
+- **Sub-task** hanya ikut dengan `include_subtasks=true` dan `assignee_id` pemanggil sendiri. Selain itu
+  `400 invalid_parameter`.
+
 ## Sub-task saat induk pindah
 
 - Project dan KPI semua sub-task mengikuti induk, apa pun statusnya.
@@ -374,8 +403,8 @@ dan datanya tidak dimigrasikan.
   project-nya.
 - **Membuat**: yang boleh membuat sub-task adalah yang boleh membuat task di konteks induk dan boleh
   membaca induk.
-- **Tampilan**: sub-task hanya tampil di bagian **Sub-tugas** induk, tidak di papan atau daftar panel
-  Work. Progres induk = sub-task Selesai ÷ sub-task yang tidak Ditolak.
+- **Tampilan**: sub-task hanya tampil di bagian **Sub-tugas** induk dan, untuk PIC-nya, di **Kalender** pada **Ditugaskan ke saya**; tidak di papan atau
+  daftar. Progres induk = sub-task Selesai ÷ sub-task yang tidak Ditolak.
 - **Hitungan dan tenggat**: semua hitungan dan progres hanya memakai task induk; pengingat tenggat
   juga memuat sub-task (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Sub-task tidak bisa disematkan
   ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)).
@@ -383,7 +412,7 @@ dan datanya tidak dimigrasikan.
   sub-task.
 - **Arsip dan hapus**: mengarsip induk ikut mengarsip semua sub-tasknya; membuka arsip induk, atau
   membuka kembali induk, membuka arsip sub-task yang ikut diarsip. Menghapus induk melepas sub-task
-  menjadi task biasa.
+  menjadi task biasa; memulihkan induk menghubungkannya lagi ([Urungkan hapus task](#urungkan-hapus-task)).
 - **Project selesai**: project bisa diselesaikan bila semua task induk selesai. Sub-task yang belum
   selesai tidak menahan project; syarat lain tetap berlaku.
 - **Bagian Sub-tugas**: sub-task yang diarsip tidak tampil di bagian **Sub-tugas** dan tidak dihitung
@@ -473,6 +502,10 @@ implementasi (migrasi `000048`).
   `reviewers_added` untuk orang yang baru ditambahkan. `reviews.Service.submitLocked` mengirim
   `review_requested` ke reviewer rute review. `reviews.Service.Decide` mengirim `review_decided` ke
   PIC dan pengaju. Semua lewat `collab.Emit` di transaksi mutasi.
+- **Catatan review di notifikasi**: `note_excerpt` dibaca dari review dalam satu query untuk seluruh halaman saat
+  daftar dimuat, hanya untuk task yang masih terbaca (`internal/collab/excerpt.go`). Isinya teks polos paling banyak
+  200 karakter, dan tidak disimpan di notifikasi, audit, atau log. Nilainya `null` bila pengajuan ditarik atau
+  keputusannya diurungkan ([0085](../decisions/0085-satu-editor-teks.md)).
 - **Sinyal langsung**: fungsi `palemo_signal_task` dan trigger pada tabel task, komentar, kolom
   papan, notifikasi, dan sesi memanggil `pg_notify('palemo_events', …)`. Payload berisi `k` (jenis),
   `t` (tenant), `d` (divisi), `id`, dan `u` (sampai 32 user terlibat). Trigger `notifications` adalah

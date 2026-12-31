@@ -260,6 +260,21 @@ function Snippet({
   );
 }
 
+function WithNote({ note, children }: { note: string | null | undefined; children: ReactNode }) {
+  if (!note) return children;
+  return (
+    <span className="grid min-w-0 flex-1 gap-0.5">
+      <span className="flex min-w-0 items-center gap-[0.6875rem]">{children}</span>
+      <span
+        data-slot="inbox-note"
+        className="truncate ps-[2.8125rem] text-[0.8125rem]/5 text-muted-foreground"
+      >
+        {note}
+      </span>
+    </span>
+  );
+}
+
 const rowLinkClass =
   "flex min-h-15 min-w-0 flex-1 items-center gap-[0.6875rem] rounded-lg py-[0.5625rem] ps-2.5 text-start focus-visible:-outline-offset-2 max-md:min-h-16.5 max-md:ps-4 max-md:active:bg-muted";
 
@@ -365,34 +380,36 @@ export function InboxRow({
       target={target && subjectTitle ? target : null}
       inReader={inReader}
       content={
-        <ListRowLines
-          lead={<RowLead actor={latest.actor} icon={notificationIcons[latest.kind]} />}
-          title={
-            subjectTitle ?? <span className="text-muted-foreground italic">{unavailable}</span>
-          }
-          time={<PersonTime at={inboxRowTime(tab, group)} />}
-          unread={facts.unread}
-          snippet={
-            <Snippet taskKey={group.task?.key ?? null} actor={latest.actor}>
-              {returned ? (
-                <span data-slot="snooze-ended">{t`Snooze ended`}</span>
-              ) : latest.digest ? (
-                <DigestCounts digest={latest.digest} />
-              ) : (
-                summary(latest)
-              )}
-            </Snippet>
-          }
-          state={
-            returned ? (
-              updates > 0 ? (
-                <Plural value={updates} one="# update" other="# updates" />
+        <WithNote note={returned ? null : latest.note_excerpt}>
+          <ListRowLines
+            lead={<RowLead actor={latest.actor} icon={notificationIcons[latest.kind]} />}
+            title={
+              subjectTitle ?? <span className="text-muted-foreground italic">{unavailable}</span>
+            }
+            time={<PersonTime at={inboxRowTime(tab, group)} />}
+            unread={facts.unread}
+            snippet={
+              <Snippet taskKey={group.task?.key ?? null} actor={latest.actor}>
+                {returned ? (
+                  <span data-slot="snooze-ended">{t`Snooze ended`}</span>
+                ) : latest.digest ? (
+                  <DigestCounts digest={latest.digest} />
+                ) : (
+                  summary(latest)
+                )}
+              </Snippet>
+            }
+            state={
+              returned ? (
+                updates > 0 ? (
+                  <Plural value={updates} one="# update" other="# updates" />
+                ) : null
+              ) : group.total_count > 1 ? (
+                <MoreCount count={group.total_count - 1} />
               ) : null
-            ) : group.total_count > 1 ? (
-              <MoreCount count={group.total_count - 1} />
-            ) : null
-          }
-        />
+            }
+          />
+        </WithNote>
       }
       onOpen={onOpen}
       onAction={(action) => onAction(action, group)}
@@ -439,26 +456,28 @@ export function SnoozedInboxRow({
       name={snooze.task.title}
       target={{ kind: "task", taskId: snooze.task_id, commentId: latest?.comment_id ?? null }}
       content={
-        <ListRowLines
-          lead={
-            <RowLead
-              actor={latest?.actor ?? null}
-              icon={latest ? notificationIcons[latest.kind] : AlarmClockIcon}
-            />
-          }
-          title={snooze.task.title}
-          {...(facts.unread ? { unread: true } : {})}
-          snippet={
-            <Snippet taskKey={snooze.task.key} actor={latest?.actor ?? null}>
-              {latest ? summary(latest) : i18n._(notificationLabels.snooze_reminder)}
-            </Snippet>
-          }
-          state={
-            <time dateTime={snooze.until} className="text-foreground">
-              {t`Returns ${when}`}
-            </time>
-          }
-        />
+        <WithNote note={latest?.note_excerpt}>
+          <ListRowLines
+            lead={
+              <RowLead
+                actor={latest?.actor ?? null}
+                icon={latest ? notificationIcons[latest.kind] : AlarmClockIcon}
+              />
+            }
+            title={snooze.task.title}
+            {...(facts.unread ? { unread: true } : {})}
+            snippet={
+              <Snippet taskKey={snooze.task.key} actor={latest?.actor ?? null}>
+                {latest ? summary(latest) : i18n._(notificationLabels.snooze_reminder)}
+              </Snippet>
+            }
+            state={
+              <time dateTime={snooze.until} className="text-foreground">
+                {t`Returns ${when}`}
+              </time>
+            }
+          />
+        </WithNote>
       }
       onOpen={() => undefined}
       onAction={(action) => onAction(action, snooze)}

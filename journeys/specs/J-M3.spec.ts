@@ -64,9 +64,6 @@ test("J-M3 Mereview task supervisor lewat antrean bersama", async ({ j, page }) 
 
   await j.step(6, `Klik "Approve task"`, async () => {
     await page.getByRole("button", { name: "Approve task" }).click();
-    const confirmIfShown = page.getByRole("alertdialog");
-    await confirmIfShown.waitFor({ timeout: 2_000 }).catch(() => {});
-    if (await confirmIfShown.isVisible()) await confirmIfShown.getByRole("button", { name: /Approve/ }).last().click();
     await expect(decisionAnnouncement(page, `Approved “${title}”`)).toBeVisible();
     await j.settle(500);
   });

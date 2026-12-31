@@ -32,7 +32,7 @@ type titleSearch struct {
 	ids   []uuid.UUID
 }
 
-func resolveSearch(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, query *string) (titleSearch, error) {
+func resolveSearch(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, query *string, withSubtasks bool) (titleSearch, error) {
 	if query == nil {
 		return titleSearch{}, nil
 	}
@@ -42,6 +42,9 @@ func resolveSearch(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid
 			ids = append(ids, *id)
 		}
 		return titleSearch{q: *query, byIDs: true, ids: ids}, err
+	}
+	if withSubtasks {
+		return titleSearch{q: *query, text: true}, nil
 	}
 	ids, err := qq.TaskSearchIDs(ctx, q.TaskSearchIDsParams{Q: *query, Cap: SearchCandidateCap, TenantID: tenantID})
 	if err != nil {
@@ -149,6 +152,9 @@ type ListFilter struct {
 	Due        string
 	Followed   bool
 	ParentID   *uuid.UUID
+	Range      *DateRange
+
+	IncludeSubtasks bool
 }
 
 func optID(id *uuid.UUID) string {
@@ -176,6 +182,8 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	}
 	order := "due_id"
 	switch {
+	case f.Range != nil:
+		order = orderRange
 	case f.Board:
 		order = "board_rank_id"
 	case needsFilteredQuery(f):
@@ -185,7 +193,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	case f.ProjectID != nil:
 		order = "project_position_id"
 	}
-	generic := !f.Board && needsFilteredQuery(f)
+	generic := !f.Board && (f.Range != nil || needsFilteredQuery(f))
 	if generic {
 		order = "filtered:" + order
 	}
@@ -226,6 +234,10 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	}
 	if f.Unassigned {
 		filters["unassigned"] = "true"
+	}
+	if f.Range != nil {
+		filters["range_from"], filters["range_to"] = dueKey(pgDate(f.Range.From)), dueKey(pgDate(f.Range.To))
+		filters["include_subtasks"] = strconv.FormatBool(f.IncludeSubtasks)
 	}
 	if f.ParentID != nil {
 		filters["parent_id"] = f.ParentID.String()
@@ -275,7 +287,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 			_, err := pagination.Decode(lq.Cursor, fh)
 			return err
 		}
-		ts, err := resolveSearch(ctx, qq, p.TenantID, divisionID, f.Q)
+		ts, err := resolveSearch(ctx, qq, p.TenantID, divisionID, f.Q, f.IncludeSubtasks)
 		if err != nil {
 			return err
 		}
@@ -284,7 +296,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 				return err
 			}
 		}
-		if f.Followed {
+		if f.Followed && !f.IncludeSubtasks {
 			if ts, err = followedCandidates(ctx, qq, p.TenantID, divisionID, p.UserID, ts); err != nil {
 				return err
 			}
@@ -437,7 +449,10 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 			return err
 		}
 		out = pagination.MapPage(page, s.taskFrom)
-		return s.attachAssignees(ctx, qq, p.TenantID, out.Items)
+		if err := s.attachAssignees(ctx, qq, p.TenantID, out.Items); err != nil || !f.IncludeSubtasks {
+			return err
+		}
+		return attachParents(ctx, qq, p, out.Items)
 	})
 	return out, err
 }

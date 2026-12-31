@@ -946,3 +946,12 @@ SELECT n.source_id
 FROM notifications n
 WHERE n.tenant_id = @tenant_id AND n.recipient_id = @viewer_id::uuid AND n.kind = 'review_requested'
   AND n.source_id = ANY(@review_ids::uuid[]) AND n.read_at IS NULL AND NOT n.archived AND n.snoozed_until IS NULL;
+
+-- name: ReviewNotesForNotices :many
+SELECT r.id, r.task_id, r.status, false AS requested, left(r.notes, 1000)::text AS note
+FROM reviews r
+WHERE r.tenant_id = @tenant_id AND r.id = ANY(@decided_ids::uuid[]) AND r.notes <> ''
+UNION ALL
+SELECT r.id, r.task_id, r.status, true AS requested, left(r.submit_notes, 1000)::text AS note
+FROM reviews r
+WHERE r.tenant_id = @tenant_id AND r.id = ANY(@requested_ids::uuid[]) AND r.submit_notes <> '';

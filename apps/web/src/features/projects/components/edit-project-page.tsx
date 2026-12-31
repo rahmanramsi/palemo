@@ -14,6 +14,7 @@ import {
   ProjectDescriptionField,
   ProjectNameField,
 } from "@/features/projects/components/project-fields";
+import { withWrittenLineBreaks } from "@/features/projects/description-lines";
 import { useUpdateProject } from "@/features/projects/mutations";
 import { fetchLatestProject, useProject } from "@/features/projects/queries";
 import { projectFieldsSchema, textOrNull } from "@/features/projects/schemas";
@@ -49,7 +50,7 @@ type Values = {
 function toValues(p: ProjectDetail): Values {
   return {
     name: p.name,
-    description: p.description ?? "",
+    description: withWrittenLineBreaks(p.description ?? ""),
     start_date: p.start_date,
     finish_date: p.finish_date,
   };

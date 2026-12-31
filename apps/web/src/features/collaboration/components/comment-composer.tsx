@@ -1,28 +1,20 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowUpIcon } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { isApiError } from "@/api/client";
 import { fieldErrorMessage } from "@/api/field-messages";
 import { problemMessage } from "@/api/problem-messages";
-import { useListMentionCandidates } from "@/api/generated/endpoints/tasks/tasks";
+import { listMentionCandidates } from "@/api/generated/endpoints/tasks/tasks";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  activeMentionQuery,
-  draftToBody,
-  insertMention,
-  mentionLabel,
-  MAX_COMMENT_LENGTH,
-  type MentionPerson,
-  type MentionQuery,
-} from "@/features/collaboration/mentions";
-import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
+import { isBlankMarkdown, markdownLength } from "@/shared/editor/markdown-content";
+import { MarkdownEditor, type MentionPerson } from "@/shared/editor/markdown-editor";
+import { isNearLimit } from "@/shared/forms/length-counter";
 import { cn } from "@/shared/lib/utils";
 
 const CANDIDATE_LIMIT = 8;
-const MENTION_DEBOUNCE_MS = 200;
+const MAX_COMMENT_LENGTH = 4000;
 
 export type ComposerDraft = { text: string; picked: MentionPerson[] };
 
@@ -51,64 +43,41 @@ export function CommentComposer({
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  const id = useId();
-  const listId = `${id}-mentions`;
-  const errorId = `${id}-error`;
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const caretAfterRender = useRef<number | null>(null);
-  const [mention, setMention] = useState<MentionQuery | null>(null);
-  const [active, setActive] = useState(0);
+  const fieldId = useId();
+  const errorId = `${fieldId}-error`;
+  const counterId = `${fieldId}-counter`;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const query = useDebouncedValue(mention?.query.trim() ?? "", MENTION_DEBOUNCE_MS);
-  const candidates = useListMentionCandidates(
-    taskId,
-    { limit: CANDIDATE_LIMIT, ...(query ? { q: query } : {}) },
-    { query: { enabled: mention !== null, staleTime: 30_000 } },
-  );
-  const options = mention ? (candidates.data?.items ?? []) : [];
-  const open = mention !== null && !locked && options.length > 0;
-  const length = draft.text.length;
+  const body = draft.text;
+  const latest = useRef(draft);
+  useLayoutEffect(() => {
+    latest.current = draft;
+  }, [draft]);
+  const length = markdownLength(body);
   const tooLong = length > MAX_COMMENT_LENGTH;
-  const blank = draft.text.trim() === "";
+  const showsLength = isNearLimit(length, MAX_COMMENT_LENGTH);
+  const messageIds = [error ? errorId : "", showsLength ? counterId : ""].filter(Boolean).join(" ");
+  const blank = isBlankMarkdown(body);
+  const cannotSend = pending || blank || tooLong || locked;
 
-  const syncMention = (text: string, caret: number) => {
-    const found = activeMentionQuery(text, caret);
-    const alreadyPicked = draft.picked.some((person) =>
-      `@${found?.query ?? ""}`.startsWith(`${mentionLabel(person.name)} `),
-    );
-    const next = alreadyPicked ? null : found;
-    setMention(next);
-    if (next?.query !== mention?.query) setActive(0);
+  const change = (next: Partial<ComposerDraft>) => {
+    latest.current = { ...latest.current, ...next };
+    onDraftChange(latest.current);
   };
 
   const pick = (person: MentionPerson) => {
-    const el = ref.current;
-    if (!el || !mention) return;
-    const next = insertMention(draft.text, mention, el.selectionStart, person);
-    const picked = draft.picked.some((p) => p.id === person.id)
-      ? draft.picked
-      : [...draft.picked, { id: person.id, name: person.name }];
-    caretAfterRender.current = next.caret;
-    onDraftChange({ text: next.text, picked });
-    setMention(null);
+    const { picked } = latest.current;
+    if (!picked.some((p) => p.id === person.id)) change({ picked: [...picked, person] });
   };
 
-  useLayoutEffect(() => {
-    const caret = caretAfterRender.current;
-    const el = ref.current;
-    if (caret === null || !el) return;
-    caretAfterRender.current = null;
-    el.focus();
-    el.setSelectionRange(caret, caret);
-  }, [draft.text]);
-
-  const submit = async () => {
-    if (pending || blank || tooLong || locked) return;
+  const submit = async (text: string) => {
+    if (pending || locked || isBlankMarkdown(text) || markdownLength(text) > MAX_COMMENT_LENGTH) {
+      return;
+    }
     setPending(true);
     setError(null);
     try {
-      await onSubmit(draftToBody(draft.text, draft.picked));
+      await onSubmit(text);
     } catch (err) {
       const field = isApiError(err) ? err.errors.find((e) => e.field === "body") : undefined;
       setError(i18n._(field ? fieldErrorMessage(field.code) : problemMessage(err)));
@@ -117,120 +86,56 @@ export function CommentComposer({
     }
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    const sends = event.key === "Enter" && (event.metaKey || event.ctrlKey);
-    if (open && !sends) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        setActive((i) => (i + step + options.length) % options.length);
-        return;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        const person = options[active];
-        if (person) {
-          event.preventDefault();
-          pick(person);
-          return;
-        }
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setMention(null);
-        return;
-      }
-    }
-    if (sends) {
-      event.preventDefault();
-      void submit();
-    }
-    if (event.key === "Escape" && onCancel) {
-      event.preventDefault();
-      event.stopPropagation();
-      onCancel();
-    }
-  };
-
-  const activeOption = open ? options[active] : undefined;
   return (
     <form
-      className="grid gap-2"
+      className="grid grid-cols-[minmax(0,1fr)] gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit();
+        void submit(body);
       }}
     >
       <div className="relative">
-        <Textarea
-          ref={ref}
+        <MarkdownEditor
+          variant="compact"
           size="sm"
-          rows={inline ? 1 : undefined}
-          className={
+          aria-label={label}
+          aria-invalid={error !== null || undefined}
+          aria-describedby={messageIds || undefined}
+          autoFocus={autoFocus}
+          readOnly={locked || (pending && !inline)}
+          maxLength={MAX_COMMENT_LENGTH}
+          placeholder={t`Add a comment`}
+          className={inline ? "bg-card" : undefined}
+          textClassName={
             inline
-              ? "max-h-40 min-h-11 resize-none bg-card pe-12 md:min-h-19 pointer-coarse:pe-14 max-md:focus:min-h-19 max-md:not-placeholder-shown:min-h-19"
+              ? cn(
+                  "max-h-40 min-h-10.5 overflow-y-auto pe-12 md:min-h-18.5 pointer-coarse:pe-14 max-md:focus:min-h-18.5",
+                  !blank && "max-md:min-h-18.5",
+                )
               : undefined
           }
-          role="combobox"
-          aria-label={label}
-          aria-multiline="true"
-          aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-activedescendant={activeOption ? `${listId}-${activeOption.id}` : undefined}
-          aria-invalid={error !== null || tooLong || undefined}
-          aria-describedby={error ? errorId : undefined}
-          autoFocus={autoFocus}
-          readOnly={locked}
-          value={draft.text}
-          placeholder={t`Add a comment`}
-          onChange={(event) => {
-            onDraftChange({ ...draft, text: event.target.value });
-            syncMention(event.target.value, event.target.selectionStart);
+          value={body}
+          onChange={(text) => {
+            change({ text });
             if (error) setError(null);
           }}
-          onSelect={(event) =>
-            syncMention(event.currentTarget.value, event.currentTarget.selectionStart)
-          }
-          onBlur={() => setMention(null)}
-          onKeyDown={onKeyDown}
+          mentions={{
+            people: draft.picked,
+            search: async (query, signal) => {
+              const params = { limit: CANDIDATE_LIMIT, ...(query ? { q: query } : {}) };
+              return (await listMentionCandidates(taskId, params, { signal })).items;
+            },
+            onPick: pick,
+          }}
+          onSubmit={(text) => void submit(text)}
+          onEscape={onCancel}
         />
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label={t`People`}
-          hidden={!open}
-          className={cn(
-            "absolute inset-x-0 z-20 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md",
-            inline ? "bottom-full mb-1" : "top-full mt-1",
-          )}
-        >
-          {options.map((person, index) => (
-            <li
-              key={person.id}
-              id={`${listId}-${person.id}`}
-              role="option"
-              aria-selected={index === active}
-              className={cn(
-                "cursor-default truncate rounded-md px-2 py-1.5 text-sm",
-                index === active && "bg-accent text-accent-foreground",
-              )}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                pick(person);
-              }}
-              onMouseEnter={() => setActive(index)}
-            >
-              {person.name}
-            </li>
-          ))}
-        </ul>
         {inline ? (
           <Button
             type="submit"
             size="icon-sm"
             aria-label={submitLabel}
-            aria-disabled={pending || blank || tooLong || locked || undefined}
+            aria-disabled={cannotSend || undefined}
             variant={blank || locked ? "secondary" : "default"}
             className="absolute end-2 bottom-2 rounded-full pointer-coarse:end-1 pointer-coarse:bottom-0 pointer-coarse:size-11 pointer-coarse:scale-80 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
           >
@@ -244,8 +149,9 @@ export function CommentComposer({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
-        {length > MAX_COMMENT_LENGTH * 0.8 ? (
+        {showsLength ? (
           <span
+            id={counterId}
             className={cn(
               "me-auto font-numeric text-xs tabular-nums",
               tooLong ? "text-destructive" : "text-muted-foreground",
@@ -263,7 +169,7 @@ export function CommentComposer({
           <Button
             type="submit"
             size="sm"
-            aria-disabled={pending || blank || tooLong || locked || undefined}
+            aria-disabled={cannotSend || undefined}
             variant={onCancel ? "default" : "secondary"}
           >
             {submitLabel}

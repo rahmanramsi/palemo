@@ -100,8 +100,8 @@ Prinsip berikut berlaku untuk setiap layar:
 | [Fondasi](foundations.md) | Aksesibilitas, warna dan token, grid, [spacing](foundations.md#spacing), panjang teks, font, dan layout shift. |
 | [Navigasi dan arsitektur informasi](navigation.md) | Halaman awal per role, bilah samping, pencarian, daftar dan bidang baca, aksi tanpa efek samping, kedalaman navigasi, dan satu tujuan per halaman. |
 | [Halaman daftar, pengaturan, dan tab](navigation-pages-and-settings.md) | Halaman daftar, pengaturan pribadi dan organisasi, tab, konsistensi, ponsel, dan layar baru. |
-| [Pola interaksi](interaction-and-motion.md) | Target sentuh, perilaku native di ponsel, umpan balik, konfirmasi, tooltip, serta gerak dan animasi. |
-| [Pola layar](screen-patterns.md) | Tugas, detail task, notifikasi, timer (disembunyikan), papan task, review, objective dan KPI, dashboard, dan knowledge. |
+| [Pola interaksi](interaction-and-motion.md) | Target sentuh, perilaku native di ponsel, umpan balik, konfirmasi, urungkan, seret, tooltip, serta gerak dan animasi. |
+| [Pola layar](screen-patterns.md) | Tugas, detail task, notifikasi, timer (disembunyikan), papan task, kalender tugas, review, objective dan KPI, dashboard, dan knowledge. |
 | [Form dan field](forms.md) | Isi dan penempatan form, modal dan drawer, validasi, error API, dan pola simpan. |
 | [Komponen field dan picker](fields-and-pickers.md) | Field seragam, radius, picker, combobox, tanggal, dan penjaga ESLint. |
 | [Tabel data](data-tables.md) | `DataTable`, state di URL, pagination cursor, aksesibilitas, dan ponsel. |

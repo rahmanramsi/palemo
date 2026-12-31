@@ -204,6 +204,10 @@ import type {
 } from '../../model/recurringSeriesPatch.ts';
 
 import type {
+  RestoreTaskHeaders
+} from '../../model/restoreTaskHeaders.ts';
+
+import type {
   SetTaskLabelsHeaders
 } from '../../model/setTaskLabelsHeaders.ts';
 
@@ -728,7 +732,7 @@ export const useDeleteLabel = <TError = ErrorType<UnauthorizedResponse | Forbidd
 }
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent, and with `include_subtasks` in a date range of the caller's own tasks. `range_from` and `range_to` list the open tasks of a calendar range.
  * @summary List tasks
  */
 export const listTasks = async (params: ListTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
@@ -776,7 +780,7 @@ export type ListTasksQueryError = ErrorType<InvalidCursorResponse | Unauthorized
 
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent, and with `include_subtasks` in a date range of the caller's own tasks. `range_from` and `range_to` list the open tasks of a calendar range.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -790,7 +794,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent, and with `include_subtasks` in a date range of the caller's own tasks. `range_from` and `range_to` list the open tasks of a calendar range.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -804,7 +808,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent, and with `include_subtasks` in a date range of the caller's own tasks. `range_from` and `range_to` list the open tasks of a calendar range.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -812,7 +816,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent, and with `include_subtasks` in a date range of the caller's own tasks. `range_from` and `range_to` list the open tasks of a calendar range.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1227,7 +1231,7 @@ export const useUpdateTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project.
+ * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project. Running timers on the task are stopped. The person who deleted the task can put it back for 60 seconds with `restoreTask`. Audited as `task.delete`.
  * @summary Delete (soft) a task
  */
 export const deleteTask = async (taskId: string,
@@ -1281,7 +1285,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteTaskMutationVariables = {taskId: string;headers?: DeleteTaskHeaders}
 
     /**
- * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project.
+ * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project. Running timers on the task are stopped. The person who deleted the task can put it back for 60 seconds with `restoreTask`. Audited as `task.delete`.
  * @summary Delete (soft) a task
  */
 export const useDeleteTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1293,6 +1297,82 @@ export const useDeleteTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
         TContext
       > => {
       return useMutation(getDeleteTaskMutationOptions(options), queryClient);
+    }
+    export const getRestoreTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/restore`
+}
+
+/**
+ * Requires `Idempotency-Key`; no body. Puts a deleted task back as it was: status, board column and card position, comments, attachments, reviews, labels, people, pins, followers and notifications. The sub-tasks this delete released become its sub-tasks again (archived again when the delete took them out of the archive), except sub-tasks changed, deleted or given sub-tasks since. The task version goes up by one. Only the person who deleted it, while they may still delete it (403 `forbidden` for anyone else in the division, 403 `objective_year_closed` under a KPI of a past objective year), and at most 60 seconds after the delete (later: 422 `undo_expired`). A task that is not deleted, for example because it was already restored, answers 409 `invalid_status_transition`. 409 `task_parent_deleted` when the parent task, project or KPI of the task was deleted since; `errors[0].field` is `parent_task_id`, `project_id` or `kpi_id`. 409 `project_closed` in a completed or cancelled project and `division_archived` in an archived division. 412 `version_mismatch` when the task, or for a sub-task the archived state, KPI, project or level of its parent, changed since the delete. An unknown task or a task of another division or tenant answers 404. Timers the delete stopped are not started again. No notification is sent. Audited as `task.restore`.
+ * @summary Restore a task the caller just deleted
+ */
+export const restoreTask = async (taskId: string,
+    headers: RestoreTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
+
+  return apiFetch<TaskDetail>(getRestoreTaskUrl(taskId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getRestoreTaskMutationKey = () => ['restoreTask'] as const;
+
+export const getRestoreTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreTask>>, TError,RestoreTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreTask>>, TError,RestoreTaskMutationVariables, TContext> => {
+
+const mutationKey = getRestoreTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreTask>>, RestoreTaskMutationVariables> = (props) => {
+          const {taskId,headers} = props ?? {};
+
+          return  restoreTask(taskId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreTaskMutationResult = NonNullable<Awaited<ReturnType<typeof restoreTask>>>
+
+    export type RestoreTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type RestoreTaskMutationVariables = {taskId: string;headers: RestoreTaskHeaders}
+
+    /**
+ * Requires `Idempotency-Key`; no body. Puts a deleted task back as it was: status, board column and card position, comments, attachments, reviews, labels, people, pins, followers and notifications. The sub-tasks this delete released become its sub-tasks again (archived again when the delete took them out of the archive), except sub-tasks changed, deleted or given sub-tasks since. The task version goes up by one. Only the person who deleted it, while they may still delete it (403 `forbidden` for anyone else in the division, 403 `objective_year_closed` under a KPI of a past objective year), and at most 60 seconds after the delete (later: 422 `undo_expired`). A task that is not deleted, for example because it was already restored, answers 409 `invalid_status_transition`. 409 `task_parent_deleted` when the parent task, project or KPI of the task was deleted since; `errors[0].field` is `parent_task_id`, `project_id` or `kpi_id`. 409 `project_closed` in a completed or cancelled project and `division_archived` in an archived division. 412 `version_mismatch` when the task, or for a sub-task the archived state, KPI, project or level of its parent, changed since the delete. An unknown task or a task of another division or tenant answers 404. Timers the delete stopped are not started again. No notification is sent. Audited as `task.restore`.
+ * @summary Restore a task the caller just deleted
+ */
+export const useRestoreTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreTask>>, TError,RestoreTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof restoreTask>>,
+        TError,
+        RestoreTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestoreTaskMutationOptions(options), queryClient);
     }
     export const getListTaskActivityUrl = (taskId: string,
     params?: ListTaskActivityParams,) => {
@@ -1687,7 +1767,7 @@ export const getCreateTaskCommentUrl = (taskId: string,) => {
 }
 
 /**
- * Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification.
+ * Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. Quotes and lists nest at most 50 levels in one line, otherwise 422 code `invalid_format`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification.
  * @summary Comment on a task
  */
 export const createTaskComment = async (taskId: string,
@@ -1742,7 +1822,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTaskCommentMutationVariables = {taskId: string;data: BodyType<TaskCommentInput>;headers: CreateTaskCommentHeaders}
 
     /**
- * Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification.
+ * Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. Quotes and lists nest at most 50 levels in one line, otherwise 422 code `invalid_format`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification.
  * @summary Comment on a task
  */
 export const useCreateTaskComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

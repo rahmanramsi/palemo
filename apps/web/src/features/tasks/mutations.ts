@@ -1,8 +1,7 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient, type NetworkMode, type QueryClient } from "@tanstack/react-query";
 
 import { createIdempotencyKey, ifMatch } from "@/api/client";
 import {
-  useDeleteTask as useDeleteTaskMutation,
   useMoveTask as useMoveTaskMutation,
   useUpdateTask,
 } from "@/api/generated/endpoints/tasks/tasks";
@@ -11,10 +10,8 @@ import type { Task } from "@/api/generated/model/task";
 import type { TaskMove } from "@/api/generated/model/taskMove";
 import type { TaskPriority } from "@/api/generated/model/taskPriority";
 import type { TaskUpdate } from "@/api/generated/model/taskUpdate";
-import { removeFromBoards } from "@/features/tasks/board/board-cache";
-import { forgetCard } from "@/features/tasks/board/board-memory";
 import { settlePendingText } from "@/features/tasks/description/pending-text";
-import { storeTask, taskQueryKey } from "@/features/tasks/queries";
+import { storeTask } from "@/features/tasks/queries";
 import { invalidateAfterTaskChange, type TaskParentRef } from "@/shared/lib/task-cache";
 
 export type TaskChanges = {
@@ -40,11 +37,19 @@ export function whileTaskSaving(
   queryClient: QueryClient,
   taskId: string,
   save: () => Promise<unknown>,
+  networkMode: NetworkMode = "online",
 ): Promise<unknown> {
   return queryClient
     .getMutationCache()
-    .build(queryClient, { mutationKey: directSaveKey(taskId), mutationFn: save })
+    .build(queryClient, { mutationKey: directSaveKey(taskId), mutationFn: save, networkMode })
     .execute(undefined);
+}
+
+export function invalidateSubtasksOf(queryClient: QueryClient, taskId: string): Promise<unknown> {
+  return queryClient.invalidateQueries({
+    predicate: ({ state }) =>
+      (state.data as Partial<TaskDetail> | undefined)?.parent_task_id === taskId,
+  });
 }
 
 export function invalidateAfterContextChange(
@@ -57,10 +62,7 @@ export function invalidateAfterContextChange(
   }
   return Promise.all([
     invalidateAfterTaskChange(queryClient, before),
-    queryClient.invalidateQueries({
-      predicate: ({ state }) =>
-        (state.data as Partial<TaskDetail> | undefined)?.parent_task_id === after.id,
-    }),
+    invalidateSubtasksOf(queryClient, after.id),
   ]);
 }
 
@@ -107,21 +109,4 @@ export function useMoveTask() {
     });
   };
   return { move, isPending: mutation.isPending };
-}
-
-export function useDeleteTask() {
-  const queryClient = useQueryClient();
-  const mutation = useDeleteTaskMutation();
-  const remove = async (task: TaskDetail) => {
-    const version = await settlePendingText(task.id, task.version);
-    await mutation.mutateAsync({
-      taskId: task.id,
-      headers: { "If-Match": ifMatch(version) },
-    });
-    queryClient.removeQueries({ queryKey: taskQueryKey(task.id), exact: true });
-    removeFromBoards(queryClient, task.id);
-    forgetCard(task.id);
-    void invalidateAfterTaskChange(queryClient, task);
-  };
-  return { remove, isPending: mutation.isPending, error: mutation.error, reset: mutation.reset };
 }

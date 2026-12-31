@@ -2,6 +2,8 @@
 
 Status: Diterima, diganti sebagian oleh [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md)
 
+Diperluas oleh [0085](0085-satu-editor-teks.md): kolom input komentar menjadi editor berformat.
+
 ## Konteks
 
 Diskusi task sebelumnya berlangsung di luar Palemo. Task mendapat komentar, follow, dan @mention. Rinciannya ada di

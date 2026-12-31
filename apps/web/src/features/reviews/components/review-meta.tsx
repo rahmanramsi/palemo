@@ -13,7 +13,6 @@ import {
   reviewLabels,
   reviewTones,
 } from "@/features/reviews/labels";
-import { ReviewNote } from "@/features/reviews/components/review-note";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { PersonTime } from "@/shared/display/person-time";
 import { StatusBadge } from "@/shared/display/status-badge";

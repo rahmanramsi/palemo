@@ -4247,7 +4247,10 @@ type Notification struct {
 
 	// Kind `snooze_reminder`: a standalone reminder of a task the caller snoozed without notifications came back (`snoozeMyTask`); no actor. `task_status_changed`: a task the recipient follows by choice (`manual`) or was added to (`added`) moved to `latest.task_status`. `kpi_feedback`: a supervisor, manager or admin gave feedback on an actual of a KPI of the recipient (PIC). `team_digest`: once a day after 07:00 organization time, a supervisor gets one per supervised division and a manager one for the organization, with the overdue open tasks and the reviews waiting for the recipient (`latest.digest`); not sent when both are 0. `due_tomorrow`, `due_today`: an open task of the recipient (PIC) is due tomorrow or today in the organization time zone; sent once a day per task and due date. `task_assigned`: added as PIC. `reviewer_assigned`: added as reviewer. `mentioned`: mentioned in a comment. `comment_added`: new comment on a followed task. `review_requested`: a submitted review waits for the recipient. `review_*`: decision on a review of the recipient's task.
 	Kind NotificationKind `json:"kind"`
-	Read bool             `json:"read"`
+
+	// NoteExcerpt Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands.
+	NoteExcerpt nullable.Nullable[string] `json:"note_excerpt,omitempty"`
+	Read        bool                      `json:"read"`
 
 	// ReturnedAt Last time the notification was restored from the archive (`unarchiveMyNotifications`) or returned from a snooze; null when never archived or snoozed.
 	ReturnedAt nullable.Nullable[time.Time] `json:"returned_at,omitempty"`
@@ -4399,6 +4402,9 @@ type NotificationUnreadCount struct {
 
 	// OtherDivisionIds Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100.
 	OtherDivisionIds []uuid.UUID `json:"other_division_ids"`
+
+	// ReviewDivisionIds Other divisions of the caller with at least one pending review the caller can decide, by the same rules as `pending_reviews_count` of `GET /me`: divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. Ordered by id, at most 100.
+	ReviewDivisionIds []uuid.UUID `json:"review_division_ids"`
 }
 
 // Objective defines model for Objective.
@@ -5583,6 +5589,9 @@ type Task struct {
 	// Number Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.
 	Number TaskNumber `json:"number"`
 
+	// Parent Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.
+	Parent nullable.Nullable[TaskParentRef] `json:"parent,omitempty"`
+
 	// ParentTaskId The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.
 	ParentTaskId nullable.Nullable[uuid.UUID] `json:"parent_task_id"`
 
@@ -5671,7 +5680,7 @@ type TaskComment struct {
 
 // TaskCommentInput defines model for TaskCommentInput.
 type TaskCommentInput struct {
-	// Body Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422.
+	// Body Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422. Quotes and lists nest at most 50 levels in one line, otherwise 422 code `invalid_format`.
 	Body string `json:"body"`
 }
 
@@ -7504,6 +7513,15 @@ type ListTasksParams struct {
 	// BoardColumnId Cards of one custom project board column (`GET /projects/{id}/board-columns`); requires `project_id` of the same project and `sort=board` (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). The first column of a category also holds the cards without a column. Part of the cursor filter set.
 	BoardColumnId *uuid.UUID `form:"board_column_id,omitempty" json:"board_column_id,omitempty"`
 
+	// RangeFrom First day of a date range; requires `range_to`. The range is inclusive and at most 42 days long; one bound without the other, `range_to` before `range_from`, or a longer range → 400 `invalid_parameter`. With a range the list holds only open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) that are not archived, are not in a cancelled or completed project, have a due date, and whose days from `start_date` to `due_date` overlap the range; a task without a start date counts on its due date only. Order: due date ascending, then id. Combines (AND) with `kpi_id`, `project_id`, `no_project`, `assignee_id`, `unassigned`, `label_id`, `status`, `standalone`, `followed`, `open`, `q` and `sort=due`; with `overdue=true`, `due`, `parent_id`, `archived`, `board_column_id` or another `sort` → 400 `invalid_parameter` (field `range_from`). Pages hold at most 100 tasks: `next_cursor` not null means the range has more. Part of the cursor filter set.
+	RangeFrom *openapi_types.Date `form:"range_from,omitempty" json:"range_from,omitempty"`
+
+	// RangeTo Last day of the date range; see `range_from`.
+	RangeTo *openapi_types.Date `form:"range_to,omitempty" json:"range_to,omitempty"`
+
+	// IncludeSubtasks When true, sub-tasks are listed next to ordinary tasks, each with `parent`. Only with `range_from` and `range_to` and with `assignee_id` equal to the caller; otherwise 400 `invalid_parameter` (field `include_subtasks`). `false` or absent = no sub-tasks. Part of the cursor filter set.
+	IncludeSubtasks *bool `form:"include_subtasks,omitempty" json:"include_subtasks,omitempty"`
+
 	// Cursor Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -7638,6 +7656,12 @@ type MoveTaskParams struct {
 
 	// IfMatch Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `deleteKnowledgeComment`, `submitTask` and `moveTask`.
 	IfMatch *IfMatchOptional `json:"If-Match,omitempty"`
+}
+
+// RestoreTaskParams defines parameters for RestoreTask.
+type RestoreTaskParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // SubmitTaskParams defines parameters for SubmitTask.
@@ -8550,6 +8574,9 @@ type ServerInterface interface {
 	// MoveTask Move a task on the board
 	// (POST /tasks/{task_id}/move)
 	MoveTask(w http.ResponseWriter, r *http.Request, taskId TaskId, params MoveTaskParams)
+	// RestoreTask Restore a task the caller just deleted
+	// (POST /tasks/{task_id}/restore)
+	RestoreTask(w http.ResponseWriter, r *http.Request, taskId TaskId, params RestoreTaskParams)
 	// SubmitTask Submit a task for review
 	// (POST /tasks/{task_id}/submit)
 	SubmitTask(w http.ResponseWriter, r *http.Request, taskId TaskId, params SubmitTaskParams)
@@ -16035,6 +16062,45 @@ func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "range_from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range_from", r.URL.Query(), &params.RangeFrom, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range_from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range_from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "range_to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range_to", r.URL.Query(), &params.RangeTo, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range_to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range_to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_subtasks" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_subtasks", r.URL.Query(), &params.IncludeSubtasks, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_subtasks"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_subtasks", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -17271,6 +17337,60 @@ func (siw *ServerInterfaceWrapper) MoveTask(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreTask operation middleware
+func (siw *ServerInterfaceWrapper) RestoreTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "task_id" -------------
+	var taskId TaskId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "task_id", r.PathValue("task_id"), &taskId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "task_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestoreTaskParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreTask(w, r, taskId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SubmitTask operation middleware
 func (siw *ServerInterfaceWrapper) SubmitTask(w http.ResponseWriter, r *http.Request) {
 
@@ -18275,6 +18395,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/tasks/{task_id}", wrapper.DeleteTask)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/{task_id}", wrapper.GetTask)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/tasks/{task_id}", wrapper.UpdateTask)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks/{task_id}/restore", wrapper.RestoreTask)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/{task_id}/activity", wrapper.ListTaskActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/{task_id}/feed", wrapper.ListTaskFeed)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks/{task_id}/comments", wrapper.ListTaskComments)
@@ -68899,6 +69020,331 @@ func (response MoveTask503ApplicationProblemPlusJSONResponse) VisitMoveTaskRespo
 	return err
 }
 
+type RestoreTaskRequestObject struct {
+	TaskId TaskId `json:"task_id"`
+	Params RestoreTaskParams
+}
+
+type RestoreTaskResponseObject interface {
+	VisitRestoreTaskResponse(w http.ResponseWriter) error
+}
+
+type RestoreTask200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type RestoreTask200JSONResponse struct {
+	Body    TaskDetail
+	Headers RestoreTask200ResponseHeaders
+}
+
+func (response RestoreTask200JSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask400ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask401ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask403ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask404ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask409ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask412ApplicationProblemPlusJSONResponse struct {
+	PreconditionFailedApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask412ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask422ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask429ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask500ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTask503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreTask503ApplicationProblemPlusJSONResponse) VisitRestoreTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SubmitTaskRequestObject struct {
 	TaskId TaskId `json:"task_id"`
 	Params SubmitTaskParams
@@ -74296,6 +74742,9 @@ type StrictServerInterface interface {
 	// MoveTask Move a task on the board
 	// (POST /tasks/{task_id}/move)
 	MoveTask(ctx context.Context, request MoveTaskRequestObject) (MoveTaskResponseObject, error)
+	// RestoreTask Restore a task the caller just deleted
+	// (POST /tasks/{task_id}/restore)
+	RestoreTask(ctx context.Context, request RestoreTaskRequestObject) (RestoreTaskResponseObject, error)
 	// SubmitTask Submit a task for review
 	// (POST /tasks/{task_id}/submit)
 	SubmitTask(ctx context.Context, request SubmitTaskRequestObject) (SubmitTaskResponseObject, error)
@@ -79337,6 +79786,33 @@ func (sh *strictHandler) MoveTask(w http.ResponseWriter, r *http.Request, taskId
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MoveTaskResponseObject); ok {
 		if err := validResponse.VisitMoveTaskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreTask operation middleware
+func (sh *strictHandler) RestoreTask(w http.ResponseWriter, r *http.Request, taskId TaskId, params RestoreTaskParams) {
+	var request RestoreTaskRequestObject
+
+	request.TaskId = taskId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreTask(ctx, request.(RestoreTaskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreTask")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreTaskResponseObject); ok {
+		if err := validResponse.VisitRestoreTaskResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -14,6 +14,8 @@ import { TaskBoardMenu } from "@/features/tasks/board/board-menu";
 import type { BoardBarDialog } from "@/features/tasks/board/board-model";
 import { preloadTaskBoard, TaskBoardView } from "@/features/tasks/board/board-view";
 import { ViewTabs } from "@/features/tasks/board/view-tabs";
+import { chosenDay } from "@/features/tasks/calendar/calendar-dates";
+import { preloadTaskCalendar, TaskCalendarView } from "@/features/tasks/calendar/calendar-view";
 import {
   LabelFilterField,
   PicFilterField,
@@ -28,7 +30,12 @@ import {
 import { useDivisionLabels } from "@/features/tasks/labels/queries";
 import { RecurringSeriesDialogs } from "@/features/tasks/recurring/recurring-series-dialogs";
 import TaskList from "@/features/tasks/team/task-list";
-import { noteShownMode, type TaskMode } from "@/features/tasks/team/task-view-mode";
+import {
+  noteShownMode,
+  switchedModeSearch,
+  taskModeValues,
+  type TaskMode,
+} from "@/features/tasks/team/task-view-mode";
 import { useNarrowBar } from "@/features/tasks/team/use-narrow-bar";
 import { useTaskPageKeys } from "@/features/tasks/team/use-task-page-keys";
 import { useWorkViewLabels } from "@/features/tasks/work-views/labels";
@@ -36,6 +43,7 @@ import { lockedFilterKeys, workViewFilters, workViewOf } from "@/features/tasks/
 import { PageFrame } from "@/shared/components/page-frame";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import {
@@ -72,6 +80,8 @@ function useIdlePreload() {
     return () => window.clearTimeout(id);
   }, []);
 }
+
+const modeIntents = { board: preloadTaskBoard, calendar: preloadTaskCalendar };
 
 const routeApi = getRouteApi("/_app/tasks/");
 
@@ -148,12 +158,15 @@ function TasksContent({ viewerId }: { viewerId: string }) {
     onSearch: () => searchRef.current?.querySelector("input")?.focus(),
   });
 
+  const inCalendar = mode === "calendar";
+  const today = todayInZone(useOrgTimeZone());
+  const filterKeys = inCalendar ? taskFilterKeys.filter((key) => key !== "due") : taskFilterKeys;
   const filter: TaskFilterPanel = {
-    count: taskFilterKeys.filter((key) => search[key] && !(key === "pic" && picLocked)).length,
-    clearKeys: taskFilterKeys,
+    count: filterKeys.filter((key) => search[key] && !(key === "pic" && picLocked)).length,
+    clearKeys: filterKeys,
     panel: (
       <>
-        <DueFilterField value={search.due} />
+        {inCalendar ? null : <DueFilterField value={search.due} />}
         {picLocked ? null : <PicFilterField value={search.pic} people={peopleList} />}
         {divisionId ? <LabelFilterField divisionIds={[divisionId]} value={search.label} /> : null}
         <ProjectFilterField value={search.project} divisionId={divisionId} />
@@ -196,7 +209,12 @@ function TasksContent({ viewerId }: { viewerId: string }) {
     <PageFrame
       title={title}
       {...(phone ? {} : { crumbs: [{ label: t`Tasks`, link: { to: "/tasks" as const } }] })}
-      bodyClassName="gap-0 pt-3 pb-4 max-md:pt-2 max-md:pb-[calc(var(--shell-bottom-h)+5rem)] md:pb-4"
+      body={inCalendar ? "fill" : "page"}
+      bodyClassName={
+        inCalendar
+          ? "pt-3 md:px-4 md:pb-4"
+          : "gap-0 pt-3 pb-4 max-md:pt-2 max-md:pb-[calc(var(--shell-bottom-h)+5rem)] md:pb-4"
+      }
       controls={
         <div
           ref={searchRef}
@@ -214,12 +232,13 @@ function TasksContent({ viewerId }: { viewerId: string }) {
           {filterInMenu ? null : <TaskFilterButton {...filter} />}
           <ViewTabs
             view={mode}
-            order={["board", "list"]}
-            onBoardIntent={preloadTaskBoard}
-            searchFor={(next) => ({ mode: next })}
+            order={taskModeValues}
+            searchFor={switchedModeSearch}
+            intents={modeIntents}
+            iconsOnly={phone}
           />
           <TaskBoardMenu
-            showRejected={showRejected}
+            showRejected={inCalendar ? undefined : showRejected}
             canManageLabels={labels.data?.can_manage === true}
             filter={filterInMenu ? filter : undefined}
             onDialog={setBoardDialog}
@@ -258,6 +277,7 @@ function TasksContent({ viewerId }: { viewerId: string }) {
                 open={createOpen && dialogMounted}
                 onClose={closeCreate}
                 finalFocus={createButtonRef}
+                dueDate={phone && inCalendar ? chosenDay(search, today) : undefined}
                 parent={{ kind: "standalone", divisionId: divisionId || undefined }}
               />
             </Suspense>
@@ -265,7 +285,10 @@ function TasksContent({ viewerId }: { viewerId: string }) {
         </>
       }
     >
-      <section aria-label={title}>
+      <section
+        aria-label={title}
+        className={inCalendar ? "flex min-h-0 flex-1 flex-col" : undefined}
+      >
         {mode === "board" ? (
           <TaskBoardView
             key={divisionId}
@@ -277,13 +300,22 @@ function TasksContent({ viewerId }: { viewerId: string }) {
           />
         ) : (
           <>
-            <TaskList
-              key={divisionId}
-              divisionId={divisionId}
-              filters={filters}
-              view={view}
-              showRejected={showRejected}
-            />
+            {inCalendar ? (
+              <TaskCalendarView
+                key={divisionId}
+                divisionId={divisionId}
+                filters={filters}
+                view={view}
+              />
+            ) : (
+              <TaskList
+                key={divisionId}
+                divisionId={divisionId}
+                filters={filters}
+                view={view}
+                showRejected={showRejected}
+              />
+            )}
             <BoardDialogs
               bar={bar}
               scope={{ division_id: divisionId }}

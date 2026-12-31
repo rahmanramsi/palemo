@@ -50,6 +50,10 @@ type filterArgs struct {
 	FollowerID   *uuid.UUID
 	ByParent     bool
 	ParentID     *uuid.UUID
+	RangeFrom    pgtype.Date
+	RangeTo      pgtype.Date
+
+	IncludeSubtasks bool
 }
 
 func filteredOrder(f ListFilter) string {
@@ -206,7 +210,14 @@ func filteredKeyset(ctx context.Context, tx q.DBTX, order string, a filterArgs) 
 				return nil, err
 			}
 		}
-		if backward {
+		switch {
+		case order == orderRange && backward:
+			rs, err := q.New(tx).ListTasksInRangeBefore(ctx, rangeBeforeArgs(a, d, id, limit))
+			return convRows(rs, func(r q.ListTasksInRangeBeforeRow) taskRow { return taskRow(r) }), err
+		case order == orderRange:
+			rs, err := q.New(tx).ListTasksInRange(ctx, rangeArgs(a, d, id, limit))
+			return convRows(rs, func(r q.ListTasksInRangeRow) taskRow { return taskRow(r) }), err
+		case backward:
 			rs, err := q.New(tx).ListTasksFilteredByDueBefore(ctx, dueBeforeArgs(a, d, id, limit))
 			return convRows(rs, func(r q.ListTasksFilteredByDueBeforeRow) taskRow { return taskRow(r) }), err
 		}

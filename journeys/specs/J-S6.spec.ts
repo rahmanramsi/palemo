@@ -48,7 +48,7 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
   await j.step(4, `Request revision dengan catatan "${revisionNote}"`, async () => {
     badgeBeforeDecision = await reviewBadge(j);
     await main.getByRole("textbox", { name: "Notes for the PIC" }).fill(revisionNote);
-    await expect(main.getByRole("textbox", { name: "Notes for the PIC" })).toHaveValue(revisionNote);
+    await expect(main.getByRole("textbox", { name: "Notes for the PIC" })).toHaveText(revisionNote);
     await expect(main.getByRole("button", { name: "Request revision" })).toBeEnabled();
     await main.getByRole("button", { name: "Request revision" }).click();
     await expect(decisionAnnouncement(page, `Revision requested for “${title}”`)).toBeVisible();

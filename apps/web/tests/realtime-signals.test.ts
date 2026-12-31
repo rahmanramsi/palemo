@@ -5,6 +5,7 @@ import {
   searchesTasks,
   addSignal,
   batchMatcher,
+  createPinMemory,
   emptyBatch,
   isEmptyBatch,
   mayChangeTaskTotals,
@@ -67,6 +68,7 @@ describe("batchMatcher", () => {
     expect(match([`/api/v1/tasks/${task}/comments`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/attachments`])).toBe(false);
     expect(match(["/api/v1/me/notifications"])).toBe(false);
+    expect(match(["/api/v1/me/notifications/unread-count", {}])).toBe(true);
   });
 
   test("an attachment signal refreshes that task's attachments only", () => {
@@ -212,5 +214,32 @@ describe("mayChangeTaskTotals", () => {
       expect(mayChangeTaskTotals(batchOf({ kind, id: task }))).toBe(false);
     }
     expect(mayChangeTaskTotals(batchOf({ kind: "inbox" }))).toBe(false);
+  });
+});
+
+describe("createPinMemory", () => {
+  const pinned = { items: [{ id: other, item_type: "task", item_id: task }] };
+
+  test("a pin that vanished with its task is read again when the task comes back", () => {
+    const memory = createPinMemory();
+    memory.remember(pinned, new Set([task]), 0);
+    memory.remember({ items: [] }, new Set([task]), 60_000);
+    expect(memory.recalls(new Set([task]), 60_000)).toBe(true);
+    expect(memory.recalls(new Set([other]), 60_000)).toBe(false);
+  });
+
+  test("forgets after the restore window and when cleared", () => {
+    const memory = createPinMemory();
+    memory.remember(pinned, new Set([task]), 0);
+    expect(memory.recalls(new Set([task]), 75_000)).toBe(false);
+    memory.remember(pinned, new Set([task]), 80_000);
+    memory.clear();
+    expect(memory.recalls(new Set([task]), 80_000)).toBe(false);
+  });
+
+  test("ignores tasks that are not pinned", () => {
+    const memory = createPinMemory();
+    memory.remember(pinned, new Set([other]), 0);
+    expect(memory.recalls(new Set([other]), 0)).toBe(false);
   });
 });

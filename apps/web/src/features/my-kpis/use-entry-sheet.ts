@@ -354,6 +354,13 @@ export function useEntrySheet({
       if (evidence) evidenceByKey.current.set(key, evidence);
       else evidenceByKey.current.delete(key);
     },
+    discard: () => {
+      evidenceByKey.current.clear();
+      dispatch({ type: "drop", keys: Object.keys(drafts) });
+      setOpened(new Set());
+      setFailedCount(0);
+      setUnplaced(0);
+    },
     hasInputs: targets.length > 0,
     typedCount,
     failedCount,

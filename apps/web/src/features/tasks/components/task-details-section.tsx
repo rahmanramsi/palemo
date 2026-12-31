@@ -1,15 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import { PencilIcon, PlusIcon } from "lucide-react";
-import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { Button } from "@/components/ui/button";
-import type { EditorStart } from "@/features/tasks/description/rich-editor";
 import { taskFieldAccess } from "@/features/tasks/edit-model";
 import { focusFirst } from "@/features/tasks/inline/focus-first";
 import { LockedValue } from "@/features/tasks/inline/inline-trigger";
 import { onPlainTextClick } from "@/features/tasks/inline/text-click";
 import { TaskAttachments } from "@/features/tasks/attachments/task-attachments";
+import type { EditorStart } from "@/shared/editor/start-editing";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
 
@@ -18,6 +18,9 @@ const DescriptionEditor = lazyWithRetry(
 );
 const HEADING_ID = "task-details-heading";
 const preloadEditor = () => void DescriptionEditor.preload();
+
+const focusWithoutScroll = (field: HTMLTextAreaElement | null) =>
+  field?.focus({ preventScroll: true });
 
 const CHARS_PER_LINE = 72;
 
@@ -48,6 +51,10 @@ export function TaskDetailsSection({ task }: { task: TaskDetail }) {
   const readerRef = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const typedWhileLoading = useRef("");
+  useEffect(() => {
+    if (canEdit) preloadEditor();
+  }, [canEdit]);
   const restore = useRef<{ openToggles: boolean[]; returnFocus: boolean } | null>(null);
   useLayoutEffect(() => {
     if (editing || !restore.current) return;
@@ -83,7 +90,7 @@ export function TaskDetailsSection({ task }: { task: TaskDetail }) {
 
   const text = task.description ? (
     <LazySafeMarkdown
-      className="max-w-none text-sm/6 md:text-sm/6"
+      className="max-w-none text-base/6 md:text-sm/6"
       fallbackLines={estimatedLines(task.description)}
     >
       {task.description}
@@ -142,14 +149,30 @@ export function TaskDetailsSection({ task }: { task: TaskDetail }) {
         {t`Description`}
       </h2>
       {editing ? (
-        <Suspense fallback={reader}>
+        <Suspense
+          fallback={
+            <>
+              <textarea
+                ref={focusWithoutScroll}
+                aria-label={t`Description`}
+                className="sr-only"
+                onChange={(event) => {
+                  typedWhileLoading.current = event.target.value;
+                }}
+              />
+              {reader}
+            </>
+          }
+        >
           <DescriptionEditor
             task={task}
             start={editing.start}
             height={editing.height}
             openToggles={editing.openToggles}
             slot={slot}
+            readTyped={() => typedWhileLoading.current}
             onLeave={(leave) => {
+              typedWhileLoading.current = "";
               restore.current = leave;
               setEditing(null);
             }}

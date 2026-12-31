@@ -1,9 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { ChevronRightIcon } from "lucide-react";
-import type { ComponentPropsWithoutRef } from "react";
+import { Component, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { isNestedTooDeep } from "@/shared/editor/markdown-content";
 import { CalloutLabel } from "@/shared/lib/callout-label";
 import { calloutKinds, remarkBlocks } from "@/shared/lib/markdown-blocks";
 import { headingClass, headingTag, markdownClass } from "@/shared/lib/markdown-classes";
@@ -163,7 +164,41 @@ export interface SafeMarkdownProps {
   className?: string;
 }
 
-export function SafeMarkdown({ children, headingOffset = 1, className }: SafeMarkdownProps) {
+class PlainTextOnFailure extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+export function SafeMarkdown(props: SafeMarkdownProps) {
+  const plainText = (
+    <p
+      className={cn(
+        "max-w-[72ch] text-sm/6 [overflow-wrap:anywhere] whitespace-pre-wrap md:text-base/7",
+        props.className,
+      )}
+    >
+      {props.children}
+    </p>
+  );
+  if (isNestedTooDeep(props.children)) return plainText;
+  return (
+    <PlainTextOnFailure key={props.children} fallback={plainText}>
+      <RenderedMarkdown {...props} />
+    </PlainTextOnFailure>
+  );
+}
+
+function RenderedMarkdown({ children, headingOffset = 1, className }: SafeMarkdownProps) {
   const { t } = useLingui();
   const components: Components = { ...staticComponents, ...headingComponents(headingOffset) };
   return (

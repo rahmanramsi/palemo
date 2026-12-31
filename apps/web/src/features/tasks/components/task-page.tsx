@@ -23,6 +23,7 @@ import {
 import { TaskDetailMain, TaskInfo } from "@/features/tasks/components/task-detail-body";
 import { showOnBoards } from "@/features/tasks/board/board-cache";
 import { TaskBottomBar, TaskFrame } from "@/features/tasks/detail/task-frame";
+import { useKeepTypingFocus } from "@/features/tasks/detail/use-keep-typing-focus";
 import { useMarkdownReady } from "@/features/tasks/detail/markdown-ready";
 import { TaskProperties } from "@/features/tasks/detail/task-properties";
 import { TaskSkeleton } from "@/features/tasks/detail/task-skeleton";
@@ -156,12 +157,12 @@ function TaskLayout({ task, band }: { task: TaskDetail; band: boolean }) {
   const { t } = useLingui();
   const gone = useTaskDeleted();
   const { crumbs, navArea } = useTaskCrumbs(task);
-  const overflow = useTaskOverflow(task);
   const hasPrimary = useTaskPrimaryAvailability(task).any;
   const deciding = useCanDecideTask(task);
   useTaskShortcut(() => {
     if (!deciding) pressTaskPrimaryAction();
   });
+  useKeepTypingFocus(gone);
   const menuRef = useRef<HTMLButtonElement>(null);
   const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
   useDetailDocumentTitle(task.title, t`Tasks`);
@@ -174,6 +175,8 @@ function TaskLayout({ task, band }: { task: TaskDetail; band: boolean }) {
     id: task.division_id,
     name: task.context.division_name,
   }).at(-1);
+  const back = openedFrom ?? originBack;
+  const overflow = useTaskOverflow(task, back);
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!gone) showOnBoards(queryClient, task);
@@ -182,7 +185,7 @@ function TaskLayout({ task, band }: { task: TaskDetail; band: boolean }) {
     <TaskFrame
       number={task.key}
       title={task.title}
-      back={openedFrom ?? originBack}
+      back={back}
       actions={
         <>
           {hasPrimary ? <TaskPrimaryActions task={task} /> : null}

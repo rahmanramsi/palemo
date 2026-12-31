@@ -16,6 +16,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/intconv"
 	"github.com/palemo/palemo/api/internal/platform/pagination"
+	"github.com/palemo/palemo/api/internal/reviewroute"
 	"github.com/palemo/palemo/api/internal/tasknum"
 )
 
@@ -57,6 +58,7 @@ type Notification struct {
 	ReturnedAt   *time.Time
 	SnoozedUntil *time.Time
 	Read         bool
+	NoteExcerpt  *string
 }
 
 type NotificationTask struct {
@@ -97,10 +99,11 @@ type groupQuery struct {
 }
 
 type UnreadCount struct {
-	Count            int32
-	Capped           bool
-	OtherDivisionIDs []uuid.UUID
-	ETag             string
+	Count             int32
+	Capped            bool
+	OtherDivisionIDs  []uuid.UUID
+	ReviewDivisionIDs []uuid.UUID
+	ETag              string
 }
 
 type groupRow = q.ListNotificationGroupsBeforeRow
@@ -421,9 +424,22 @@ func (s *Service) Inbox(ctx context.Context, divisionID uuid.UUID, state, filter
 		for _, n := range names {
 			people[n.ID] = Person{ID: n.ID, Name: n.DisplayName, TenantRole: n.TenantRole.String}
 		}
+		notices := make([]reviewNotice, 0, len(rows))
+		for _, r := range rows {
+			if ref := refOf(r); ref.TaskID != nil && sc.vis.visible(ref) {
+				notices = append(notices, reviewNotice{kind: r.Kind, reviewID: r.SourceID, taskID: *ref.TaskID})
+			}
+		}
+		excerpts, err := reviewExcerpts(ctx, qq, p.TenantID, notices)
+		if err != nil {
+			return err
+		}
 		items := make([]NotificationGroup, 0, len(rows))
 		for _, r := range rows {
 			g := groupFrom(r, sc.vis, people)
+			if r.TaskID != nil {
+				g.Latest.NoteExcerpt = excerpts[reviewNotice{kind: r.Kind, reviewID: r.SourceID, taskID: *r.TaskID}]
+			}
 			if archived {
 				g.ArchivedAt = tsPtr(r.SortAt)
 			}
@@ -564,24 +580,41 @@ func (s *Service) UnreadCount(ctx context.Context, divisionID uuid.UUID) (Unread
 		if err != nil {
 			return err
 		}
+		if out.ReviewDivisionIDs, err = otherDivisionsWithPendingReview(ctx, qq, p, divisionID); err != nil {
+			return err
+		}
 		out.ETag = `"` + divisionID.String() + "-" + strconv.Itoa(int(out.Count)) + "-" + newest.String() + "-" +
-			strconv.FormatInt(newestAt, 10) + "-" + fingerprint(out.OtherDivisionIDs) + `"`
+			strconv.FormatInt(newestAt, 10) + "-" + fingerprint(out.OtherDivisionIDs) + "-" + fingerprint(out.ReviewDivisionIDs) + `"`
 		return nil
 	})
 	return out, err
 }
 
 func otherDivisionsWithUnread(ctx context.Context, qq *q.Queries, p authz.Principal, active uuid.UUID) ([]uuid.UUID, error) {
-	members := make([]uuid.UUID, 0, len(p.Memberships))
-	for _, m := range p.Memberships {
-		members = append(members, m.DivisionID)
-	}
 	ids, err := qq.ListOtherDivisionsWithUnread(ctx, q.ListOtherDivisionsWithUnreadParams{TenantID: p.TenantID, RecipientID: p.UserID,
-		ActiveDivisionID: active, SeesAllDivisions: p.SeesAllDivisions(), MemberDivisionIds: members, RowLimit: otherDivisions})
+		ActiveDivisionID: active, SeesAllDivisions: p.SeesAllDivisions(), MemberDivisionIds: memberDivisions(p), RowLimit: otherDivisions})
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return !p.CanReadDivision(id) }), nil
+}
+
+func otherDivisionsWithPendingReview(ctx context.Context, qq *q.Queries, p authz.Principal, active uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := qq.ListOtherDivisionsWithPendingReview(ctx, q.ListOtherDivisionsWithPendingReviewParams{TenantID: p.TenantID, UserID: p.UserID,
+		ActiveDivisionID: active, SupervisedDivisionIds: p.SupervisedDivisions(), RolePool: string(reviewroute.RolePool(p)),
+		SeesAllDivisions: p.SeesAllDivisions(), MemberDivisionIds: memberDivisions(p), RowLimit: otherDivisions})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return !p.CanReadDivision(id) }), nil
+}
+
+func memberDivisions(p authz.Principal) []uuid.UUID {
+	members := make([]uuid.UUID, 0, len(p.Memberships))
+	for _, m := range p.Memberships {
+		members = append(members, m.DivisionID)
+	}
+	return members
 }
 
 func fingerprint(ids []uuid.UUID) string {

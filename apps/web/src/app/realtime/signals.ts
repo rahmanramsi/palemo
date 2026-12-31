@@ -157,6 +157,30 @@ export function pinsAnyOf(data: unknown, tasks: ReadonlySet<string>): boolean {
   );
 }
 
+const PIN_MEMORY_MS = 75_000;
+
+export function createPinMemory() {
+  const until = new Map<string, number>();
+  const forgetOld = (now: number) => {
+    for (const [id, end] of until) if (end <= now) until.delete(id);
+  };
+  return {
+    remember(data: unknown, tasks: ReadonlySet<string>, now: number) {
+      forgetOld(now);
+      for (const id of tasks) {
+        if (pinsAnyOf(data, new Set([id]))) until.set(id, now + PIN_MEMORY_MS);
+      }
+    },
+    recalls(tasks: ReadonlySet<string>, now: number): boolean {
+      forgetOld(now);
+      return [...tasks].some((id) => until.has(id));
+    },
+    clear() {
+      until.clear();
+    },
+  };
+}
+
 export function showsOpenTaskCounts(queryKey: readonly unknown[]): boolean {
   const { division_id, purpose } = paramsOf(queryKey);
   return pathOf(queryKey) === PEOPLE && division_id !== undefined && purpose === undefined;
@@ -185,7 +209,10 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
   if (batch.live) prefixes.push(...LIVE_PREFIXES);
   if (batch.inbox) prefixes.push(NOTIFICATIONS, SNOOZES);
   if (batch.live || batch.inbox || batch.tasks.size > 0) exact.add(ME);
-  if (batch.tasks.size > 0) for (const path of TASK_LISTS) exact.add(path);
+  if (batch.tasks.size > 0) {
+    exact.add(`${NOTIFICATIONS}/unread-count`);
+    for (const path of TASK_LISTS) exact.add(path);
+  }
   for (const id of batch.tasks) {
     exact.add(`${API}/tasks/${id}`);
     exact.add(`${API}/tasks/${id}/activity`);

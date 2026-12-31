@@ -97,7 +97,7 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail tanpa
   tab (lihat [Tab dan halaman saudara](navigation-pages-and-settings.md#tab-dan-halaman-saudara)). Label 1–2 kata dengan hitungan,
   mis. `Tasks (12)` / `Task (12)`. Tab tercermin di URL. Di ponsel, tab yang tidak muat mengikuti
   [Tab yang tidak muat menjadi select atau bagian bertumpuk](navigation-pages-and-settings.md#tab-yang-tidak-muat-menjadi-select-atau-bagian-bertumpuk).
-- **Komponen**: kontrol segmen (Daftar/Papan, Daftar/Peta, Menunggu/Diputuskan
+- **Komponen**: kontrol segmen (Papan/Daftar/Kalender, Minggu/Bulan, Daftar/Peta, Menunggu/Diputuskan
   di Antrean review, tab Notifikasi) memakai `Tabs` shadcn, dengan ikon dan hitungan
   opsional.
 - **Jangan**: tab terpotong; tab sebagai navigasi ke halaman lain.
@@ -160,15 +160,17 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail tanpa
 
 ### Aksi berisiko dengan konfirmasi
 
-- **Lakukan**: hapus dari mode tampil selalu memakai `AlertDialog` dengan judul yang menyebut aksi
+- **Lakukan**: hapus yang tidak bisa dipulihkan selalu memakai `AlertDialog` dengan judul yang menyebut aksi
   dan objek, dan tombol bernama aksinya (lihat
   [Teks kosong, error, konfirmasi, dan toast](ui-messages.md#teks-kosong-error-konfirmasi-dan-toast)).
   Menutup atau mengarsipkan memakai alasan yang dipilih, dicatat di log audit, dan endpoint aksinya
   idempoten (`Idempotency-Key`). Meninggalkan halaman dengan perubahan belum disimpan memunculkan
   dialog (lihat [Perubahan belum tersimpan](forms.md#perubahan-belum-tersimpan)).
+- **Pengecualian**: hapus task langsung berjalan karena punya **Urungkan**
+  ([Konfirmasi dan urungkan](interaction-and-motion.md#konfirmasi-dan-urungkan)).
 - **Jangan**: Ya/Tidak atau OK untuk konfirmasi destruktif; perubahan kritis sekali klik tanpa
-  konfirmasi.
-- **Cek**: setiap aksi hapus, tutup, atau arsip meminta konfirmasi berlabel aksi. Tekan dua kali
+  konfirmasi dan tanpa **Urungkan**.
+- **Cek**: setiap aksi hapus, tutup, atau arsip meminta konfirmasi berlabel aksi atau menawarkan **Urungkan**. Tekan dua kali
   dengan cepat: tab Network menunjukkan satu `Idempotency-Key`.
 - **Sumber**: SAP Fiori draft handling, SAP Fiori object page,
   [GitHub closing an issue](https://docs.github.com/en/issues/tracking-your-work-with-issues/administering-issues/closing-an-issue).

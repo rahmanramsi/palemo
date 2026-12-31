@@ -49,6 +49,7 @@ type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 type Service struct {
 	InTx         TxRunner
 	Today        func() time.Time
+	Now          func() time.Time
 	Events       collab.Enqueuer
 	OpenReview   func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error
 	SubmitReview func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error

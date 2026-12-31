@@ -3,8 +3,20 @@ import type { HistoryState } from "@tanstack/react-router";
 import { historyKeyOf } from "@/features/tasks/board/board-memory";
 import { recallListSearch } from "@/shared/lib/list-memory";
 
-export const taskModeValues = ["board", "list"] as const;
+export const taskModeValues = ["board", "list", "calendar"] as const;
 export type TaskMode = (typeof taskModeValues)[number];
+
+const CALENDAR_KEYS: readonly string[] = ["week", "month", "since", "day"];
+
+export function switchedModeSearch(
+  mode: TaskMode,
+  current: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const kept = Object.entries(current).filter(
+    ([key]) => mode === "calendar" || !CALENDAR_KEYS.includes(key),
+  );
+  return { ...Object.fromEntries(kept), mode };
+}
 
 const boardEntries = new Set<string>();
 let shownMode: TaskMode | null = null;
@@ -15,13 +27,15 @@ export function noteShownMode(mode: TaskMode): void {
 
 function lastMode(): TaskMode {
   if (shownMode) return shownMode;
-  return recallListSearch<{ mode?: unknown }>("/tasks", {}).mode === "list" ? "list" : "board";
+  const { mode } = recallListSearch<{ mode?: unknown }>("/tasks", {});
+  return taskModeValues.find((value) => value === mode) ?? "board";
 }
 
 export function modeToRestore(mode: TaskMode | undefined, state: HistoryState): TaskMode | null {
   const entry = historyKeyOf(state);
   if (mode !== undefined || boardEntries.has(entry)) return null;
-  if (lastMode() === "list") return "list";
+  const last = lastMode();
+  if (last !== "board") return last;
   if (entry) boardEntries.add(entry);
   return null;
 }

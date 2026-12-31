@@ -8,7 +8,11 @@ import {
   groupByDue,
   openListParams,
 } from "../src/features/tasks/team/task-list-model";
-import { modeToRestore, noteShownMode } from "../src/features/tasks/team/task-view-mode";
+import {
+  modeToRestore,
+  noteShownMode,
+  switchedModeSearch,
+} from "../src/features/tasks/team/task-view-mode";
 
 const task = (id: string, due: string | null) => ({ id, due_date: due }) as unknown as Task;
 const state = (key: string, back?: true) =>
@@ -64,4 +68,12 @@ test("a link without a view opens the last view, a board in history stays a boar
   expect(modeToRestore(undefined, state("e2"))).toBe("list");
   expect(modeToRestore(undefined, state("e1"))).toBeNull();
   expect(modeToRestore("board", state("e3"))).toBeNull();
+  noteShownMode("calendar");
+  expect(modeToRestore(undefined, state("e4"))).toBe("calendar");
+});
+
+test("only the calendar keeps its dates in the address", () => {
+  const search = { q: "a", mode: "calendar", month: "2027-01", since: "2026-12-28", day: "x" };
+  expect(switchedModeSearch("board", search)).toEqual({ q: "a", mode: "board" });
+  expect(switchedModeSearch("calendar", search)).toEqual(search);
 });

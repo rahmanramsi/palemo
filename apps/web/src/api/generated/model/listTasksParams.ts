@@ -99,6 +99,18 @@ export type ListTasksParams = {
    */
   board_column_id?: string;
   /**
+   * First day of a date range; requires `range_to`. The range is inclusive and at most 42 days long; one bound without the other, `range_to` before `range_from`, or a longer range → 400 `invalid_parameter`. With a range the list holds only open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) that are not archived, are not in a cancelled or completed project, have a due date, and whose days from `start_date` to `due_date` overlap the range; a task without a start date counts on its due date only. Order: due date ascending, then id. Combines (AND) with `kpi_id`, `project_id`, `no_project`, `assignee_id`, `unassigned`, `label_id`, `status`, `standalone`, `followed`, `open`, `q` and `sort=due`; with `overdue=true`, `due`, `parent_id`, `archived`, `board_column_id` or another `sort` → 400 `invalid_parameter` (field `range_from`). Pages hold at most 100 tasks: `next_cursor` not null means the range has more. Part of the cursor filter set.
+   * @maxLength 10
+   */
+  range_from?: string;
+  /**
+   * Last day of the date range; see `range_from`.
+   * @maxLength 10
+   */
+  range_to?: string;
+  /** When true, sub-tasks are listed next to ordinary tasks, each with `parent`. Only with `range_from` and `range_to` and with `assignee_id` equal to the caller; otherwise 400 `invalid_parameter` (field `include_subtasks`). `false` or absent = no sub-tasks. Part of the cursor filter set. */
+  include_subtasks?: boolean;
+  /**
    * Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
    * @maxLength 512
    */

@@ -94,7 +94,7 @@ func reviewsOut(ctx context.Context, rs []reviews.Review, currentAssignee *uuid.
 
 func reviewNotesIn(n nullable.Nullable[string]) (*string, error) {
 	v := &apperr.ValidationError{}
-	s, _ := optionalText(v, "notes", n, reviewMaxNotes)
+	s, _ := optionalMarkdown(v, "notes", n, reviewMaxNotes)
 	return s, v.OrNil()
 }
 

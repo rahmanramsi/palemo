@@ -8,8 +8,10 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/palemo/palemo/api/internal/authz"
+	"github.com/palemo/palemo/api/internal/collab"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/tasknum"
@@ -20,6 +22,8 @@ const (
 	ItemProject = "project"
 
 	MaxPerDivision = 100
+
+	deletedTaskPinGrace = 2 * collab.UndoWindow
 
 	CodeSubtaskNotAllowed = "pin_subtask_not_allowed"
 	CodeLimitReached      = "pin_limit_reached"
@@ -145,7 +149,7 @@ func (sc scope) positions(ctx context.Context, qq *q.Queries) ([]q.ListMyPinPosi
 
 func (sc scope) dropStale(ctx context.Context, qq *q.Queries) (int64, error) {
 	return qq.DeleteStaleMyPins(ctx, q.DeleteStaleMyPinsParams{TenantID: sc.p.TenantID, UserID: sc.p.UserID,
-		DivisionID: sc.divisionID})
+		DivisionID: sc.divisionID, DeletedAfter: pgtype.Timestamptz{Time: time.Now().Add(-deletedTaskPinGrace), Valid: true}})
 }
 
 func (s *Service) List(ctx context.Context, divisionID uuid.UUID) ([]Pin, error) {

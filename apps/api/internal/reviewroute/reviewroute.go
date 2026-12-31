@@ -59,6 +59,16 @@ func Levels(tenantRole authz.TenantRole, divisionRole authz.DivisionRole) []Pool
 	return []Pool{PoolSupervisors, PoolManagers, PoolAdmins}
 }
 
+func RolePool(p authz.Principal) Pool {
+	switch {
+	case p.IsManager():
+		return PoolManagers
+	case p.IsAdmin():
+		return PoolAdmins
+	}
+	return ""
+}
+
 type Route struct {
 	Pool      Pool
 	Reviewers []uuid.UUID

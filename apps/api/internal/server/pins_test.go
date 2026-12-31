@@ -313,7 +313,7 @@ func TestPinsDropDeletedItems(t *testing.T) {
 	pnDecode(t, pinCreate(w.h, c, w.div, "project", w.project), http.StatusCreated)
 	b := pnDecode(t, pinCreate(w.h, c, w.div, "task", w.taskB.ID), http.StatusCreated)
 
-	w.f.exec(t, w.f.tenant, `UPDATE tasks SET deleted_at = now() WHERE id = $1`, w.taskA.ID)
+	w.f.exec(t, w.f.tenant, `UPDATE tasks SET deleted_at = now() - interval '10 minutes' WHERE id = $1`, w.taskA.ID)
 	w.f.exec(t, w.f.tenant, `UPDATE projects SET deleted_at = now() WHERE id = $1`, w.project)
 	wantOrder(t, pnList(t, w.h, c, w.div), w.taskB.ID)
 	if n := w.f.countRows(t, w.f.tenant, `SELECT count(*) FROM work_pins WHERE user_id = $1`, w.f.admin); n != 1 {
@@ -332,6 +332,22 @@ func TestPinsDropDeletedItems(t *testing.T) {
 		t.Fatal("re-pinning in the new division reused the stale pin")
 	}
 	wantOrder(t, pnList(t, w.h, c, w.other), w.taskB.ID)
+}
+
+func TestPinsKeepRowOfJustDeletedTask(t *testing.T) {
+	t.Parallel()
+	w := newPinWorld(t)
+	c := w.f.cookie
+	pin := pnDecode(t, pinCreate(w.h, c, w.div, "task", w.taskA.ID), http.StatusCreated)
+	pnDecode(t, pinCreate(w.h, c, w.div, "task", w.taskB.ID), http.StatusCreated)
+	mustStatus(t, do(w.h, req(http.MethodDelete, "/api/v1/tasks/"+w.taskA.ID.String(), c, "")), http.StatusNoContent)
+	wantOrder(t, pnList(t, w.h, c, w.div), w.taskB.ID)
+	mustStatus(t, do(w.h, restoreTaskReq(w.taskA.ID, c)), http.StatusOK)
+	got := pnList(t, w.h, c, w.div)
+	wantOrder(t, got, w.taskA.ID, w.taskB.ID)
+	if got[0].ID != pin.ID {
+		t.Fatal("the pin was not the one from before the delete")
+	}
 }
 
 func TestPinsDropTaskThatBecameSubtask(t *testing.T) {

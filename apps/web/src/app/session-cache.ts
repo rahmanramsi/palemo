@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { meQueryOptions } from "@/app/session";
+import { forgetAllDrafts } from "@/features/collaboration/comment-draft";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
 import { toast } from "@/components/ui/toast-manager";
 import { forgetChosenYear } from "@/shared/lib/chosen-year";
@@ -38,6 +39,7 @@ export async function resetSessionCache(queryClient: QueryClient): Promise<void>
   queryClient.getMutationCache().clear();
   clearTenantDocumentsFromEditorStorage();
   clearListSearches();
+  forgetAllDrafts();
   forgetChosenYear();
   removeUserQueries(queryClient);
   await queryClient.resetQueries({ queryKey: meQueryOptions.queryKey });

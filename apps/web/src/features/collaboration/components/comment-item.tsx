@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { bodyToDraft, mentionMarkdown } from "@/features/collaboration/mentions";
+import { commentMarkdown } from "@/features/collaboration/components/comment-text";
 import { LoadingStatus } from "@/shared/async/skeletons";
 import { PersonTime } from "@/shared/display/person-time";
 import { initialsOf } from "@/shared/lib/initials";
@@ -96,7 +96,7 @@ export function CommentItem({
               headingOffset={3}
               className="text-sm/6 md:text-sm/6"
             >
-              {mentionMarkdown(comment.body, comment.mentions, t`Unknown person`)}
+              {commentMarkdown(comment.body, comment.mentions, t`Unknown person`)}
             </LazySafeMarkdown>
           ))}
       </div>
@@ -130,9 +130,13 @@ function Revisions({ comment }: { comment: TaskComment }) {
         {query.data.items.map((revision) => (
           <li key={revision.id} className="grid gap-1 border-s-2 ps-3">
             <PersonTime at={revision.replaced_at} className="text-xs text-muted-foreground" />
-            <p className="text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-              {bodyToDraft(revision.body, comment.mentions, t`Unknown person`).text}
-            </p>
+            <LazySafeMarkdown
+              fallbackLines={1}
+              headingOffset={3}
+              className="text-sm/6 text-muted-foreground md:text-sm/6"
+            >
+              {commentMarkdown(revision.body, comment.mentions, t`Unknown person`)}
+            </LazySafeMarkdown>
           </li>
         ))}
       </ol>

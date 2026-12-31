@@ -15,6 +15,7 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/platform/pagination"
+	"github.com/palemo/palemo/api/internal/reviewroute"
 )
 
 const (
@@ -159,14 +160,7 @@ func (s *Service) decided(ctx context.Context, qq *q.Queries, p authz.Principal,
 }
 
 func queueScope(p authz.Principal, divisionID uuid.UUID) (bool, string) {
-	supervises := p.Supervises(divisionID)
-	switch {
-	case p.IsManager():
-		return supervises, string(PoolManagers)
-	case p.IsAdmin():
-		return supervises, string(PoolAdmins)
-	}
-	return supervises, ""
+	return p.Supervises(divisionID), string(reviewroute.RolePool(p))
 }
 
 const PendingCountCap = 100

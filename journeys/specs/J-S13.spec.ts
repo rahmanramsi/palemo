@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import { openSecondUser, type SecondUser } from "../lib/second-user";
-import { inboxRow, panelRow, rowLink, unreadIn } from "../lib/new-inbox";
+import { commentEditor, inboxRow, panelRow, rowLink, unreadIn } from "../lib/new-inbox";
 import { bellButton, closeBell, mainNav, openBell, openInbox, shellRootOf } from "../lib/shell";
 import { dragCard } from "../lib/staff-work-board";
 import { backToBoard, boardCard, lane, laneCard as card, openTasks, searchTasks, taskDetail, tasksBoard } from "../lib/tasks";
@@ -46,13 +46,13 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
       await boardCard(sup, title).getByRole("link", { name: title, exact: true }).click();
       const detail = taskDetail(sup, title);
       await expect(detail).toBeVisible();
-      const composer = detail.getByRole("combobox", { name: "Comment" });
+      const composer = await commentEditor(detail);
       await composer.fill("JRN mohon cek @Dev St");
       await detail.getByRole("option", { name: "Dev Staff" }).click();
-      await composer.pressSequentially("lampiran sudah siap");
+      await sup.keyboard.type("lampiran sudah siap");
       await detail.getByRole("button", { name: "Comment", exact: true }).click();
       await expect(detail.getByRole("article", { name: "Comment: Dev Supervisor" })).toContainText("@Dev Staff");
-      await expect(composer).toHaveValue("");
+      await expect(composer).toHaveText("");
     });
 
     await j.step(3, "Staff, tanpa muat ulang: angka di lonceng Notifications bertambah satu", async () => {
@@ -85,7 +85,7 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
 
     await j.step(7, "Staff: balas komentar; Supervisor (pengikut) mendapat notifikasi New comment", async () => {
       const supBefore = await unread(sup);
-      const composer = main.getByRole("combobox", { name: "Comment" });
+      const composer = await commentEditor(main);
       await composer.fill("JRN sudah saya cek");
       await main.getByRole("button", { name: "Comment", exact: true }).click();
       await expect(main.getByRole("article", { name: "Comment: Dev Staff" })).toContainText("JRN sudah saya cek");

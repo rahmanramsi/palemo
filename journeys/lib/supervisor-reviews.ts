@@ -99,8 +99,12 @@ export function reviewEntry(page: Page, text: string): Locator {
   return page.getByRole("main").getByRole("region", { name: "Conversation" }).getByRole("listitem").filter({ hasText: text });
 }
 
+export function decisionToast(page: Page, text: string): Locator {
+  return page.getByRole("region", { name: "Notifications" }).getByRole("dialog", { name: text });
+}
+
 export function decisionAnnouncement(page: Page, text: string): Locator {
-  return page.getByRole("status").filter({ hasText: text }).first();
+  return page.getByRole("status").filter({ hasText: text }).or(decisionToast(page, text)).first();
 }
 
 export async function reviewBadge(j: Journey): Promise<number> {

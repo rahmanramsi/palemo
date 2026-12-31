@@ -696,6 +696,10 @@ func (Unimplemented) MoveTask(context.Context, gen.MoveTaskRequestObject) (gen.M
 	return nil, notImplemented("MoveTask")
 }
 
+func (Unimplemented) RestoreTask(context.Context, gen.RestoreTaskRequestObject) (gen.RestoreTaskResponseObject, error) {
+	return nil, notImplemented("RestoreTask")
+}
+
 func (Unimplemented) SubmitTask(context.Context, gen.SubmitTaskRequestObject) (gen.SubmitTaskResponseObject, error) {
 	return nil, notImplemented("SubmitTask")
 }

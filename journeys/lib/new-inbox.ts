@@ -145,22 +145,28 @@ export async function supervisorCreatesTask(sup: Page, title: string): Promise<v
   await expect(dialog).toBeHidden();
 }
 
+export async function commentEditor(scope: Locator): Promise<Locator> {
+  const editor = scope.getByRole("textbox", { name: "Comment", exact: true });
+  await expect(editor).toHaveAttribute("contenteditable", "true");
+  return editor;
+}
+
 export async function supervisorComments(sup: Page, title: string, text: string, mentionStaff: boolean): Promise<void> {
   if (!(await tasksBoard(sup).isVisible().catch(() => false))) await supervisorTasks(sup);
   await searchTasks(sup, title);
   await expect(boardCard(sup, title)).toHaveCount(1);
   const detail = await openTaskDetail(sup, title);
-  const composer = detail.getByRole("combobox", { name: "Comment" });
+  const composer = await commentEditor(detail);
   if (mentionStaff) {
     await composer.fill(`${text} @Dev St`);
     await detail.getByRole("option", { name: "Dev Staff" }).click();
-    await composer.pressSequentially(" mohon cek");
+    await sup.keyboard.type("mohon cek");
   } else {
     await composer.fill(text);
   }
   await detail.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(detail.getByRole("article", { name: "Comment: Dev Supervisor" }).filter({ hasText: text }).first()).toBeVisible();
-  await expect(composer).toHaveValue("");
+  await expect(composer).toHaveText("");
   await backToBoard(sup, title);
 }
 

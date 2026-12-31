@@ -1,8 +1,10 @@
 # 0055. Sub-task menggantikan checklist
 
-Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md) dan
+[0083](0083-kalender-tugas.md)
 
-Bagian yang diganti: konsekuensi untuk template project. Template project dihapus.
+Bagian yang diganti: konsekuensi untuk template project. Template project dihapus. Sub-task milik pemirsa juga tampil
+di Kalender pada **Ditugaskan ke saya** (0083).
 
 Keputusan ini mengganti sebagian [0016](0016-struktur-kerja-divisi-objective-kpi-task.md) (`Task ──
 Checklist` di bawah KPI dan Project pada struktur kerja; `tasks_done` dan `tasks_done_percent` yang

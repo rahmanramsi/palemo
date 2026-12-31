@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/toast-manager";
 import { whileTaskSaving, type TaskChanges } from "@/features/tasks/mutations";
 import { fetchLatestTask, storeTask } from "@/features/tasks/queries";
 import { TASK_UNDO_MS } from "@/features/tasks/undo/task-undo-model";
+import { rememberUndoToast } from "@/features/tasks/undo/undo-toasts";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 
@@ -32,7 +33,7 @@ export function useOfferPatchUndo() {
       storeTask(queryClient, restored);
       void invalidateAfterTaskChange(queryClient, restored);
     };
-    toast.add({
+    const toastId = toast.add({
       type: "success",
       title,
       ...(changes
@@ -48,5 +49,6 @@ export function useOfferPatchUndo() {
           }
         : {}),
     });
+    rememberUndoToast(task.id, toastId);
   };
 }

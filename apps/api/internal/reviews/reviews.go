@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math"
 	"slices"
-	"strings"
 	"time"
 	"uuid"
 
@@ -458,6 +457,10 @@ func (s *Service) insertReview(ctx context.Context, tx pgx.Tx, qq *q.Queries, p 
 	return reviewID, audit.Record(ctx, tx, audit.Event{Action: "review.submit", EntityType: audit.EntityReview, EntityID: reviewID, After: after})
 }
 
+func hasContent(notes *string) bool {
+	return notes != nil && collab.NoteExcerpt(*notes) != ""
+}
+
 func noteLen(s *string) int {
 	if s == nil {
 		return 0
@@ -526,7 +529,7 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 		if st != StatusPending {
 			return errAlreadyDecided
 		}
-		if decision != DecisionApprove && (notes == nil || strings.TrimSpace(*notes) == "") {
+		if decision != DecisionApprove && !hasContent(notes) {
 			return errNotesRequired()
 		}
 		if t.Status != tasks.StatusReview && t.Status != tasks.StatusDone {
@@ -541,7 +544,7 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 			}
 		}
 		var dn pgtype.Text
-		if notes != nil && strings.TrimSpace(*notes) != "" {
+		if hasContent(notes) {
 			dn = pgtype.Text{String: *notes, Valid: true}
 		}
 		if _, err := qq.DecideReview(ctx, q.DecideReviewParams{TenantID: p.TenantID, ID: reviewID, Status: newStatus,

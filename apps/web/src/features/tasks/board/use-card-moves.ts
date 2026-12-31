@@ -20,7 +20,7 @@ import {
   reviewerDecision,
   type BoardLane,
   type BoardScope,
-  type Decision,
+  type NotedDecision,
   type Placement,
   type RefuseReason,
 } from "@/features/tasks/board/board-model";
@@ -47,7 +47,7 @@ const refuseMessages: Record<RefuseReason, MessageDescriptor> = {
   no_permission: msg`Can’t be moved`,
 };
 
-export type PendingDecision = { task: TaskDetail; reviewId: string; decision: Decision };
+export type PendingDecision = { task: TaskDetail; reviewId: string; decision: NotedDecision };
 
 type Move = { task: Task; from: BoardLane; to: BoardLane; placement: Placement };
 type Shown = { origin: Placement; putBack: () => void };
@@ -158,12 +158,12 @@ export function useCardMoves({
       const detail = await fetchLatestTask(queryClient, task.id);
       const review = detail.reviews.find((r) => r.status === "pending");
       const decision = reviewerDecision(detail.status, to.status, review?.permissions);
-      if (review && decision === "approve") {
-        const place = canReorder(detail) ? placeInLane(to, placement) : null;
-        showSaved(await approve(detail, review.id, place), to);
-        return;
-      }
       if (review && decision) {
+        if (decision === "approve") {
+          const place = canReorder(detail) ? placeInLane(to, placement) : null;
+          showSaved(await approve(detail, review.id, place), to);
+          return;
+        }
         setDeciding({ task: detail, reviewId: review.id, decision });
         return;
       }

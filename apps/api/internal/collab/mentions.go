@@ -40,6 +40,8 @@ func NormalizeBody(raw string) (string, error) {
 		v.Add("body", "required", "Write a comment.")
 	case utf8.RuneCountInString(body) > MaxBodyChars:
 		v.Add("body", "too_long", "A comment has at most 4000 characters.")
+	case NestedTooDeep(body):
+		v.Add("body", "invalid_format", "Quotes and lists nest at most 50 levels.")
 	case len(ParseMentions(body)) > MaxMentions:
 		v.Add("body", CodeTooManyMention, "A comment mentions at most 20 people.")
 	}

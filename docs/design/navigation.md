@@ -81,8 +81,9 @@ tampilan; API tetap memeriksa izin.
 - Mengganti divisi tetap di halaman yang sama bila halaman itu ada di divisi baru. Bagian URL yang terikat
   divisi lama (mis. PIC, project, dan item terpilih) dibuang.
 - Pemilih divisi mendapat titik bila divisi lain milik user punya notifikasi yang belum dibaca. Divisi itu
-  juga ditandai di daftarnya. Datanya `other_division_ids` di `GET /me/notifications/unread-count`, satu
-  request untuk semua divisi.
+  juga ditandai di daftarnya. Titik yang sama muncul bila ada review di divisi lain yang menunggu keputusan user.
+  Nama aksesibelnya membedakan notifikasi dan review. Datanya `other_division_ids` dan `review_division_ids` di
+  `GET /me/notifications/unread-count`, satu request untuk semua divisi.
 
 ### Pencarian
 

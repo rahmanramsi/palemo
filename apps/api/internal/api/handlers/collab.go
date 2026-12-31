@@ -161,7 +161,8 @@ func notificationOut(n collab.Notification) gen.Notification {
 	out := gen.Notification{Id: n.ID, Kind: gen.NotificationKind(n.Kind), CreatedAt: n.CreatedAt,
 		Read: n.Read, Actor: nullable.NewNullNullable[gen.UserSummary](), CommentId: nullable.NewNullNullable[uuid.UUID](),
 		TaskStatus: nullable.NewNullNullable[gen.TaskStatus](), Digest: nullable.NewNullNullable[gen.NotificationDigest](),
-		ArchivedAt: nullableTime(n.ArchivedAt), ReturnedAt: nullableTime(n.ReturnedAt), SnoozedUntil: nullableTime(n.SnoozedUntil)}
+		ArchivedAt: nullableTime(n.ArchivedAt), ReturnedAt: nullableTime(n.ReturnedAt), SnoozedUntil: nullableTime(n.SnoozedUntil),
+		NoteExcerpt: nullableStr(n.NoteExcerpt)}
 	if n.Actor != nil {
 		out.Actor = nullable.NewNullableWithValue(collabPersonOut(*n.Actor))
 	}
@@ -244,7 +245,7 @@ func (h *CollabHandlers) GetMyUnreadNotificationCount(ctx context.Context, req g
 		return gen.GetMyUnreadNotificationCount304Response{Headers: gen.GetMyUnreadNotificationCount304ResponseHeaders{
 			ETag: c.ETag, XRequestId: reqctx.RequestID(ctx)}}, nil
 	}
-	return gen.GetMyUnreadNotificationCount200JSONResponse{Body: gen.NotificationUnreadCount{Count: c.Count, Capped: c.Capped, OtherDivisionIds: c.OtherDivisionIDs},
+	return gen.GetMyUnreadNotificationCount200JSONResponse{Body: gen.NotificationUnreadCount{Count: c.Count, Capped: c.Capped, OtherDivisionIds: c.OtherDivisionIDs, ReviewDivisionIds: c.ReviewDivisionIDs},
 		Headers: gen.GetMyUnreadNotificationCount200ResponseHeaders{ETag: c.ETag, XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 

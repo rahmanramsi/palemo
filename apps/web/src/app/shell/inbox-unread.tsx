@@ -35,8 +35,14 @@ export function useInboxUnread(): { count: number; text: string | null } {
 
 const NO_DIVISIONS: readonly string[] = [];
 
-export function useOtherDivisionsWithUnread(): readonly string[] {
-  return useUnreadCount().data?.other_division_ids ?? NO_DIVISIONS;
+export type WaitingElsewhere = { unread: readonly string[]; reviews: readonly string[] };
+
+export function useWaitingElsewhere(): WaitingElsewhere {
+  const { data } = useUnreadCount();
+  return {
+    unread: data?.other_division_ids ?? NO_DIVISIONS,
+    reviews: data?.review_division_ids ?? NO_DIVISIONS,
+  };
 }
 
 export function InboxAnnouncer() {

@@ -59,7 +59,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md) | Sematkan, ikuti, tunda, dan urungkan | Diterima, diganti sebagian oleh 0058 dan 0060 |
 | [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md) | Status Backlog, Terhambat, dan Ditolak gabungan | Diterima, diganti sebagian oleh 0058 |
 | [0054](0054-nomor-task-dan-prefix-divisi.md) | Nomor task dan prefix divisi | Diterima, diganti sebagian oleh 0058 |
-| [0055](0055-sub-task-menggantikan-checklist.md) | Sub-task menggantikan checklist | Diterima, diganti sebagian oleh 0058 |
+| [0055](0055-sub-task-menggantikan-checklist.md) | Sub-task menggantikan checklist | Diterima, diganti sebagian oleh 0058 dan 0083 |
 | [0056](0056-papan-dan-kartu.md) | Papan dan kartu | Diterima, diganti sebagian oleh 0069 dan 0081 |
 | [0057](0057-peta-tujuan-divisi.md) | Peta tujuan divisi | Diterima, diganti sebagian oleh 0065 |
 | [0058](0058-dua-belas-pemangkasan-fitur.md) | Empat belas pemangkasan fitur | Diterima, diganti sebagian oleh 0060, 0061, 0062, 0065, dan 0081 |
@@ -85,8 +85,11 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0078](0078-paket-production-dokploy.md) | Paket production untuk Dokploy | Diterima |
 | [0079](0079-aplikasi-di-root-repo.md) | Aplikasi berada di root repo | Diterima, diganti sebagian oleh 0080 |
 | [0080](0080-api-dan-web-di-folder-apps.md) | API dan web berada di folder `apps` | Diterima |
-| [0081](0081-bilah-samping-daftar-dan-pembaca.md) | Satu bilah samping, daftar dan pembaca berdampingan | Diterima |
+| [0081](0081-bilah-samping-daftar-dan-pembaca.md) | Satu bilah samping, daftar dan pembaca berdampingan | Diterima, diganti sebagian oleh 0083 |
 | [0082](0082-percakapan-di-detail-task.md) | Percakapan di Detail task | Diterima |
+| [0083](0083-kalender-tugas.md) | Kalender tugas | Diterima |
+| [0084](0084-urungkan-hapus-tugas.md) | Hapus tugas bisa diurungkan | Diterima |
+| [0085](0085-satu-editor-teks.md) | Satu editor untuk teks panjang tugas dan proyek | Diterima |
 
 ## Tambah keputusan
 

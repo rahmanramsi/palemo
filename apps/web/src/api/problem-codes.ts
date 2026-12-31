@@ -81,6 +81,7 @@ export const byCode: Record<string, MessageDescriptor> = {
   import_data_too_big: msg`Too much data in the division for import or export`,
   import_has_errors: msg`The file still has errors`,
   date_range_invalid: msg`End date is before the start date`,
+  task_parent_deleted: msg`Parent task, project, or KPI deleted`,
   task_parent_conflict: msg`A task can belong to a KPI or a project, not both`,
   assignee_not_in_division: msg`Every PIC must be a division member`,
   assignee_conflict: msg`The primary PIC must be first in the list`,

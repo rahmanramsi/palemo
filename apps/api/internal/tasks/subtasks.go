@@ -234,9 +234,6 @@ func releaseSubtasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID, pa
 		return err
 	}
 	for _, r := range rows {
-		if !r.Live {
-			continue
-		}
 		if err := audit.Record(ctx, tx, audit.Event{Action: "task.parent", EntityType: audit.EntityTask, EntityID: r.ID,
 			Before: audit.Fields{"parent_task_id": parentID.String(), "version": r.BeforeVersion},
 			After:  audit.Fields{"parent_task_id": nil, "version": r.Version}}); err != nil {

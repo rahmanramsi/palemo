@@ -5,7 +5,7 @@ import type { Task } from "../src/api/generated/model/task";
 import type { TaskDetail } from "../src/api/generated/model/taskDetail";
 import { getListTasksQueryKey } from "../src/api/generated/endpoints/tasks/tasks";
 import { claimNavigationFocus, takeNavigationFocus } from "../src/app/shell/navigation-focus";
-import { removeFromBoards, showOnBoards } from "../src/features/tasks/board/board-cache";
+import { removeFromTaskLists, showOnBoards } from "../src/features/tasks/board/board-cache";
 import {
   currentCards,
   forgetCard,
@@ -82,8 +82,21 @@ describe("changes on the task page reach the cached boards", () => {
     put(laneKey("todo", "u1"), [task("1"), task("2")]);
     showOnBoards(client, detail(task("1", { assignees: [] })));
     expect(ids(laneKey("todo", "u1"))).toEqual([["2"]]);
-    removeFromBoards(client, "2");
+    removeFromTaskLists(client, "2");
     expect(ids(laneKey("todo", "u1"))).toEqual([[]]);
+  });
+
+  test("a deleted task leaves every cached list, whatever its shape", () => {
+    const listKey = [...getListTasksQueryKey({ division_id: "d1" }), "list"];
+    const plainKey = getListTasksQueryKey({ project_id: "p1" });
+    const rangeKey = [...getListTasksQueryKey({ division_id: "d1" }), "calendar"];
+    put(listKey, [task("1")], [task("2"), task("3")]);
+    client.setQueryData(plainKey, { items: [task("2"), task("3")], next_cursor: null });
+    client.setQueryData(rangeKey, { chunk: 4, items: [task("2")], next_cursor: null, pages: 1 });
+    removeFromTaskLists(client, "2");
+    expect(ids(listKey)).toEqual([["1"], ["3"]]);
+    expect(client.getQueryData<{ items: Task[] }>(plainKey)!.items.map((t) => t.id)).toEqual(["3"]);
+    expect(client.getQueryData<unknown>(rangeKey)).toMatchObject({ chunk: 4, items: [], pages: 1 });
   });
 
   test("opening an unchanged task leaves the board untouched", () => {

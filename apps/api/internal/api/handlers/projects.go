@@ -217,7 +217,7 @@ func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProje
 	if in.DivisionID == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
-	in.Description, _ = optionalText(v, "description", b.Description, projMaxDescription)
+	in.Description, _ = optionalMarkdown(v, "description", b.Description, projMaxDescription)
 	if b.StartDate.IsZero() {
 		v.Add("start_date", "required", "Required.")
 	}
@@ -264,7 +264,7 @@ func (h *ProjectHandlers) UpdateProject(ctx context.Context, req gen.UpdateProje
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n
 	}
-	in.Description, in.SetDescription = optionalText(v, "description", b.Description, projMaxDescription)
+	in.Description, in.SetDescription = optionalMarkdown(v, "description", b.Description, projMaxDescription)
 	if b.StartDate != nil {
 		d := dateIn(*b.StartDate)
 		in.StartDate = &d

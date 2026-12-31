@@ -1,24 +1,41 @@
 import { useLingui } from "@lingui/react/macro";
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 import { Textarea } from "@/components/ui/textarea";
-import type { EditorActions } from "@/features/tasks/description/rich-editor";
+import type { EditorActions } from "@/shared/editor/rich-editor";
 
 export function PlainEditor({
   ref,
   locked,
   source,
+  readTyped,
   onChange,
 }: {
   ref: Ref<EditorActions>;
   locked: boolean;
   source: string;
+  readTyped: () => string;
   onChange: (read: () => string) => void;
 }) {
   const { t } = useLingui();
   const [text, setText] = useState(source);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => fieldRef.current?.focus({ preventScroll: true }), []);
+  const addTyped = useEffectEvent(() => {
+    const typed = readTyped();
+    if (typed === "") return;
+    setText(source + typed);
+    onChange(() => source + typed);
+  });
+  useEffect(() => void Promise.resolve().then(() => addTyped()), []);
   useImperativeHandle(ref, () => ({
     replaceWith: (next) => {
       setText(next);

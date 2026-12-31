@@ -1,7 +1,7 @@
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { Review } from "../src/api/generated/model/review";
@@ -11,6 +11,9 @@ import { conversationOf } from "../src/features/collaboration/conversation";
 import { DecisionEvent, SubmissionEvent } from "../src/features/reviews/components/review-event";
 import { closingDecision } from "../src/features/reviews/decision-model";
 import { hasMixedScopes } from "../src/features/reviews/queue-scope";
+import { safeMarkdownReady } from "../src/shared/lib/lazy-safe-markdown";
+
+beforeAll(safeMarkdownReady);
 
 const person = (id: string, name: string) => ({ id, name });
 

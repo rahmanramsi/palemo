@@ -497,7 +497,7 @@
   6. Staff: lonceng › "View all" › buka baris task itu.
   7. Staff: tulis balasan "JRN sudah saya cek" › "Comment"; Supervisor membuka lonceng.
   8. Staff: muat ulang halaman task.
-- **Kriteria berhasil:** komentar Supervisor tampil dengan "@Dev Staff" dan kolom input kosong kembali;
+- **Kriteria berhasil:** komentar Supervisor tampil dengan "@Dev Staff" dan editor komentar kosong kembali;
   dalam 5 detik angka belum dibaca di nama lonceng Staff bertambah satu tanpa muat ulang dan
   lonceng memuat baris task itu sebagai belum dibaca
   ([ADR 0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)); dalam 5 detik kartu Staff pindah ke In

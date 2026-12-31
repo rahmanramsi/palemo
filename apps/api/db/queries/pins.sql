@@ -25,7 +25,7 @@ WHERE wp.tenant_id = @tenant_id AND wp.user_id = @user_id AND wp.division_id = @
   AND NOT EXISTS (
     SELECT 1 FROM tasks t
     WHERE t.tenant_id = wp.tenant_id AND t.id = wp.item_id AND wp.item_type = 'task'
-      AND t.division_id = wp.division_id AND t.deleted_at IS NULL AND t.parent_task_id IS NULL)
+      AND t.division_id = wp.division_id AND coalesce(t.deleted_at, 'infinity') > @deleted_after::timestamptz AND t.parent_task_id IS NULL)
   AND NOT EXISTS (
     SELECT 1 FROM projects pr
     WHERE pr.tenant_id = wp.tenant_id AND pr.id = wp.item_id AND wp.item_type = 'project'

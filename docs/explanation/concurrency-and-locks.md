@@ -68,6 +68,9 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Keputusan review mengunci task lebih dulu (`ReviewLockTask`, `FOR UPDATE OF t`), lalu review
   (`LockReview`, `FOR UPDATE`). Pemutus membaca ulang status review setelah lock, sehingga
   keputusan pertama yang menang dan keputusan berikutnya ditolak.
+- Memulihkan task (`POST /tasks/{id}/restore`) mengunci induknya lebih dulu bila ada, lalu task yang terhapus
+  (`LockDeletedTask`). Versinya diperiksa saat baris dipulihkan, sehingga dua pemulihan bersamaan menghasilkan satu
+  pemulihan.
 - Memindahkan task (`POST /tasks/{id}/move`) mengunci task lebih dulu (`TaskMoveLock`,
   `FOR UPDATE`), lalu project (`TaskProjectParent`, `FOR SHARE`). Hanya bila urutan kartu berubah,
   move mengambil advisory lock transaksi per tenant (`TaskLockBoardRanks`,

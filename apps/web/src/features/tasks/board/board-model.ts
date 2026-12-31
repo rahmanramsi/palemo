@@ -7,6 +7,9 @@ import type { TaskStatus } from "@/api/generated/model/taskStatus";
 import { taskFilterParams, type TaskFilters } from "@/features/tasks/filters/filter-model";
 
 export const BOARD_PAGE_SIZE = 50;
+
+export const laneCountText = (shown: number, loadedPages: number, hasMore: boolean) =>
+  hasMore ? `${loadedPages * BOARD_PAGE_SIZE}+` : String(shown);
 export const BOARD_KEPT_MS = 30 * 60_000;
 export const BOARD_SUFFIX = "board";
 export const ARCHIVE_SUFFIX = "board-archive";
@@ -50,7 +53,8 @@ export type BoardBar = {
 
 export type Placement = { after_id?: string; before_id?: string };
 
-export type Decision = "approve" | "request_revision" | "reject";
+export type NotedDecision = "request_revision" | "reject";
+export type Decision = "approve" | NotedDecision;
 
 export type MovePlan =
   | { kind: "none" }

@@ -194,6 +194,29 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UU
 	return id, err
 }
 
+const deletedTaskScope = `-- name: DeletedTaskScope :one
+SELECT division_id, parent_task_id
+FROM tasks
+WHERE tenant_id = $1 AND id = $2
+`
+
+type DeletedTaskScopeParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type DeletedTaskScopeRow struct {
+	DivisionID   uuid.UUID
+	ParentTaskID *uuid.UUID
+}
+
+func (q *Queries) DeletedTaskScope(ctx context.Context, arg DeletedTaskScopeParams) (DeletedTaskScopeRow, error) {
+	row := q.db.QueryRow(ctx, deletedTaskScope, arg.TenantID, arg.ID)
+	var i DeletedTaskScopeRow
+	err := row.Scan(&i.DivisionID, &i.ParentTaskID)
+	return i, err
+}
+
 const getTask = `-- name: GetTask :one
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
@@ -1966,6 +1989,51 @@ func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTask
 	return items, nil
 }
 
+const lockDeletedTask = `-- name: LockDeletedTask :one
+SELECT id, division_id, kpi_id, project_id, parent_task_id, status, version, created_by, deleted_at, archived_at, archived_by
+FROM tasks
+WHERE tenant_id = $1 AND id = $2
+FOR UPDATE
+`
+
+type LockDeletedTaskParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type LockDeletedTaskRow struct {
+	ID           uuid.UUID
+	DivisionID   uuid.UUID
+	KpiID        *uuid.UUID
+	ProjectID    *uuid.UUID
+	ParentTaskID *uuid.UUID
+	Status       string
+	Version      int32
+	CreatedBy    uuid.UUID
+	DeletedAt    pgtype.Timestamptz
+	ArchivedAt   pgtype.Timestamptz
+	ArchivedBy   *uuid.UUID
+}
+
+func (q *Queries) LockDeletedTask(ctx context.Context, arg LockDeletedTaskParams) (LockDeletedTaskRow, error) {
+	row := q.db.QueryRow(ctx, lockDeletedTask, arg.TenantID, arg.ID)
+	var i LockDeletedTaskRow
+	err := row.Scan(
+		&i.ID,
+		&i.DivisionID,
+		&i.KpiID,
+		&i.ProjectID,
+		&i.ParentTaskID,
+		&i.Status,
+		&i.Version,
+		&i.CreatedBy,
+		&i.DeletedAt,
+		&i.ArchivedAt,
+		&i.ArchivedBy,
+	)
+	return i, err
+}
+
 const lockTask = `-- name: LockTask :one
 SELECT id, division_id, kpi_id, project_id, title, description, status, priority, assignee_id,
        start_date, due_date, position, version, created_by, review_required, review_required_by, parent_task_id, archived_with_parent, board_column_id
@@ -2091,11 +2159,99 @@ func (q *Queries) RearchiveSubtasksOfParent(ctx context.Context, arg RearchiveSu
 	return items, nil
 }
 
+const reattachReleasedSubtasks = `-- name: ReattachReleasedSubtasks :many
+WITH old AS (
+    SELECT s.id,
+           EXISTS (SELECT 1 FROM audit_events u
+                   WHERE u.tenant_id = s.tenant_id AND u.entity_type = 'task' AND u.entity_id = s.id AND u.action = 'task.unarchive'
+                     AND u.actor_id = $5::uuid AND u.created_at = $6 AND u.after ->> 'with_parent' = 'true')
+               AND s.archived_at IS NULL AS rearchive
+    FROM tasks s
+    WHERE s.tenant_id = $4 AND s.division_id = $7 AND s.parent_task_id IS NULL
+      AND s.id IN (SELECT a.entity_id
+                   FROM audit_events a
+                   WHERE a.tenant_id = $4 AND a.actor_id = $5::uuid AND a.created_at = $6
+                     AND a.entity_type = 'task' AND a.action = 'task.parent'
+                     AND a.before ->> 'parent_task_id' = ($1::uuid)::text)
+      AND NOT EXISTS (SELECT 1 FROM audit_events l
+                      WHERE l.tenant_id = s.tenant_id AND l.entity_type = 'task' AND l.entity_id = s.id AND l.action = 'task.parent'
+                        AND l.created_at > $6)
+      AND s.kpi_id IS NOT DISTINCT FROM $8::uuid
+      AND s.project_id IS NOT DISTINCT FROM $9::uuid
+      AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.tenant_id = s.tenant_id AND c.parent_task_id = s.id AND c.deleted_at IS NULL)
+    ORDER BY s.id
+    FOR UPDATE OF s
+)
+UPDATE tasks t
+SET parent_task_id = $1::uuid,
+    archived_at = CASE WHEN old.rearchive THEN $2::timestamptz ELSE t.archived_at END,
+    archived_by = CASE WHEN old.rearchive THEN $3::uuid ELSE t.archived_by END,
+    archived_with_parent = old.rearchive,
+    version = CASE WHEN t.deleted_at IS NULL THEN t.version + 1 ELSE t.version END
+FROM old
+WHERE t.tenant_id = $4 AND t.id = old.id
+RETURNING t.id, old.rearchive::boolean AS rearchived, t.version, (t.deleted_at IS NOT NULL)::boolean AS deleted
+`
+
+type ReattachReleasedSubtasksParams struct {
+	ParentID   uuid.UUID
+	ArchivedAt pgtype.Timestamptz
+	ArchivedBy *uuid.UUID
+	TenantID   uuid.UUID
+	ActorID    uuid.UUID
+	ReleasedAt pgtype.Timestamptz
+	DivisionID uuid.UUID
+	KpiID      *uuid.UUID
+	ProjectID  *uuid.UUID
+}
+
+type ReattachReleasedSubtasksRow struct {
+	ID         uuid.UUID
+	Rearchived bool
+	Version    int32
+	Deleted    bool
+}
+
+func (q *Queries) ReattachReleasedSubtasks(ctx context.Context, arg ReattachReleasedSubtasksParams) ([]ReattachReleasedSubtasksRow, error) {
+	rows, err := q.db.Query(ctx, reattachReleasedSubtasks,
+		arg.ParentID,
+		arg.ArchivedAt,
+		arg.ArchivedBy,
+		arg.TenantID,
+		arg.ActorID,
+		arg.ReleasedAt,
+		arg.DivisionID,
+		arg.KpiID,
+		arg.ProjectID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReattachReleasedSubtasksRow{}
+	for rows.Next() {
+		var i ReattachReleasedSubtasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Rearchived,
+			&i.Version,
+			&i.Deleted,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseSubtasks = `-- name: ReleaseSubtasks :many
 WITH old AS (
     SELECT s.id, s.archived_with_parent, s.version
     FROM tasks s
-    WHERE s.tenant_id = $1 AND s.parent_task_id = $2
+    WHERE s.tenant_id = $1 AND s.parent_task_id = $2 AND s.deleted_at IS NULL
     ORDER BY s.id
     FOR UPDATE
 )
@@ -2107,7 +2263,7 @@ SET parent_task_id = NULL,
     version = t.version + 1
 FROM old
 WHERE t.tenant_id = $1 AND t.id = old.id
-RETURNING t.id, (t.deleted_at IS NULL)::boolean AS live, old.archived_with_parent AS was_archived_with_parent, old.version AS before_version, t.version
+RETURNING t.id, old.archived_with_parent AS was_archived_with_parent, old.version AS before_version, t.version
 `
 
 type ReleaseSubtasksParams struct {
@@ -2117,7 +2273,6 @@ type ReleaseSubtasksParams struct {
 
 type ReleaseSubtasksRow struct {
 	ID                    uuid.UUID
-	Live                  bool
 	WasArchivedWithParent bool
 	BeforeVersion         int32
 	Version               int32
@@ -2134,7 +2289,6 @@ func (q *Queries) ReleaseSubtasks(ctx context.Context, arg ReleaseSubtasksParams
 		var i ReleaseSubtasksRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Live,
 			&i.WasArchivedWithParent,
 			&i.BeforeVersion,
 			&i.Version,
@@ -2147,6 +2301,27 @@ func (q *Queries) ReleaseSubtasks(ctx context.Context, arg ReleaseSubtasksParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const restoreDeletedTask = `-- name: RestoreDeletedTask :one
+UPDATE tasks
+SET deleted_at = NULL,
+    version = version + 1
+WHERE tenant_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NOT NULL
+RETURNING version
+`
+
+type RestoreDeletedTaskParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Version  int32
+}
+
+func (q *Queries) RestoreDeletedTask(ctx context.Context, arg RestoreDeletedTaskParams) (int32, error) {
+	row := q.db.QueryRow(ctx, restoreDeletedTask, arg.TenantID, arg.ID, arg.Version)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
 }
 
 const restoreTaskBoardColumns = `-- name: RestoreTaskBoardColumns :many
@@ -3062,6 +3237,33 @@ func (q *Queries) TaskCallerWasPicSinceReviewRequired(ctx context.Context, arg T
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const taskDeleteEvent = `-- name: TaskDeleteEvent :one
+SELECT a.actor_id, a.after
+FROM audit_events a
+WHERE a.tenant_id = $1 AND a.entity_type = 'task' AND a.entity_id = $2 AND a.action = 'task.delete'
+  AND a.created_at = $3
+ORDER BY a.id DESC
+LIMIT 1
+`
+
+type TaskDeleteEventParams struct {
+	TenantID  uuid.UUID
+	TaskID    *uuid.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+type TaskDeleteEventRow struct {
+	ActorID *uuid.UUID
+	After   []byte
+}
+
+func (q *Queries) TaskDeleteEvent(ctx context.Context, arg TaskDeleteEventParams) (TaskDeleteEventRow, error) {
+	row := q.db.QueryRow(ctx, taskDeleteEvent, arg.TenantID, arg.TaskID, arg.DeletedAt)
+	var i TaskDeleteEventRow
+	err := row.Scan(&i.ActorID, &i.After)
+	return i, err
 }
 
 const taskHasSubtasks = `-- name: TaskHasSubtasks :one

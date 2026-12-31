@@ -12,12 +12,10 @@ import {
 } from "react";
 
 import type { Review } from "@/api/generated/model/review";
-import type { ReviewDecision } from "@/api/generated/model/reviewDecision";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import {
   NotDecidingReasonText,
   ReviewerScopeText,
@@ -45,6 +43,7 @@ import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { PrimaryShortcutKey } from "@/features/tasks/detail/shortcut-key";
 import { useSession } from "@/app/session";
 import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
+import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { DetailSection } from "@/shared/detail/detail-section";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { keyAreaOf } from "@/shared/list-reader/dom";
@@ -186,7 +185,13 @@ function LostDecisionNotice({
       {lost.notes ? (
         <Field>
           <FieldLabel htmlFor={notesId}>{t`Notes for the PIC`}</FieldLabel>
-          <Textarea id={notesId} size="md" readOnly value={lost.notes} />
+          <MarkdownEditor
+            id={notesId}
+            variant="compact"
+            readOnly
+            value={lost.notes}
+            onChange={() => undefined}
+          />
         </Field>
       ) : null}
     </div>
@@ -212,8 +217,11 @@ function DecisionButtons({ review, bridge }: { review: Review; bridge: DecisionB
   const { t } = useLingui();
   const state = useSyncExternalStore(bridge.subscribe, bridge.get);
   const inert = !state || state.busy;
-  const choose = (decision: ReviewDecision) => {
+  const choose = (decision: "request_revision" | "reject") => {
     if (!inert) state.choose(decision);
+  };
+  const approve = () => {
+    if (!inert) state.approveNow();
   };
   const canApprove = review.permissions?.can_approve === true;
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -264,7 +272,7 @@ function DecisionButtons({ review, bridge }: { review: Review; bridge: DecisionB
           className={button}
           aria-disabled={inert || undefined}
           aria-keyshortcuts="E"
-          onClick={() => choose("approve")}
+          onClick={approve}
         >
           <CheckIcon aria-hidden="true" data-icon="inline-start" className={icon} />
           <span>

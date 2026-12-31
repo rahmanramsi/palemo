@@ -373,11 +373,17 @@ func snoozesOut(ctx context.Context, qq *q.Queries, p authz.Principal, rows []sn
 	}
 	byTask := make(map[uuid.UUID]q.ListLatestSnoozedNotificationsRow, len(latest))
 	actorIDs := []uuid.UUID{}
+	notices := make([]reviewNotice, 0, len(latest))
 	for _, l := range latest {
 		byTask[l.TaskID] = l
+		notices = append(notices, reviewNotice{kind: l.Kind, reviewID: l.SourceID, taskID: l.TaskID})
 		if l.ActorID != nil {
 			actorIDs = appendUnique(actorIDs, *l.ActorID)
 		}
+	}
+	excerpts, err := reviewExcerpts(ctx, qq, p.TenantID, notices)
+	if err != nil {
+		return nil, err
 	}
 	people := map[uuid.UUID]Person{}
 	if len(actorIDs) > 0 {
@@ -399,7 +405,8 @@ func snoozesOut(ctx context.Context, qq *q.Queries, p authz.Principal, rows []sn
 			TotalCount: r.TotalCount, Reminder: r.TotalCount == 0}
 		if l, ok := byTask[r.TaskID]; ok {
 			n := Notification{ID: l.ID, Kind: l.Kind, CreatedAt: l.CreatedAt.Time.UTC(), ReturnedAt: tsPtr(l.ReturnedAt),
-				SnoozedUntil: tsPtr(l.SnoozedUntil), Read: l.ReadAt.Valid}
+				SnoozedUntil: tsPtr(l.SnoozedUntil), Read: l.ReadAt.Valid,
+				NoteExcerpt: excerpts[reviewNotice{kind: l.Kind, reviewID: l.SourceID, taskID: l.TaskID}]}
 			if l.TaskStatus.Valid {
 				st := l.TaskStatus.String
 				n.TaskStatus = &st

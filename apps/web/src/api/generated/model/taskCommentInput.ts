@@ -27,7 +27,7 @@
 
 export interface TaskCommentInput {
   /**
-     * Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422.
+     * Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422. Quotes and lists nest at most 50 levels in one line, otherwise 422 code `invalid_format`.
      * @minLength 1
      * @maxLength 4000
      */

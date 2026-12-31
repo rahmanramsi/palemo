@@ -1,7 +1,7 @@
 # Pola interaksi
 
 Bagian ini menetapkan perilaku dasar kontrol: ukuran target, perilaku di ponsel, umpan balik,
-konfirmasi, dan tooltip.
+konfirmasi, urungkan, seret, tooltip, dan gerak.
 
 ## Target sentuh
 
@@ -72,18 +72,20 @@ Dialog konfirmasi di tabel berikut memakai satu komponen, `ConfirmDialog` dari
 |---|---|
 | Ubah urutan, ubah filter | Langsung berjalan, tanpa konfirmasi dan tanpa toast. |
 | Ubah PIC, reviewer, prioritas, tanggal, project, atau KPI task | Langsung tersimpan, dengan toast **Urungkan** bila kebalikannya diizinkan ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). |
-| Hapus task, item knowledge, objective, atau KPI | `AlertDialog` yang menyebut nama objek dan berisi "Tindakan ini tidak bisa dibatalkan." API tidak menyediakan pemulihan. |
+| Hapus task | Langsung berjalan, dengan toast **Tugas dihapus** dan **Urungkan**, lalu kembali ke tempat task dibuka ([0084](../decisions/0084-urungkan-hapus-tugas.md)). |
+| Geser atau ubah tanggal di Kalender | Langsung tersimpan, dengan toast **Urungkan**. Satu seret adalah satu perubahan. |
+| Hapus item knowledge, objective, atau KPI | `AlertDialog` yang menyebut nama objek dan berisi "Tindakan ini tidak bisa dibatalkan." API tidak menyediakan pemulihan. |
 | Arsipkan divisi | `AlertDialog`, lalu toast **Urungkan**. Divisi yang diarsipkan bisa dipulihkan. |
 | Nonaktifkan user, ubah role | `AlertDialog` yang menyebut nama user dan dampaknya. User tidak dihapus. |
 | Ajukan review | `ConfirmDialog` "Ajukan TASK untuk review?" yang menyatakan bahwa detail tidak bisa diubah selama review dan berisi catatan opsional untuk reviewer (paling banyak 4000 karakter). Error tetap ditampilkan di dalam dialog. |
-| Setujui atau tolak review | `AlertDialog`; menyebut bahwa review berikutnya akan terbuka, kecuali bila task dibuka dari papan. Fokus awal pada opsi yang tidak destruktif. |
-| Setujui review dengan **E** atau dari papan | Langsung tersimpan, dengan toast **Urungkan** ([Urungkan keputusan](screen-patterns.md#urungkan-keputusan)). |
-| Keluar dari form dengan perubahan belum tersimpan | `AlertDialog` "Buang perubahan" / "Lanjut mengedit". |
+| Tolak review | `AlertDialog` "Tolak tugas ‹judul›?". Fokus awal pada opsi yang tidak destruktif. |
+| Setujui review dengan tombol, **E**, atau dari papan | Langsung tersimpan, dengan toast **Urungkan** ([Urungkan keputusan](screen-patterns.md#urungkan-keputusan)). |
+| Keluar dari form dengan perubahan belum tersimpan | `AlertDialog` "Buang perubahan" / "Lanjut mengedit". Di **KPI saya** juga saat divisi atau tahun diganti. |
 
 Toast yang berisi aksi memakai `timeout` lebih panjang dari bawaan 5 detik: 8 detik untuk
 **Urungkan** pada perubahan task dan keputusan review
 ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#urungkan-perubahan-task)) serta untuk
-**Buka tugas**; 10 detik untuk arsip divisi dan untuk arsip, tunda,
+**Buka tugas**; 10 detik untuk hapus task, arsip divisi, dan arsip, tunda,
 atau berhenti ikuti di Notifikasi
 ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#urungkan-aksi-kotak-masuk)). Toast Base UI berhenti menghitung saat di-hover,
 mendapat fokus, atau saat jendela kehilangan fokus. Dasarnya WCAG 2.2.1 (Timing Adjustable, A), yang
@@ -93,10 +95,20 @@ Toast berada di atas panel, drawer, dialog, dan popover (`z-60`). Mulai 640 px, 
 16 px dari tepi, dan tidak bergeser karena isi halaman. Di ponsel toast selebar layar, jadi ia naik 12 px di
 atas bar sticky atau footer overlay (`src/components/ui/toast-clearance.ts`). Menekan toast tidak mengambil fokus dari field
 yang sedang diisi; F6 memindahkan fokus ke toast. Di drawer ponsel yang pendek, toast bisa menutupi satu
-field selama paling lama 8 detik.
+field sampai toast itu hilang.
 
 Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`. Jangan menambah
 `sonner` atau `vaul`.
+
+## Seret
+
+- **Lakukan**: setiap seret punya jalan lain tanpa seret (WCAG 2.2 SC 2.5.7): menu **⋯** kartu di papan, dan
+  **Ubah tenggat** di menu batang kalender.
+- **Lakukan**: mouse mengangkat setelah bergerak 5 px. Layar sentuh mengangkat setelah ditahan; geser biasa tetap
+  menggulir. Ditahan tanpa digeser membuka menu.
+- **Lakukan**: Escape dan melepas di luar area membatalkan tanpa mengirim apa pun, dan item kembali ke tempatnya.
+- **Jangan**: mengganti data dari server selama item diseret. Pembaruan langsung ditahan sampai dilepas.
+- **Cek**: seret, tekan Escape, lalu lihat tab Network: tidak ada permintaan.
 
 ## Tooltip
 

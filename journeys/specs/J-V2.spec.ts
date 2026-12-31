@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import { picSummary } from "../lib/people";
-import { decidedRows, decisionAnnouncement, decisionSection, openReviewQueue, queueRows, reviewBadge, reviewEntry, setRowsPerPage, showDecided } from "../lib/supervisor-reviews";
+import { decidedRows, decisionAnnouncement, decisionSection, decisionToast, openReviewQueue, queueRows, reviewBadge, reviewEntry, setRowsPerPage, showDecided } from "../lib/supervisor-reviews";
 
 type QueueRow = { title: string; submittedAt: number; jrn: boolean };
 
@@ -69,10 +69,10 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     if (await description.count()) await expect(description).toHaveText(/^\s*Description\s*\S+/);
   });
 
-  await j.step(3, "\"Approve task\", konfirmasi", async () => {
+  await j.step(3, "\"Approve task\": langsung disetujui, toast dengan Undo", async () => {
     await main.getByRole("button", { name: "Approve task" }).click();
-    await page.getByRole("alertdialog", { name: `Approve task “${approved}”?` }).getByRole("button", { name: "Approve task" }).click();
-    await expect(decisionAnnouncement(page, `Approved “${approved}”`)).toBeVisible();
+    await expect(decisionToast(page, `Approved “${approved}”`).getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
   });
 
   await j.step(4, "Kembali ke antrean: baris hilang, badge −1, baris teratas = berikutnya yang paling lama menunggu", async () => {

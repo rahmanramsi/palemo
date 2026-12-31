@@ -75,8 +75,8 @@ Penempatan form Palemo:
 | Isi realisasi KPI milik sendiri | Di tempat, di [KPI saya](screen-patterns.md#kpi-saya) | Pengecualian aturan form di halaman daftar: halaman ini adalah lembar isian ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). |
 | Isi atau ubah realisasi satu KPI | Responsive dialog (`?kpi=ID&checkin=new`) di Detail objective dan Detail KPI | Angka, catatan, dan bukti. Periode kosong dikirim dengan `create_only`; periode terisi dengan `If-Match` versi yang dilihat, jadi angka orang lain yang lebih baru tampil sebagai konflik. |
 | Impor objective dari Excel | Route `/division/import` | Proses dengan beberapa langkah dan pratinjau. |
-| Buat project | Route `/projects/new` | Divisi, nama, deskripsi, tanggal mulai dan selesai. |
-| Buat task lepas | Responsive dialog (`?new=task`) | Judul, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
+| Buat project | Route `/projects/new` | Divisi, nama, deskripsi ([editor teks](fields-and-pickers.md#teks-panjang-memakai-satu-editor)), tanggal mulai dan selesai. |
+| Buat task lepas | Responsive dialog (`?new=task`), atau di tempat lewat **+** di kolom papan dan hari kalender | Judul, deskripsi, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
 | Ubah task | Di tempat, di Detail task dan panel task | Pilihan dan tanggal tersimpan saat dipilih; judul dengan Enter; deskripsi tersimpan otomatis. Tidak ada dialog edit ([Detail task](screen-patterns.md#detail-task)). |
 | Sub-tugas | Di tempat, di bagian **Sub-tugas** Detail task induk: tombol **Tambah sub-tugas** membuka isian judul; Enter menyimpan dan mengosongkan isian, Esc menutup. | PIC terisi dari PIC induk ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)). |
 | Keputusan review | Di bagian **Keputusan** Detail task, dengan bar keputusan sticky di bawah | Lihat [Antrean review dan keputusan](screen-patterns.md#antrean-review-dan-keputusan). Bukan modal, karena reviewer perlu melihat hasil kerja. |
@@ -167,7 +167,9 @@ Aturan `Idempotency-Key`:
 
 - Form di route memakai penjaga navigasi TanStack Router (`useBlocker`, lewat
   `DiscardChangesGuard` di `src/shared/overlays`) dan
-  `beforeunload` bila form sudah diubah. Editor knowledge menyimpan otomatis dan hanya menahan
+  `beforeunload` bila form sudah diubah. Halaman yang isinya bergantung pada divisi aktif juga mendaftarkan
+  `guardSwitch` (`src/app/shell/switch-guard.ts`), sehingga mengganti divisi menampilkan dialog yang sama, mis. di
+  [KPI saya](screen-patterns.md#kpi-saya). Editor knowledge menyimpan otomatis dan hanya menahan
   navigasi bila simpan gagal (lihat [Simpan otomatis dan versi per sesi](screen-patterns.md#simpan-otomatis-dan-versi-per-sesi)).
 - Dialog atau drawer yang sudah diubah meminta konfirmasi **Buang perubahan?** saat ditutup lewat
   Esc, overlay, swipe, atau Back.

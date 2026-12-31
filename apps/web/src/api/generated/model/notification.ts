@@ -44,6 +44,12 @@ export interface Notification {
   task_status: TaskStatus | null;
   /** Counts of a `team_digest`. */
   digest: NotificationDigest | null;
+  /**
+     * Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands.
+     * @maxLength 200
+     * @nullable
+     */
+  note_excerpt?: string | null;
   created_at: string;
   read: boolean;
   /**

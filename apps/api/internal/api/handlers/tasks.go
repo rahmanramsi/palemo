@@ -25,7 +25,7 @@ type TaskHandlers struct {
 
 func (h *TaskHandlers) taskSvc(ctx context.Context) *tasks.Service {
 	rs := h.reviewSvc(ctx)
-	return &tasks.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }, Events: h.Events,
+	return &tasks.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }, Now: h.NowTime, Events: h.Events,
 		OpenReview: rs.OpenForDone, SubmitReview: rs.SubmitCreated}
 }
 
@@ -92,6 +92,14 @@ func taskLabelsOut(ls []tasks.Label) []gen.TaskLabel {
 	out := make([]gen.TaskLabel, 0, len(ls))
 	for _, l := range ls {
 		out = append(out, gen.TaskLabel{Id: l.ID, Name: l.Name, Color: gen.LabelColor(l.Color)})
+	}
+	return out
+}
+
+func rangeTasksOut(ctx context.Context, ts []tasks.Task) []gen.Task {
+	out := tasksOut(ctx, ts)
+	for i := range out {
+		out[i].Parent = taskParentOut(ts[i].Parent)
 	}
 	return out
 }
@@ -278,6 +286,34 @@ func taskFilter(in taskFilterIn) (tasks.ListFilter, error) {
 	return f, nil
 }
 
+func taskRange(ctx context.Context, pr gen.ListTasksParams) (*tasks.DateRange, bool, error) {
+	withSubtasks := pr.IncludeSubtasks != nil && *pr.IncludeSubtasks
+	if pr.RangeFrom == nil && pr.RangeTo == nil {
+		if withSubtasks {
+			return nil, false, errParam("include_subtasks", "include_subtasks requires range_from and range_to.")
+		}
+		return nil, false, nil
+	}
+	if pr.RangeFrom == nil || pr.RangeTo == nil {
+		return nil, false, errParam("range_from", "range_from and range_to are required together.")
+	}
+	r := tasks.DateRange{From: dateIn(*pr.RangeFrom), To: dateIn(*pr.RangeTo)}
+	if !r.Valid() {
+		return nil, false, errParam("range_from", "The range must be 1 to 42 days.")
+	}
+	if (pr.Overdue != nil && *pr.Overdue) || pr.Due != nil || pr.ParentId != nil || pr.Archived != nil || pr.BoardColumnId != nil ||
+		(pr.Sort != nil && *pr.Sort != gen.Due) {
+		return nil, false, errParam("range_from", "A range cannot be combined with overdue, due, parent_id, archived, board_column_id or another sort.")
+	}
+	if withSubtasks {
+		p, ok := caller(ctx)
+		if !ok || pr.AssigneeId == nil || *pr.AssigneeId != p.UserID {
+			return nil, false, errParam("include_subtasks", "include_subtasks requires assignee_id of the caller.")
+		}
+	}
+	return &r, withSubtasks, nil
+}
+
 func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestObject) (gen.ListTasksResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -300,6 +336,9 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 	}
 	f, err := taskFilter(in)
 	if err != nil {
+		return nil, err
+	}
+	if f.Range, f.IncludeSubtasks, err = taskRange(ctx, pr); err != nil {
 		return nil, err
 	}
 	f.ParentID = pr.ParentId
@@ -335,7 +374,11 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 		return nil, err
 	}
 	next, prev := pageCursors(page)
-	return gen.ListTasks200JSONResponse{Body: gen.TaskList{Items: tasksOut(ctx, page.Items), NextCursor: next, PrevCursor: prev},
+	items := tasksOut
+	if f.Range != nil {
+		items = rangeTasksOut
+	}
+	return gen.ListTasks200JSONResponse{Body: gen.TaskList{Items: items(ctx, page.Items), NextCursor: next, PrevCursor: prev},
 		Headers: gen.ListTasks200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
@@ -354,7 +397,7 @@ func (h *TaskHandlers) CreateTask(ctx context.Context, req gen.CreateTaskRequest
 	in.AssigneeID, _ = taskIDIn(v, "assignee_id", b.AssigneeId)
 	in.AssigneeIDs, _ = taskPeopleIn(v, "assignee_ids", b.AssigneeIds, reviewroute.MaxAssignees)
 	in.ReviewerIDs, _ = taskPeopleIn(v, "reviewer_ids", b.ReviewerIds, reviewroute.MaxReviewers)
-	in.Description, _ = optionalText(v, "description", b.Description, taskMaxDescription)
+	in.Description, _ = optionalMarkdown(v, "description", b.Description, taskMaxDescription)
 	if p := taskPriorityIn(v, b.Priority); p != nil {
 		in.Priority = *p
 	}
@@ -433,7 +476,7 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 		s := requiredName(v, "title", *b.Title, taskMaxTitle)
 		in.Title = &s
 	}
-	in.Description, in.SetDescription = optionalText(v, "description", b.Description, taskMaxDescription)
+	in.Description, in.SetDescription = optionalMarkdown(v, "description", b.Description, taskMaxDescription)
 	in.Priority = taskPriorityIn(v, b.Priority)
 	if b.Status != nil {
 		if !b.Status.Valid() {
@@ -470,6 +513,19 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 		return nil, err
 	}
 	return gen.UpdateTask200JSONResponse{Body: body, Headers: gen.UpdateTask200ResponseHeaders{
+		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *TaskHandlers) RestoreTask(ctx context.Context, req gen.RestoreTaskRequestObject) (gen.RestoreTaskResponseObject, error) {
+	t, err := h.taskSvc(ctx).Restore(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	body, err := h.withReviewsOfAuthorizedTask(ctx, taskDetailOut(ctx, t))
+	if err != nil {
+		return nil, err
+	}
+	return gen.RestoreTask200JSONResponse{Body: body, Headers: gen.RestoreTask200ResponseHeaders{
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 

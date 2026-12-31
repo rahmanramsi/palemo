@@ -453,6 +453,8 @@ export const listMyNotificationsResponseItemsItemLatestDigestOneOverdueTasksMax 
 export const listMyNotificationsResponseItemsItemLatestDigestOnePendingReviewsMin = 0;
 export const listMyNotificationsResponseItemsItemLatestDigestOnePendingReviewsMax = 2147483647;
 
+export const listMyNotificationsResponseItemsItemLatestNoteExcerptMax = 200;
+
 export const listMyNotificationsResponseItemsItemLatestArchivedAtMax = 35;
 
 export const listMyNotificationsResponseItemsItemLatestReturnedAtMax = 35;
@@ -520,6 +522,7 @@ export const ListMyNotificationsResponse = zod.object({
   "overdue_tasks": zod.int().min(listMyNotificationsResponseItemsItemLatestDigestOneOverdueTasksMin).max(listMyNotificationsResponseItemsItemLatestDigestOneOverdueTasksMax).describe('Open tasks past their due date in the division (`division` digest) or in all active divisions (`organization` digest) when the digest was made. The list: `listTasks` with `division_id` and `overdue=true`.'),
   "pending_reviews": zod.int().min(listMyNotificationsResponseItemsItemLatestDigestOnePendingReviewsMin).max(listMyNotificationsResponseItemsItemLatestDigestOnePendingReviewsMax).describe('Reviews the recipient could decide when the digest was made (`listMyReviews`), in the division for a `division` digest.')
 }),zod.null()]).describe('Counts of a `team_digest`.'),
+  "note_excerpt": zod.string().max(listMyNotificationsResponseItemsItemLatestNoteExcerptMax).nullish().describe('Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "read": zod.boolean(),
   "archived_at": zod.iso.datetime({"offset":true}).max(listMyNotificationsResponseItemsItemLatestArchivedAtMax).nullish().describe('Set while the notification is archived.'),
@@ -538,7 +541,7 @@ export const ListMyNotificationsResponse = zod.object({
 })
 
 /**
- * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`.
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications, and `review_division_ids` those with a review waiting for the caller's decision. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids` and `review_division_ids`.
  * @summary Number of unread subjects in the active division
  */
 export const getMyUnreadNotificationCountQueryDivisionIdMax = 36;
@@ -564,12 +567,17 @@ export const getMyUnreadNotificationCountResponseOtherDivisionIdsItemMax = 36;
 
 export const getMyUnreadNotificationCountResponseOtherDivisionIdsMax = 100;
 
+export const getMyUnreadNotificationCountResponseReviewDivisionIdsItemMax = 36;
+
+export const getMyUnreadNotificationCountResponseReviewDivisionIdsMax = 100;
+
 
 
 export const GetMyUnreadNotificationCountResponse = zod.object({
   "count": zod.int().min(getMyUnreadNotificationCountResponseCountMin).max(getMyUnreadNotificationCountResponseCountMax).describe('Active subjects of the division with at least one unread notification that is not archived.'),
   "capped": zod.boolean().describe('True when there are at least 100 such subjects.'),
-  "other_division_ids": zod.array(zod.uuid().max(getMyUnreadNotificationCountResponseOtherDivisionIdsItemMax)).max(getMyUnreadNotificationCountResponseOtherDivisionIdsMax).describe('Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100.')
+  "other_division_ids": zod.array(zod.uuid().max(getMyUnreadNotificationCountResponseOtherDivisionIdsItemMax)).max(getMyUnreadNotificationCountResponseOtherDivisionIdsMax).describe('Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100.'),
+  "review_division_ids": zod.array(zod.uuid().max(getMyUnreadNotificationCountResponseReviewDivisionIdsItemMax)).max(getMyUnreadNotificationCountResponseReviewDivisionIdsMax).describe('Other divisions of the caller with at least one pending review the caller can decide, by the same rules as `pending_reviews_count` of `GET /me`: divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. Ordered by id, at most 100.')
 })
 
 /**
@@ -1042,6 +1050,8 @@ export const listMySnoozesResponseItemsItemLatestOneDigestOneOverdueTasksMax = 2
 export const listMySnoozesResponseItemsItemLatestOneDigestOnePendingReviewsMin = 0;
 export const listMySnoozesResponseItemsItemLatestOneDigestOnePendingReviewsMax = 2147483647;
 
+export const listMySnoozesResponseItemsItemLatestOneNoteExcerptMax = 200;
+
 export const listMySnoozesResponseItemsItemLatestOneArchivedAtMax = 35;
 
 export const listMySnoozesResponseItemsItemLatestOneReturnedAtMax = 35;
@@ -1094,6 +1104,7 @@ export const ListMySnoozesResponse = zod.object({
   "overdue_tasks": zod.int().min(listMySnoozesResponseItemsItemLatestOneDigestOneOverdueTasksMin).max(listMySnoozesResponseItemsItemLatestOneDigestOneOverdueTasksMax).describe('Open tasks past their due date in the division (`division` digest) or in all active divisions (`organization` digest) when the digest was made. The list: `listTasks` with `division_id` and `overdue=true`.'),
   "pending_reviews": zod.int().min(listMySnoozesResponseItemsItemLatestOneDigestOnePendingReviewsMin).max(listMySnoozesResponseItemsItemLatestOneDigestOnePendingReviewsMax).describe('Reviews the recipient could decide when the digest was made (`listMyReviews`), in the division for a `division` digest.')
 }),zod.null()]).describe('Counts of a `team_digest`.'),
+  "note_excerpt": zod.string().max(listMySnoozesResponseItemsItemLatestOneNoteExcerptMax).nullish().describe('Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "read": zod.boolean(),
   "archived_at": zod.iso.datetime({"offset":true}).max(listMySnoozesResponseItemsItemLatestOneArchivedAtMax).nullish().describe('Set while the notification is archived.'),
@@ -1157,6 +1168,8 @@ export const getMySnoozeResponseSnoozeOneLatestOneDigestOneOverdueTasksMax = 214
 export const getMySnoozeResponseSnoozeOneLatestOneDigestOnePendingReviewsMin = 0;
 export const getMySnoozeResponseSnoozeOneLatestOneDigestOnePendingReviewsMax = 2147483647;
 
+export const getMySnoozeResponseSnoozeOneLatestOneNoteExcerptMax = 200;
+
 export const getMySnoozeResponseSnoozeOneLatestOneArchivedAtMax = 35;
 
 export const getMySnoozeResponseSnoozeOneLatestOneReturnedAtMax = 35;
@@ -1203,6 +1216,7 @@ export const GetMySnoozeResponse = zod.object({
   "overdue_tasks": zod.int().min(getMySnoozeResponseSnoozeOneLatestOneDigestOneOverdueTasksMin).max(getMySnoozeResponseSnoozeOneLatestOneDigestOneOverdueTasksMax).describe('Open tasks past their due date in the division (`division` digest) or in all active divisions (`organization` digest) when the digest was made. The list: `listTasks` with `division_id` and `overdue=true`.'),
   "pending_reviews": zod.int().min(getMySnoozeResponseSnoozeOneLatestOneDigestOnePendingReviewsMin).max(getMySnoozeResponseSnoozeOneLatestOneDigestOnePendingReviewsMax).describe('Reviews the recipient could decide when the digest was made (`listMyReviews`), in the division for a `division` digest.')
 }),zod.null()]).describe('Counts of a `team_digest`.'),
+  "note_excerpt": zod.string().max(getMySnoozeResponseSnoozeOneLatestOneNoteExcerptMax).nullish().describe('Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "read": zod.boolean(),
   "archived_at": zod.iso.datetime({"offset":true}).max(getMySnoozeResponseSnoozeOneLatestOneArchivedAtMax).nullish().describe('Set while the notification is archived.'),
@@ -1284,6 +1298,8 @@ export const snoozeMyTaskResponseSnoozeLatestOneDigestOneOverdueTasksMax = 21474
 export const snoozeMyTaskResponseSnoozeLatestOneDigestOnePendingReviewsMin = 0;
 export const snoozeMyTaskResponseSnoozeLatestOneDigestOnePendingReviewsMax = 2147483647;
 
+export const snoozeMyTaskResponseSnoozeLatestOneNoteExcerptMax = 200;
+
 export const snoozeMyTaskResponseSnoozeLatestOneArchivedAtMax = 35;
 
 export const snoozeMyTaskResponseSnoozeLatestOneReturnedAtMax = 35;
@@ -1332,6 +1348,7 @@ export const SnoozeMyTaskResponse = zod.object({
   "overdue_tasks": zod.int().min(snoozeMyTaskResponseSnoozeLatestOneDigestOneOverdueTasksMin).max(snoozeMyTaskResponseSnoozeLatestOneDigestOneOverdueTasksMax).describe('Open tasks past their due date in the division (`division` digest) or in all active divisions (`organization` digest) when the digest was made. The list: `listTasks` with `division_id` and `overdue=true`.'),
   "pending_reviews": zod.int().min(snoozeMyTaskResponseSnoozeLatestOneDigestOnePendingReviewsMin).max(snoozeMyTaskResponseSnoozeLatestOneDigestOnePendingReviewsMax).describe('Reviews the recipient could decide when the digest was made (`listMyReviews`), in the division for a `division` digest.')
 }),zod.null()]).describe('Counts of a `team_digest`.'),
+  "note_excerpt": zod.string().max(snoozeMyTaskResponseSnoozeLatestOneNoteExcerptMax).nullish().describe('Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "read": zod.boolean(),
   "archived_at": zod.iso.datetime({"offset":true}).max(snoozeMyTaskResponseSnoozeLatestOneArchivedAtMax).nullish().describe('Set while the notification is archived.'),

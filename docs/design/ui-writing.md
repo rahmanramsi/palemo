@@ -134,7 +134,7 @@ diubah. Pesan keadaan dan error tetap berbentuk `Fakta · Aksi`
 - **Batas panjang teks**:
   - Tidak ada helper permanen `Up to 200 characters` / `Maksimal 200 karakter`.
   - Field satu baris memakai `maxLength` (input berhenti di batas).
-  - Textarea memakai `LengthCounter` (`src/shared/forms/length-counter.tsx`) sebagai
+  - Textarea dan `MarkdownEditor` memakai `LengthCounter` (`src/shared/forms/length-counter.tsx`) sebagai
     `description`. Penghitung `3,400 of 4,000 characters` / `3.400 dari 4.000 karakter` baru
     terlihat mulai 80% batas, dan barisnya selalu dicadangkan agar tidak ada layout shift. Di bawah
     80%, penghitung hanya dibaca pembaca layar.

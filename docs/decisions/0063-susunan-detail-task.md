@@ -6,6 +6,8 @@ Diterapkan di kode.
 
 Bagian yang diganti 0081: tombol utama **Mulai**.
 
+Diperluas oleh [0085](0085-satu-editor-teks.md): editor deskripsi dipakai di semua isian teks panjang tugas dan proyek.
+
 Mengganti sebagian [0027](0027-konten-user-lewat-safemarkdown.md) (larangan Tiptap),
 [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md) (cara deskripsi diubah)
 dan [0061](0061-informasi-tampil-hanya-bila-berguna.md) (properti kosong di Detail task).

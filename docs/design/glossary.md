@@ -92,14 +92,16 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
-| Tugas | Tasks | Tugas | Area `/tasks`, task tim sebagai papan atau daftar. Sama di navigasi dan `<h1>`. |
+| Tugas | Tasks | Tugas | Area `/tasks`, task tim sebagai papan, daftar, atau kalender. Sama di navigasi dan `<h1>`. |
 | Notifikasi | Notifications | Notifikasi | Area `/inbox`, lonceng, dan `<h1>` ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Kotak masuk | Inbox | Kotak masuk | Hanya nama tab pertama di halaman **Notifikasi**: yang tidak diarsipkan dan tidak ditunda. Bukan nama halaman atau menu. |
 | Lonceng | — | Lonceng | Sebutan di dokumen untuk tombol **Notifikasi** di bilah samping. Tidak ditulis di layar. |
 | Cari | Search | Cari | Pencarian semua jenis di bilah samping. Pencarian satu daftar menyebut objeknya, mis. `Search knowledge` / `Cari pengetahuan`. |
 | Bilah samping | Sidebar | Bilah samping | Navigasi utama di semua lebar ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). Bukan "rail", "panel", atau "laci". |
 | Bidang baca | — | Bidang baca | Sebutan di dokumen untuk kolom isi di samping daftar (`ListReader`). Tidak ditulis di layar. |
-| Papan dan Daftar | Board / List | Papan / Daftar | Dua tampilan task. |
+| Papan, Daftar, dan Kalender | Board / List / Calendar | Papan / Daftar / Kalender | Tiga tampilan task ([0083](../decisions/0083-kalender-tugas.md)). |
+| Minggu dan Bulan | Week / Month | Minggu / Bulan | Skala **Kalender**. |
+| Batang | — | Batang | Sebutan di dokumen untuk satu task di **Kalender**. Tidak ditulis di layar. |
 | KPI saya | My KPIs | KPI saya | Area `/my-kpis`. Sama di navigasi dan `<h1>`. "KPI" tidak diterjemahkan. |
 | Perlu diisi | To fill in | Perlu diisi | Bagian KPI saya berisi periode yang sudah waktunya diisi ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). Baris lewat waktu ditandai `Overdue` / `Terlambat`. |
 | KPI lainnya | Other KPIs | KPI lainnya | Bagian KPI saya untuk KPI yang tidak perlu diisi sekarang. |
@@ -125,7 +127,8 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Hapus | Delete / Remove | Hapus | `en` membedakan Delete (permanen) dan Remove (dari kumpulan). Token API: `Delete API token` / `API token deleted`. |
 | Simpan | Save | Simpan | — |
 | Batal | Cancel | Batal | "Batalkan …" hanya untuk membatalkan objek (Batalkan proyek). Di dialog itu, tombol tutupnya `Keep project` / `Pertahankan proyek`, bukan "Batal". |
-| Urungkan | Undo | Urungkan | — |
+| Urungkan | Undo | Urungkan | Hapus task: `Task deleted` / `Tugas dihapus`. Gagal: `Task not restored` / `Tugas tidak dipulihkan` dengan alasannya. |
+| Ubah tenggat | Change due date | Ubah tenggat | Menu task di **Kalender**; membuka pemilih tanggal. |
 | Tunda | Snooze | Tunda | Menunda task di Notifikasi sampai waktu pilihan; juga dari menu ⋯ Detail task, menjadi pengingat mandiri bila task tidak punya notifikasi aktif. Tab: **Ditunda**. Aksi: **Ubah waktu tunda**, **Kembalikan sekarang**, **Batalkan penundaan** ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
 | Ditunda (tab Notifikasi) | Snoozed | Ditunda | Tab `/inbox` berisi subjek yang sedang ditunda, paling cepat kembali di atas; waktu diganti **Kembali** dengan tanggal dan jam kembali; baris kedua pengingat mandiri: **Pengingat** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Ubah waktu tunda | belum ditetapkan | Ubah waktu tunda | Aksi baris tab **Ditunda** dan penanda tunda di Detail task: mengganti waktu kembali ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md), [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
@@ -138,7 +141,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Kembali | Back | Kembali | — |
 | Coba lagi | Try again | Coba lagi | — |
 | Ajukan review | Submit for review | Ajukan review | — |
-| Setujui dan tolak tugas | Approve task / Reject task | Setujui tugas / Tolak tugas | Tombol keputusan review sama dengan tombol konfirmasinya. Tombol revisi: `Request revision` / `Minta revisi`. |
+| Setujui dan tolak tugas | Approve task / Reject task | Setujui tugas / Tolak tugas | Tombol **Tolak tugas** sama dengan tombol konfirmasinya. **Setujui tugas** tanpa konfirmasi. Tombol revisi: `Request revision` / `Minta revisi`. |
 | Tugaskan | Assign task | Tugaskan | Tombol utama task tanpa PIC. |
 | Selesaikan | Mark done | Selesaikan | Tombol utama task tanpa review wajib. |
 | Keluar | Sign out | Keluar | — |

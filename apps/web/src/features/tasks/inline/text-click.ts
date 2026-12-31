@@ -1,5 +1,4 @@
 const interactive = "a, button, input, select, textarea, summary, [contenteditable='true']";
-const waitForDoubleClickMs = 220;
 
 export type TextClick = {
   button: number;
@@ -17,9 +16,7 @@ export function selectedText(): string {
 }
 
 export function onPlainTextClick(open: (at: { x: number; y: number }, text: HTMLElement) => void) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   return (event: React.MouseEvent<HTMLElement>) => {
-    clearTimeout(timer);
     if (event.detail > 1 || event.defaultPrevented) return;
     const target = event.target;
     const click: TextClick = {
@@ -28,10 +25,6 @@ export function onPlainTextClick(open: (at: { x: number; y: number }, text: HTML
       onInteractive: target instanceof Element && target.closest(interactive) !== null,
       selectedText: selectedText(),
     };
-    if (!opensEditor(click)) return;
-    const { clientX: x, clientY: y, currentTarget } = event;
-    timer = setTimeout(() => {
-      if (selectedText() === "") open({ x, y }, currentTarget);
-    }, waitForDoubleClickMs);
+    if (opensEditor(click)) open({ x: event.clientX, y: event.clientY }, event.currentTarget);
   };
 }

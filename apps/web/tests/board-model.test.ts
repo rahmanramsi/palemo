@@ -9,6 +9,7 @@ import {
   columnProblems,
   edgeScrollDelta,
   insertAt,
+  laneCountText,
   laneOf,
   laneParams,
   moveBody,
@@ -334,5 +335,21 @@ describe("edgeScrollDelta", () => {
     expect(edgeScrollDelta(110, 100, 600)).toBeLessThan(0);
     expect(edgeScrollDelta(590, 100, 600)).toBeGreaterThan(0);
     expect(edgeScrollDelta(350, 100, 600)).toBe(0);
+  });
+});
+
+describe("laneCountText", () => {
+  test("a card leaving or joining a partly loaded lane does not change the number", () => {
+    expect([49, 50, 51].map((shown) => laneCountText(shown, 1, true))).toEqual([
+      "50+",
+      "50+",
+      "50+",
+    ]);
+    expect(laneCountText(99, 2, true)).toBe("100+");
+  });
+
+  test("a fully loaded lane shows the exact number", () => {
+    expect(laneCountText(49, 1, false)).toBe("49");
+    expect(laneCountText(0, 1, false)).toBe("0");
   });
 });

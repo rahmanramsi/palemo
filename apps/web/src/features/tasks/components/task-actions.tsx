@@ -42,8 +42,11 @@ import { useDirectSave } from "@/features/tasks/inline/use-direct-save";
 import { useOfferPatchUndo } from "@/features/tasks/inline/use-offer-patch-undo";
 import { isClosedStatus } from "@/features/tasks/labels";
 import { useMoveTask, usePatchTask } from "@/features/tasks/mutations";
+import type { TaskBack } from "@/features/tasks/opened-from";
 import { fetchLatestTask, storeTask } from "@/features/tasks/queries";
 import { parentActions } from "@/features/tasks/subtasks/subtask-model";
+import { rememberUndoToast } from "@/features/tasks/undo/undo-toasts";
+import { useDeleteTask } from "@/features/tasks/undo/use-delete-task";
 import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
 import { taskStatusLabels } from "@/shared/display/task-status";
 import { needsReview, taskPrimaryAction } from "@/features/tasks/primary-action-model";
@@ -54,9 +57,6 @@ import type { DetailAction } from "@/shared/detail/detail-actions";
 import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 
-const DeleteTaskDialog = lazyWithRetry(
-  () => import("@/features/tasks/components/delete-task-dialog"),
-);
 const ParentDialog = lazyWithRetry(() => import("@/features/tasks/subtasks/parent-dialog"));
 const AssigneeEditor = lazyWithRetry(
   () => import("@/features/projects/components/project-task-assignee-editor"),
@@ -170,14 +170,16 @@ export function pressTaskPrimaryAction() {
   document.querySelector<HTMLButtonElement>("[data-task-primary] button")?.click();
 }
 
-export function useTaskOverflow(task: TaskDetail): {
+export function useTaskOverflow(
+  task: TaskDetail,
+  back: TaskBack | undefined,
+): {
   actions: DetailAction[];
   dialogs: React.ReactNode;
 } {
   const { t } = useLingui();
   const access = useTaskAccess(task);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteMounted, setDeleteMounted] = useState(false);
+  const deleteTask = useDeleteTask(back);
   const saveDirectly = useDirectSave(task.id);
   const archive = useArchiveTask(task);
   const removeParent = useRemoveParent(task);
@@ -241,18 +243,12 @@ export function useTaskOverflow(task: TaskDetail): {
       label: t`Delete task`,
       icon: Trash2Icon,
       destructive: true,
-      onSelect: () => {
-        setDeleteMounted(true);
-        setDeleteOpen(true);
-      },
+      onSelect: () => void deleteTask(task),
     });
   }
   const dialogs = (
     <Suspense fallback={null}>
       {snoozeAction.dialog}
-      {deleteMounted ? (
-        <DeleteTaskDialog task={task} open={deleteOpen} onOpenChange={setDeleteOpen} />
-      ) : null}
       {parentMounted ? (
         <ParentDialog task={task} open={parentOpen} onClose={() => setParentOpen(false)} />
       ) : null}
@@ -328,7 +324,7 @@ function useArchiveTask(task: TaskDetail) {
       const updated = await archiveTask(task.id, { "Idempotency-Key": createIdempotencyKey() });
       storeTask(queryClient, updated);
       void invalidateAfterTaskChange(queryClient, updated);
-      toast.add({
+      const toastId = toast.add({
         type: "success",
         title: archivedText,
         ...(updated.permissions?.can_archive === true
@@ -338,6 +334,7 @@ function useArchiveTask(task: TaskDetail) {
             }
           : {}),
       });
+      rememberUndoToast(task.id, toastId);
     } catch (e) {
       showError(e, () => fetchLatestTask(queryClient, task.id));
     }

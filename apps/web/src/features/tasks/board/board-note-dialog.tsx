@@ -3,15 +3,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { getGetReviewQueryKey, updateReviewNotes } from "@/api/generated/endpoints/reviews/reviews";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
+import {
+  isNoteTooLong,
+  noteOrNull,
+  ReviewNoteField,
+} from "@/features/reviews/components/review-note-field";
 import { fetchLatestTask } from "@/features/tasks/queries";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
-
-const NOTES_MAX = 4000;
 
 export default function BoardNoteDialog({
   taskId,
@@ -35,15 +36,15 @@ export default function BoardNoteDialog({
   );
 
   const confirm = () => {
-    const trimmed = notes.trim();
-    if (trimmed === "") {
+    const note = noteOrNull(notes);
+    if (note === null || isNoteTooLong(note)) {
       document.getElementById(notesId)?.focus();
       return;
     }
     const savedText = t`Note added`;
     setError(null);
     setPending(true);
-    save(trimmed)
+    save(note)
       .then(() => {
         toast.add({ type: "success", title: savedText });
         void Promise.all([
@@ -67,18 +68,14 @@ export default function BoardNoteDialog({
       pending={pending}
       onConfirm={confirm}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor={notesId}>{t`Note`}</Label>
-        <Textarea
-          id={notesId}
-          size="sm"
-          maxLength={NOTES_MAX}
-          value={notes}
-          required
-          aria-required
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </div>
+      <ReviewNoteField
+        id={notesId}
+        label={t`Note`}
+        value={notes}
+        required
+        readOnly={pending}
+        onChange={setNotes}
+      />
       {error ? <FormErrorAlert error={error} /> : null}
     </ConfirmDialog>
   );

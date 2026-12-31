@@ -4,16 +4,17 @@ import { useId, useState } from "react";
 
 import { isApiError, isConflictError } from "@/api/client";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { CONVERSATION_HEADING_ID } from "@/features/collaboration/conversation";
+import {
+  isNoteTooLong,
+  noteOrNull,
+  ReviewNoteField,
+} from "@/features/reviews/components/review-note-field";
 import { fetchLatestTask, useSubmitForReview } from "@/features/reviews/mutations";
 import { useReviewerSummary } from "@/features/tasks/components/task-reviewer";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
-
-const NOTES_MAX = 4000;
 
 const focusAfterSubmit = () => {
   const target =
@@ -42,9 +43,12 @@ export default function SubmitReviewDialog({
   const reviewer = useReviewerSummary(task);
 
   const confirm = () => {
+    if (isNoteTooLong(notes)) {
+      document.getElementById(notesId)?.focus();
+      return;
+    }
     setError(null);
-    const trimmed = notes.trim();
-    submit({ notes: trimmed === "" ? null : trimmed, version: task.version })
+    submit({ notes: noteOrNull(notes), version: task.version })
       .then(() => {
         onOpenChange(false);
         setNotes("");
@@ -76,16 +80,13 @@ export default function SubmitReviewDialog({
           <span className="text-muted-foreground"> · {reviewer.source}</span>
         ) : null}
       </p>
-      <div className="grid gap-1.5">
-        <Label htmlFor={notesId}>{t`Note for the reviewer`}</Label>
-        <Textarea
-          id={notesId}
-          size="sm"
-          maxLength={NOTES_MAX}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </div>
+      <ReviewNoteField
+        id={notesId}
+        label={t`Note for the reviewer`}
+        value={notes}
+        readOnly={isPending}
+        onChange={setNotes}
+      />
       {error ? (
         <FormErrorAlert
           error={error}

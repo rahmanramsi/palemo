@@ -89,7 +89,6 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(decisionSection(page).getByText(submitNote)).toBeVisible();
     await main.getByRole("button", { name: "Approve task" }).click();
-    await page.getByRole("alertdialog", { name: `Approve task “${title}”?` }).getByRole("button", { name: "Approve task" }).click();
     await expect(decisionAnnouncement(page, `Approved “${title}”`)).toBeVisible({ timeout: 30_000 });
   });
 

@@ -45,7 +45,12 @@ func listArgs(f ListFilter, p authz.Principal, divisionID uuid.UUID, ts titleSea
 		follower = &p.UserID
 	}
 	openWork := f.Overdue || f.Open
+	var rangeFrom, rangeTo pgtype.Date
+	if f.Range != nil {
+		rangeFrom, rangeTo = pgDate(f.Range.From), pgDate(f.Range.To)
+	}
 	return filterArgs{
+		RangeFrom: rangeFrom, RangeTo: rangeTo, IncludeSubtasks: f.IncludeSubtasks,
 		TenantID: p.TenantID, Statuses: statuses, OnlyOpen: openWork || f.Due == DueOverdue,
 		ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
 		DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID,

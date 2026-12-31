@@ -14,7 +14,19 @@ export function workViewSearch(view: WorkViewId): { view?: TaskViewParam } {
   return view === "all" ? {} : { view };
 }
 
-const KEPT_BETWEEN_VIEWS = ["mode", "q", "due", "pic", "label", "project", "rejected"] as const;
+const KEPT_BETWEEN_VIEWS = [
+  "mode",
+  "q",
+  "due",
+  "pic",
+  "label",
+  "project",
+  "rejected",
+  "week",
+  "month",
+  "since",
+  "day",
+] as const;
 
 export function switchedViewSearch(
   view: WorkViewId,

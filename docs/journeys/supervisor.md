@@ -125,12 +125,13 @@
   2. Buka baris teratas; Detail task terbuka ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). Baca PIC, Part of bila task
      punya induk, Description bila ada, dan bagian "Decision" dengan "Submitted
      by" dan catatan pengajuan bila ada.
-  3. "Approve task", konfirmasi.
+  3. "Approve task".
   4. Kembali ke antrean lewat bilah samping.
   5. Buka baris teratas berikutnya, "Request revision" dengan catatan "JRN revisi ‹waktu›".
   6. tab "Decided": buka task yang disetujui, lalu task yang direvisi.
 - **Kriteria berhasil:** antrean diurutkan dari waktu tunggu terlama dan angka di menu Review queue sama dengan
-  jumlah baris; setelah persetujuan baris itu hilang, angka itu berkurang 1, dan baris teratas adalah review
+  jumlah baris; "Approve task" langsung berjalan tanpa dialog, dengan toast "Approved" dan "Undo"; setelah
+  persetujuan baris itu hilang, angka itu berkurang 1, dan baris teratas adalah review
   yang sebelumnya kedua terlama; task yang disetujui berstatus "Done"; task yang direvisi berstatus
   "In progress" dengan peringatan "Revision requested", dan catatan revisi tampil di "Conversation".
 - **Data:** review pending yang ada (bukan JRN); setiap run memakai dua review seed.
@@ -369,8 +370,7 @@
   3. Keluar; Dev Staff membuka Tasks › "Assigned to me" dan mencari judul task.
   4. Keluar; W2 Smoke Staff menemukan task yang sama di Tasks › "Assigned to me", membuka kartunya,
      dan "Submit for review" dengan catatan.
-  5. Keluar; W2 Smoke Sup membuka Review queue di bilah samping, membuka task itu, "Approve task",
-     konfirmasi.
+  5. Keluar; W2 Smoke Sup membuka Review queue di bilah samping, membuka task itu, "Approve task".
   6. Review queue lagi; tab "Decided" › buka task itu; muat ulang.
 - **Kriteria berhasil:** setelah muat ulang task menampilkan "PIC" dengan Dev Staff dan W2 Smoke Staff,
   Reviewer hanya W2 Smoke Sup (bukan reviewer bawaan "Dev Supervisor, W2 Smoke Sup") dengan sumber "Set on this task"; kedua PIC menemukan kartu task di kolom To do

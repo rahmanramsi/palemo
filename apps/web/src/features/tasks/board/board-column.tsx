@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { BoardCard, type CardActions } from "@/features/tasks/board/board-card";
 import {
   BOARD_COLUMN_W,
+  laneCountText,
   uniqueCards,
   withSessionCards,
   type BoardLane,
@@ -107,7 +108,7 @@ export const BoardColumn = memo(function BoardColumn({
           </span>
           {query.data ? (
             <span className="font-medium text-muted-foreground tabular-nums">
-              {query.hasNextPage ? `${tasks.length}+` : tasks.length}
+              {laneCountText(tasks.length, query.data.pages.length, query.hasNextPage)}
             </span>
           ) : null}
         </Heading>

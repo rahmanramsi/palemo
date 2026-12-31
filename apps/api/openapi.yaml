@@ -3432,7 +3432,7 @@ paths:
       tags:
         - Tasks
       summary: List tasks
-      description: "Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent."
+      description: "Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent, and with `include_subtasks` in a date range of the caller's own tasks. `range_from` and `range_to` list the open tasks of a calendar range."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - name: kpi_id
@@ -3554,6 +3554,28 @@ paths:
             type: string
             format: uuid
             maxLength: 36
+        - name: range_from
+          in: query
+          required: false
+          description: "First day of a date range; requires `range_to`. The range is inclusive and at most 42 days long; one bound without the other, `range_to` before `range_from`, or a longer range → 400 `invalid_parameter`. With a range the list holds only open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) that are not archived, are not in a cancelled or completed project, have a due date, and whose days from `start_date` to `due_date` overlap the range; a task without a start date counts on its due date only. Order: due date ascending, then id. Combines (AND) with `kpi_id`, `project_id`, `no_project`, `assignee_id`, `unassigned`, `label_id`, `status`, `standalone`, `followed`, `open`, `q` and `sort=due`; with `overdue=true`, `due`, `parent_id`, `archived`, `board_column_id` or another `sort` → 400 `invalid_parameter` (field `range_from`). Pages hold at most 100 tasks: `next_cursor` not null means the range has more. Part of the cursor filter set."
+          schema:
+            type: string
+            format: date
+            maxLength: 10
+        - name: range_to
+          in: query
+          required: false
+          description: "Last day of the date range; see `range_from`."
+          schema:
+            type: string
+            format: date
+            maxLength: 10
+        - name: include_subtasks
+          in: query
+          required: false
+          description: "When true, sub-tasks are listed next to ordinary tasks, each with `parent`. Only with `range_from` and `range_to` and with `assignee_id` equal to the caller; otherwise 400 `invalid_parameter` (field `include_subtasks`). `false` or absent = no sub-tasks. Part of the cursor filter set."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -3758,7 +3780,7 @@ paths:
       tags:
         - Tasks
       summary: Delete (soft) a task
-      description: "Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project."
+      description: "Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project. Running timers on the task are stopped. The person who deleted the task can put it back for 60 seconds with `restoreTask`. Audited as `task.delete`."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -3776,6 +3798,49 @@ paths:
           $ref: "#/components/responses/Conflict"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      operationId: restoreTask
+      tags:
+        - Tasks
+      summary: Restore a task the caller just deleted
+      description: "Requires `Idempotency-Key`; no body. Puts a deleted task back as it was: status, board column and card position, comments, attachments, reviews, labels, people, pins, followers and notifications. The sub-tasks this delete released become its sub-tasks again (archived again when the delete took them out of the archive), except sub-tasks changed, deleted or given sub-tasks since. The task version goes up by one. Only the person who deleted it, while they may still delete it (403 `forbidden` for anyone else in the division, 403 `objective_year_closed` under a KPI of a past objective year), and at most 60 seconds after the delete (later: 422 `undo_expired`). A task that is not deleted, for example because it was already restored, answers 409 `invalid_status_transition`. 409 `task_parent_deleted` when the parent task, project or KPI of the task was deleted since; `errors[0].field` is `parent_task_id`, `project_id` or `kpi_id`. 409 `project_closed` in a completed or cancelled project and `division_archived` in an archived division. 412 `version_mismatch` when the task, or for a sub-task the archived state, KPI, project or level of its parent, changed since the delete. An unknown task or a task of another division or tenant answers 404. Timers the delete stopped are not started again. No notification is sent. Audited as `task.restore`."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -3890,7 +3955,7 @@ paths:
       tags:
         - Tasks
       summary: Comment on a task
-      description: "Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification."
+      description: "Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. Quotes and lists nest at most 50 levels in one line, otherwise 422 code `invalid_format`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4455,7 +4520,7 @@ paths:
       tags:
         - Me
       summary: Number of unread subjects in the active division
-      description: "Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids`."
+      description: "Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. `other_division_ids` names the other divisions of the caller that have unread notifications, and `review_division_ids` those with a review waiting for the caller's decision. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division and also changes with `other_division_ids` and `review_division_ids`."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - $ref: "#/components/parameters/IfNoneMatch"
@@ -9205,7 +9270,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Conflict:
-      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `personal_score_changed` (the numbers changed after the caller looked at them), `personal_score_locked` (the final score is already set), `personal_score_not_set`, `personal_score_not_open` (scores of a year can be set from December 1), `personal_score_no_kpis` (the person has no scored KPI in the year), `document_export_too_large` (the generated Word file would exceed 50 MiB), `document_media_limit_reached` (the document already has 2000 pictures or 1 GiB of pictures), `comment_limit_reached` (the document already has 500 comments), `comment_group_taken` (the passage already has a comment thread), `nothing_to_version` (no saved content to keep as a version), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task that is not a sub-task is not done or rejected), `pin_limit_reached` (the caller already has 100 pins in the division), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), `task_prefix_taken` (another division of the organization already uses that task prefix), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
+      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `task_parent_deleted` (the parent task, project or KPI of the task to restore was deleted), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `personal_score_changed` (the numbers changed after the caller looked at them), `personal_score_locked` (the final score is already set), `personal_score_not_set`, `personal_score_not_open` (scores of a year can be set from December 1), `personal_score_no_kpis` (the person has no scored KPI in the year), `document_export_too_large` (the generated Word file would exceed 50 MiB), `document_media_limit_reached` (the document already has 2000 pictures or 1 GiB of pictures), `comment_limit_reached` (the document already has 500 comments), `comment_group_taken` (the passage already has a comment thread), `nothing_to_version` (no saved content to keep as a version), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task that is not a sub-task is not done or rejected), `pin_limit_reached` (the caller already has 100 pins in the division), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), `task_prefix_taken` (another division of the organization already uses that task prefix), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -12537,6 +12602,11 @@ components:
         - created_at
         - updated_at
       properties:
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/TaskParentRef"
+            - type: "null"
+          description: "Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent."
         id:
           type: string
           format: uuid
@@ -15049,7 +15119,7 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
-          description: "Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422."
+          description: "Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422. Quotes and lists nest at most 50 levels in one line, otherwise 422 code `invalid_format`."
     TaskComment:
       type: object
       required:
@@ -15843,6 +15913,12 @@ components:
             - $ref: "#/components/schemas/NotificationDigest"
             - type: "null"
           description: "Counts of a `team_digest`."
+        note_excerpt:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+          description: "Start of the review note as one line of plain text without Markdown marks, cut to 200 characters (then ending in `…`). For `review_requested` the note of the submitter; for `review_approved`, `review_revision_requested` and `review_rejected` the note of the reviewer. Read from the review when the list is loaded and only while the caller can read the task. Null for other kinds, without a note, and when that submission was withdrawn or that decision no longer stands."
         created_at:
           type: string
           format: date-time
@@ -15898,6 +15974,7 @@ components:
         - count
         - capped
         - other_division_ids
+        - review_division_ids
       properties:
         count:
           type: integer
@@ -15916,6 +15993,14 @@ components:
             format: uuid
             maxLength: 36
           description: "Other divisions of the caller with at least one unread notification counted by the same rules (neither archived nor snoozed, and on a record that still exists): divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. The organization digest belongs to no division and is not included. Ordered by id, at most 100."
+        review_division_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+          description: "Other divisions of the caller with at least one pending review the caller can decide, by the same rules as `pending_reviews_count` of `GET /me`: divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. Ordered by id, at most 100."
     ActualsToFillCount:
       type: object
       required:

@@ -1,6 +1,9 @@
 # 0081. Satu bilah samping, daftar dan pembaca berdampingan
 
-Status: Diterima (2026-12-31). Diterapkan di kode (migrasi `000094` sampai `000096`).
+Status: Diterima (2026-12-31), diganti sebagian oleh [0083](0083-kalender-tugas.md). Diterapkan di kode (migrasi
+`000094` sampai `000096`).
+
+Bagian yang diganti 0083: Tugas punya dua tampilan. **Kalender** menjadi tampilan ketiga.
 
 Mengganti sebagian:
 

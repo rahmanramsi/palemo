@@ -538,6 +538,54 @@ FROM (SELECT 1
       WHERE r.tenant_id = @tenant_id
       LIMIT @row_limit) c;
 
+-- name: ListOtherDivisionsWithPendingReview :many
+WITH waiting AS (
+    SELECT r.division_id, r.task_id
+    FROM divisions sd
+    CROSS JOIN LATERAL (
+        SELECT r.division_id, r.task_id
+        FROM reviews r
+        JOIN tasks st ON st.tenant_id = r.tenant_id AND st.id = r.task_id AND st.deleted_at IS NULL
+        WHERE r.tenant_id = sd.tenant_id AND r.reviewer_pool = 'supervisors' AND r.status = 'pending'
+          AND r.division_id = sd.id
+          AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
+          AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
+        LIMIT 1) r
+    WHERE sd.tenant_id = @tenant_id AND sd.id = ANY(@supervised_division_ids::uuid[])
+    UNION ALL
+    SELECT r.division_id, r.task_id
+    FROM task_reviewers tr
+    JOIN reviews r ON r.tenant_id = tr.tenant_id AND r.task_id = tr.task_id
+    WHERE tr.tenant_id = @tenant_id AND tr.user_id = @user_id::uuid
+      AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
+      AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
+      AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
+    UNION ALL
+    SELECT r.division_id, r.task_id
+    FROM reviews r
+    WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
+      AND EXISTS (SELECT 1 FROM review_reviewers rr
+                  WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = @user_id::uuid)
+      AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
+      AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
+    UNION ALL
+    SELECT r.division_id, r.task_id
+    FROM reviews r
+    WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = @role_pool::text AND r.status = 'pending'
+      AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
+      AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
+)
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = @tenant_id AND d.deleted_at IS NULL AND d.archived_at IS NULL AND d.id <> @active_division_id::uuid
+  AND NOT (NOT @sees_all_divisions::boolean AND d.id <> ALL(@member_division_ids::uuid[]))
+  AND EXISTS (SELECT 1
+              FROM waiting w
+              JOIN tasks t ON t.tenant_id = d.tenant_id AND t.id = w.task_id AND t.deleted_at IS NULL
+              WHERE w.division_id = d.id)
+ORDER BY d.id
+LIMIT @row_limit;
+
 -- name: ListDecidedReviews :many
 WITH r AS MATERIALIZED (
     SELECT x.tenant_id, x.id, x.task_id, x.division_id, x.submission_no, x.assignee_id, x.submitted_by, x.submitted_at,

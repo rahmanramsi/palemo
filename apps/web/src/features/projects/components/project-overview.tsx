@@ -41,7 +41,7 @@ export function ProjectDescription({ project }: { project: ProjectDetail }) {
     <section aria-label={t`Description`}>
       <ClampedText lines={3} className="text-sm">
         <LazySafeMarkdown
-          className="text-sm/5 md:text-sm/5 [&_li+li]:mt-1 [&_ol]:block [&_p]:whitespace-pre-line [&_ul]:block"
+          className="text-sm/5 md:text-sm/5 [&_li+li]:mt-1 [&_ol]:block [&_:is(p,li:not(:has(>:is(p,ul,ol))))]:whitespace-pre-line [&_:is(p,li:not(:has(>:is(p,ul,ol))))_br]:hidden [&_ul]:block"
           fallbackLines={DESCRIPTION_LINES}
         >
           {project.description}

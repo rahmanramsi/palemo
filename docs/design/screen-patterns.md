@@ -7,18 +7,20 @@ Bagian ini menetapkan pola untuk layar utama Palemo. Struktur halaman detail dia
 
 Layar ini (`/tasks`) dipakai staff, supervisor, manager, dan admin yang menjadi anggota divisi aktif. Isinya
 semua task yang boleh dibaca pemirsa di divisi aktif: task lepas, task KPI, dan task project. Keputusannya ada
-di [0040](../decisions/0040-halaman-tugas-papan-tim.md) dan [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md).
+di [0040](../decisions/0040-halaman-tugas-papan-tim.md), [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md),
+dan [0083](../decisions/0083-kalender-tugas.md).
 
-- **Dua tampilan**: tab **Papan** dan **Daftar** (`?mode=board|list`). **Papan** adalah bawaannya, dan
-  tampilan terakhir diingat. Pindah tampilan mempertahankan filter dan pencarian. Aturan papan ada di
-  [Papan task](#papan-task).
+- **Tiga tampilan**: tab **Papan**, **Daftar**, dan **Kalender** (`?mode=board|list|calendar`). **Papan** adalah
+  bawaannya, dan tampilan terakhir diingat. Pindah tampilan mempertahankan filter dan pencarian. Di ponsel tabnya
+  berupa ikon dengan nama aksesibel. Aturannya ada di [Papan task](#papan-task) dan
+  [Kalender tugas](#kalender-tugas).
 - **Tiga lingkup** di submenu **Tugas**: **Semua tugas** (bawaan), **Ditugaskan ke saya** (PIC = pemirsa), dan
   **Diikuti**. Filter mempersempit lingkup itu, tidak pernah memperluasnya. Tautannya di bilah samping membuka
   lingkup tanpa filter.
 - **Cari** dan **Filter** ada di halaman. Tombol **Filter** menampilkan jumlah filter aktif, dan panelnya punya
   **Hapus filter**. Tidak ada chip filter. Isinya **Tenggat** (`?due=overdue|today|week|none`), **PIC** (`?pic=`,
   ID user atau `none`), **Label** (`?label=`), dan **Project** (`?project=`). Di **Daftar** ada juga
-  **Status** dan **Urutkan**.
+  **Status** dan **Urutkan**. Di **Kalender** tidak ada **Tenggat**.
 - **Ponsel**: filter ada di menu **⋯** (**Filter tugas**), yang mendapat titik bila ada filter aktif.
 - **Buat tugas** membuka dialog `?new=task`. Setelah tersimpan, halaman, filter, dan posisi gulir tetap, dan
   toast menawarkan **Buka tugas**.
@@ -46,7 +48,7 @@ Layar ini (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusa
   baris, tanpa membuka KPI. Barisnya berasal dari `periods_to_fill` dan `permissions.can_checkin`; klien tidak
   menghitung jendela waktu sendiri. Mengisi baris menampilkan KPI-nya di kanan tanpa memindahkan fokus.
 - **Perlu diisi** tidak mengikuti **Tahun**: isinya, jumlahnya, dan angka di menu sama di tahun mana pun.
-  Hanya **KPI lainnya** yang berganti. Isian yang belum disimpan tetap ada saat tahun diganti. Periode
+  Hanya **KPI lainnya** yang berganti. Periode
   tahun lain yang masih terbuka (mis. pada Januari) tampil dengan tahunnya.
 - **Pesan isian** memakai ruang di bawah isian yang selalu ada, jadi baris tidak bergeser.
 - **Angka** dibaca menurut bahasa aplikasi. Hanya bila `1.234` atau `1,234` bisa berarti dua hal, baris
@@ -62,6 +64,9 @@ Layar ini (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusa
   masing-masing dengan `create_only` dan `Idempotency-Key` sendiri. Baris yang gagal tetap berisi angkanya
   dan fokus pindah ke baris gagal pertama. Bila periode sudah diisi orang lain, angkanya tampil bersama
   tombol **Buang isian saya**.
+- **Isian belum disimpan**: mengganti divisi atau tahun, menekan Kembali, atau meninggalkan halaman meminta satu
+  konfirmasi **Buang perubahan?**. **Lanjutkan mengedit** mempertahankan divisi, tahun, dan angkanya, dan fokus kembali ke pemilihnya.
+  Tanpa isian, tidak ada dialog.
 - **KPI lainnya**: daftar ringkas KPI yang sudah terisi, hanya dipantau, atau dihitung dari tugas. **Isi**
   membuka isian periode berjalan yang belum waktunya.
 - Tautan `?kpi=ID&checkin=new` memfokuskan isian KPI itu.
@@ -84,7 +89,7 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md) dan
   **Percakapan**. Kotak komentar menempel di bawah; saat ada keputusan, bar keputusan ada di sana.
 - **Dihapus orang lain**: band **Tugas sudah dihapus** menempel di bawah bilah. Isi tetap terbaca, isian dan
   tombol terkunci, dan teks yang belum dikirim tetap bisa disalin. Bila aksesnya dicabut, isi diganti
-  keadaan tidak tersedia.
+  keadaan tidak tersedia. Bila penghapusnya mengurungkan, band hilang dan isian terbuka lagi.
 - **Banner penutup**: **Disetujui** atau **Ditolak** hanya bila keputusan terakhir yang menutup tugas. Selain
   itu **Selesai** dengan waktunya.
 - **Panel properti** (260 px, setinggi layar) tampil di kanan bila bingkai halaman minimal 800 px.
@@ -122,6 +127,12 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md) dan
   status, dan setelah mengarsip. **Perlu review** hanya menampilkan toast.
   Tidak ditawarkan bila server akan menolak kebalikannya. Yang memindahkan task ke Selesai selalu bisa
   mengurungkannya.
+- **Hapus tugas** langsung berjalan, tanpa dialog ([0084](../decisions/0084-urungkan-hapus-tugas.md)):
+  - halaman kembali ke halaman sebelumnya di aplikasi, atau ke induk di jejak navigasi bila tidak ada;
+  - toast **Tugas dihapus** menawarkan **Urungkan** selama 10 detik. Task kembali di tempatnya, dan halaman tidak
+    berpindah;
+  - bila pemulihan ditolak, toast **Tugas tidak dipulihkan** menyebut alasannya, mis. **Proyek dihapus**. **Coba lagi**
+    hanya tampil bila percobaan berikutnya bisa berhasil.
 - **Terkunci**: saat review, Selesai, Ditolak, atau project tertutup, isian menjadi teks biasa. Alasannya
   tampil sebagai teks di banner halaman dan panel; **Bagian dari** yang terkunci karena sub-tugas atau
   tahun yang ditutup menampilkan alasannya di bawah nilai. Tooltip hanya tambahan. Saat review, reviewer
@@ -151,7 +162,8 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md) dan
   sama, simpan otomatis berhenti dan user memilih teksnya sendiri atau teks orang lain. Perubahan pada
   field lain tidak mengganggu.
 - **Format**: pintasan Markdown (`#`, `-`, `1.`, `[ ]`, `>`), menu `/` (teks, judul, daftar, checklist,
-  Toggle, kutipan, kode, garis, dan lima jenis Callout), dan toolbar saat teks dipilih. Gagang blok
+  Toggle, kutipan, kode, garis, dan lima jenis Callout), dan toolbar saat teks dipilih. Editornya sama dengan
+  [isian teks panjang lain](fields-and-pickers.md#teks-panjang-memakai-satu-editor). Gagang blok
   menggeser blok; menunya berisi **Pindah ke atas**, **Pindah ke bawah**, dan **Hapus**.
 - **Letak + dan gagang**: dengan mouse, selalu di kiri baris yang ditunjuk atau yang berisi kursor. Kolom
   detail task menyediakan minimal 60 px di kiri untuk itu, jadi judul, deskripsi, sub-task, dan aktivitas
@@ -181,9 +193,10 @@ proyek ([0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md),
   sebelumnya**), dan menu ⋯ berisi **Ubah** dan **Hapus** bila diizinkan. Komentar yang dihapus
   menampilkan **Komentar dihapus** di posisinya. Isi dirender dengan `SafeMarkdown` (heading digeser ke
   level 4 ke bawah) dan mention tampil tebal sebagai `@Nama`.
-- **Kotak komentar** menempel di bawah layar. Di ponsel satu baris sampai difokus. Mod+Enter
+- **Kotak komentar** menempel di bawah layar dan memakai `MarkdownEditor` varian `compact`
+  ([0085](../decisions/0085-satu-editor-teks.md)). Di ponsel satu baris sampai difokus. Mod+Enter
   mengirim. Mengetik `@` membuka daftar orang (`role="listbox"`); panah memilih, Enter atau Tab
-  menyisipkan, Esc menutup. Penghitung karakter baru muncul di atas 80% batas 4.000. Tanpa hak
+  menyisipkan, Esc menutup daftar itu saja. Penghitung karakter baru muncul di atas 80% batas 4.000. Tanpa hak
   komentar, kotak tidak tampil.
 - **Draf** disimpan di `sessionStorage` per task dan dihapus setelah terkirim.
 - **Dialog Pengikut** ([ADR 0047](../decisions/0047-digest-feedback-bukti-wajib-dan-pengikut.md)):
@@ -274,6 +287,9 @@ Keputusan: [0051](../decisions/0051-blok-work-dan-kotak-masuk.md) untuk isi, ars
   ditandai titik; tebal hurufnya sama.
 - **Aksi baris**: satu menu ⋯ yang selalu tampil di semua lebar. Tidak ada ikon aksi saat hover, menu
   klik kanan, atau **Hapus** ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
+- **Catatan review**: satu baris teks polos di bawah baris notifikasi review, terpotong bila panjang
+  ([0085](../decisions/0085-satu-editor-teks.md#potongan-catatan-di-notifikasi)). Tanpa catatan, barisnya tidak ada.
+  Baris yang kembali dari tunda tidak menampilkannya.
 - **Subjek baris**: task (judul task), KPI (nama KPI), divisi (nama divisi, digest supervisor), atau
   organisasi (**Semua divisi**, digest manager). Satu baris per subjek.
 - **Membuka baris** menandai grup itu dibaca. KPI dan **Ringkasan tim** terbuka di bidang baca. Task membuka
@@ -313,7 +329,7 @@ Timer aktif ada di bagian bawah bilah samping, tepat di atas menu akun.
 
 ## Papan task
 
-- Papan dan daftar adalah dua tampilan dari task yang sama, di [Tugas](#tugas) (`?mode=`) dan di Detail project
+- Papan dan daftar adalah tampilan dari task yang sama, di [Tugas](#tugas) (`?mode=`) dan di Detail project
   (`?view=board`).
 - Aturan pindah mengikuti [0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md):
   setiap kolom menerima setiap kartu, ke arah mana pun, dengan atau tanpa PIC dan review wajib.
@@ -385,6 +401,42 @@ Timer aktif ada di bagian bawah bilah samping, tepat di atas menu akun.
   **Urungkan**. Kartu arsip hilang dari papan tetapi tetap ada di daftar dan laporan. **Buka arsip**
   membuka sheet berisi kartu arsip dengan tombol **Pulihkan**.
 
+## Kalender tugas
+
+Tampilan ketiga di [Tugas](#tugas) (`?mode=calendar`, `src/features/tasks/calendar`). Keputusan:
+[0083](../decisions/0083-kalender-tugas.md).
+
+- **Isi**: task terbuka yang punya tenggat, sebagai batang dari tanggal mulai sampai tenggat. Sub-tugas hanya di
+  **Ditugaskan ke saya**, dengan ikon sub-tugas.
+- **Bar kalender**: mundur, **Hari ini**, maju, nama bulan atau rentang minggu, lalu **Minggu** dan **Bulan**. Skala
+  terakhir diingat per perangkat.
+- **Alamat**: `week=YYYY-MM-DD`, atau `month=YYYY-MM` dengan `since=YYYY-MM-DD` (minggu pertama yang terlihat). `day`
+  adalah hari terpilih di ponsel. Berpindah tanggal mengganti entri riwayat. Pindah ke **Papan** atau **Daftar**
+  membuang parameter ini; pindah lingkup mempertahankannya.
+- **Bulan** bergulir terus. Hari yang penuh menampilkan "‹n› lainnya", yang membuka minggunya di tempat; **Ringkas**
+  menutupnya. **Minggu** menampilkan semua batang dengan proyek atau KPI-nya.
+- **Batang**: warna menurut status, dengan ikon untuk **Dalam review**, **Terhambat**, dan sub-tugas. Terlambat merah
+  dengan ikon. Avatar PIC tampil kecuali di **Ditugaskan ke saya**. Nama aksesibel dan tooltip memuat judul, status,
+  keterlambatan, PIC, dan tanggal.
+- **Membuka**: klik membuka halaman task. Kembali memulihkan skala, tanggal, gulir, minggu yang terbuka, dan fokus.
+- **Mengubah tanggal**: seret batang untuk menggeser mulai dan tenggat, atau ujung kanannya untuk tenggat saja.
+  Tepi atas dan bawah menggulir **Bulan**; tepi samping memindahkan **Minggu**. Task yang terkunci tidak terangkat, dan
+  menunya menampilkan alasannya.
+- **Menu batang** (tombol ⋯, klik kanan, tekan lama, atau Shift+F10): **Buka tugas**, **Selesaikan** atau **Ajukan
+  review**, dan **Ubah tenggat**.
+- **Centang** di batang menjalankan **Selesaikan** atau **Ajukan review**, sesuai keadaan task.
+- **Buat tugas** (**+** di sebuah hari): Enter membuat dan isian tetap terbuka; Escape menutup. Tenggatnya hari itu,
+  PIC-nya pemirsa bila ia anggota divisi.
+- **Keyboard**: satu tab stop. Panah kiri dan kanan berpindah hari; atas dan bawah berpindah batang, lalu minggu.
+- **Ponsel**: bulan atau minggu ringkas dengan titik di hari yang berisi, merah bila ada yang terlambat, lalu daftar
+  task hari terpilih. Tanggal diubah lewat menu; tidak ada seret.
+- **Keadaan**: minggu yang belum dimuat menampilkan kerangka. Gagal dimuat: **Coba lagi**. Terpotong: **Sebagian tugas
+  belum tampil** dan **Muat lainnya**. Kosong: teks di bar kalender, tanpa menyembunyikan tanggal.
+- **Jangan**: legenda warna, daftar task tanpa tenggat di samping kalender, atau kontrol kalender yang memindahkan
+  orang ke tampilan lain.
+- **Cek**: seret satu batang melewati batas minggu, urungkan, buka task-nya, lalu kembali. Tanggal, skala, dan posisi
+  gulir sama. Di tab Network satu seret adalah satu `PATCH`.
+
 ## Tugas berulang
 
 Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
@@ -421,13 +473,14 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
   melihat hasil kerja:
   - isinya pengaju, waktu, "Pengajuan #N" bila lebih dari satu, catatan pengaju, dan antrean bersama
     manager atau admin;
-  - catatan (`Textarea`) wajib untuk minta revisi dan tolak (labelnya menyebut wajib); catatan kosong
-    menggulir ke field, memfokuskannya, dan menampilkan error-nya;
+  - catatan (`MarkdownEditor` varian `compact`) wajib untuk minta revisi dan tolak (labelnya menyebut wajib);
+    catatan kosong, termasuk yang hanya berisi tanda Markdown, menggulir ke field, memfokuskannya, dan menampilkan
+    error-nya;
   - tombol keputusan (setujui, minta revisi, tolak) di bar bawah yang sticky; di ponsel
     labelnya pendek (**Tolak**, **Setujui**).
 - Bagian yang sama tampil untuk task Selesai yang review-nya masih menunggu.
-- Tombol **Setujui** dan **Tolak** memakai konfirmasi. Menyetujui dengan **E** atau dari papan tidak, karena
-  punya **Urungkan** (lihat [Konfirmasi dan urungkan](interaction-and-motion.md#konfirmasi-dan-urungkan)).
+- **Setujui** langsung berjalan, dengan tombol, **E**, atau dari papan, karena punya **Urungkan**. Klik ganda
+  mengirim satu keputusan. Hanya **Tolak** yang memakai konfirmasi (lihat [Konfirmasi dan urungkan](interaction-and-motion.md#konfirmasi-dan-urungkan)).
 - Bila orang lain sudah memutuskan lebih dulu, bagian itu menampilkan **Sudah diputuskan orang
   lain**; bila pengajuannya ditarik, **Pengajuan ditarik**. Catatan yang sudah diketik tetap tampil
   dan bisa disalin, dan fokus pindah ke judul bagian.
@@ -440,7 +493,7 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
 
 ### Urungkan keputusan
 
-- Setelah menyetujui dengan **E** atau dari papan, dan setelah meminta revisi, toast menawarkan **Urungkan** selama 8 detik.
+- Setelah menyetujui atau meminta revisi, toast menawarkan **Urungkan** selama 8 detik.
 - Server menerimanya dari orang yang memutuskan, dalam 60 detik, selama task belum berubah lagi
   (`POST /reviews/{id}/decision/undo`).
 - Review kembali menunggu, dan task kembali ke status dan posisi sebelumnya. Catatan keputusan dan

@@ -3,10 +3,10 @@ import { useStore, type AnyFieldApi } from "@tanstack/react-form";
 import type { ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { DESCRIPTION_MAX, NAME_MAX } from "@/features/projects/schemas";
 import { DateField } from "@/shared/pickers/date-field";
 import { endBeforeStart } from "@/shared/forms/date-order";
+import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
 
@@ -43,12 +43,12 @@ export function ProjectDescriptionField({ field }: { field: AnyFieldApi }) {
       description={<LengthCounter field={field} max={DESCRIPTION_MAX} />}
     >
       {(control) => (
-        <Textarea
+        <MarkdownEditor
           {...control}
-          size="md"
+          variant="full"
           maxLength={DESCRIPTION_MAX}
           value={value}
-          onChange={(e) => field.handleChange(e.target.value)}
+          onChange={field.handleChange}
           onBlur={field.handleBlur}
         />
       )}

@@ -1,5 +1,5 @@
 import { useSession } from "@/app/session";
-import { useInboxUnread, useOtherDivisionsWithUnread } from "@/app/shell/inbox-unread";
+import { useInboxUnread, useWaitingElsewhere } from "@/app/shell/inbox-unread";
 import {
   anythingWaiting,
   hasMenuItem,
@@ -23,6 +23,6 @@ export function useBadgeCounts(viewer: ShellViewer | null): BadgeCounts {
 
 export function useAnythingWaiting(viewer: ShellViewer | null): boolean {
   const counts = useBadgeCounts(viewer);
-  const elsewhere = useOtherDivisionsWithUnread();
-  return anythingWaiting(counts) || elsewhere.length > 0;
+  const { unread, reviews } = useWaitingElsewhere();
+  return anythingWaiting(counts) || unread.length > 0 || reviews.length > 0;
 }

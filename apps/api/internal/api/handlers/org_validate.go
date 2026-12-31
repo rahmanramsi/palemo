@@ -9,6 +9,7 @@ import (
 	"github.com/oapi-codegen/nullable"
 
 	"github.com/palemo/palemo/api/internal/api/gen"
+	"github.com/palemo/palemo/api/internal/collab"
 	"github.com/palemo/palemo/api/internal/org"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/httpx"
@@ -64,6 +65,14 @@ func optionalText(v *apperr.ValidationError, field string, n nullable.Nullable[s
 		v.Add(field, "invalid_format", "Contains invalid characters.")
 	}
 	return &s, true
+}
+
+func optionalMarkdown(v *apperr.ValidationError, field string, n nullable.Nullable[string], maxLen int) (val *string, set bool) {
+	val, set = optionalText(v, field, n, maxLen)
+	if val != nil && collab.NestedTooDeep(*val) {
+		v.Add(field, "invalid_format", "Quotes and lists nest at most 50 levels.")
+	}
+	return val, set
 }
 
 func normalizeEmail(v *apperr.ValidationError, field, s string) string {

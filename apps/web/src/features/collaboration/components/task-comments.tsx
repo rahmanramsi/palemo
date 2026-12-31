@@ -1,14 +1,21 @@
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { BellIcon, BellOffIcon } from "lucide-react";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { isApiError } from "@/api/client";
 import { getGetTaskQueryKey, useGetTaskFollow } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskComment } from "@/api/generated/model/taskComment";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
+import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
+import {
+  draftAfterFailedSend,
+  emptyDraft,
+  readDraft,
+  writeDraft,
+} from "@/features/collaboration/comment-draft";
 import {
   useCreateComment,
   useDeleteComment,
@@ -27,7 +34,6 @@ import {
   conversationOf,
   type ConversationEntry,
 } from "@/features/collaboration/conversation";
-import { bodyToDraft } from "@/features/collaboration/mentions";
 import { DecisionEvent, SubmissionEvent } from "@/features/reviews/components/review-event";
 import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
@@ -36,42 +42,18 @@ import { LoadingStatus } from "@/shared/async/skeletons";
 import { DetailSection } from "@/shared/detail/detail-section";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { cn } from "@/shared/lib/utils";
+import { DiscardChangesGuard, useDiscardOnCancel } from "@/shared/overlays/discard-guard";
+import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));
 
-const DRAFT_PREFIX = "palemo-comment-draft:";
 const HIGHLIGHT_MS = 2400;
 const MAX_PAGES_TO_FIND_COMMENT = 10;
 const entryListClass = "@container grid grid-cols-[minmax(0,1fr)]";
 const entryClass =
   "@max-[14rem]:[&_[data-slot=person-time]]:flex-wrap @max-[14rem]:[&_[data-slot=person-time]>span]:sr-only";
-const emptyDraft: ComposerDraft = { text: "", picked: [] };
+type Editing = { id: string; savedText: string; draft: ComposerDraft };
 const focusedOnce = new Set<string>();
-
-function readDraft(taskId: string): ComposerDraft {
-  try {
-    const raw = window.sessionStorage.getItem(DRAFT_PREFIX + taskId);
-    if (!raw) return emptyDraft;
-    const value = JSON.parse(raw) as Partial<ComposerDraft>;
-    const text = typeof value.text === "string" ? value.text : "";
-    const picked = Array.isArray(value.picked)
-      ? value.picked.filter(
-          (p): p is { id: string; name: string } =>
-            typeof p?.id === "string" && typeof p?.name === "string",
-        )
-      : [];
-    return { text, picked };
-  } catch {
-    return emptyDraft;
-  }
-}
-
-function writeDraft(taskId: string, draft: ComposerDraft) {
-  try {
-    if (draft.text.trim() === "") window.sessionStorage.removeItem(DRAFT_PREFIX + taskId);
-    else window.sessionStorage.setItem(DRAFT_PREFIX + taskId, JSON.stringify(draft));
-  } catch {}
-}
 
 const isGone = (error: unknown) =>
   isApiError(error) && (error.status === 404 || error.status === 403);
@@ -94,8 +76,21 @@ export default function TaskComments({
     .flatMap((page) => page.items.flatMap((item) => (item.comment ? [item.comment] : [])))
     .reverse();
   const canComment = query.data?.pages[0]?.can_comment ?? false;
-  const [draft, setDraft] = useState<ComposerDraft>(() => readDraft(taskId));
-  const [editing, setEditing] = useState<{ id: string; draft: ComposerDraft } | null>(null);
+  const userId = useSession().me?.user.id ?? "";
+  const [draft, setDraft] = useState<ComposerDraft>(() => readDraft(userId, taskId));
+  const latestDraft = useRef(draft);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [nextEditing, setNextEditing] = useState<Editing | null>(null);
+  const isEdited = editing !== null && editing.draft.text !== editing.savedText;
+  useReportUnsavedText(isEdited);
+  const { onCancel: askToDiscard, cancel: discardRequest } = useDiscardOnCancel(isEdited, () =>
+    setEditing(nextEditing),
+  );
+  const switchEditing = (next: Editing | null) => {
+    setNextEditing(next);
+    if (isEdited) askToDiscard();
+    else setEditing(next);
+  };
   const [deleting, setDeleting] = useState<TaskComment | null>(null);
   const create = useCreateComment(taskId);
   const update = useUpdateComment(taskId);
@@ -144,8 +139,9 @@ export default function TaskComments({
   }, [loaded, focusFound, focusCommentId]);
 
   const changeDraft = (next: ComposerDraft) => {
+    latestDraft.current = next;
     setDraft(next);
-    writeDraft(taskId, next);
+    writeDraft(userId, taskId, next);
   };
 
   const commentRow = (comment: TaskComment) => (
@@ -153,9 +149,10 @@ export default function TaskComments({
       comment={comment}
       locked={deleted}
       onEdit={() =>
-        setEditing({
+        switchEditing({
           id: comment.id,
-          draft: bodyToDraft(comment.body, comment.mentions, t`Unknown person`),
+          savedText: comment.body,
+          draft: { text: comment.body, picked: comment.mentions },
         })
       }
       onDelete={() => setDeleting(comment)}
@@ -168,8 +165,8 @@ export default function TaskComments({
             submitLabel={t`Save`}
             autoFocus
             draft={editing.draft}
-            onDraftChange={(next) => setEditing({ id: comment.id, draft: next })}
-            onCancel={() => setEditing(null)}
+            onDraftChange={(next) => setEditing({ ...editing, draft: next })}
+            onCancel={() => switchEditing(null)}
             onSubmit={async (body) => {
               await update(comment, body);
               setEditing(null);
@@ -263,11 +260,13 @@ export default function TaskComments({
               draft={draft}
               onDraftChange={changeDraft}
               onSubmit={async (body) => {
+                const sent = { ...latestDraft.current, text: body };
+                changeDraft(emptyDraft);
                 await create(body).catch((error: unknown) => {
+                  changeDraft(draftAfterFailedSend(sent, latestDraft.current));
                   if (isGone(error)) void checkTask();
                   throw error;
                 });
-                changeDraft(emptyDraft);
               }}
             />,
             composerSlot,
@@ -276,6 +275,7 @@ export default function TaskComments({
       {composerSlot && !canComment && (loaded || query.error)
         ? createPortal(<span hidden />, composerSlot)
         : null}
+      <DiscardChangesGuard dirty={false} cancel={discardRequest} />
       {deleting && !deleted ? (
         <Suspense fallback={null}>
           <ConfirmDialog

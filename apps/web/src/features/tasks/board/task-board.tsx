@@ -8,7 +8,6 @@ import { createTask } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import type { TaskCreate } from "@/api/generated/model/taskCreate";
 import { holdRealtimeUpdates } from "@/app/realtime/stream";
-import { useSession } from "@/app/session";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CardGhost, type CardActions } from "@/features/tasks/board/board-card";
 import { BoardColumn } from "@/features/tasks/board/board-column";
@@ -35,6 +34,7 @@ import { useCardMoves } from "@/features/tasks/board/use-card-moves";
 import type { TaskFilters } from "@/features/tasks/filters/filter-model";
 import { openedFromBoard } from "@/features/tasks/opened-from";
 import { storeTask } from "@/features/tasks/queries";
+import { useDivisionQuickAdd, type QuickAddBase } from "@/features/tasks/quick-add";
 import { showErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { taskStatusLabels } from "@/shared/display/task-status";
@@ -42,7 +42,6 @@ import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 import { cn } from "@/shared/lib/utils";
-import { divisionsWhere, useDivisionLookup } from "@/shared/lookups/divisions";
 
 const BoardDecisionDialog = lazyWithRetry(
   () => import("@/features/tasks/board/board-decision-dialog"),
@@ -50,22 +49,13 @@ const BoardDecisionDialog = lazyWithRetry(
 
 const noFilters: TaskFilters = {};
 
-type QuickAddBase = Pick<TaskCreate, "division_id" | "project_id" | "assignee_ids">;
-
 function useQuickAddBase(scope: BoardScope): QuickAddBase | null {
-  const { me } = useSession();
   const projectId = scope.project_id;
   const project = useGetProject(projectId ?? "", { query: { enabled: Boolean(projectId) } }).data;
-  const divisions = useDivisionLookup({ enabled: !projectId }).data;
-  if (projectId) {
-    if (project?.status !== "active" || project.permissions?.can_create_tasks !== true) return null;
-    return { division_id: project.division_id, project_id: project.id, assignee_ids: [] };
-  }
-  if (!divisions || !me || !scope.division_id) return null;
-  const creatable = divisionsWhere(divisions.options, "can_create_task");
-  if (!creatable.some((d) => d.id === scope.division_id)) return null;
-  const member = me.memberships.some((m) => m.division_id === scope.division_id);
-  return { division_id: scope.division_id, assignee_ids: member ? [me.user.id] : [] };
+  const inDivision = useDivisionQuickAdd(projectId ? undefined : scope.division_id);
+  if (!projectId) return inDivision;
+  if (project?.status !== "active" || project.permissions?.can_create_tasks !== true) return null;
+  return { division_id: project.division_id, project_id: project.id, assignee_ids: [] };
 }
 
 export default function TaskBoard({

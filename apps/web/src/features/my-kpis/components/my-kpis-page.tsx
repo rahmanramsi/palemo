@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { getGetKpiQueryOptions } from "@/api/generated/endpoints/kpis/kpis";
 import type { Kpi } from "@/api/generated/model/kpi";
@@ -10,6 +10,7 @@ import { NotFound } from "@/app/access-pages";
 import { useActiveDivisionId } from "@/app/active-division";
 import { claimNavigationFocus } from "@/app/shell/navigation-focus";
 import { setRecordOpener } from "@/app/shell/open-record";
+import { focusAfterDialog, guardSwitch, whenSwitchAllowed } from "@/app/shell/switch-guard";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { useThisYear, YearSelect } from "@/features/dashboard/components/dashboard-controls";
 import { DueRow, OtherRow } from "@/features/my-kpis/components/entry-rows";
@@ -48,7 +49,7 @@ import {
   ReaderPending,
 } from "@/shared/list-reader/reader-parts";
 import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
-import { useOverlayParam } from "@/shared/overlays/use-overlay-param";
+import { skipNextDiscardGuard, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const routeApi = getRouteApi("/_app/my-kpis");
 
@@ -73,7 +74,9 @@ function MyKpisContent() {
         <YearSelect
           year={shownYear}
           onChange={(next) =>
-            list.setFilters({ year: next, kpi: undefined, at: undefined, checkin: undefined })
+            whenSwitchAllowed(() =>
+              list.setFilters({ year: next, kpi: undefined, at: undefined, checkin: undefined }),
+            )
           }
           className="w-24 shrink-0"
         />
@@ -194,6 +197,42 @@ function KpiPane({
       />
     );
   return <ReaderPending />;
+}
+
+type WaitingSwitch = { proceed: () => void; picker: HTMLElement | null };
+
+function EntryDiscardGuard({ sheet, year }: { sheet: EntrySheet; year: number }) {
+  const thisYear = useThisYear();
+  const [waiting, setWaiting] = useState<WaitingSwitch | null>(null);
+  const { dirty } = sheet;
+  useEffect(
+    () => (dirty ? guardSwitch((proceed, picker) => setWaiting({ proceed, picker })) : undefined),
+    [dirty],
+  );
+  const discard = useEffectEvent(() => sheet.discard());
+  useEffect(() => discard(), [year]);
+  const yearOf = (search: unknown) => (search as { year?: number }).year ?? thisYear;
+  return (
+    <DiscardChangesGuard
+      dirty={dirty}
+      allows={(current, next) =>
+        current.pathname === next.pathname && yearOf(current.search) === yearOf(next.search)
+      }
+      cancel={{
+        requested: waiting !== null,
+        onKeep: () => {
+          setWaiting(null);
+          focusAfterDialog(waiting?.picker ?? null);
+        },
+        onDiscard: () => {
+          sheet.discard();
+          setWaiting(null);
+          skipNextDiscardGuard();
+          waiting?.proceed();
+        },
+      }}
+    />
+  );
 }
 
 function MyKpisSheet({ divisionId, year }: { divisionId: string; year: number }) {
@@ -355,7 +394,7 @@ function MyKpisSheet({ divisionId, year }: { divisionId: string; year: number })
           />
         ) : null}
       </ListReader>
-      <DiscardChangesGuard dirty={sheet.dirty} allowSamePath />
+      <EntryDiscardGuard sheet={sheet} year={year} />
     </div>
   );
 }

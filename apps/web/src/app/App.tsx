@@ -39,7 +39,7 @@ export function App() {
               <PreferencesProvider>
                 <RouterProvider router={router} />
                 <Suspense fallback={null}>
-                  <Toaster />
+                  <Toaster limit={6} />
                   <ReviewNoteHost />
                 </Suspense>
               </PreferencesProvider>

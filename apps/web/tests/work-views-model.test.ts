@@ -32,6 +32,15 @@ describe("switchedViewSearch", () => {
     expect(switchedViewSearch("followed", {})).toEqual({ view: "followed" });
   });
 
+  test("switching the view stays at the same calendar date", () => {
+    const place = { mode: "calendar", month: "2027-01", since: "2026-12-28" };
+    expect(switchedViewSearch("assigned", place)).toEqual({ view: "assigned", ...place });
+    expect(switchedViewSearch("all", { mode: "calendar", week: "2027-01-04" })).toEqual({
+      mode: "calendar",
+      week: "2027-01-04",
+    });
+  });
+
   test("the assigned view drops the PIC filter", () => {
     expect(switchedViewSearch("assigned", current)).toEqual({
       view: "assigned",

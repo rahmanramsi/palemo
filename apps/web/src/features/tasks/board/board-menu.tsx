@@ -34,7 +34,7 @@ export function TaskBoardMenu({
   onRecurring,
 }: {
   label?: string;
-  showRejected: boolean;
+  showRejected: boolean | undefined;
   canManageLabels: boolean;
   canEditColumns?: boolean;
   filter?: TaskFilterPanel | undefined;
@@ -85,24 +85,28 @@ export function TaskBoardMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <DropdownMenuCheckboxItem
-          checked={showRejected}
-          onCheckedChange={(checked: boolean) =>
-            void navigate({
-              to: ".",
-              search: (prev: Record<string, unknown>) => ({
-                ...prev,
-                rejected: checked ? ("show" as const) : undefined,
-              }),
-              resetScroll: false,
-              replace: true,
-            })
-          }
-          data-board-rejected=""
-        >
-          {t`Show Rejected`}
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator />
+        {showRejected === undefined ? null : (
+          <>
+            <DropdownMenuCheckboxItem
+              checked={showRejected}
+              onCheckedChange={(checked: boolean) =>
+                void navigate({
+                  to: ".",
+                  search: (prev: Record<string, unknown>) => ({
+                    ...prev,
+                    rejected: checked ? ("show" as const) : undefined,
+                  }),
+                  resetScroll: false,
+                  replace: true,
+                })
+              }
+              data-board-rejected=""
+            >
+              {t`Show Rejected`}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem onClick={() => onDialog("archive")} data-board-archive="">
           <ArchiveIcon aria-hidden="true" />
           {t`Open archive`}

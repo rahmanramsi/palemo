@@ -76,6 +76,22 @@ Token yang dipakai (dari `src/styles/tokens.css` dan `src/styles/theme.css`):
   gagal.
 - **Status**: Aturan proyek
 
+## Teks panjang memakai satu editor
+
+- **Lakukan**: teks panjang tugas dan proyek yang ditampilkan berformat memakai `MarkdownEditor`
+  (`src/shared/editor/markdown-editor.tsx`), varian `full` untuk deskripsi dan `compact` untuk komentar dan catatan
+  review ([0085](../decisions/0085-satu-editor-teks.md)). Label, error, dan penghitungnya dipasang lewat `FormField`
+  seperti field lain.
+- **Lakukan**: nilai kosong dinilai dengan `isBlankMarkdown`, dan panjang dengan `markdownLength`. Editor tidak
+  memotong teks, jadi form menahan pengiriman saat batas terlewati.
+- **Lakukan**: editor dimuat lazy. Selama dimuat, kotak teks berukuran sama sudah bisa diketik.
+  `preloadMarkdownEditor()` memuatnya lebih awal, mis. saat tombol pembuka form di-hover.
+- **Jangan**: `Textarea` untuk teks yang ditampilkan berformat; editor kedua; `MarkdownEditor` untuk teks pendek seperti
+  judul atau alasan satu baris.
+- **Cek**: buka form dengan koneksi lambat dan langsung mengetik: tidak ada huruf yang hilang dan form tidak
+  bergeser. Escape menutup menu `@` atau `/` dulu, baru dialognya. Di ponsel, teks 16 px dan layar tidak ter-zoom.
+- **Status**: Aturan proyek
+
 ## Target sentuh di field dan popup
 
 - **Lakukan**: trigger select, item combobox, sel hari kalender, tombol clear, dan tombol hapus chip

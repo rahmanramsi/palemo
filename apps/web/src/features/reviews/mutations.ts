@@ -17,6 +17,7 @@ import {
 import type { ReviewDecision } from "@/api/generated/model/reviewDecision";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { toast } from "@/components/ui/toast-manager";
+import { rememberUndoToast } from "@/features/tasks/undo/undo-toasts";
 import { settlePendingText } from "@/features/tasks/description/pending-text";
 import { whileTaskSaving } from "@/features/tasks/mutations";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
@@ -60,7 +61,7 @@ export function useSubmitForReview(task: TaskDetail) {
   return { submit, isPending: mutation.isPending, error: mutation.error, reset: mutation.reset };
 }
 
-function refreshDecision(queryClient: QueryClient, task: TaskDetail, reviewId: string) {
+export function refreshDecision(queryClient: QueryClient, task: TaskDetail, reviewId: string) {
   return Promise.all([
     invalidateQueue(queryClient),
     queryClient.invalidateQueries({ queryKey: getGetReviewQueryKey(reviewId) }),
@@ -94,28 +95,36 @@ export function useOfferDecisionUndo() {
       }
       await refreshDecision(queryClient, task, reviewId);
     };
-    toast.add({
+    const toastId = toast.add({
       type: "success",
       title,
       ...(description ? { description } : {}),
       timeout: DECISION_UNDO_MS,
       actionProps: { children: t`Undo`, onClick: () => void undo() },
     });
+    rememberUndoToast(task.id, toastId);
   };
 }
 
 export type DecisionPayload = { decision: ReviewDecision; notes: string | null };
 
+export function useSendDecision() {
+  const { mutateAsync } = useDecideReview();
+  return (reviewId: string, { decision, notes }: DecisionPayload, key: string) =>
+    mutateAsync({
+      reviewId,
+      data: notes ? { decision, notes } : { decision },
+      headers: { "Idempotency-Key": key },
+    });
+}
+
 export function useDecide(task: TaskDetail, reviewId: string) {
   const queryClient = useQueryClient();
   const refresh = () => refreshDecision(queryClient, task, reviewId);
-  const mutation = useDecideReview({ mutation: { onSuccess: () => refresh() } });
-  const decide = useIdempotentAction((data: DecisionPayload, key) =>
-    mutation.mutateAsync({
-      reviewId,
-      data: data.notes ? data : { decision: data.decision },
-      headers: { "Idempotency-Key": key },
-    }),
-  );
-  return { decide, refresh, isPending: mutation.isPending };
+  const send = useSendDecision();
+  const decide = useIdempotentAction(async (payload: DecisionPayload, key) => {
+    await send(reviewId, payload, key);
+    await refresh();
+  });
+  return { decide, refresh };
 }

@@ -8,8 +8,8 @@ import type { UserSummary } from "@/api/generated/model/userSummary";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
+import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { ErrorState } from "@/shared/async/error-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { taskPriorityLabels, taskPriorityOptions } from "@/shared/display/task-priority";
@@ -19,6 +19,7 @@ import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { endBeforeStart } from "@/shared/forms/date-order";
 import { FormField } from "@/shared/forms/form-field";
+import { isNearLimit, LengthCounter } from "@/shared/forms/length-counter";
 import { RequiredNote } from "@/shared/forms/required";
 import { SelectControl } from "@/shared/forms/select-field";
 import { SubmitButton } from "@/shared/forms/submit-button";
@@ -76,11 +77,13 @@ export default function CreateTaskDialog({
   open,
   onClose,
   finalFocus,
+  dueDate = "",
 }: {
   parent: TaskParent;
   open: boolean;
   onClose: Close;
   finalFocus?: RefObject<HTMLElement | null>;
+  dueDate?: string | undefined;
 }) {
   const { t, i18n } = useLingui();
   const { me } = useSession();
@@ -112,7 +115,7 @@ export default function CreateTaskDialog({
       assignees: [] as UserSummary[],
       reviewers: [] as UserSummary[],
       start_date: "",
-      due_date: "",
+      due_date: dueDate,
       review_required: false,
       frequency: "none" as RepeatChoice,
       weekdays: [] as number[],
@@ -448,15 +451,24 @@ export default function CreateTaskDialog({
           </div>
           <form.Field name="description">
             {(field) => (
-              <FormField field={field} label={t`Description`}>
+              <FormField
+                field={field}
+                label={t`Description`}
+                description={
+                  isNearLimit(field.state.value.length, TASK_DESCRIPTION_MAX) ? (
+                    <LengthCounter field={field} max={TASK_DESCRIPTION_MAX} />
+                  ) : undefined
+                }
+              >
                 {(control) => (
-                  <Textarea
+                  <MarkdownEditor
                     {...control}
+                    variant="full"
                     size="sm"
-                    dir="auto"
                     maxLength={TASK_DESCRIPTION_MAX}
                     value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
+                    onSubmit={() => void form.handleSubmit()}
+                    onChange={field.handleChange}
                     onBlur={field.handleBlur}
                   />
                 )}

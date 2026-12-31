@@ -25,6 +25,7 @@ import {
   type TaskPlace,
   type TaskValues,
 } from "@/features/tasks/undo/task-undo-model";
+import { rememberUndoToast } from "@/features/tasks/undo/undo-toasts";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 
@@ -50,7 +51,7 @@ export function useTaskUndo() {
     secondaryAction?: ToastSecondaryAction,
   ) => {
     const reload = () => fetchLatestTask(queryClient, taskId);
-    toast.add({
+    const toastId = toast.add({
       type: "success",
       title,
       ...(undo
@@ -67,6 +68,7 @@ export function useTaskUndo() {
         : {}),
       ...(secondaryAction ? { data: { secondaryAction } } : {}),
     });
+    rememberUndoToast(taskId, toastId);
   };
 
   const offerMove = (

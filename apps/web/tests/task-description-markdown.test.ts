@@ -2,23 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { getSchema } from "@tiptap/core";
 import { Fragment, type Node } from "@tiptap/pm/model";
 
-import {
-  openDescription,
-  type OpenedDescription,
-} from "../src/features/tasks/description/from-markdown";
-import { descriptionExtensions } from "../src/features/tasks/description/schema";
-import {
-  composeDescription,
-  descriptionToMarkdown,
-} from "../src/features/tasks/description/to-markdown";
+import { openMarkdown, type OpenedMarkdown } from "../src/shared/editor/from-markdown";
+import { editorExtensions } from "../src/shared/editor/schema";
+import { composeMarkdown } from "../src/shared/editor/compose-markdown";
+import { docToMarkdown } from "../src/shared/editor/to-markdown";
 import { notRepresentable, representable } from "./fixtures/description-corpus";
 
 const schema = getSchema(
-  descriptionExtensions({ taskCheckbox: "Task", openToggle: "Open", closeToggle: "Close" }),
+  editorExtensions({ taskCheckbox: "Task", openToggle: "Open", closeToggle: "Close" }),
 );
 
-function open(source: string): OpenedDescription {
-  const opened = openDescription(schema, source);
+function open(source: string): OpenedMarkdown {
+  const opened = openMarkdown(schema, source);
   if (!opened) throw new Error(`not representable: ${source}`);
   opened.doc.check();
   return opened;
@@ -33,18 +28,18 @@ describe("descriptions the editor can represent", () => {
   for (const [name, source] of Object.entries(representable)) {
     test(`${name}: opening changes nothing`, () => {
       const opened = open(source);
-      expect(composeDescription(opened, opened.doc)).toBe(source);
+      expect(composeMarkdown(opened, opened.doc)).toBe(source);
     });
     test(`${name}: rewriting keeps the meaning`, () => {
       const { doc } = open(source);
-      const text = descriptionToMarkdown(doc);
+      const text = docToMarkdown(doc);
       expect(open(text).doc.toJSON()).toEqual(doc.toJSON());
-      expect(descriptionToMarkdown(open(text).doc)).toBe(text);
+      expect(docToMarkdown(open(text).doc)).toBe(text);
     });
     test(`${name}: adding a block keeps every original byte`, () => {
       const opened = open(source);
       const after = opened.doc.copy(Fragment.from([...childrenOf(opened.doc), paragraph("added")]));
-      const text = composeDescription(opened, after);
+      const text = composeMarkdown(opened, after);
       const body = source.trimEnd();
       expect(text.endsWith("\n\nadded")).toBe(true);
       if (opened.blocks.length > 0) expect(text.startsWith(body)).toBe(true);
@@ -52,19 +47,19 @@ describe("descriptions the editor can represent", () => {
         Fragment.from([paragraph("added"), ...childrenOf(opened.doc)]),
       );
       const first = opened.blocks[0]?.start ?? 0;
-      expect(composeDescription(opened, before)).toBe(`added\n\n${source.slice(first)}`);
+      expect(composeMarkdown(opened, before)).toBe(`added\n\n${source.slice(first)}`);
     });
   }
 });
 
 describe("descriptions edited as plain Markdown", () => {
   for (const [name, source] of Object.entries(notRepresentable)) {
-    test(name, () => expect(openDescription(schema, source)).toBeNull());
+    test(name, () => expect(openMarkdown(schema, source)).toBeNull());
   }
 });
 
 describe("typed text", () => {
-  const typed = (text: string) => descriptionToMarkdown(docOf(paragraph(text)));
+  const typed = (text: string) => docToMarkdown(docOf(paragraph(text)));
 
   test("web addresses stay readable", () => {
     expect(typed("see https://example.com/a_b_c?x=1&y=2.")).toBe(
@@ -106,14 +101,14 @@ describe("typed text", () => {
 
   test("empty paragraphs and control characters are left out", () => {
     const doc = docOf(paragraph("a\u0000b"), paragraph(""), paragraph("  "), paragraph("c"));
-    expect(descriptionToMarkdown(doc)).toBe("ab\n\nc");
-    expect(descriptionToMarkdown(docOf(paragraph("")))).toBe("");
+    expect(docToMarkdown(doc)).toBe("ab\n\nc");
+    expect(docToMarkdown(docOf(paragraph("")))).toBe("");
   });
 
   test("an empty task item stays a task item", () => {
     const item = (text: string) => schema.node("taskItem", null, [paragraph(text)]);
     const doc = docOf(schema.node("taskList", null, [item("a"), item("")]));
-    expect(open(descriptionToMarkdown(doc)).doc.toJSON()).toEqual(doc.toJSON());
+    expect(open(docToMarkdown(doc)).doc.toJSON()).toEqual(doc.toJSON());
   });
 
   test("space at the edge of bold text moves out of the bold", () => {
@@ -125,7 +120,7 @@ describe("typed text", () => {
         schema.text("c"),
       ]),
     );
-    expect(descriptionToMarkdown(doc)).toBe("a **b** c");
+    expect(docToMarkdown(doc)).toBe("a **b** c");
   });
 });
 
@@ -136,7 +131,7 @@ describe("editing one block", () => {
     const opened = open(source);
     const nodes = childrenOf(opened.doc);
     nodes[1] = schema.node("heading", { level: 1 }, [schema.text("New")]);
-    expect(composeDescription(opened, docOf(...nodes))).toBe(
+    expect(composeMarkdown(opened, docOf(...nodes))).toBe(
       "* a\n* b\n\n# New\n\n1) x\n2) y\n\n\nlast __bold__",
     );
   });
@@ -144,7 +139,7 @@ describe("editing one block", () => {
   test("moving a block keeps the bytes of every block", () => {
     const opened = open(source);
     const [list, title, ordered, last] = childrenOf(opened.doc) as [Node, Node, Node, Node];
-    expect(composeDescription(opened, docOf(last, list, title, ordered))).toBe(
+    expect(composeMarkdown(opened, docOf(last, list, title, ordered))).toBe(
       "last __bold__\n\n* a\n* b\n\nTitle\n=====\n\n1) x\n2) y",
     );
   });
@@ -152,7 +147,7 @@ describe("editing one block", () => {
   test("lists that would merge stay separate", () => {
     const opened = open("- a\n\ntext\n\n- b");
     const doc = docOf(opened.doc.child(0), opened.doc.child(2));
-    const text = composeDescription(opened, doc);
+    const text = composeMarkdown(opened, doc);
     expect(open(text).doc.toJSON()).toEqual(doc.toJSON());
   });
 });
@@ -221,11 +216,11 @@ describe("random documents", () => {
   test("never lose text and settle after one write", () => {
     for (let i = 0; i < 1500; i++) {
       const doc = docOf(...Array.from({ length: 1 + random(4) }, () => block(3)));
-      const written = descriptionToMarkdown(doc);
-      const read = openDescription(schema, written);
+      const written = docToMarkdown(doc);
+      const read = openMarkdown(schema, written);
       if (!read) throw new Error(`not readable:\n${written}`);
       if (words_(read.doc) !== words_(doc)) throw new Error(written);
-      expect(composeDescription(read, read.doc)).toBe(written);
+      expect(composeMarkdown(read, read.doc)).toBe(written);
     }
   });
 });

@@ -49,7 +49,7 @@ function sameCard(shown: Task, task: Task): boolean {
   );
 }
 
-function write(queryClient: QueryClient, key: readonly unknown[], data: BoardPages | undefined) {
+function write(queryClient: QueryClient, key: readonly unknown[], data: unknown) {
   queryClient.setQueryData(key, data);
   void queryClient.invalidateQueries({ queryKey: key, exact: true, refetchType: "none" });
 }
@@ -74,8 +74,17 @@ export function showOnBoards(queryClient: QueryClient, detail: TaskDetail): void
   }
 }
 
-export function removeFromBoards(queryClient: QueryClient, taskId: string): void {
-  for (const { key, data } of cachedLanes(queryClient)) {
-    if (findOnPages(data, taskId)) write(queryClient, key, withoutTask(data, taskId));
+type CachedList = { items?: readonly Task[]; pages?: unknown };
+
+export function removeFromTaskLists(queryClient: QueryClient, taskId: string): void {
+  const others = (tasks: readonly Task[]) => tasks.filter((task) => task.id !== taskId);
+  const lists = queryClient.getQueriesData<CachedList>({ queryKey: getListTasksQueryKey() });
+  for (const [key, data] of lists) {
+    if (Array.isArray(data?.pages)) {
+      const paged = data as BoardPages;
+      if (findOnPages(paged, taskId)) write(queryClient, key, withoutTask(paged, taskId));
+    } else if (data?.items?.some((task) => task.id === taskId)) {
+      write(queryClient, key, { ...data, items: others(data.items) });
+    }
   }
 }

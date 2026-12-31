@@ -123,6 +123,32 @@ describe("inbox row", () => {
     expect(words(html)).toContain("+2");
   });
 
+  const withLatest = (patch: object) => {
+    const base = group();
+    return { ...base, latest: { ...base.latest, ...patch } } as NotificationGroup;
+  };
+
+  test("the review note is one line of plain text under the row", async () => {
+    const html = await row(
+      withLatest({ kind: "review_rejected", note_excerpt: "Angka <b>tidak</b> cocok" }),
+    );
+    expect(html).toContain('data-slot="inbox-note"');
+    expect(html).toContain("Angka &lt;b&gt;tidak&lt;/b&gt; cocok");
+  });
+
+  test("without a note no line is drawn", async () => {
+    expect(await row(withLatest({ note_excerpt: null }))).not.toContain("inbox-note");
+    expect(await row(group())).not.toContain("inbox-note");
+  });
+
+  test("a row that came back from a snooze shows no note", async () => {
+    const returned = {
+      ...withLatest({ kind: "review_approved", note_excerpt: "Rapi" }),
+      returned_from_snooze_at: "2026-12-02T03:00:00Z",
+    };
+    expect(await row(returned)).not.toContain("inbox-note");
+  });
+
   test("a single notification shows no count", async () => {
     expect(words(await row(group({ total_count: 1 })))).not.toMatch(/\+\d/u);
   });

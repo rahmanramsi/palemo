@@ -40,4 +40,10 @@ export interface NotificationUnreadCount {
      * @items.maxLength 36
      */
   other_division_ids: string[];
+  /**
+     * Other divisions of the caller with at least one pending review the caller can decide, by the same rules as `pending_reviews_count` of `GET /me`: divisions the caller is a member of, every division for managers and admins. Never the requested division, an archived or deleted division, or a division the caller left. Ordered by id, at most 100.
+     * @maxItems 100
+     * @items.maxLength 36
+     */
+  review_division_ids: string[];
 }

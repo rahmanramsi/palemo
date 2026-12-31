@@ -12,13 +12,13 @@ import type { Review } from "@/api/generated/model/review";
 import type { ReviewDecision } from "@/api/generated/model/reviewDecision";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { meQueryOptions } from "@/app/session";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
 import {
   announceDecisionOnNextPage,
   useDecisionDoneText,
 } from "@/features/reviews/components/decision-announcement";
 import { CONVERSATION_HEADING_ID } from "@/features/collaboration/conversation";
+import { isNoteTooLong, noteOrNull } from "@/features/reviews/components/review-note-field";
 import type { TaskDecision } from "@/features/reviews/decision-context";
 import { nextInQueue } from "@/features/reviews/decision-model";
 import {
@@ -27,6 +27,7 @@ import {
   type DecisionPayload,
 } from "@/features/reviews/mutations";
 import { decisionFormSchema, NOTES_MAX, type DecisionFormValues } from "@/features/reviews/schemas";
+import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormField } from "@/shared/forms/form-field";
@@ -79,12 +80,21 @@ export default function ReviewDecisionForm({
   const [deciding, setDeciding] = useState(false);
   const leaving = useRef(false);
   const taskTitle = task.title;
-  const [lastConfirm, setLastConfirm] = useState<ReviewDecision>("approve");
-  const approving = (confirming?.decision ?? lastConfirm) === "approve";
 
   const doneText = useDecisionDoneText();
 
+  const running = useRef(false);
   const run = async (payload: DecisionPayload, undoable = false) => {
+    if (running.current) return;
+    running.current = true;
+    try {
+      await save(payload, undoable);
+    } finally {
+      running.current = false;
+    }
+  };
+
+  const save = async (payload: DecisionPayload, undoable: boolean) => {
     errors.clear();
     hold(review);
     try {
@@ -161,13 +171,11 @@ export default function ReviewDecisionForm({
     validators: { onChange: decisionFormSchema },
     onSubmitInvalid: errors.focusFirstInvalid,
     onSubmit: async ({ value }) => {
-      const notes = value.notes.trim();
       const payload: DecisionPayload = {
         decision: value.decision as ReviewDecision,
-        notes: notes === "" ? null : notes,
+        notes: noteOrNull(value.notes),
       };
-      if (payload.decision === "reject" || payload.decision === "approve") {
-        setLastConfirm(payload.decision);
+      if (payload.decision === "reject") {
         setConfirming(payload);
         return;
       }
@@ -175,7 +183,7 @@ export default function ReviewDecisionForm({
     },
   });
   const notes = useStore(form.store, (s) => s.values.notes);
-  const dirty = notes.trim() !== "";
+  const dirty = noteOrNull(notes) !== null;
   const awaitingConfirm = confirming !== null;
   useEffect(() => {
     if (!leaving.current) reportDraft({ review, notes, confirming: awaitingConfirm });
@@ -185,9 +193,12 @@ export default function ReviewDecisionForm({
   const busy = submitting || deciding;
   const approveNow = useEffectEvent(() => {
     if (busy) return;
-    const typed = notes.trim();
+    if (isNoteTooLong(notes)) {
+      errors.focusFirstInvalid();
+      return;
+    }
     setDeciding(true);
-    void run({ decision: "approve", notes: typed === "" ? null : typed }, true).finally(() =>
+    void run({ decision: "approve", notes: noteOrNull(notes) }, true).finally(() =>
       setDeciding(false),
     );
   });
@@ -199,6 +210,7 @@ export default function ReviewDecisionForm({
       choose: (decision) => {
         if (busy) return;
         form.setFieldValue("decision", decision);
+        if (noteOrNull(form.getFieldValue("notes")) === null) form.setFieldValue("notes", "");
         void form.handleSubmit();
       },
     });
@@ -226,12 +238,13 @@ export default function ReviewDecisionForm({
               }
             >
               {(control) => (
-                <Textarea
+                <MarkdownEditor
                   {...control}
-                  size="md"
+                  variant="compact"
+                  readOnly={busy}
                   maxLength={NOTES_MAX}
                   value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
+                  onChange={field.handleChange}
                   onBlur={field.handleBlur}
                 />
               )}
@@ -244,11 +257,11 @@ export default function ReviewDecisionForm({
         onOpenChange={(open) => {
           if (!open && !deciding) setConfirming(null);
         }}
-        title={approving ? t`Approve task “${taskTitle}”?` : t`Reject task “${taskTitle}”?`}
-        description={approving ? t`Task marked done` : t`The task is closed`}
-        confirmLabel={approving ? t`Approve task` : t`Reject task`}
+        title={t`Reject task “${taskTitle}”?`}
+        description={t`The task is closed`}
+        confirmLabel={t`Reject task`}
         cancelLabel={t`Cancel`}
-        destructive={!approving}
+        destructive
         pending={deciding}
         finalFocus={() => !leaving.current}
         onConfirm={() => {

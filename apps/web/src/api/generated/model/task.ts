@@ -29,6 +29,7 @@ import type { TaskContext } from './taskContext.ts';
 import type { TaskKey } from './taskKey.ts';
 import type { TaskLabel } from './taskLabel.ts';
 import type { TaskNumber } from './taskNumber.ts';
+import type { TaskParentRef } from './taskParentRef.ts';
 import type { TaskPermissions } from './taskPermissions.ts';
 import type { TaskPriority } from './taskPriority.ts';
 import type { TaskStatus } from './taskStatus.ts';
@@ -36,6 +37,8 @@ import type { TaskSubtaskProgress } from './taskSubtaskProgress.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface Task {
+  /** Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent. */
+  parent?: TaskParentRef | null;
   id: string;
   division_id: string;
   /** @nullable */
