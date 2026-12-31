@@ -6,11 +6,14 @@ export {
   commentIds,
   commentTop,
   commitDraft,
+  draftPassage,
   goToComment,
   onCommentClick,
+  placeWaitingComments,
   removeComment,
   setHiddenComments,
   setShownComment,
+  setWaitingComments,
   startDraft,
 } from "@/features/knowledge/document/editor/comment-mark";
 export { DocumentEditor } from "@/features/knowledge/document/editor/document-editor";

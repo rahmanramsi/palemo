@@ -15,8 +15,7 @@ Rencana ini memuat pekerjaan sebelum Palemo dipakai sungguhan. Cara memasangnya 
 2. **Database**: pindahkan fungsi login dev (`SECURITY DEFINER`, migrasi `000006`) ke luar rantai migrasi, dukung
    `CREATE INDEX CONCURRENTLY`, lalu gabungkan migrasi.
 3. **Keamanan dan beban**: isolasi tenant, hak akses tiap role, nilai akhir, celah library, dan uji beban.
-4. **Staging**: server, domain, token baca untuk repo editor, deploy pertama di Dokploy, dan percobaan pulih dari
-   cadangan.
+4. **Staging**: server, domain, deploy pertama di Dokploy, dan percobaan pulih dari cadangan.
 5. **Ecopa staging**: registrasi, login, logout, pengguna baru, dan pengguna nonaktif
    ([kebutuhan dari Ecopa](../../apps/api/ECOPA.md#18-yang-dibutuhkan-dari-pihak-ecopa-untuk-go-live)).
 6. **Cadangan**: database dan file dicadangkan otomatis ke luar server, dan pemulihannya pernah dicoba.

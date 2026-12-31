@@ -19,6 +19,8 @@ const GAP_PX = 8;
 const EDGE_PX = 8;
 const KEYS_SETTLE_MS = 150;
 
+const HANDLES_PX = 28;
+
 type Spot = { left: number; top: number; bottom: number };
 
 function selectedText(editor: Editor): string {
@@ -46,6 +48,30 @@ function spotOf(editor: Editor): Spot | null {
   };
 }
 
+function isSelectedOnPage(text: HTMLElement): boolean {
+  const selection = document.getSelection();
+  return (
+    selection !== null &&
+    !selection.isCollapsed &&
+    (text.contains(selection.anchorNode) || text.contains(selection.focusNode))
+  );
+}
+
+function followSelectionPastTheText(editor: Editor) {
+  const { view, state } = editor;
+  const range = document.getSelection()?.getRangeAt(0);
+  if (!range) return;
+  const startsInside = view.dom.contains(range.startContainer);
+  const endsInside = view.dom.contains(range.endContainer);
+  if (startsInside && endsInside) return;
+  const from = startsInside ? view.posAtDOM(range.startContainer, range.startOffset) : 0;
+  const to = endsInside
+    ? view.posAtDOM(range.endContainer, range.endOffset)
+    : state.doc.content.size;
+  const selection = TextSelection.between(state.doc.resolve(from), state.doc.resolve(to));
+  if (!selection.eq(state.selection)) view.dispatch(state.tr.setSelection(selection));
+}
+
 function useSelectionSpot(editor: Editor, bubble: React.RefObject<HTMLElement | null>) {
   const [spot, setSpot] = useState<Spot | null>(null);
   useEffect(() => {
@@ -54,10 +80,16 @@ function useSelectionSpot(editor: Editor, bubble: React.RefObject<HTMLElement | 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
     const holdsFocus = () =>
-      !editor.isEditable ||
-      editor.view.hasFocus() ||
+      (editor.isEditable ? editor.view.hasFocus() : isSelectedOnPage(dom)) ||
       bubble.current?.contains(document.activeElement) === true;
-    const place = () => setSpot(isPointerDown || !holdsFocus() ? null : spotOf(editor));
+    const place = () => {
+      if (isPointerDown || editor.isDestroyed || !holdsFocus()) {
+        setSpot(null);
+        return;
+      }
+      if (!editor.isEditable && isSelectedOnPage(dom)) followSelectionPastTheText(editor);
+      setSpot(spotOf(editor));
+    };
     const later = (ms: number) => {
       clearTimeout(timer);
       timer = setTimeout(place, ms);
@@ -117,8 +149,8 @@ export function SelectionBubble({
   onCreateTask,
 }: {
   editor: Editor;
-  onComment?: () => void;
-  onCreateTask?: (text: string) => void;
+  onComment?: (() => void) | undefined;
+  onCreateTask?: ((text: string) => void) | undefined;
 }) {
   const { t } = useLingui();
   const bubble = useRef<HTMLDivElement>(null);
@@ -135,15 +167,17 @@ export function SelectionBubble({
     const element = bubble.current;
     if (!element || !spot) return;
     const { offsetWidth: width, offsetHeight: height } = element;
-    const above = spot.top - height - GAP_PX;
-    const below = Math.min(spot.bottom + GAP_PX, window.innerHeight - height - EDGE_PX);
+    const isTouchReading = !editor.isEditable && window.matchMedia("(pointer: coarse)").matches;
+    const above = isTouchReading ? -Infinity : spot.top - height - GAP_PX;
+    const gap = isTouchReading ? HANDLES_PX : GAP_PX;
+    const below = Math.min(spot.bottom + gap, window.innerHeight - height - EDGE_PX);
     const left = Math.min(
       Math.max(spot.left - width / 2, EDGE_PX),
       window.innerWidth - width - EDGE_PX,
     );
     element.style.top = `${above >= EDGE_PX ? above : below}px`;
     element.style.left = `${left}px`;
-  }, [spot]);
+  }, [spot, editor]);
 
   if (!isOpen) return null;
   return createPortal(

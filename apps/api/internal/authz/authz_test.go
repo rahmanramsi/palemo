@@ -225,6 +225,11 @@ func TestDecide(t *testing.T) {
 		{"unshared knowledge hidden", staffA, ActionKnowledgeRead, inB, Hide, ""},
 		{"private draft hidden from admin", admin, ActionKnowledgeRead, Resource{DivisionID: divA, PrivateDraft: true}, Hide, ""},
 		{"shared reader cannot write", staffA, ActionKnowledgeWrite, Resource{DivisionID: divB, IsShared: true}, Deny, CodeForbidden},
+		{"division member comments on knowledge", staffA, ActionKnowledgeComment, inA, Allow, ""},
+		{"shared reader comments on knowledge", staffA, ActionKnowledgeComment, Resource{DivisionID: divB, IsShared: true}, Allow, ""},
+		{"unshared knowledge takes no comment", staffA, ActionKnowledgeComment, inB, Hide, ""},
+		{"private draft takes no comment", admin, ActionKnowledgeComment, Resource{DivisionID: divA, PrivateDraft: true}, Hide, ""},
+		{"author comments on own draft", staffA, ActionKnowledgeComment, Resource{DivisionID: divA, IsCreator: true, PrivateDraft: true}, Allow, ""},
 		{"author writes knowledge", staffA, ActionKnowledgeWrite, Resource{DivisionID: divA, IsCreator: true}, Allow, ""},
 		{"member edits others' knowledge", staffA, ActionKnowledgeWrite, inA, Deny, CodeForbidden},
 

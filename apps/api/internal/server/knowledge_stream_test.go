@@ -72,7 +72,7 @@ func TestKnowledgeSignalsReachOnlyReaders(t *testing.T) {
 	changed, comments := realtime.EventKnowledgeChanged, realtime.EventKnowledgeComments
 	k.reaches(t, changed, "a new draft", "author")
 	version := decodeOK[contentDetail](t, do(k.h, req(http.MethodGet, k.item, k.aCookie, ""))).Version
-	mustStatus(t, do(k.h, autosaveContent(k.item, k.aCookie, itoa(version), richText("private"))), http.StatusOK)
+	mustStatus(t, do(k.h, autosaveContent(k.item, k.aCookie, itoa(version), markedText("private", "g1", "g2", "g3"))), http.StatusOK)
 	k.reaches(t, changed, "a changed draft", "author")
 	mustStatus(t, do(k.h, dsIdem(http.MethodPost, k.item+"/comments", k.aCookie, `{"group_id":"g1","anchor_text":"a","text":"b"}`)), http.StatusCreated)
 	k.reaches(t, comments, "a comment on a draft", "author")

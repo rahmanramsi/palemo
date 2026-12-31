@@ -83,6 +83,7 @@ const (
 	ActionKnowledgeRead         Action = "knowledge.read"
 	ActionKnowledgeCreate       Action = "knowledge.create"
 	ActionKnowledgeWrite        Action = "knowledge.write"
+	ActionKnowledgeComment      Action = "knowledge.comment"
 	ActionDashboardDivision     Action = "dashboard.division"
 	ActionPersonalScoreCheck    Action = "personal_score.check"
 )
@@ -96,7 +97,7 @@ func divisionScoped(a Action) bool {
 		ActionProjectWrite, ActionProjectSetPeople, ActionProjectReopen, ActionTaskRead, ActionTaskCreate, ActionTaskUpdate,
 		ActionTaskDelete, ActionTaskManage, ActionTaskSubmit, ActionTaskSetReviewers, ActionTaskMove,
 		ActionTaskTurnOffReview, ActionTaskSetLabels, ActionTaskArchive, ActionTaskLinkKpi, ActionSeriesSetReviewers, ActionTaskComment, ActionTaskAttach, ActionTaskFollowers, ActionKpiFeedback, ActionLabelWrite, ActionReviewRead, ActionReviewDecide,
-		ActionTimeStart, ActionKnowledgeRead, ActionKnowledgeCreate, ActionKnowledgeWrite,
+		ActionTimeStart, ActionKnowledgeRead, ActionKnowledgeCreate, ActionKnowledgeWrite, ActionKnowledgeComment,
 		ActionDashboardDivision, ActionPersonalScoreCheck:
 		return true
 	}
@@ -114,5 +115,5 @@ func archiveGuardedWrite(a Action) bool {
 }
 
 func autoScoped(a Action) bool {
-	return a != ActionKnowledgeRead && divisionScoped(a)
+	return a != ActionKnowledgeRead && a != ActionKnowledgeComment && divisionScoped(a)
 }

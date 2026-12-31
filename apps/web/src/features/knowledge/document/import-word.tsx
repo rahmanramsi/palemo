@@ -25,10 +25,12 @@ export type WordImport =
 export function useWordImport({
   session,
   picturesReady,
+  titleFor,
   onImported,
 }: {
   session: SessionControls;
   picturesReady: () => Promise<boolean>;
+  titleFor: (file: File) => string;
   onImported: (item: KnowledgeDetail, file: File) => Promise<void>;
 }) {
   const { t } = useLingui();
@@ -44,7 +46,9 @@ export function useWordImport({
         return;
       }
       await session.flushOrThrow();
-      const item = await session.enqueue(() => importWordFile(queryClient, session.latest(), file));
+      const item = await session.enqueue(() =>
+        importWordFile(queryClient, session.latest(), file, titleFor(file)),
+      );
       await onImported(item, file);
       const losses = item.document?.conversion?.losses ?? [];
       setState(losses.length > 0 ? { step: "done", losses } : null);

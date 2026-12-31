@@ -126,6 +126,10 @@ type threadComment struct {
 	Resolved bool    `json:"resolved"`
 	Detached bool    `json:"detached"`
 	CanEdit  bool    `json:"can_edit"`
+
+	CanDelete  bool             `json:"can_delete"`
+	CanResolve bool             `json:"can_resolve"`
+	Passage    *richdoc.Passage `json:"passage"`
 }
 
 type documentWorld struct {
@@ -269,7 +273,7 @@ func TestDocumentOperationsForEveryRole(t *testing.T) {
 	get := func(name, path string) operation {
 		return operation{name, func(c string) *http.Request { return req(http.MethodGet, path, c, "") }, http.StatusOK}
 	}
-	thread := func() string { return w.comment(t, dsKey()).ID }
+	thread := func() string { return w.commentAs(t, w.cookie, "see").ID }
 	action := func(name string, path func() string, body string, done int) operation {
 		return operation{name, func(c string) *http.Request { return dsIdem(http.MethodPost, path(), c, body) }, done}
 	}
@@ -286,8 +290,12 @@ func TestDocumentOperationsForEveryRole(t *testing.T) {
 		{"restore", func(c string) *http.Request {
 			return restoreReq(doc+"/versions/"+original+"/restore", c, w.version(t), dsKey())
 		}, http.StatusOK},
-		action("comment", func() string { return w.item + "/comments" }, `{"group_id":"`+dsKey()+`","anchor_text":"a","text":"b"}`, http.StatusCreated),
+	}
+	comments := []operation{
+		{"comment", func(c string) *http.Request { return passageComment(w.item, c, "see") }, http.StatusCreated},
 		action("reply", func() string { return w.item + "/comments/" + thread() + "/replies" }, `{"text":"b"}`, http.StatusCreated),
+	}
+	managing := []operation{
 		action("resolve", func() string { return w.item + "/comments/" + thread() + "/resolve" }, "", http.StatusOK),
 		action("reopen", func() string { return w.item + "/comments/" + thread() + "/reopen" }, "", http.StatusOK),
 		{"delete comment", func(c string) *http.Request {
@@ -304,36 +312,31 @@ func TestDocumentOperationsForEveryRole(t *testing.T) {
 			if refused != 0 {
 				want = refused
 			}
-			if op.name == "comment" && refused == 0 {
-				want = http.StatusCreated
-				rw := do(w.h, dsIdem(http.MethodPost, w.item+"/comments", cookie, `{"group_id":"`+dsKey()+`","anchor_text":"a","text":"b"}`))
-				if rw.Code != want {
-					t.Errorf("%s: %s = %d, want %d: %s", actor, op.name, rw.Code, want, rw.Body)
-				}
-				continue
-			}
 			if rw := do(w.h, op.build(cookie)); rw.Code != want {
 				t.Errorf("%s: %s = %d, want %d: %s", actor, op.name, rw.Code, want, rw.Body)
 			}
 		}
 	}
 	for _, a := range []struct {
-		name, cookie              string
-		reads, writes, editOthers int
+		name, cookie                                  string
+		reads, writes, comments, managing, editOthers int
 	}{
-		{"author", w.cookie, 0, 0, 0},
-		{"admin", f.cookie, 0, 0, http.StatusForbidden},
-		{"manager", manager, 0, 0, http.StatusForbidden},
-		{"supervisor", supervisor, 0, 0, http.StatusForbidden},
-		{"division member", peer, 0, http.StatusForbidden, http.StatusForbidden},
-		{"shared division", shared, 0, http.StatusNotFound, http.StatusNotFound},
-		{"shared team", team, 0, http.StatusNotFound, http.StatusNotFound},
-		{"other division", outsider, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound},
-		{"other tenant", foreign, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound},
-		{"signed out", "", http.StatusUnauthorized, http.StatusUnauthorized, http.StatusUnauthorized},
+		{"author", w.cookie, 0, 0, 0, 0, 0},
+		{"admin", f.cookie, 0, 0, 0, 0, http.StatusForbidden},
+		{"manager", manager, 0, 0, 0, 0, http.StatusForbidden},
+		{"supervisor", supervisor, 0, 0, 0, 0, http.StatusForbidden},
+		{"division member", peer, 0, http.StatusForbidden, 0, http.StatusForbidden, http.StatusForbidden},
+		{"shared division", shared, 0, http.StatusNotFound, 0, http.StatusForbidden, http.StatusForbidden},
+		{"shared team", team, 0, http.StatusNotFound, 0, http.StatusForbidden, http.StatusForbidden},
+		{"other division", outsider, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound},
+		{"other tenant", foreign, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound},
+		{"signed out", "", http.StatusUnauthorized, http.StatusUnauthorized, http.StatusUnauthorized, http.StatusUnauthorized, http.StatusUnauthorized},
 	} {
 		check(a.name, a.cookie, reads, a.reads)
 		check(a.name, a.cookie, writes, a.writes)
+		w.save(t, pictureDoc(name))
+		check(a.name, a.cookie, comments, a.comments)
+		check(a.name, a.cookie, managing, a.managing)
 		check(a.name, a.cookie, []operation{edit}, a.editOthers)
 	}
 
@@ -346,7 +349,7 @@ func TestDocumentOperationsForEveryRole(t *testing.T) {
 		"picture": addPicture(w.item, w.cookie, dsKey(), dt.PNG),
 		"import":  putDoc(doc, w.cookie, version, docx.MediaDocx, dt.Minimal("x")),
 		"restore": restoreReq(doc+"/versions/"+original+"/restore", w.cookie, version, dsKey()),
-		"comment": dsIdem(http.MethodPost, w.item+"/comments", w.cookie, `{"group_id":"late","anchor_text":"a","text":"b"}`),
+		"comment": passageComment(w.item, w.cookie, "see"),
 		"reply":   dsIdem(http.MethodPost, w.item+"/comments/"+first+"/replies", w.cookie, `{"text":"b"}`),
 		"edit":    ifMatchReq(http.MethodPatch, w.item+"/comments/"+first, w.cookie, "1", "", `{"text":"b"}`),
 		"resolve": dsIdem(http.MethodPost, w.item+"/comments/"+first+"/resolve", w.cookie, ""),
@@ -365,6 +368,7 @@ func TestDocumentDraftIsPrivate(t *testing.T) {
 	name := w.picture(t)
 	w.save(t, pictureDoc(name))
 	imported := w.importFile(t, dt.Minimal("private")).Document.VersionID
+	w.save(t, markedText("private", "g1"))
 	thread := w.comment(t, "g1").ID
 	supervisor := w.addUser(t, w.tenant, "supervisor@example.test", "")
 	w.seedSupervisor(t, w.tenant, w.div, supervisor, w.admin)
@@ -636,6 +640,8 @@ func TestDocumentComments(t *testing.T) {
 
 	w.exec(t, w.tenant, `INSERT INTO knowledge_document_comments (tenant_id, item_id, group_id, author_id, body)
 		SELECT $1, $2, 'bulk-' || n, $3, 'x' FROM generate_series(1, 500) n`, w.tenant, w.id, w.author)
+	problemOf(t, do(w.h, dsIdem(http.MethodPost, comments, w.cookie, `{"group_id":"g9","anchor_text":"x","text":"y"}`)), http.StatusUnprocessableEntity, knowledge.CodeCommentPassage)
+	w.save(t, markedText("passage", "g9"))
 	problemOf(t, do(w.h, dsIdem(http.MethodPost, comments, w.cookie, `{"group_id":"g9","anchor_text":"x","text":"y"}`)), http.StatusConflict, knowledge.CodeCommentLimit)
 
 	second, _ := w.create(t, w.h, "published")

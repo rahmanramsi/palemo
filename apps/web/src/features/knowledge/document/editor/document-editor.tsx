@@ -15,6 +15,7 @@ import {
 } from "react";
 
 import { openStored, storedFrom } from "@/features/knowledge/document/editor/canonical";
+import { withWaitingComments } from "@/features/knowledge/document/editor/comment-mark";
 import { createDocumentEditor } from "@/features/knowledge/document/editor/create-editor";
 import { setHook, type SlashParts } from "@/features/knowledge/document/editor/editor-hooks";
 import type {
@@ -176,7 +177,9 @@ export function DocumentEditor({
       },
       applyRemote: (next) => {
         const now = running.current;
-        if (now) now.remote.apply(openStored(now.editor.schema, next));
+        if (!now) return;
+        const target = openStored(now.editor.schema, next);
+        now.remote.apply(withWaitingComments(now.editor, target));
       },
       setContent: (next) => {
         const editor = running.current?.editor;

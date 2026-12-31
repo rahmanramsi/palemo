@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -209,4 +210,30 @@ func TestInterruptedImportLeavesNothing(t *testing.T) {
 		}
 		w.nothingAdded(t, "cancelled request")
 	}
+}
+
+func TestImportLeavesOutTheRepeatedTitle(t *testing.T) {
+	t.Parallel()
+	w := newDocumentWorld(t)
+	item, _ := w.create(t, w.h, "draft")
+	file := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.DocumentRels(""), dt.Document(dt.Para(" sop  PENGADAAN ")+dt.Para("SOP Pengadaan berlaku mulai Januari")))
+	check := func(what string, rw *httptest.ResponseRecorder, status int, dropped bool) {
+		t.Helper()
+		made := decodeAs[importedDetail](t, rw, status)
+		if made.Document == nil || made.Document.Conversion == nil || len(made.Document.Conversion.Losses) != 0 {
+			t.Fatalf("%s: document %+v", what, made.Document)
+		}
+		content := do(w.h, req(http.MethodGet, "/api/v1/knowledge/"+made.ID+"/document/content", w.cookie, ""))
+		mustStatus(t, content, http.StatusOK)
+		if !strings.Contains(content.Body.String(), "berlaku mulai Januari") || strings.Contains(content.Body.String(), "PENGADAAN") == dropped {
+			t.Errorf("%s: %s", what, content.Body)
+		}
+	}
+	check("new document", do(w.h, newImport(w.div, w.cookie, "SOP Pengadaan.docx", file)), http.StatusCreated, true)
+	check("another file name", do(w.h, newImport(w.div, w.cookie, "Rancangan.docx", file)), http.StatusCreated, false)
+	check("another title", do(w.h, putDoc(item+"/document", w.cookie, "1", docx.MediaDocx, file)), http.StatusOK, false)
+	renamed := item + "/document?" + url.Values{"title": {"SOP Pengadaan"}}.Encode()
+	check("title about to be set", do(w.h, putDoc(renamed, w.cookie, "2", docx.MediaDocx, file)), http.StatusOK, true)
+	mustStatus(t, do(w.h, ifMatchReq(http.MethodPatch, item, w.cookie, "3", "", `{"title":"SOP Pengadaan"}`)), http.StatusOK)
+	check("title of the document", do(w.h, putDoc(item+"/document", w.cookie, "4", docx.MediaDocx, file)), http.StatusOK, true)
 }

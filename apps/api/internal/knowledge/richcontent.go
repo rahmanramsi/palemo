@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -45,7 +46,7 @@ func (s *Service) PutContent(ctx context.Context, id uuid.UUID, version int32, i
 	if err != nil {
 		return Item{}, err
 	}
-	if err := s.checkWritable(ctx, p, id, version); err != nil {
+	if _, err := s.checkWritable(ctx, p, id, version); err != nil {
 		return Item{}, err
 	}
 	c, err := checkContent(ctx, in.Content)
@@ -185,6 +186,23 @@ func (s *Service) GetVersionContent(ctx context.Context, id, versionID uuid.UUID
 	}
 	out.Body, err = openStream(ctx, store, h.ObjectKey, h.SizeBytes)
 	return out, err
+}
+
+func readDocument(ctx context.Context, store objectstore.Store, key string, size int64) (richdoc.Document, error) {
+	release, err := acquire(ctx, uploadSem)
+	if err != nil {
+		return richdoc.Document{}, err
+	}
+	defer release()
+	raw, err := readObject(ctx, store, key, size)
+	if err != nil {
+		return richdoc.Document{}, err
+	}
+	checked, err := richdoc.Validate(raw)
+	if err != nil {
+		return richdoc.Document{}, fmt.Errorf("knowledge: stored content: %w", err)
+	}
+	return checked.Document, nil
 }
 
 func readObject(ctx context.Context, store objectstore.Store, key string, size int64) ([]byte, error) {

@@ -43,6 +43,8 @@ export const byCode: Record<string, MessageDescriptor> = {
   document_export_too_large: msg`Document too large to download as Word`,
   document_media_limit_reached: msg`Picture limit per document reached`,
   comment_limit_reached: msg`Limit of 500 comments per document reached`,
+  comment_passage_missing: msg`The selected text has changed`,
+  comment_has_replies: msg`Someone replied · Can’t be deleted`,
   comment_group_taken: msg`This text already has a comment`,
   recurring_series_ended: msg`Recurring series has ended`,
   recurring_series_limit: msg`Limit of active recurring series reached`,

@@ -174,15 +174,38 @@ WHERE kd.tenant_id = @tenant_id AND kd.item_id = @item_id;
 INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, size_bytes, sha256,
                                          document_text, restored_from_version_id,
                                          created_by, name, comment_group_ids, original_version_id, original_media_type,
-                                         original_size_bytes, original_sha256, conversion_losses)
+                                         original_size_bytes, original_sha256, conversion_losses, handover_since)
 VALUES (@tenant_id, @id, @item_id,
         (SELECT coalesce(max(e.number), 0) + 1 FROM knowledge_document_versions e
          WHERE e.tenant_id = @tenant_id AND e.item_id = @item_id),
         @object_key, @size_bytes, @sha256,
         @document_text, sqlc.narg(restored_from_version_id)::uuid, @created_by, sqlc.narg(name)::text,
         @comment_group_ids::text[], sqlc.narg(original_version_id)::uuid, sqlc.narg(original_media_type)::text,
-        sqlc.narg(original_size_bytes)::bigint, sqlc.narg(original_sha256)::bytea, sqlc.narg(conversion_losses)::jsonb)
+        sqlc.narg(original_size_bytes)::bigint, sqlc.narg(original_sha256)::bytea, sqlc.narg(conversion_losses)::jsonb,
+        sqlc.narg(handover_since)::timestamptz)
 RETURNING number, created_at;
+
+-- name: GetKnowledgeHandover :one
+SELECT w.id AS working_id, w.object_key AS working_key, w.size_bytes AS working_size,
+       v.id AS version_id, v.object_key AS version_key, v.size_bytes AS version_size,
+       v.number AS version_number, v.handover_since, encode(v.sha256, 'hex')::text AS version_sha256_hex
+FROM knowledge_document_working w
+JOIN knowledge_documents kd ON kd.tenant_id = w.tenant_id AND kd.item_id = w.item_id
+JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+WHERE w.tenant_id = @tenant_id AND w.item_id = @item_id AND w.updated_by <> @writer_id::uuid
+  AND v.handover_since > @since_at::timestamptz AND v.name IS NULL AND v.original_version_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM knowledge_document_versions r
+                  WHERE r.tenant_id = v.tenant_id AND r.item_id = v.item_id
+                    AND v.id IN (r.restored_from_version_id, r.original_version_id));
+
+-- name: DeleteKnowledgeDocumentVersion :execrows
+DELETE FROM knowledge_document_versions
+WHERE tenant_id = @tenant_id AND item_id = @item_id AND id = @id;
+
+-- name: SetKnowledgeDocumentVersionNumber :execrows
+UPDATE knowledge_document_versions
+SET number = @number
+WHERE tenant_id = @tenant_id AND item_id = @item_id AND id = @id;
 
 -- name: SetKnowledgeDocumentCurrentVersion :exec
 INSERT INTO knowledge_documents (tenant_id, item_id, current_version_id, updated_by)

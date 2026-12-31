@@ -457,6 +457,27 @@
 - **Data:** knowledge JRN baru.
 - **Ponsel (360×780):** tidak
 
+## J-W15 — Pembaca bertanya di dokumen yang tidak bisa ia ubah dan penulis menjawabnya
+
+- **Role:** Pembaca — Staff (`staff@palemo.test`, direkam) dan penulis knowledge — Supervisor
+  (`supervisor@palemo.test`, jendela browser kedua yang terbuka bersamaan)
+- **Tujuan:** Sebagai pembaca SOP saya ingin bertanya tepat di kalimat yang tidak jelas, tanpa hak mengubah dokumennya.
+- **Titik awal:** Beranda (Tasks), di kedua jendela.
+- **Langkah:**
+  1. Supervisor: Knowledge › "New document"; judul "JRN dok tanya ‹waktu›"; Enter; ketik dua kalimat; "Publish" ›
+     "Publish".
+  2. Staff: Knowledge › cari judulnya › buka; pilih kalimat kedua (klik tiga kali).
+  3. "Comment"; ketik pertanyaan; "Send".
+  4. Supervisor, tanpa memuat ulang: "More actions" › "Comments"; ketik satu kalimat lagi di dokumen; "Reply" di
+     komentar; ketik jawaban; "Reply".
+  5. Staff: muat ulang; "More actions" › "Comments"; "Resolve".
+- **Kriteria berhasil:** teks terpilih hanya menampilkan "Comment"; toast "Comment added" dan isi dokumen tidak berubah;
+  komentar beserta kalimatnya tampil di layar penulis paling lama 10 detik tanpa muat ulang; penulis tetap bisa menyimpan
+  tanpa pilihan konflik; setelah muat ulang, pembaca melihat jawabannya, kalimatnya masih tertaut, dan komentar penulis
+  tidak punya menu aksi; toast "Comment resolved".
+- **Data:** knowledge JRN baru.
+- **Ponsel (360×780):** ya (jendela penulis tetap desktop)
+
 ## J-S13 — Berkolaborasi di task: mention, notifikasi, dan papan yang berubah tanpa muat ulang
 
 - **Role:** Staff (`staff@palemo.test`, direkam) dan Supervisor (`supervisor@palemo.test`, jendela

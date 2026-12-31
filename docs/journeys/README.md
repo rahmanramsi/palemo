@@ -201,4 +201,5 @@ baru, cari ID di tabel ini, di [Journey yang digabung](#journey-yang-digabung), 
 | [J-W11](staff.md#j-w11--reviewer-mengomentari-dokumen-penulis-melihat-komentarnya) | Reviewer mengomentari dokumen, penulis melihat komentarnya | Staff |
 | [J-W13](supervisor.md#j-w13--pembaca-membuka-dokumen-dari-beranda-tidak-bisa-mengubahnya-dan-melihat-perubahan-tanpa-muat-ulang) | Pembaca membuka dokumen dari beranda, tidak bisa mengubahnya, dan melihat perubahan tanpa muat ulang | Supervisor |
 | [J-W14](supervisor.md#j-w14--mendiskusikan-kalimat-dokumen-lewat-komentar-di-margin) | Mendiskusikan kalimat dokumen lewat komentar di margin | Supervisor |
+| [J-W15](staff.md#j-w15--pembaca-bertanya-di-dokumen-yang-tidak-bisa-ia-ubah-dan-penulis-menjawabnya) | Pembaca bertanya di dokumen yang tidak bisa ia ubah dan penulis menjawabnya | Staff |
 

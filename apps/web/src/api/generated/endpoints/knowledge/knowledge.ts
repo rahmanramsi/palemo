@@ -224,6 +224,10 @@ import type {
 } from '../../model/putKnowledgeDocumentHeaders.ts';
 
 import type {
+  PutKnowledgeDocumentParams
+} from '../../model/putKnowledgeDocumentParams.ts';
+
+import type {
   RecentKnowledgeList
 } from '../../model/recentKnowledgeList.ts';
 
@@ -977,27 +981,36 @@ export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKno
 
 
 
-export const getPutKnowledgeDocumentUrl = (knowledgeId: string,) => {
+export const getPutKnowledgeDocumentUrl = (knowledgeId: string,
+    params?: PutKnowledgeDocumentParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/knowledge/${knowledgeId}/document`
+  return stringifiedParams.length > 0 ? `/api/v1/knowledge/${knowledgeId}/document?${stringifiedParams}` : `/api/v1/knowledge/${knowledgeId}/document`
 }
 
 /**
  * Converts an uploaded Word file to the document of the item and adds it as a new version, which becomes current. Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable; checked before the body is read). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` once and returns the new `ETag`. The first save or import on an item still at version 1 without a document also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: `If-Match` rejects a duplicate retry with 412 (reload, compare `document.conversion.original.sha256`).
  * Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm; macros are never run) and `application/octet-stream`. Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
  * Limits: at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`; a valid file that cannot be converted within the limits of `putKnowledgeDocumentContent`, or whose XML is too large to convert → 422 `document_not_convertible`. Nothing is stored when any step fails.
- * The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
+ * The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. When the first line is a paragraph or heading of plain text equal to the title (spaces collapsed, letter case ignored), it is left out and is not a loss. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
  * 409 `division_archived` when the division of the target is archived.
  * @summary Import a Word file into the knowledge item
  */
 export const putKnowledgeDocument = async (knowledgeId: string,
     putKnowledgeDocumentBody: Blob,
-    headers: PutKnowledgeDocumentHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
+    headers: PutKnowledgeDocumentHeaders,
+    params?: PutKnowledgeDocumentParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
 
-  return apiFetch<KnowledgeDetail>(getPutKnowledgeDocumentUrl(knowledgeId),
+  return apiFetch<KnowledgeDetail>(getPutKnowledgeDocumentUrl(knowledgeId,params),
   {
     ...options,
     method: 'PUT',
@@ -1027,9 +1040,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof putKnowledgeDocument>>, PutKnowledgeDocumentMutationVariables> = (props) => {
-          const {knowledgeId,data,headers} = props ?? {};
+          const {knowledgeId,data,headers,params} = props ?? {};
 
-          return  putKnowledgeDocument(knowledgeId,data,headers,requestOptions)
+          return  putKnowledgeDocument(knowledgeId,data,headers,params,requestOptions)
         }
 
 
@@ -1042,13 +1055,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutKnowledgeDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof putKnowledgeDocument>>>
     export type PutKnowledgeDocumentMutationBody = BodyType<Blob>
     export type PutKnowledgeDocumentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type PutKnowledgeDocumentMutationVariables = {knowledgeId: string;data: BodyType<Blob>;headers: PutKnowledgeDocumentHeaders}
+    export type PutKnowledgeDocumentMutationVariables = {knowledgeId: string;data: BodyType<Blob>;headers: PutKnowledgeDocumentHeaders;params?: PutKnowledgeDocumentParams}
 
     /**
  * Converts an uploaded Word file to the document of the item and adds it as a new version, which becomes current. Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable; checked before the body is read). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` once and returns the new `ETag`. The first save or import on an item still at version 1 without a document also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: `If-Match` rejects a duplicate retry with 412 (reload, compare `document.conversion.original.sha256`).
  * Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm; macros are never run) and `application/octet-stream`. Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
  * Limits: at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`; a valid file that cannot be converted within the limits of `putKnowledgeDocumentContent`, or whose XML is too large to convert → 422 `document_not_convertible`. Nothing is stored when any step fails.
- * The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
+ * The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. When the first line is a paragraph or heading of plain text equal to the title (spaces collapsed, letter case ignored), it is left out and is not a loss. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
  * 409 `division_archived` when the division of the target is archived.
  * @summary Import a Word file into the knowledge item
  */
@@ -1602,7 +1615,7 @@ export const getCreateKnowledgeCommentUrl = (knowledgeId: string,) => {
 }
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Starts a thread on the passage marked with `group_id` in the content. The author is the session user. The group does not have to be in saved content yet: until a save contains it the comment is `detached`. A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Starts a thread. The author is the session user. With `passage` the comment points to that text of the current content: the document itself does not change, and the next save of an editor that holds the `group_id` mark takes the place over (`passage` becomes null). Text that is not in the content → 422 `comment_passage_missing`; `anchor_text` is then made by the server. Without `passage` the content shown must have a `comment` mark with `group_id` (422 `comment_passage_missing` otherwise) and the caller must be allowed to edit the document (403 `forbidden`). A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class).
  * @summary Comment on a passage of the document
  */
 export const createKnowledgeComment = async (knowledgeId: string,
@@ -1657,7 +1670,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateKnowledgeCommentMutationVariables = {knowledgeId: string;data: BodyType<KnowledgeCommentCreate>;headers: CreateKnowledgeCommentHeaders}
 
     /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Starts a thread on the passage marked with `group_id` in the content. The author is the session user. The group does not have to be in saved content yet: until a save contains it the comment is `detached`. A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Starts a thread. The author is the session user. With `passage` the comment points to that text of the current content: the document itself does not change, and the next save of an editor that holds the `group_id` mark takes the place over (`passage` becomes null). Text that is not in the content → 422 `comment_passage_missing`; `anchor_text` is then made by the server. Without `passage` the content shown must have a `comment` mark with `group_id` (422 `comment_passage_missing` otherwise) and the caller must be allowed to edit the document (403 `forbidden`). A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class).
  * @summary Comment on a passage of the document
  */
 export const useCreateKnowledgeComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1680,7 +1693,7 @@ export const useCreateKnowledgeComment = <TError = ErrorType<BadRequestResponse 
 }
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class).
  * @summary Edit the text of my comment
  */
 export const updateKnowledgeComment = async (knowledgeId: string,
@@ -1736,7 +1749,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateKnowledgeCommentMutationVariables = {knowledgeId: string;commentId: string;data: BodyType<KnowledgeCommentText>;headers: UpdateKnowledgeCommentHeaders}
 
     /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class).
  * @summary Edit the text of my comment
  */
 export const useUpdateKnowledgeComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1759,7 +1772,7 @@ export const useUpdateKnowledgeComment = <TError = ErrorType<BadRequestResponse 
 }
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Anyone who may edit the document may delete any comment. Deleting the first comment of a thread deletes its replies. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. The author may delete their own comment, and anyone who may edit the document any comment (403 `forbidden` otherwise; `can_delete`). Deleting the first comment of a thread deletes its replies; without edit permission that is refused when someone else replied → 409 `comment_has_replies`. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class).
  * @summary Delete a comment or a thread
  */
 export const deleteKnowledgeComment = async (knowledgeId: string,
@@ -1814,7 +1827,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteKnowledgeCommentMutationVariables = {knowledgeId: string;commentId: string;headers?: DeleteKnowledgeCommentHeaders}
 
     /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Anyone who may edit the document may delete any comment. Deleting the first comment of a thread deletes its replies. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. The author may delete their own comment, and anyone who may edit the document any comment (403 `forbidden` otherwise; `can_delete`). Deleting the first comment of a thread deletes its replies; without edit permission that is refused when someone else replied → 409 `comment_has_replies`. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class).
  * @summary Delete a comment or a thread
  */
 export const useDeleteKnowledgeComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1837,7 +1850,7 @@ export const useDeleteKnowledgeComment = <TError = ErrorType<BadRequestResponse 
 }
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class).
  * @summary Reply to a comment
  */
 export const createKnowledgeCommentReply = async (knowledgeId: string,
@@ -1893,7 +1906,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateKnowledgeCommentReplyMutationVariables = {knowledgeId: string;commentId: string;data: BodyType<KnowledgeCommentText>;headers: CreateKnowledgeCommentReplyHeaders}
 
     /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class).
  * @summary Reply to a comment
  */
 export const useCreateKnowledgeCommentReply = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1916,7 +1929,7 @@ export const useCreateKnowledgeCommentReply = <TError = ErrorType<BadRequestResp
 }
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class).
  * @summary Mark a thread as resolved
  */
 export const resolveKnowledgeComment = async (knowledgeId: string,
@@ -1971,7 +1984,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ResolveKnowledgeCommentMutationVariables = {knowledgeId: string;commentId: string;headers: ResolveKnowledgeCommentHeaders}
 
     /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class).
  * @summary Mark a thread as resolved
  */
 export const useResolveKnowledgeComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1994,7 +2007,7 @@ export const useResolveKnowledgeComment = <TError = ErrorType<BadRequestResponse
 }
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class).
  * @summary Reopen a resolved thread
  */
 export const reopenKnowledgeComment = async (knowledgeId: string,
@@ -2049,7 +2062,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReopenKnowledgeCommentMutationVariables = {knowledgeId: string;commentId: string;headers: ReopenKnowledgeCommentHeaders}
 
     /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class).
  * @summary Reopen a resolved thread
  */
 export const useReopenKnowledgeComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -2079,7 +2092,7 @@ export const useReopenKnowledgeComment = <TError = ErrorType<BadRequestResponse 
 }
 
 /**
- * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
  * @summary Version history of the knowledge item's document
  */
 export const listKnowledgeDocumentVersions = async (knowledgeId: string,
@@ -2130,7 +2143,7 @@ export type ListKnowledgeDocumentVersionsQueryError = ErrorType<InvalidCursorRes
 
 
 /**
- * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
  * @summary Version history of the knowledge item's document
  */
 export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2145,7 +2158,7 @@ export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<type
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
  * @summary Version history of the knowledge item's document
  */
 export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2160,7 +2173,7 @@ export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<type
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
  * @summary Version history of the knowledge item's document
  */
 export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2169,7 +2182,7 @@ export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<type
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
  * @summary Version history of the knowledge item's document
  */
 export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

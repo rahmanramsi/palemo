@@ -70,7 +70,13 @@ WHERE k.tenant_id = @tenant_id AND k.id = @item_id AND k.deleted_at IS NULL;
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, c.author_id, coalesce(u.display_name, c.author_name, '')::text AS author_name,
        c.body, c.created_at, c.edited_at, c.version,
        (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved,
-       coalesce(coalesce(p.group_id, c.group_id) <> ALL(@shown_group_ids::text[]), true)::boolean AS detached
+       (coalesce(p.passage, c.passage) IS NULL
+        AND coalesce(coalesce(p.group_id, c.group_id) <> ALL(@shown_group_ids::text[]), true))::boolean AS detached,
+       c.passage,
+       (c.parent_id IS NULL AND EXISTS (
+           SELECT 1 FROM knowledge_document_comments r
+           WHERE r.tenant_id = c.tenant_id AND r.item_id = c.item_id AND r.parent_id = c.id
+             AND r.author_id IS DISTINCT FROM c.author_id))::boolean AS answered_by_others
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -84,7 +90,13 @@ LIMIT @row_limit;
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, c.author_id, coalesce(u.display_name, c.author_name, '')::text AS author_name,
        c.body, c.created_at, c.edited_at, c.version,
        (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved,
-       coalesce(coalesce(p.group_id, c.group_id) <> ALL(@shown_group_ids::text[]), true)::boolean AS detached
+       (coalesce(p.passage, c.passage) IS NULL
+        AND coalesce(coalesce(p.group_id, c.group_id) <> ALL(@shown_group_ids::text[]), true))::boolean AS detached,
+       c.passage,
+       (c.parent_id IS NULL AND EXISTS (
+           SELECT 1 FROM knowledge_document_comments r
+           WHERE r.tenant_id = c.tenant_id AND r.item_id = c.item_id AND r.parent_id = c.id
+             AND r.author_id IS DISTINCT FROM c.author_id))::boolean AS answered_by_others
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -98,7 +110,13 @@ LIMIT @row_limit;
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, c.author_id, coalesce(u.display_name, c.author_name, '')::text AS author_name,
        c.body, c.created_at, c.edited_at, c.version,
        (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved,
-       coalesce(coalesce(p.group_id, c.group_id) <> ALL(@shown_group_ids::text[]), true)::boolean AS detached
+       (coalesce(p.passage, c.passage) IS NULL
+        AND coalesce(coalesce(p.group_id, c.group_id) <> ALL(@shown_group_ids::text[]), true))::boolean AS detached,
+       c.passage,
+       (c.parent_id IS NULL AND EXISTS (
+           SELECT 1 FROM knowledge_document_comments r
+           WHERE r.tenant_id = c.tenant_id AND r.item_id = c.item_id AND r.parent_id = c.id
+             AND r.author_id IS DISTINCT FROM c.author_id))::boolean AS answered_by_others
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -116,8 +134,8 @@ FROM knowledge_document_comments
 WHERE tenant_id = @tenant_id AND item_id = @item_id;
 
 -- name: InsertKnowledgeCommentThread :execrows
-INSERT INTO knowledge_document_comments (tenant_id, item_id, id, group_id, anchor_text, author_id, body)
-VALUES (@tenant_id, @item_id, @id, @group_id::text, sqlc.narg(anchor_text)::text, @author_id::uuid, @body)
+INSERT INTO knowledge_document_comments (tenant_id, item_id, id, group_id, anchor_text, author_id, body, passage)
+VALUES (@tenant_id, @item_id, @id, @group_id::text, sqlc.narg(anchor_text)::text, @author_id::uuid, @body, sqlc.narg(passage)::jsonb)
 ON CONFLICT (tenant_id, item_id, group_id) WHERE group_id IS NOT NULL DO NOTHING;
 
 -- name: InsertKnowledgeCommentReply :execrows
@@ -136,6 +154,16 @@ FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@parent_ids::uuid[]) AS parent_i
              unnest(@anchor_texts::text[]) AS anchor_text, unnest(@author_names::text[]) AS author_name,
              unnest(@bodies::text[]) AS body, unnest(@created_ats::timestamptz[]) AS created_at,
              unnest(@resolved::boolean[]) AS resolved) i;
+
+-- name: SettleKnowledgeCommentPassages :execrows
+UPDATE knowledge_document_comments
+SET passage = NULL
+WHERE tenant_id = @tenant_id AND item_id = @item_id AND passage IS NOT NULL AND group_id = ANY(@group_ids::text[]);
+
+-- name: KnowledgeCommentAnsweredByOthers :one
+SELECT EXISTS (SELECT 1 FROM knowledge_document_comments r
+               WHERE r.tenant_id = @tenant_id AND r.item_id = @item_id AND r.parent_id = @comment_id::uuid
+                 AND r.author_id IS DISTINCT FROM @author_id::uuid)::boolean AS answered;
 
 -- name: ExistingKnowledgeCommentGroups :many
 SELECT group_id::text AS group_id
@@ -160,16 +188,16 @@ WHERE tenant_id = @tenant_id AND item_id = @item_id AND id = @id AND parent_id I
 DELETE FROM knowledge_document_comments
 WHERE tenant_id = @tenant_id AND item_id = @item_id AND id = @id;
 
--- name: RefreshKnowledgeOpenCommentCount :one
+-- name: RefreshKnowledgeOpenCommentCount :execrows
 UPDATE knowledge_items k
-SET open_comment_count = (SELECT count(*) FROM knowledge_document_comments c
-                          WHERE c.tenant_id = @tenant_id AND c.item_id = @id AND c.parent_id IS NULL AND c.resolved_at IS NULL)::integer
-WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.deleted_at IS NULL
-RETURNING k.open_comment_count;
+SET open_comment_count = n.open
+FROM (SELECT count(*)::integer AS open FROM knowledge_document_comments c
+      WHERE c.tenant_id = @tenant_id AND c.item_id = @id AND c.parent_id IS NULL AND c.resolved_at IS NULL) n
+WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.deleted_at IS NULL AND k.open_comment_count <> n.open;
 
 -- name: ListKnowledgeCommentsForExport :many
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, coalesce(u.display_name, c.author_name, '')::text AS author_name,
-       c.body, c.created_at, (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved
+       c.body, c.created_at, (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved, c.passage
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id

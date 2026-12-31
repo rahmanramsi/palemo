@@ -2,7 +2,10 @@ package knowledge
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -22,6 +25,8 @@ import (
 const (
 	CodeCommentGroupTaken = "comment_group_taken"
 	CodeCommentLimit      = "comment_limit_reached"
+	CodeCommentPassage    = "comment_passage_missing"
+	CodeCommentAnswered   = "comment_has_replies"
 
 	MaxCommentText   = docx.MaxCommentRunes
 	MaxCommentAnchor = docx.MaxCommentAnchor
@@ -31,6 +36,8 @@ const (
 var (
 	errCommentGroupTaken = apperr.New(apperr.ErrConflict, CodeCommentGroupTaken, "This passage already has a comment thread.")
 	errCommentLimit      = apperr.New(apperr.ErrConflict, CodeCommentLimit, "This item has reached its limit of 500 comments.")
+	errCommentPassage    = apperr.New(apperr.ErrValidation, CodeCommentPassage, "The document does not have this passage.")
+	errCommentAnswered   = apperr.New(apperr.ErrConflict, CodeCommentAnswered, "Other people replied to this comment.")
 )
 
 type Comment struct {
@@ -46,20 +53,53 @@ type Comment struct {
 	Version   int32
 	Resolved  bool
 	Detached  bool
-	CanEdit   bool
+	Passage   *richdoc.Passage
+
+	CanEdit    bool
+	CanDelete  bool
+	CanResolve bool
+}
+
+type commentRights struct {
+	viewer  uuid.UUID
+	comment bool
+	write   bool
+}
+
+func commentRightsOf(p authz.Principal, res authz.Resource) commentRights {
+	return commentRights{viewer: p.UserID, comment: authz.Can(p, authz.ActionKnowledgeComment, res), write: canWrite(p, res)}
 }
 
 type itemCommentRow = q.ListKnowledgeItemCommentsRow
 
-func commentOfItem(r itemCommentRow, viewer uuid.UUID, canWrite bool) Comment {
+func commentOfItem(r itemCommentRow, rights commentRights) (Comment, error) {
+	own := rights.comment && r.AuthorID != nil && *r.AuthorID == rights.viewer
 	c := Comment{ID: r.ID.String(), AuthorID: r.AuthorID, Author: r.AuthorName, GroupID: textPtr(r.GroupID), Anchor: textPtr(r.AnchorText),
 		Text: r.Body, CreatedAt: tsPtr(r.CreatedAt), EditedAt: tsPtr(r.EditedAt), Version: r.Version, Resolved: r.Resolved, Detached: r.Detached,
-		CanEdit: canWrite && r.AuthorID != nil && *r.AuthorID == viewer}
+		CanEdit: own, CanDelete: rights.write || own && !r.AnsweredByOthers, CanResolve: r.ParentID == nil && (rights.write || own)}
 	if r.ParentID != nil {
 		parent := r.ParentID.String()
 		c.ParentID = &parent
 	}
-	return c
+	passage, err := passageOf(r.Passage)
+	c.Passage = passage
+	return c, err
+}
+
+func AnchorOf(text string) string {
+	words := []rune(strings.Join(strings.Fields(text), " "))
+	return strings.TrimSpace(string(words[:min(len(words), MaxCommentAnchor)]))
+}
+
+func passageOf(raw []byte) (*richdoc.Passage, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var p richdoc.Passage
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("knowledge: stored passage: %w", err)
+	}
+	return &p, nil
 }
 
 func canWrite(p authz.Principal, res authz.Resource) bool {
@@ -108,19 +148,26 @@ func listItemComments(ctx context.Context, qq *q.Queries, p authz.Principal, res
 	if err != nil {
 		return pagination.Page[Comment]{}, err
 	}
-	writable := canWrite(p, res)
-	return pagination.MapPage(page, func(r itemCommentRow) Comment { return commentOfItem(r, p.UserID, writable) }), nil
+	rights := commentRightsOf(p, res)
+	out := pagination.MapPage(page, func(r itemCommentRow) Comment {
+		c, badRow := commentOfItem(r, rights)
+		err = errors.Join(err, badRow)
+		return c
+	})
+	return out, err
 }
 
 type commentAccess struct {
-	qq   *q.Queries
-	p    authz.Principal
-	item uuid.UUID
+	qq      *q.Queries
+	p       authz.Principal
+	item    uuid.UUID
+	version int32
+	rights  commentRights
 }
 
 func (s *Service) lockComments(ctx context.Context, qq *q.Queries, p authz.Principal, item uuid.UUID) (commentAccess, error) {
-	_, _, err := lockForWrite(ctx, qq, p, item)
-	return commentAccess{qq: qq, p: p, item: item}, err
+	cur, _, res, err := lockFor(ctx, qq, p, item, authz.ActionKnowledgeComment)
+	return commentAccess{qq: qq, p: p, item: item, version: cur.Version, rights: commentRightsOf(p, res)}, err
 }
 
 func (c commentAccess) shown(ctx context.Context, id uuid.UUID) (Comment, error) {
@@ -132,7 +179,7 @@ func (c commentAccess) shown(ctx context.Context, id uuid.UUID) (Comment, error)
 	if err != nil {
 		return Comment{}, notFoundIfNoRows(err)
 	}
-	return commentOfItem(itemCommentRow(row), c.p.UserID, true), nil
+	return commentOfItem(itemCommentRow(row), c.rights)
 }
 
 func recordComment(ctx context.Context, tx pgx.Tx, item uuid.UUID, action string, before, after audit.Fields) error {
@@ -173,12 +220,82 @@ type NewComment struct {
 	GroupID string
 	Anchor  string
 	Text    string
+	Passage *richdoc.Passage
+}
+
+func (c commentAccess) requirePassage(ctx context.Context, s *Service, in NewComment, checked int32) error {
+	groups, err := c.qq.KnowledgeShownCommentGroups(ctx, q.KnowledgeShownCommentGroupsParams{TenantID: c.p.TenantID, ItemID: c.item})
+	if err != nil {
+		return err
+	}
+	marked := slices.Contains(groups, in.GroupID)
+	switch {
+	case in.Passage == nil && !c.rights.write:
+		return apperr.ErrForbidden
+	case in.Passage == nil && !marked:
+		return errCommentPassage
+	case in.Passage == nil:
+		return nil
+	case marked:
+		return errCommentGroupTaken
+	case c.version == checked:
+		return nil
+	}
+	h, err := c.qq.GetKnowledgeContentHead(ctx, q.GetKnowledgeContentHeadParams{TenantID: c.p.TenantID, ItemID: c.item})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errCommentPassage
+	}
+	if err != nil {
+		return err
+	}
+	return s.passageInObject(ctx, h, *in.Passage)
+}
+
+func (s *Service) passageInContent(ctx context.Context, p authz.Principal, item uuid.UUID, passage richdoc.Passage) (version int32, err error) {
+	for range openAttempts {
+		h, headErr := s.contentHead(ctx, p, item)
+		if errors.Is(headErr, apperr.ErrNotFound) {
+			return 0, nil
+		}
+		if headErr != nil {
+			return 0, headErr
+		}
+		if err = s.passageInObject(ctx, h, passage); !errors.Is(err, errObjectMissing) {
+			return h.Version, err
+		}
+	}
+	return 0, err
+}
+
+func (s *Service) passageInObject(ctx context.Context, h q.GetKnowledgeContentHeadRow, passage richdoc.Passage) error {
+	store, err := s.store()
+	if err != nil {
+		return err
+	}
+	doc, err := readDocument(ctx, store, h.ObjectKey, h.SizeBytes)
+	if err != nil {
+		return err
+	}
+	if !passage.IsIn(richdoc.PassageText(doc)) {
+		return errCommentPassage
+	}
+	return nil
 }
 
 func (s *Service) CreateComment(ctx context.Context, item uuid.UUID, in NewComment) (Comment, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Comment{}, err
+	}
+	checked := int32(0)
+	var passage []byte
+	if in.Passage != nil {
+		if checked, err = s.passageInContent(ctx, p, item, *in.Passage); err != nil {
+			return Comment{}, err
+		}
+		if passage, err = json.Marshal(in.Passage); err != nil {
+			return Comment{}, err
+		}
 	}
 	var out Comment
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
@@ -193,12 +310,15 @@ func (s *Service) CreateComment(ctx context.Context, item uuid.UUID, in NewComme
 		if len(taken) > 0 {
 			return errCommentGroupTaken
 		}
+		if err := c.requirePassage(ctx, s, in, checked); err != nil {
+			return err
+		}
 		if err := c.requireRoom(ctx, 1); err != nil {
 			return err
 		}
 		id := uuid.NewV7()
 		added, err := c.qq.InsertKnowledgeCommentThread(ctx, q.InsertKnowledgeCommentThreadParams{TenantID: c.p.TenantID, ItemID: item, ID: id,
-			GroupID: in.GroupID, AnchorText: pgtype.Text{String: in.Anchor, Valid: true}, AuthorID: c.p.UserID, Body: in.Text})
+			GroupID: in.GroupID, AnchorText: pgtype.Text{String: in.Anchor, Valid: true}, AuthorID: c.p.UserID, Body: in.Text, Passage: passage})
 		if err != nil {
 			return err
 		}
@@ -303,6 +423,9 @@ func (s *Service) SetCommentResolved(ctx context.Context, item, thread uuid.UUID
 		if err != nil {
 			return err
 		}
+		if !c.rights.write && (cur.AuthorID == nil || *cur.AuthorID != c.p.UserID) {
+			return apperr.ErrForbidden
+		}
 		if cur.ResolvedAt.Valid == resolved {
 			out, err = c.shown(ctx, thread)
 			return err
@@ -328,6 +451,29 @@ func (s *Service) SetCommentResolved(ctx context.Context, item, thread uuid.UUID
 	return out, err
 }
 
+func (c commentAccess) requireDelete(ctx context.Context, id uuid.UUID, cur q.LockKnowledgeItemCommentRow) error {
+	if c.rights.write {
+		return nil
+	}
+	if cur.AuthorID == nil || *cur.AuthorID != c.p.UserID {
+		return apperr.ErrForbidden
+	}
+	answered, err := c.qq.KnowledgeCommentAnsweredByOthers(ctx, q.KnowledgeCommentAnsweredByOthersParams{TenantID: c.p.TenantID, ItemID: c.item,
+		CommentID: id, AuthorID: c.p.UserID})
+	if err == nil && answered {
+		return errCommentAnswered
+	}
+	return err
+}
+
+func settlePassages(ctx context.Context, qq *q.Queries, tenant, item uuid.UUID, groups []string) error {
+	if len(groups) == 0 {
+		return nil
+	}
+	_, err := qq.SettleKnowledgeCommentPassages(ctx, q.SettleKnowledgeCommentPassagesParams{TenantID: tenant, ItemID: item, GroupIds: groups})
+	return err
+}
+
 func (s *Service) DeleteComment(ctx context.Context, item, id uuid.UUID, version *int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -340,6 +486,9 @@ func (s *Service) DeleteComment(ctx context.Context, item, id uuid.UUID, version
 		}
 		cur, err := c.lock(ctx, id)
 		if err != nil {
+			return err
+		}
+		if err := c.requireDelete(ctx, id, cur); err != nil {
 			return err
 		}
 		if version != nil && *version != cur.Version {

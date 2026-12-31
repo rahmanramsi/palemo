@@ -41,6 +41,25 @@ func (q *Queries) CreateKnowledge(ctx context.Context, arg CreateKnowledgeParams
 	return err
 }
 
+const deleteKnowledgeDocumentVersion = `-- name: DeleteKnowledgeDocumentVersion :execrows
+DELETE FROM knowledge_document_versions
+WHERE tenant_id = $1 AND item_id = $2 AND id = $3
+`
+
+type DeleteKnowledgeDocumentVersionParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) DeleteKnowledgeDocumentVersion(ctx context.Context, arg DeleteKnowledgeDocumentVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteKnowledgeDocumentVersion, arg.TenantID, arg.ItemID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteKnowledgeShares = `-- name: DeleteKnowledgeShares :exec
 DELETE FROM knowledge_shares
 WHERE tenant_id = $1 AND item_id = $2
@@ -473,6 +492,61 @@ func (q *Queries) GetKnowledgeDocumentVersionSource(ctx context.Context, arg Get
 	return i, err
 }
 
+const getKnowledgeHandover = `-- name: GetKnowledgeHandover :one
+SELECT w.id AS working_id, w.object_key AS working_key, w.size_bytes AS working_size,
+       v.id AS version_id, v.object_key AS version_key, v.size_bytes AS version_size,
+       v.number AS version_number, v.handover_since, encode(v.sha256, 'hex')::text AS version_sha256_hex
+FROM knowledge_document_working w
+JOIN knowledge_documents kd ON kd.tenant_id = w.tenant_id AND kd.item_id = w.item_id
+JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+WHERE w.tenant_id = $1 AND w.item_id = $2 AND w.updated_by <> $3::uuid
+  AND v.handover_since > $4::timestamptz AND v.name IS NULL AND v.original_version_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM knowledge_document_versions r
+                  WHERE r.tenant_id = v.tenant_id AND r.item_id = v.item_id
+                    AND v.id IN (r.restored_from_version_id, r.original_version_id))
+`
+
+type GetKnowledgeHandoverParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	WriterID uuid.UUID
+	SinceAt  pgtype.Timestamptz
+}
+
+type GetKnowledgeHandoverRow struct {
+	WorkingID        uuid.UUID
+	WorkingKey       string
+	WorkingSize      int64
+	VersionID        uuid.UUID
+	VersionKey       string
+	VersionSize      int64
+	VersionNumber    int32
+	HandoverSince    pgtype.Timestamptz
+	VersionSha256Hex string
+}
+
+func (q *Queries) GetKnowledgeHandover(ctx context.Context, arg GetKnowledgeHandoverParams) (GetKnowledgeHandoverRow, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeHandover,
+		arg.TenantID,
+		arg.ItemID,
+		arg.WriterID,
+		arg.SinceAt,
+	)
+	var i GetKnowledgeHandoverRow
+	err := row.Scan(
+		&i.WorkingID,
+		&i.WorkingKey,
+		&i.WorkingSize,
+		&i.VersionID,
+		&i.VersionKey,
+		&i.VersionSize,
+		&i.VersionNumber,
+		&i.HandoverSince,
+		&i.VersionSha256Hex,
+	)
+	return i, err
+}
+
 const getKnowledgeWorking = `-- name: GetKnowledgeWorking :one
 SELECT id, object_key, size_bytes, sha256, document_text,
        started_at, updated_by, updated_at, encode(sha256, 'hex')::text AS sha256_hex, comment_group_ids
@@ -537,14 +611,15 @@ const insertKnowledgeDocumentVersion = `-- name: InsertKnowledgeDocumentVersion 
 INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, size_bytes, sha256,
                                          document_text, restored_from_version_id,
                                          created_by, name, comment_group_ids, original_version_id, original_media_type,
-                                         original_size_bytes, original_sha256, conversion_losses)
+                                         original_size_bytes, original_sha256, conversion_losses, handover_since)
 VALUES ($1, $2, $3,
         (SELECT coalesce(max(e.number), 0) + 1 FROM knowledge_document_versions e
          WHERE e.tenant_id = $1 AND e.item_id = $3),
         $4, $5, $6,
         $7, $8::uuid, $9, $10::text,
         $11::text[], $12::uuid, $13::text,
-        $14::bigint, $15::bytea, $16::jsonb)
+        $14::bigint, $15::bytea, $16::jsonb,
+        $17::timestamptz)
 RETURNING number, created_at
 `
 
@@ -565,6 +640,7 @@ type InsertKnowledgeDocumentVersionParams struct {
 	OriginalSizeBytes     pgtype.Int8
 	OriginalSha256        []byte
 	ConversionLosses      []byte
+	HandoverSince         pgtype.Timestamptz
 }
 
 type InsertKnowledgeDocumentVersionRow struct {
@@ -590,6 +666,7 @@ func (q *Queries) InsertKnowledgeDocumentVersion(ctx context.Context, arg Insert
 		arg.OriginalSizeBytes,
 		arg.OriginalSha256,
 		arg.ConversionLosses,
+		arg.HandoverSince,
 	)
 	var i InsertKnowledgeDocumentVersionRow
 	err := row.Scan(&i.Number, &i.CreatedAt)
@@ -2085,6 +2162,32 @@ func (q *Queries) SetKnowledgeDocumentCurrentVersion(ctx context.Context, arg Se
 		arg.UpdatedBy,
 	)
 	return err
+}
+
+const setKnowledgeDocumentVersionNumber = `-- name: SetKnowledgeDocumentVersionNumber :execrows
+UPDATE knowledge_document_versions
+SET number = $1
+WHERE tenant_id = $2 AND item_id = $3 AND id = $4
+`
+
+type SetKnowledgeDocumentVersionNumberParams struct {
+	Number   int32
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetKnowledgeDocumentVersionNumber(ctx context.Context, arg SetKnowledgeDocumentVersionNumberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setKnowledgeDocumentVersionNumber,
+		arg.Number,
+		arg.TenantID,
+		arg.ItemID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const softDeleteKnowledge = `-- name: SoftDeleteKnowledge :one

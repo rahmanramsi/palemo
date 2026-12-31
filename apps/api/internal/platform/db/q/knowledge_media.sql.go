@@ -169,7 +169,13 @@ const getKnowledgeItemComment = `-- name: GetKnowledgeItemComment :one
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, c.author_id, coalesce(u.display_name, c.author_name, '')::text AS author_name,
        c.body, c.created_at, c.edited_at, c.version,
        (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved,
-       coalesce(coalesce(p.group_id, c.group_id) <> ALL($1::text[]), true)::boolean AS detached
+       (coalesce(p.passage, c.passage) IS NULL
+        AND coalesce(coalesce(p.group_id, c.group_id) <> ALL($1::text[]), true))::boolean AS detached,
+       c.passage,
+       (c.parent_id IS NULL AND EXISTS (
+           SELECT 1 FROM knowledge_document_comments r
+           WHERE r.tenant_id = c.tenant_id AND r.item_id = c.item_id AND r.parent_id = c.id
+             AND r.author_id IS DISTINCT FROM c.author_id))::boolean AS answered_by_others
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -184,18 +190,20 @@ type GetKnowledgeItemCommentParams struct {
 }
 
 type GetKnowledgeItemCommentRow struct {
-	ID         uuid.UUID
-	ParentID   *uuid.UUID
-	GroupID    pgtype.Text
-	AnchorText pgtype.Text
-	AuthorID   *uuid.UUID
-	AuthorName string
-	Body       string
-	CreatedAt  pgtype.Timestamptz
-	EditedAt   pgtype.Timestamptz
-	Version    int32
-	Resolved   bool
-	Detached   bool
+	ID               uuid.UUID
+	ParentID         *uuid.UUID
+	GroupID          pgtype.Text
+	AnchorText       pgtype.Text
+	AuthorID         *uuid.UUID
+	AuthorName       string
+	Body             string
+	CreatedAt        pgtype.Timestamptz
+	EditedAt         pgtype.Timestamptz
+	Version          int32
+	Resolved         bool
+	Detached         bool
+	Passage          []byte
+	AnsweredByOthers bool
 }
 
 func (q *Queries) GetKnowledgeItemComment(ctx context.Context, arg GetKnowledgeItemCommentParams) (GetKnowledgeItemCommentRow, error) {
@@ -219,6 +227,8 @@ func (q *Queries) GetKnowledgeItemComment(ctx context.Context, arg GetKnowledgeI
 		&i.Version,
 		&i.Resolved,
 		&i.Detached,
+		&i.Passage,
+		&i.AnsweredByOthers,
 	)
 	return i, err
 }
@@ -379,8 +389,8 @@ func (q *Queries) InsertKnowledgeCommentReply(ctx context.Context, arg InsertKno
 }
 
 const insertKnowledgeCommentThread = `-- name: InsertKnowledgeCommentThread :execrows
-INSERT INTO knowledge_document_comments (tenant_id, item_id, id, group_id, anchor_text, author_id, body)
-VALUES ($1, $2, $3, $4::text, $5::text, $6::uuid, $7)
+INSERT INTO knowledge_document_comments (tenant_id, item_id, id, group_id, anchor_text, author_id, body, passage)
+VALUES ($1, $2, $3, $4::text, $5::text, $6::uuid, $7, $8::jsonb)
 ON CONFLICT (tenant_id, item_id, group_id) WHERE group_id IS NOT NULL DO NOTHING
 `
 
@@ -392,6 +402,7 @@ type InsertKnowledgeCommentThreadParams struct {
 	AnchorText pgtype.Text
 	AuthorID   uuid.UUID
 	Body       string
+	Passage    []byte
 }
 
 func (q *Queries) InsertKnowledgeCommentThread(ctx context.Context, arg InsertKnowledgeCommentThreadParams) (int64, error) {
@@ -403,6 +414,7 @@ func (q *Queries) InsertKnowledgeCommentThread(ctx context.Context, arg InsertKn
 		arg.AnchorText,
 		arg.AuthorID,
 		arg.Body,
+		arg.Passage,
 	)
 	if err != nil {
 		return 0, err
@@ -447,6 +459,31 @@ func (q *Queries) InsertKnowledgeMedia(ctx context.Context, arg InsertKnowledgeM
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const knowledgeCommentAnsweredByOthers = `-- name: KnowledgeCommentAnsweredByOthers :one
+SELECT EXISTS (SELECT 1 FROM knowledge_document_comments r
+               WHERE r.tenant_id = $1 AND r.item_id = $2 AND r.parent_id = $3::uuid
+                 AND r.author_id IS DISTINCT FROM $4::uuid)::boolean AS answered
+`
+
+type KnowledgeCommentAnsweredByOthersParams struct {
+	TenantID  uuid.UUID
+	ItemID    uuid.UUID
+	CommentID uuid.UUID
+	AuthorID  uuid.UUID
+}
+
+func (q *Queries) KnowledgeCommentAnsweredByOthers(ctx context.Context, arg KnowledgeCommentAnsweredByOthersParams) (bool, error) {
+	row := q.db.QueryRow(ctx, knowledgeCommentAnsweredByOthers,
+		arg.TenantID,
+		arg.ItemID,
+		arg.CommentID,
+		arg.AuthorID,
+	)
+	var answered bool
+	err := row.Scan(&answered)
+	return answered, err
 }
 
 const knowledgeMediaUsage = `-- name: KnowledgeMediaUsage :one
@@ -495,7 +532,7 @@ func (q *Queries) KnowledgeShownCommentGroups(ctx context.Context, arg Knowledge
 
 const listKnowledgeCommentsForExport = `-- name: ListKnowledgeCommentsForExport :many
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, coalesce(u.display_name, c.author_name, '')::text AS author_name,
-       c.body, c.created_at, (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved
+       c.body, c.created_at, (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved, c.passage
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -518,6 +555,7 @@ type ListKnowledgeCommentsForExportRow struct {
 	Body       string
 	CreatedAt  pgtype.Timestamptz
 	Resolved   bool
+	Passage    []byte
 }
 
 func (q *Queries) ListKnowledgeCommentsForExport(ctx context.Context, arg ListKnowledgeCommentsForExportParams) ([]ListKnowledgeCommentsForExportRow, error) {
@@ -538,6 +576,7 @@ func (q *Queries) ListKnowledgeCommentsForExport(ctx context.Context, arg ListKn
 			&i.Body,
 			&i.CreatedAt,
 			&i.Resolved,
+			&i.Passage,
 		); err != nil {
 			return nil, err
 		}
@@ -553,7 +592,13 @@ const listKnowledgeItemComments = `-- name: ListKnowledgeItemComments :many
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, c.author_id, coalesce(u.display_name, c.author_name, '')::text AS author_name,
        c.body, c.created_at, c.edited_at, c.version,
        (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved,
-       coalesce(coalesce(p.group_id, c.group_id) <> ALL($1::text[]), true)::boolean AS detached
+       (coalesce(p.passage, c.passage) IS NULL
+        AND coalesce(coalesce(p.group_id, c.group_id) <> ALL($1::text[]), true))::boolean AS detached,
+       c.passage,
+       (c.parent_id IS NULL AND EXISTS (
+           SELECT 1 FROM knowledge_document_comments r
+           WHERE r.tenant_id = c.tenant_id AND r.item_id = c.item_id AND r.parent_id = c.id
+             AND r.author_id IS DISTINCT FROM c.author_id))::boolean AS answered_by_others
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -575,18 +620,20 @@ type ListKnowledgeItemCommentsParams struct {
 }
 
 type ListKnowledgeItemCommentsRow struct {
-	ID         uuid.UUID
-	ParentID   *uuid.UUID
-	GroupID    pgtype.Text
-	AnchorText pgtype.Text
-	AuthorID   *uuid.UUID
-	AuthorName string
-	Body       string
-	CreatedAt  pgtype.Timestamptz
-	EditedAt   pgtype.Timestamptz
-	Version    int32
-	Resolved   bool
-	Detached   bool
+	ID               uuid.UUID
+	ParentID         *uuid.UUID
+	GroupID          pgtype.Text
+	AnchorText       pgtype.Text
+	AuthorID         *uuid.UUID
+	AuthorName       string
+	Body             string
+	CreatedAt        pgtype.Timestamptz
+	EditedAt         pgtype.Timestamptz
+	Version          int32
+	Resolved         bool
+	Detached         bool
+	Passage          []byte
+	AnsweredByOthers bool
 }
 
 func (q *Queries) ListKnowledgeItemComments(ctx context.Context, arg ListKnowledgeItemCommentsParams) ([]ListKnowledgeItemCommentsRow, error) {
@@ -619,6 +666,8 @@ func (q *Queries) ListKnowledgeItemComments(ctx context.Context, arg ListKnowled
 			&i.Version,
 			&i.Resolved,
 			&i.Detached,
+			&i.Passage,
+			&i.AnsweredByOthers,
 		); err != nil {
 			return nil, err
 		}
@@ -634,7 +683,13 @@ const listKnowledgeItemCommentsBefore = `-- name: ListKnowledgeItemCommentsBefor
 SELECT c.id, c.parent_id, c.group_id, c.anchor_text, c.author_id, coalesce(u.display_name, c.author_name, '')::text AS author_name,
        c.body, c.created_at, c.edited_at, c.version,
        (coalesce(p.resolved_at, c.resolved_at) IS NOT NULL)::boolean AS resolved,
-       coalesce(coalesce(p.group_id, c.group_id) <> ALL($1::text[]), true)::boolean AS detached
+       (coalesce(p.passage, c.passage) IS NULL
+        AND coalesce(coalesce(p.group_id, c.group_id) <> ALL($1::text[]), true))::boolean AS detached,
+       c.passage,
+       (c.parent_id IS NULL AND EXISTS (
+           SELECT 1 FROM knowledge_document_comments r
+           WHERE r.tenant_id = c.tenant_id AND r.item_id = c.item_id AND r.parent_id = c.id
+             AND r.author_id IS DISTINCT FROM c.author_id))::boolean AS answered_by_others
 FROM knowledge_document_comments c
 LEFT JOIN knowledge_document_comments p ON p.tenant_id = c.tenant_id AND p.item_id = c.item_id AND p.id = c.parent_id
 LEFT JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -656,18 +711,20 @@ type ListKnowledgeItemCommentsBeforeParams struct {
 }
 
 type ListKnowledgeItemCommentsBeforeRow struct {
-	ID         uuid.UUID
-	ParentID   *uuid.UUID
-	GroupID    pgtype.Text
-	AnchorText pgtype.Text
-	AuthorID   *uuid.UUID
-	AuthorName string
-	Body       string
-	CreatedAt  pgtype.Timestamptz
-	EditedAt   pgtype.Timestamptz
-	Version    int32
-	Resolved   bool
-	Detached   bool
+	ID               uuid.UUID
+	ParentID         *uuid.UUID
+	GroupID          pgtype.Text
+	AnchorText       pgtype.Text
+	AuthorID         *uuid.UUID
+	AuthorName       string
+	Body             string
+	CreatedAt        pgtype.Timestamptz
+	EditedAt         pgtype.Timestamptz
+	Version          int32
+	Resolved         bool
+	Detached         bool
+	Passage          []byte
+	AnsweredByOthers bool
 }
 
 func (q *Queries) ListKnowledgeItemCommentsBefore(ctx context.Context, arg ListKnowledgeItemCommentsBeforeParams) ([]ListKnowledgeItemCommentsBeforeRow, error) {
@@ -700,6 +757,8 @@ func (q *Queries) ListKnowledgeItemCommentsBefore(ctx context.Context, arg ListK
 			&i.Version,
 			&i.Resolved,
 			&i.Detached,
+			&i.Passage,
+			&i.AnsweredByOthers,
 		); err != nil {
 			return nil, err
 		}
@@ -795,12 +854,12 @@ func (q *Queries) LockKnowledgeItemComment(ctx context.Context, arg LockKnowledg
 	return i, err
 }
 
-const refreshKnowledgeOpenCommentCount = `-- name: RefreshKnowledgeOpenCommentCount :one
+const refreshKnowledgeOpenCommentCount = `-- name: RefreshKnowledgeOpenCommentCount :execrows
 UPDATE knowledge_items k
-SET open_comment_count = (SELECT count(*) FROM knowledge_document_comments c
-                          WHERE c.tenant_id = $1 AND c.item_id = $2 AND c.parent_id IS NULL AND c.resolved_at IS NULL)::integer
-WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL
-RETURNING k.open_comment_count
+SET open_comment_count = n.open
+FROM (SELECT count(*)::integer AS open FROM knowledge_document_comments c
+      WHERE c.tenant_id = $1 AND c.item_id = $2 AND c.parent_id IS NULL AND c.resolved_at IS NULL) n
+WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL AND k.open_comment_count <> n.open
 `
 
 type RefreshKnowledgeOpenCommentCountParams struct {
@@ -808,11 +867,12 @@ type RefreshKnowledgeOpenCommentCountParams struct {
 	ID       uuid.UUID
 }
 
-func (q *Queries) RefreshKnowledgeOpenCommentCount(ctx context.Context, arg RefreshKnowledgeOpenCommentCountParams) (int32, error) {
-	row := q.db.QueryRow(ctx, refreshKnowledgeOpenCommentCount, arg.TenantID, arg.ID)
-	var open_comment_count int32
-	err := row.Scan(&open_comment_count)
-	return open_comment_count, err
+func (q *Queries) RefreshKnowledgeOpenCommentCount(ctx context.Context, arg RefreshKnowledgeOpenCommentCountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, refreshKnowledgeOpenCommentCount, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setKnowledgeCommentResolved = `-- name: SetKnowledgeCommentResolved :execrows
@@ -875,6 +935,26 @@ func (q *Queries) SetKnowledgeDocumentText(ctx context.Context, arg SetKnowledge
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const settleKnowledgeCommentPassages = `-- name: SettleKnowledgeCommentPassages :execrows
+UPDATE knowledge_document_comments
+SET passage = NULL
+WHERE tenant_id = $1 AND item_id = $2 AND passage IS NOT NULL AND group_id = ANY($3::text[])
+`
+
+type SettleKnowledgeCommentPassagesParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	GroupIds []string
+}
+
+func (q *Queries) SettleKnowledgeCommentPassages(ctx context.Context, arg SettleKnowledgeCommentPassagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleKnowledgeCommentPassages, arg.TenantID, arg.ItemID, arg.GroupIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateKnowledgeCommentText = `-- name: UpdateKnowledgeCommentText :one

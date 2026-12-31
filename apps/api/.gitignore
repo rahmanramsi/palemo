@@ -9,7 +9,5 @@
 *.test
 *.out
 coverage.*
-# Leftover download of the former Wordcraft editor (~200 MB); safe to delete
-/.wordcraft/
 # go build ./cmd/api output
 /api

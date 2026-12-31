@@ -129,22 +129,23 @@ type DocumentUpload struct {
 	Logger            *slog.Logger
 }
 
-func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, up DocumentUpload) (Item, error) {
+func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, title string, up DocumentUpload) (Item, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Item{}, err
 	}
-	if err := s.checkWritable(ctx, p, id, version); err != nil {
+	stored, err := s.checkWritable(ctx, p, id, version)
+	if err != nil {
 		return Item{}, err
 	}
-	staged, err := s.stageWord(ctx, p, id, up)
+	staged, err := s.stageWord(ctx, p, id, cmp.Or(title, stored), up)
 	if err != nil {
 		return Item{}, err
 	}
 	return s.importDocument(ctx, p, id, version, staged)
 }
 
-func (s *Service) stageWord(ctx context.Context, p authz.Principal, id uuid.UUID, up DocumentUpload) (*stagedWord, error) {
+func (s *Service) stageWord(ctx context.Context, p authz.Principal, id uuid.UUID, title string, up DocumentUpload) (*stagedWord, error) {
 	switch up.DeclaredMediaType {
 	case docx.MediaDocx, docx.MediaDocm, "":
 	default:
@@ -169,7 +170,7 @@ func (s *Service) stageWord(ctx context.Context, p authz.Principal, id uuid.UUID
 		return nil, err
 	}
 	file.media = cmp.Or(file.media, up.DeclaredMediaType, docx.MediaDocx)
-	return s.stageConverted(ctx, p, id, file, up.Logger)
+	return s.stageConverted(ctx, p, id, title, file, up.Logger)
 }
 
 type wordUpload struct {

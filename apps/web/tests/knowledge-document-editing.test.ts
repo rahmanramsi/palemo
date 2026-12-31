@@ -21,6 +21,7 @@ import {
 import {
   fittedColumns,
   NARROWEST_COLUMN,
+  widthForWords,
 } from "../src/features/knowledge/document/editor/column-widths";
 import {
   contrast,
@@ -297,6 +298,16 @@ describe("table columns", () => {
   test("stop at the narrowest column", () => {
     expect(fittedColumns([200, 200, 200], 100)).toEqual(Array(3).fill(NARROWEST_COLUMN));
     expect(fittedColumns([0, 0, 0], 100)).toEqual(Array(3).fill(NARROWEST_COLUMN));
+  });
+
+  test("are wide enough for their words and the table grows past the room", () => {
+    const words = ["Koordinasi pengiriman undangan", "1", ""].map(widthForWords);
+    const widths = fittedColumns(Array(14).fill(40), 640, Array(14).fill(words[0]));
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(110);
+    expect(sum(widths)).toBeGreaterThan(640);
+    expect(fittedColumns([40, 300], 640, [words[1] ?? 0, 0])).toEqual([40, 300]);
+    expect(words[2]).toBe(0);
+    expect(widthForWords("x".repeat(400))).toBeLessThan(200);
   });
 
   test("share what is left between columns without a width", () => {

@@ -3078,11 +3078,17 @@ type KnowledgeComment struct {
 	// AuthorId Palemo user who wrote the comment; null for comments taken over from a Word file.
 	AuthorId nullable.Nullable[uuid.UUID] `json:"author_id"`
 
-	// CanEdit Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.
-	CanEdit   bool                         `json:"can_edit"`
-	CreatedAt nullable.Nullable[time.Time] `json:"created_at"`
+	// CanDelete Display hint: the caller may delete this comment (`deleteKnowledgeComment`).
+	CanDelete bool `json:"can_delete"`
 
-	// Detached True when no `comment` mark in the content shown has the thread's `group_id`.
+	// CanEdit Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.
+	CanEdit bool `json:"can_edit"`
+
+	// CanResolve Display hint: the caller may resolve or reopen this thread; false for replies.
+	CanResolve bool                         `json:"can_resolve"`
+	CreatedAt  nullable.Nullable[time.Time] `json:"created_at"`
+
+	// Detached True when no `comment` mark in the content shown has the thread's `group_id` and the thread has no `passage`.
 	Detached bool `json:"detached"`
 
 	// EditedAt Last edit of the text; null when never edited.
@@ -3096,8 +3102,11 @@ type KnowledgeComment struct {
 
 	// ParentId `id` of the thread's first comment for a reply; null for a thread.
 	ParentId nullable.Nullable[string] `json:"parent_id"`
-	Resolved bool                      `json:"resolved"`
-	Text     string                    `json:"text"`
+
+	// Passage Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.
+	Passage  nullable.Nullable[KnowledgePassage] `json:"passage"`
+	Resolved bool                                `json:"resolved"`
+	Text     string                              `json:"text"`
 
 	// Version Concurrency version of the comment (its `ETag`).
 	Version int32 `json:"version"`
@@ -3105,11 +3114,14 @@ type KnowledgeComment struct {
 
 // KnowledgeCommentCreate defines model for KnowledgeCommentCreate.
 type KnowledgeCommentCreate struct {
-	// AnchorText The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422.
+	// AnchorText The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422. Only for display. With `passage` the server makes it from `passage.exact` instead.
 	AnchorText string `json:"anchor_text"`
 
 	// GroupId Id of the `comment` mark on the passage; choose a random value. Names such as `__proto__` and `constructor` → 422.
 	GroupId string `json:"group_id"`
+
+	// Passage A piece of the document's text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.
+	Passage *KnowledgePassage `json:"passage,omitempty"`
 
 	// Text Plain text, trimmed; blank → 422 `required`.
 	Text string `json:"text"`
@@ -3378,8 +3390,26 @@ type KnowledgeOriginalFile struct {
 // KnowledgeOriginalFileMediaType Follows the main part of the package when it declares a type, otherwise the declared type of the upload.
 type KnowledgeOriginalFileMediaType string
 
+// KnowledgePassage A piece of the document's text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.
+type KnowledgePassage struct {
+	// Exact The commented text.
+	Exact string `json:"exact"`
+
+	// Nth How many times `prefix`, `exact` and `suffix` together occur earlier in the text.
+	Nth int32 `json:"nth"`
+
+	// Prefix Text just before it.
+	Prefix string `json:"prefix"`
+
+	// Suffix Text just after it.
+	Suffix string `json:"suffix"`
+}
+
 // KnowledgePermissions Display-only hints for this knowledge item (author, supervisor of the owning division, manager, admin).
 type KnowledgePermissions struct {
+	// CanComment `POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.
+	CanComment bool `json:"can_comment"`
+
 	// CanDelete `DELETE /knowledge/{id}`.
 	CanDelete bool `json:"can_delete"`
 
@@ -6936,13 +6966,16 @@ type ResolveKnowledgeCommentParams struct {
 
 // PutKnowledgeDocumentParams defines parameters for PutKnowledgeDocument.
 type PutKnowledgeDocumentParams struct {
+	// Title The title the document will have, when it is about to be renamed; default the current title. A first line equal to it is left out.
+	Title *string `form:"title,omitempty" json:"title,omitempty"`
+
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
 	IfMatch IfMatch `json:"If-Match"`
 }
 
 // PutKnowledgeDocumentContentParams defines parameters for PutKnowledgeDocumentContent.
 type PutKnowledgeDocumentContentParams struct {
-	// Autosave `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.
+	// Autosave `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. A working copy of another user first becomes a version by that user, in the same transaction, so the last text of each writer stays in the history. Such a version takes the place and the `number` of the current version when that one was made the same way less than 30 minutes ago, has no name, is not referred to by another version, and all of its text and objects are still in the new one. Without it, any working copy is kept as a version, then the content is added as a version.
 	Autosave *bool `form:"autosave,omitempty" json:"autosave,omitempty"`
 
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
@@ -11215,6 +11248,19 @@ func (siw *ServerInterfaceWrapper) PutKnowledgeDocument(w http.ResponseWriter, r
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params PutKnowledgeDocumentParams
+
+	// ------------- Optional query parameter "title" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "title", r.URL.Query(), &params.Title, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "title"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "title", Err: err})
+		}
+		return
+	}
 
 	headers := r.Header
 

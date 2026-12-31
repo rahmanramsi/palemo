@@ -103,7 +103,7 @@ func (c converted) importedVersion(tenant, item, version, by uuid.UUID, original
 	return row, err
 }
 
-func convertDocx(ctx context.Context, tenant uuid.UUID, data []byte, version uuid.UUID) (converted, error) {
+func convertDocx(ctx context.Context, tenant uuid.UUID, data []byte, title string, version uuid.UUID) (converted, error) {
 	slot, err := conversions.acquire(ctx, tenant, 1)
 	if err != nil {
 		return converted{}, err
@@ -111,7 +111,7 @@ func convertDocx(ctx context.Context, tenant uuid.UUID, data []byte, version uui
 	defer slot.release()
 	limited, cancel := context.WithTimeout(ctx, conversionTime)
 	defer cancel()
-	out, err := convertOnce(limited, data, version.String())
+	out, err := convertOnce(limited, data, title, version.String())
 	switch {
 	case err == nil:
 		return out, nil
@@ -124,11 +124,12 @@ func convertDocx(ctx context.Context, tenant uuid.UUID, data []byte, version uui
 	return converted{}, err
 }
 
-func convertOnce(ctx context.Context, file []byte, groupScope string) (converted, error) {
+func convertOnce(ctx context.Context, file []byte, title, groupScope string) (converted, error) {
 	imported, err := richdoc.Import(ctx, file)
 	if err != nil {
 		return converted{}, err
 	}
+	imported.DropRepeatedTitle(title)
 	return checkConversion(ctx, imported, wordText(ctx, file, imported.Omitted), groupScope)
 }
 
@@ -174,9 +175,9 @@ type stagedWord struct {
 	objects   *stagedObjects
 }
 
-func (s *Service) stageConverted(ctx context.Context, p authz.Principal, id uuid.UUID, original wordUpload, logger *slog.Logger) (*stagedWord, error) {
+func (s *Service) stageConverted(ctx context.Context, p authz.Principal, id uuid.UUID, title string, original wordUpload, logger *slog.Logger) (*stagedWord, error) {
 	versionID := uuid.NewV7()
-	conv, err := convertDocx(ctx, p.TenantID, original.data, versionID)
+	conv, err := convertDocx(ctx, p.TenantID, original.data, title, versionID)
 	if err != nil {
 		return nil, err
 	}

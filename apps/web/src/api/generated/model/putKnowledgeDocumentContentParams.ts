@@ -26,6 +26,6 @@
  */
 
 export type PutKnowledgeDocumentContentParams = {
-  /** `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version. */
+  /** `true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. A working copy of another user first becomes a version by that user, in the same transaction, so the last text of each writer stays in the history. Such a version takes the place and the `number` of the current version when that one was made the same way less than 30 minutes ago, has no name, is not referred to by another version, and all of its text and objects are still in the new one. Without it, any working copy is kept as a version, then the content is added as a version. */
   autosave?: boolean;
 };

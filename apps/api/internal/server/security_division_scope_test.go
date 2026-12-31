@@ -85,16 +85,6 @@ func (w *dsWorld) ver(table string, id uuid.UUID) string {
 	return strconv.Itoa(int(v))
 }
 
-func (w *dsWorld) commentThread(s dsSet) string {
-	id := uuid.NewV7()
-	w.f.db.Seed(w.t, w.f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_document_comments (id, tenant_id, item_id, group_id, author_id, body)
-			VALUES ($1, $2, $3, $4, $5, 'seeded')`, id, w.f.tenant, s.written, id.String(), w.staffA)
-		return err
-	})
-	return id.String()
-}
-
 func (w *dsWorld) taskKey(id uuid.UUID) string {
 	var k string
 	w.f.db.Seed(w.t, w.f.tenant, func(tx pgx.Tx) error {
@@ -424,21 +414,7 @@ func dsCases() map[string]dsCase {
 		"addKnowledgeDocumentMedia": {build: func(_ *dsWorld, s dsSet, c string) *http.Request {
 			return dsRaw(http.MethodPost, written(s)+"/document/media", c, "application/octet-stream", dt.PNG)
 		}},
-		"createKnowledgeComment": idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return written(s) + "/comments" },
-			func(*dsWorld, dsSet) string {
-				return `{"group_id":"` + dsKey() + `","anchor_text":"first","text":"hello"}`
-			}),
-		"createKnowledgeCommentReply": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return written(s) + "/comments/" + w.commentThread(s) + "/replies" },
-			func(*dsWorld, dsSet) string { return `{"text":"hello"}` }),
-		"updateKnowledgeComment": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
-			return dsMatch(http.MethodPatch, written(s)+"/comments/"+w.commentThread(s), c, `{"text":"changed"}`, "1")
-		}},
-		"deleteKnowledgeComment": {build: func(w *dsWorld, s dsSet, c string) *http.Request {
-			return req(http.MethodDelete, written(s)+"/comments/"+w.commentThread(s), c, "")
-		}},
-		"resolveKnowledgeComment": idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return written(s) + "/comments/" + w.commentThread(s) + "/resolve" }, nil),
-		"reopenKnowledgeComment":  idem(0, http.MethodPost, func(w *dsWorld, s dsSet) string { return written(s) + "/comments/" + w.commentThread(s) + "/reopen" }, nil),
-		"listRecurringSeries":     get(func(w *dsWorld, _ dsSet) string { return "/api/v1/recurring-series" + q(w) }),
+		"listRecurringSeries": get(func(w *dsWorld, _ dsSet) string { return "/api/v1/recurring-series" + q(w) }),
 		"createRecurringSeries": idem(0, http.MethodPost, func(*dsWorld, dsSet) string { return "/api/v1/recurring-series" }, func(w *dsWorld, _ dsSet) string {
 			return `{"division_id":"` + id(w.divA) + `","title":"Weekly","frequency":"daily","start_date":"` + w.today + `"}`
 		}),

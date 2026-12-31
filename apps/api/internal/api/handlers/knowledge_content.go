@@ -302,6 +302,9 @@ func (h *KnowledgeHandlers) CreateKnowledgeComment(ctx context.Context, req gen.
 	in := knowledge.NewComment{GroupID: req.Body.GroupId,
 		Anchor: commentText(v, "anchor_text", strings.Join(strings.Fields(req.Body.AnchorText), " "), knowledge.MaxCommentAnchor),
 		Text:   commentText(v, "text", strings.TrimSpace(req.Body.Text), knowledge.MaxCommentText)}
+	if in.Passage = knowPassageIn(v, req.Body.Passage); in.Passage != nil {
+		in.Anchor = knowledge.AnchorOf(in.Passage.Exact)
+	}
 	if !richdoc.ValidGroup(in.GroupID) {
 		v.Add("group_id", "invalid_format", "Must be 1 to 64 letters, digits, underscores or hyphens, and not a reserved name.")
 	}

@@ -151,7 +151,7 @@ func TestImportExportImportKeepsTheDocument(t *testing.T) {
 	cell := func(text string) string {
 		return `{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"` + text + `"}]}]}`
 	}
-	w.save(t, richDoc(`{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Handbook"}]},`+
+	w.save(t, richDoc(`{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Working hours"}]},`+
 		`{"type":"paragraph","content":[{"type":"text","text":"plain "},{"type":"text","text":"strong","marks":[{"type":"bold"}]},`+
 		`{"type":"text","text":" site","marks":[{"type":"link","attrs":{"href":"https://example.com/a"}}]},{"type":"text","text":" noted","marks":[{"type":"comment","attrs":{"id":"g1"}}]}]},`+
 		`{"type":"orderedList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"step wombatquokka"}]}]}]},`+

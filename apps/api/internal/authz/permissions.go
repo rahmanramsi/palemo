@@ -123,11 +123,11 @@ func TaskFlags(p Principal, r Resource, st TaskState) TaskPermissions {
 	}
 }
 
-type KnowledgePermissions struct{ CanEdit, CanDelete bool }
+type KnowledgePermissions struct{ CanEdit, CanDelete, CanComment bool }
 
 func KnowledgeFlags(p Principal, r Resource) KnowledgePermissions {
 	w := p.CanReadDivision(r.DivisionID) && Can(p, ActionKnowledgeWrite, r)
-	return KnowledgePermissions{CanEdit: w, CanDelete: w}
+	return KnowledgePermissions{CanEdit: w, CanDelete: w, CanComment: Can(p, ActionKnowledgeComment, r)}
 }
 
 type ReviewPermissions struct{ CanDecide, CanApprove bool }

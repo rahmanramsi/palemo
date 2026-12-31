@@ -174,6 +174,7 @@ type KnowledgeDocumentComment struct {
 	ResolvedAt pgtype.Timestamptz
 	ResolvedBy *uuid.UUID
 	Version    int32
+	Passage    []byte
 }
 
 type KnowledgeDocumentMedium struct {
@@ -208,6 +209,7 @@ type KnowledgeDocumentVersion struct {
 	OriginalSizeBytes     pgtype.Int8
 	OriginalSha256        []byte
 	ConversionLosses      []byte
+	HandoverSince         pgtype.Timestamptz
 }
 
 type KnowledgeDocumentWorking struct {

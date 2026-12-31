@@ -120,7 +120,8 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   (`knowledge.PrivateDraft`) dan di setiap query baca, termasuk `knowledge_refs.sql`, dengan
   `NOT (status = 'draft' AND author_id <> user)`. Simpan otomatis menulis working copy
   (`PUT …/document` tanpa versi baru, objek `tenants/<t>/knowledge/<item>/working/<id>`). Versi
-  dibuat saat `POST /knowledge/{id}/close`, setelah 30 menit tanpa aktivitas, atau lewat
+  dibuat saat `POST /knowledge/{id}/close`, setelah 30 menit tanpa aktivitas, saat orang lain mulai menyimpan
+  ([0094](../decisions/0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md)), atau lewat
   `POST /knowledge/{id}/document/versions` (versi bernama, idempotent). `close` menghapus draf
   kosong milik pemanggil, yaitu draf tanpa isi dan tanpa dokumen tersimpan. Knowledge tidak punya arsip; penghapusan memakai `DELETE` dengan
   `If-Match`.
@@ -133,6 +134,9 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   paragraf pertama. `knowledge_items.open_comment_count` didenormalisasi, sehingga daftar tidak butuh
   join tambahan. `GET /knowledge/{id}/comments` memakai aturan baca yang sama dengan
   `GET /knowledge/{id}` (draf hanya untuk pembuatnya).
+- **Menulis komentar knowledge** (`ActionKnowledgeComment`): semua yang boleh membaca dokumen terbit. Komentar pembaca
+  membawa `passage`, bukan tanda di isi, sehingga `version` dan `ETag` dokumen tetap. Hak mengubah, menghapus, dan
+  menyelesaikan ada di [0094](../decisions/0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md#komentar-pembaca).
 - **Tipe entitas audit**: event knowledge dicatat dengan tipe entitas `knowledge` sebelum
   11 Desember 2026 dan `knowledge_item` sesudahnya. Baris audit bersifat append-only, jadi `auditview`
   memetakan baris lama ke nilai enum baru (`preEnumEntityTypesOfAppendOnlyRows`).

@@ -18,6 +18,7 @@ import (
 	"github.com/palemo/palemo/api/internal/objectstore"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
+	"github.com/palemo/palemo/api/internal/richdoc"
 )
 
 const SessionIdle = 30 * time.Minute
@@ -64,7 +65,13 @@ func WorkingKey(tenantID, itemID, workingID uuid.UUID) string {
 	return "tenants/" + tenantID.String() + "/knowledge/" + itemID.String() + "/working/" + workingID.String()
 }
 
+type handover struct {
+	since    time.Time
+	replaces *q.GetKnowledgeHandoverRow
+}
+
 type promotion struct {
+	replacedKey string
 	done        bool
 	versionID   uuid.UUID
 	number      int32
@@ -84,6 +91,9 @@ func (pr promotion) rollback(ctx context.Context, s *Service) {
 func (pr promotion) committed(ctx context.Context, s *Service) {
 	if pr.done && pr.workingKey != "" {
 		idempotency.AfterCommit(ctx, func() { s.dropObject(ctx, pr.workingKey, nil) })
+	}
+	if pr.replacedKey != "" {
+		idempotency.AfterCommit(ctx, func() { s.dropObject(ctx, pr.replacedKey, nil) })
 	}
 }
 
@@ -126,10 +136,10 @@ func (s *Service) logLostSession(ctx context.Context, id uuid.UUID, sha string) 
 }
 
 func (s *Service) promoteWorking(ctx context.Context, tx pgx.Tx, p authz.Principal, id uuid.UUID, name *string) (promotion, error) {
-	return s.promoteWorkingAs(ctx, tx, p, id, name, uuid.NewV7())
+	return s.promoteWorkingAs(ctx, tx, p, id, name, uuid.NewV7(), nil)
 }
 
-func (s *Service) promoteWorkingAs(ctx context.Context, tx pgx.Tx, p authz.Principal, id uuid.UUID, name *string, versionID uuid.UUID) (promotion, error) {
+func (s *Service) promoteWorkingAs(ctx context.Context, tx pgx.Tx, p authz.Principal, id uuid.UUID, name *string, versionID uuid.UUID, turn *handover) (promotion, error) {
 	qq := q.New(tx)
 	w, err := qq.GetKnowledgeWorking(ctx, q.GetKnowledgeWorkingParams{TenantID: p.TenantID, ItemID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -150,23 +160,99 @@ func (s *Service) promoteWorkingAs(ctx context.Context, tx pgx.Tx, p authz.Princ
 		return promotion{}, err
 	}
 	pr := promotion{versionID: versionID, copiedKey: key, workingKey: w.ObjectKey, workingSHA: w.Sha256Hex, workingSize: w.SizeBytes}
-	number, err := addCurrentVersion(ctx, qq, q.InsertKnowledgeDocumentVersionParams{
+	row := q.InsertKnowledgeDocumentVersionParams{
 		TenantID: p.TenantID, ID: versionID, ItemID: id, ObjectKey: key,
 		SizeBytes: w.SizeBytes, Sha256: w.Sha256,
 		DocumentText: w.DocumentText, CreatedBy: w.UpdatedBy, Name: ptrText(name),
 		CommentGroupIds: w.CommentGroupIds,
-	})
+	}
+	if turn != nil {
+		row.HandoverSince = ts(turn.since)
+	}
+	number, err := addCurrentVersion(ctx, qq, row)
 	if err != nil {
 		return pr, err
 	}
+	after := audit.Fields{"version_id": versionID.String(), "sha256": w.Sha256Hex, "size_bytes": w.SizeBytes, "named": name != nil}
+	if turn != nil && turn.replaces != nil {
+		old := *turn.replaces
+		if err := replaceVersion(ctx, qq, p.TenantID, id, old.VersionID, versionID, old.VersionNumber); err != nil {
+			return pr, err
+		}
+		pr.replacedKey, number = old.VersionKey, old.VersionNumber
+		after["replaced_version_id"], after["replaced_sha256"] = old.VersionID.String(), old.VersionSha256Hex
+	}
+	after["version_number"] = number
 	if err := qq.DeleteKnowledgeWorking(ctx, q.DeleteKnowledgeWorkingParams{TenantID: p.TenantID, ItemID: id}); err != nil {
 		return pr, err
 	}
 	pr.done, pr.number = true, number
 	return pr, audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.create_document_version",
 		EntityType: audit.EntityKnowledgeItem, EntityID: id,
-		After: audit.Fields{"version_id": versionID.String(), "version_number": number, "sha256": w.Sha256Hex,
-			"size_bytes": w.SizeBytes, "named": name != nil}})
+		After: after})
+}
+
+func replaceVersion(ctx context.Context, qq *q.Queries, tenant, item, old, version uuid.UUID, number int32) error {
+	if _, err := qq.DeleteKnowledgeDocumentVersion(ctx, q.DeleteKnowledgeDocumentVersionParams{TenantID: tenant, ItemID: item, ID: old}); err != nil {
+		return err
+	}
+	_, err := qq.SetKnowledgeDocumentVersionNumber(ctx, q.SetKnowledgeDocumentVersionNumberParams{Number: number, TenantID: tenant, ItemID: item, ID: version})
+	return err
+}
+
+func (s *Service) replaceableHandover(ctx context.Context, p authz.Principal, id uuid.UUID) *q.GetKnowledgeHandoverRow {
+	var row q.GetKnowledgeHandoverRow
+	err := s.InTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		row, err = handoverRow(ctx, q.New(tx), p, id)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	var before, now richdoc.Document
+	var store objectstore.Store
+	if err == nil {
+		store, err = s.store()
+	}
+	if err == nil {
+		before, err = readDocument(ctx, store, row.VersionKey, row.VersionSize)
+	}
+	if err == nil {
+		now, err = readDocument(ctx, store, row.WorkingKey, row.WorkingSize)
+	}
+	if err != nil {
+		s.log().WarnContext(ctx, "knowledge: two versions could not be compared; both are kept",
+			slog.String("knowledge_id", id.String()), slog.String("error", err.Error()))
+		return nil
+	}
+	if !richdoc.Keeps(now, before) {
+		return nil
+	}
+	return &row
+}
+
+func handoverRow(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID) (q.GetKnowledgeHandoverRow, error) {
+	return qq.GetKnowledgeHandover(ctx, q.GetKnowledgeHandoverParams{TenantID: p.TenantID, ItemID: id, WriterID: p.UserID,
+		SinceAt: ts(time.Now().Add(-SessionIdle))})
+}
+
+func handOver(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID, checked *q.GetKnowledgeHandoverRow) (*handover, error) {
+	turn := &handover{since: time.Now()}
+	if checked == nil {
+		return turn, nil
+	}
+	row, err := handoverRow(ctx, qq, p, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return turn, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.WorkingID == checked.WorkingID && row.VersionID == checked.VersionID {
+		turn.since, turn.replaces = row.HandoverSince.Time, &row
+	}
+	return turn, nil
 }
 
 func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UUID, version int32, c content, logger *slog.Logger) (Item, error) {
@@ -175,6 +261,7 @@ func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UU
 		return Item{}, err
 	}
 	sumHex := c.sha256Hex()
+	checked := s.replaceableHandover(ctx, p, id)
 	workingID := uuid.NewV7()
 	key := WorkingKey(p.TenantID, id, workingID)
 	if err := store.Put(ctx, key, bytes.NewReader(c.data), int64(len(c.data)), mediaContent); err != nil {
@@ -208,8 +295,15 @@ func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UU
 			out, err = loadDetail(ctx, qq, p, id)
 			return err
 		}
-		if hasPrev && time.Since(prev.UpdatedAt.Time) >= SessionIdle {
-			if promo, err = s.promoteWorking(ctx, tx, p, id, nil); err != nil {
+		idle := hasPrev && time.Since(prev.UpdatedAt.Time) >= SessionIdle
+		if idle || hasPrev && prev.UpdatedBy != p.UserID {
+			var turn *handover
+			if !idle {
+				if turn, err = handOver(ctx, qq, p, id, checked); err != nil {
+					return err
+				}
+			}
+			if promo, err = s.promoteWorkingAs(ctx, tx, p, id, nil, uuid.NewV7(), turn); err != nil {
 				return err
 			}
 			hasPrev = false
@@ -232,6 +326,9 @@ func (s *Service) saveWorking(ctx context.Context, p authz.Principal, id uuid.UU
 			SizeBytes: int64(len(c.data)), Sha256: c.sum,
 			DocumentText: c.text, UpdatedBy: p.UserID, CommentGroupIds: c.groups,
 		}); err != nil {
+			return err
+		}
+		if err := settlePassages(ctx, qq, p.TenantID, id, c.groups); err != nil {
 			return err
 		}
 		if err := setShownText(ctx, qq, p.TenantID, id, version, c.text, firstDocument); err != nil {

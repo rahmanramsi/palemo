@@ -29,7 +29,7 @@ export function DocumentPageText({
   phone: boolean;
   starters: ReactNode;
   margin: ReactNode;
-  onComment: () => void;
+  onComment: (() => void) | undefined;
   onCreateTask: (text: string) => void;
 }) {
   return (
@@ -44,8 +44,14 @@ export function DocumentPageText({
         <>
           {phone ? null : <BlockTools editor={editor} />}
           <SlashMenu editor={editor} />
-          <SelectionBubble editor={editor} onComment={onComment} onCreateTask={onCreateTask} />
         </>
+      ) : null}
+      {editor && (editable || onComment) ? (
+        <SelectionBubble
+          editor={editor}
+          onComment={onComment}
+          onCreateTask={editable ? onCreateTask : undefined}
+        />
       ) : null}
       {starters}
       {margin}

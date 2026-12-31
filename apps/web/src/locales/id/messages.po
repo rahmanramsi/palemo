@@ -8283,6 +8283,10 @@ msgstr "Label sudah diubah orang lain"
 msgid "Someone else is changing this · Try again"
 msgstr "Sedang diubah orang lain · Coba lagi"
 
+#: src/api/problem-codes.ts
+msgid "Someone replied · Can’t be deleted"
+msgstr "Sudah dibalas orang lain · Tidak bisa dihapus"
+
 #: src/api/problem-messages.ts
 msgid "Something went wrong"
 msgstr "Terjadi kesalahan"
@@ -9104,6 +9108,7 @@ msgstr "Proyek masih memiliki tugas"
 msgid "The score has changed · Check the new number"
 msgstr "Nilai berubah · Periksa angka barunya"
 
+#: src/api/problem-codes.ts
 #: src/features/knowledge/document/comments/comment-form.tsx
 msgid "The selected text has changed"
 msgstr "Teks yang dipilih sudah berubah"

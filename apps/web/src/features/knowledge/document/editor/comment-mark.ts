@@ -1,18 +1,22 @@
 import type { Editor } from "@tiptap/core";
 import type { MarkType, Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Transform } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type MarkViewConstructor } from "@tiptap/pm/view";
 
+import type { KnowledgePassage } from "@/api/generated/model/knowledgePassage";
 import { isCommentId } from "@/features/knowledge/document/editor/canonical";
 import {
   commentIdsIn,
   commentRanges,
   keepComments,
 } from "@/features/knowledge/document/editor/comment-ranges";
+import { flatText, passageAt, rangesOf } from "@/features/knowledge/document/editor/passage";
 import { isApple } from "@/features/knowledge/document/editor/platform";
 import { commentMark } from "@/features/knowledge/document/editor/schema";
 
 type Passage = { from: number; to: number };
+export type WaitingComment = { id: string; passage: KnowledgePassage };
 type DraftState = { passage: Passage | null; marked: DecorationSet };
 
 export const draftKey = new PluginKey<DraftState>("commentDraft");
@@ -23,6 +27,8 @@ type Highlights = {
   hidden: Set<string>;
   listeners: Set<(id: string) => void>;
   cut: Set<string>;
+  waiting: readonly WaitingComment[];
+  placed: Set<string>;
 };
 
 const highlightsOf = (editor: Editor): Highlights | undefined =>
@@ -34,6 +40,8 @@ const newHighlights = (): Highlights => ({
   hidden: new Set(),
   listeners: new Set(),
   cut: new Set(),
+  waiting: [],
+  placed: new Set(),
 });
 
 function commentType(state: EditorState): MarkType {
@@ -185,11 +193,56 @@ export function commitDraft(editor: Editor, id: string): boolean {
   return true;
 }
 
-export function removeComment(editor: Editor, id: string) {
+export function draftPassage(editor: Editor): KnowledgePassage | null {
+  if (editor.isDestroyed) return null;
+  const passage = draftKey.getState(editor.state)?.passage;
+  return passage ? passageAt(editor.state.doc, passage) : null;
+}
+
+export function markWaiting(tr: Transform, waiting: readonly WaitingComment[]): string[] {
+  const present = commentIdsIn(tr.doc);
+  const missing = waiting.filter(({ id }) => isCommentId(id) && !present.has(id));
+  if (missing.length === 0) return [];
+  const type = tr.doc.type.schema.marks["comment"] as MarkType;
+  const flat = flatText(tr.doc);
+  return missing.flatMap(({ id, passage }) => {
+    const ranges = rangesOf(flat, passage);
+    const steps = tr.steps.length;
+    for (const { from, to } of ranges) tr.addMark(from, to, type.create({ id }));
+    return tr.steps.length > steps ? [id] : [];
+  });
+}
+
+export function placeWaitingComments(editor: Editor) {
+  const highlights = highlightsOf(editor);
+  if (!highlights || editor.isDestroyed || editor.view.composing) return;
+  const tr = editor.state.tr.setMeta("addToHistory", false).setMeta("preventUpdate", true);
+  const waiting = highlights.waiting.filter(({ id }) => !highlights.placed.has(id));
+  for (const id of markWaiting(tr, waiting)) highlights.placed.add(id);
+  if (tr.docChanged) editor.view.dispatch(tr);
+}
+
+export function setWaitingComments(editor: Editor, waiting: readonly WaitingComment[]) {
+  const highlights = highlightsOf(editor);
+  if (!highlights) return;
+  highlights.waiting = waiting;
+  placeWaitingComments(editor);
+}
+
+export function withWaitingComments(editor: Editor, doc: Node): Node {
+  const highlights = highlightsOf(editor);
+  if (!highlights || highlights.waiting.length === 0) return doc;
+  const tr = new Transform(doc);
+  for (const id of markWaiting(tr, highlights.waiting)) highlights.placed.add(id);
+  return tr.doc;
+}
+
+export function removeComment(editor: Editor, id: string, { silent = false } = {}) {
   if (editor.isDestroyed) return;
   const { state } = editor;
   const mark = commentType(state).create({ id });
   const tr = state.tr.setMeta("addToHistory", false);
+  if (silent) tr.setMeta("preventUpdate", true);
   for (const range of commentRanges(state.doc)) {
     if (range.id === id) tr.removeMark(range.from, range.to, mark);
   }

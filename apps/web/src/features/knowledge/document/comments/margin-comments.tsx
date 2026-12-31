@@ -18,13 +18,13 @@ export function MarginComments({
   room,
   comments,
   writing,
-  manageable,
+  canReply,
 }: {
   editor: Editor;
   room: number;
   comments: DocumentComments;
   writing: CommentWriting;
-  manageable: boolean;
+  canReply: boolean;
 }) {
   const { t } = useLingui();
   const box = useRef<HTMLDivElement>(null);
@@ -116,7 +116,7 @@ export function MarginComments({
                 thread={thread}
                 attached
                 inMargin
-                manageable={manageable}
+                canReply={canReply}
                 comments={comments}
                 writing={writing}
               />

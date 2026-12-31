@@ -8283,6 +8283,10 @@ msgstr "Someone else changed this label"
 msgid "Someone else is changing this · Try again"
 msgstr "Someone else is changing this · Try again"
 
+#: src/api/problem-codes.ts
+msgid "Someone replied · Can’t be deleted"
+msgstr "Someone replied · Can’t be deleted"
+
 #: src/api/problem-messages.ts
 msgid "Something went wrong"
 msgstr "Something went wrong"
@@ -9104,6 +9108,7 @@ msgstr "The project still has tasks"
 msgid "The score has changed · Check the new number"
 msgstr "The score has changed · Check the new number"
 
+#: src/api/problem-codes.ts
 #: src/features/knowledge/document/comments/comment-form.tsx
 msgid "The selected text has changed"
 msgstr "The selected text has changed"

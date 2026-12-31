@@ -32,6 +32,20 @@ const (
 	threadsInDocument threadChoice = false
 )
 
+func waitingPassages(rows []threadRow) ([]richdoc.PlacedPassage, error) {
+	var out []richdoc.PlacedPassage
+	for _, r := range rows {
+		passage, err := passageOf(r.Passage)
+		if err != nil {
+			return nil, err
+		}
+		if passage != nil {
+			out = append(out, richdoc.PlacedPassage{Group: r.GroupID.String, Passage: *passage})
+		}
+	}
+	return out, nil
+}
+
 func commentsForExport(ctx context.Context, qq *q.Queries, tenant, item uuid.UUID) ([]threadRow, error) {
 	return qq.ListKnowledgeCommentsForExport(ctx, q.ListKnowledgeCommentsForExportParams{TenantID: tenant, ItemID: item})
 }
@@ -113,7 +127,15 @@ func (s *Service) exportWord(ctx context.Context, tenant, id uuid.UUID, key stri
 	if err != nil {
 		return wordFile{}, err
 	}
-	data, losses, err := richdoc.ExportWithLosses(limited, checked.Document, pictures, exportedComments(threads, checked.Groups, choice))
+	shown, groups := checked.Document, checked.Groups
+	if choice == everyThread {
+		passages, err := waitingPassages(threads)
+		if err != nil {
+			return wordFile{}, err
+		}
+		shown, _ = richdoc.PlacePassages(shown, passages)
+	}
+	data, losses, err := richdoc.ExportWithLosses(limited, shown, pictures, exportedComments(threads, groups, choice))
 	if errors.Is(err, richdoc.ErrExportTooLarge) {
 		return wordFile{}, errExportTooLarge
 	}

@@ -6473,10 +6473,16 @@ paths:
         Converts an uploaded Word file to the document of the item and adds it as a new version, which becomes current. Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable; checked before the body is read). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` once and returns the new `ETag`. The first save or import on an item still at version 1 without a document also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: `If-Match` rejects a duplicate retry with 412 (reload, compare `document.conversion.original.sha256`).
         Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm; macros are never run) and `application/octet-stream`. Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
         Limits: at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`; a valid file that cannot be converted within the limits of `putKnowledgeDocumentContent`, or whose XML is too large to convert → 422 `document_not_convertible`. Nothing is stored when any step fails.
-        The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
+        The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. When the first line is a paragraph or heading of plain text equal to the title (spaces collapsed, letter case ignored), it is left out and is not a loss. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
         409 `division_archived` when the division of the target is archived.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
+        - name: title
+          in: query
+          description: "The title the document will have, when it is about to be renamed; default the current title. A first line equal to it is left out."
+          schema:
+            type: string
+            maxLength: 200
       requestBody:
         description: "The .docx/.docm file bytes."
         required: true
@@ -6574,7 +6580,7 @@ paths:
         - name: autosave
           in: query
           required: false
-          description: "`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version."
+          description: "`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. A working copy of another user first becomes a version by that user, in the same transaction, so the last text of each writer stays in the history. Such a version takes the place and the `number` of the current version when that one was made the same way less than 30 minutes ago, has no name, is not referred to by another version, and all of its text and objects are still in the new one. Without it, any working copy is kept as a version, then the content is added as a version."
           schema:
             type: boolean
             default: false
@@ -6791,7 +6797,7 @@ paths:
       tags:
         - Knowledge
       summary: Comment on a passage of the document
-      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Starts a thread on the passage marked with `group_id` in the content. The author is the session user. The group does not have to be in saved content yet: until a save contains it the comment is `detached`. A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class)."
+      description: "Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Starts a thread. The author is the session user. With `passage` the comment points to that text of the current content: the document itself does not change, and the next save of an editor that holds the `group_id` mark takes the place over (`passage` becomes null). Text that is not in the content → 422 `comment_passage_missing`; `anchor_text` is then made by the server. Without `passage` the content shown must have a `comment` mark with `group_id` (422 `comment_passage_missing` otherwise) and the caller must be allowed to edit the document (403 `forbidden`). A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -6844,7 +6850,7 @@ paths:
       tags:
         - Knowledge
       summary: Edit the text of my comment
-      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class)."
+      description: "Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class)."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -6897,7 +6903,7 @@ paths:
       tags:
         - Knowledge
       summary: Delete a comment or a thread
-      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Anyone who may edit the document may delete any comment. Deleting the first comment of a thread deletes its replies. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class)."
+      description: "Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. The author may delete their own comment, and anyone who may edit the document any comment (403 `forbidden` otherwise; `can_delete`). Deleting the first comment of a thread deletes its replies; without edit permission that is refused when someone else replied → 409 `comment_has_replies`. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class)."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -6930,7 +6936,7 @@ paths:
       tags:
         - Knowledge
       summary: Reply to a comment
-      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class)."
+      description: "Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -6983,7 +6989,7 @@ paths:
       tags:
         - Knowledge
       summary: Mark a thread as resolved
-      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class)."
+      description: "Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -7025,7 +7031,7 @@ paths:
       tags:
         - Knowledge
       summary: Reopen a resolved thread
-      description: "Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class)."
+      description: "Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -7066,7 +7072,7 @@ paths:
       tags:
         - Knowledge
       summary: Version history of the knowledge item's document
-      description: "Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class)."
+      description: "Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class)."
       parameters:
         - name: named
           in: query
@@ -10312,7 +10318,11 @@ components:
       required:
         - can_edit
         - can_delete
+        - can_comment
       properties:
+        can_comment:
+          type: boolean
+          description: "`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived."
         can_edit:
           type: boolean
           description: "`PATCH /knowledge/{id}`."
@@ -14505,6 +14515,35 @@ components:
         is_current:
           type: boolean
           description: "True for the version `KnowledgeDetail.document` describes (served by `getKnowledgeDocument`)."
+    KnowledgePassage:
+      type: object
+      additionalProperties: false
+      description: "A piece of the document's text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it."
+      required:
+        - exact
+        - prefix
+        - suffix
+        - nth
+      properties:
+        exact:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: The commented text.
+        prefix:
+          type: string
+          maxLength: 64
+          description: Text just before it.
+        suffix:
+          type: string
+          maxLength: 64
+          description: Text just after it.
+        nth:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000000
+          description: "How many times `prefix`, `exact` and `suffix` together occur earlier in the text."
     KnowledgeComment:
       type: object
       description: "A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file)."
@@ -14515,6 +14554,9 @@ components:
         - version
         - edited_at
         - can_edit
+        - can_delete
+        - can_resolve
+        - passage
         - id
         - parent_id
         - author
@@ -14539,7 +14581,7 @@ components:
           description: "Id of the `comment` mark on the passage in the content; null for replies."
         detached:
           type: boolean
-          description: "True when no `comment` mark in the content shown has the thread's `group_id`."
+          description: "True when no `comment` mark in the content shown has the thread's `group_id` and the thread has no `passage`."
         version:
           type: integer
           format: int32
@@ -14555,7 +14597,18 @@ components:
           description: Last edit of the text; null when never edited.
         can_edit:
           type: boolean
-          description: "Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`."
+          description: "Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`."
+        can_delete:
+          type: boolean
+          description: "Display hint: the caller may delete this comment (`deleteKnowledgeComment`)."
+        can_resolve:
+          type: boolean
+          description: "Display hint: the caller may resolve or reopen this thread; false for replies."
+        passage:
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgePassage"
+            - type: "null"
+          description: "Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies."
         id:
           type: string
           maxLength: 36
@@ -14605,12 +14658,14 @@ components:
           type: string
           minLength: 1
           maxLength: 160
-          description: "The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422."
+          description: "The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422. Only for display. With `passage` the server makes it from `passage.exact` instead."
         text:
           type: string
           minLength: 1
           maxLength: 500
           description: "Plain text, trimmed; blank → 422 `required`."
+        passage:
+          $ref: "#/components/schemas/KnowledgePassage"
     KnowledgeCommentText:
       type: object
       additionalProperties: false

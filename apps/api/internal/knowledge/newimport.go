@@ -63,12 +63,13 @@ func (s *Service) StageImport(ctx context.Context, in ImportInput) (StagedImport
 	if err != nil {
 		return StagedImport{}, err
 	}
-	word, err := s.stageWord(ctx, p, uuid.NewV7(), in.File)
+	title := TitleFromFileName(in.FileName)
+	word, err := s.stageWord(ctx, p, uuid.NewV7(), title, in.File)
 	if err != nil {
 		return StagedImport{}, err
 	}
 	return StagedImport{SHA256: word.original.sum, word: word, item: CreateInput{DivisionID: in.DivisionID, Kind: DefaultKind,
-		Title: TitleFromFileName(in.FileName), Status: StatusDraft, Locale: in.Locale}}, nil
+		Title: title, Status: StatusDraft, Locale: in.Locale}}, nil
 }
 
 func (s *Service) CommitImport(ctx context.Context, st StagedImport) (Item, error) {

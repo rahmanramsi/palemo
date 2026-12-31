@@ -153,13 +153,18 @@ export default function DocumentScreen({
     toast.add({ type: "error", title: t`Picture still uploading` });
     return false;
   };
+  const titleFromFile = (file: File) => {
+    const name = cleanTitle(titleOfFile(file.name));
+    return name && isUntitled(session.latest().title) && !title.hasUnsaved() ? name : null;
+  };
   const wordImport = useWordImport({
     session,
     picturesReady,
+    titleFor: (file) => titleFromFile(file) ?? title.shown,
     onImported: async (_, file) => {
       closing.markEdited();
-      const name = cleanTitle(titleOfFile(file.name));
-      if (name && isUntitled(session.latest().title) && !title.hasUnsaved()) title.change(name);
+      const name = titleFromFile(file);
+      if (name) title.change(name);
       await work.loadLatest();
     },
   });
@@ -168,6 +173,8 @@ export default function DocumentScreen({
   const editing = manages && (!phone || phoneEditing);
   const editable = editing && !importing;
   const typeable = editable && !work.locked;
+  const commentable = item.permissions?.can_comment ?? item.can_edit;
+  const canStartComment = commentable && showsCurrent && !gone && !importing && !work.locked;
 
   const room = useRoom(area, panel !== null);
   const marginFits = showsCurrent && !phone && !wide && room >= MARGIN_ROOM_PX;
@@ -175,6 +182,7 @@ export default function DocumentScreen({
     item,
     editor: showsCurrent ? editor : null,
     editable: item.can_edit,
+    typing: typeable,
     panelOpen: panel === "comments",
     session,
     placingRef: placing,
@@ -512,7 +520,7 @@ export default function DocumentScreen({
                     }}
                     onOpenLink={(path) => router.history.push(path)}
                     onLeaveUp={() => titleField.current?.focus()}
-                    onComment={startComment}
+                    onComment={canStartComment ? startComment : undefined}
                     onCreateTask={(text) =>
                       dialogs.createTask(
                         [...text.replace(/\s+/gu, " ").trim()].slice(0, TASK_TITLE_MAX).join(""),
@@ -534,7 +542,7 @@ export default function DocumentScreen({
                           room={room}
                           comments={comments}
                           writing={writing}
-                          manageable={item.can_edit}
+                          canReply={commentable}
                         />
                       ) : null
                     }
@@ -564,6 +572,7 @@ export default function DocumentScreen({
             phone={phone}
             versionId={versionId}
             showsCurrent={showsCurrent}
+            canReply={commentable}
             comments={comments}
             writing={writing}
             outline={outline}

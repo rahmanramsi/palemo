@@ -20,6 +20,7 @@ export function DocumentPanels({
   phone,
   versionId,
   showsCurrent,
+  canReply,
   comments,
   writing,
   outline,
@@ -35,6 +36,7 @@ export function DocumentPanels({
   phone: boolean;
   versionId: string | undefined;
   showsCurrent: boolean;
+  canReply: boolean;
   comments: DocumentComments;
   writing: CommentWriting;
   outline: OutlineState;
@@ -60,7 +62,7 @@ export function DocumentPanels({
         <CommentsPanel
           comments={comments}
           writing={writing}
-          manageable={item.can_edit}
+          canReply={canReply}
           marksKnown={showsCurrent && comments.editorReady}
           onGoToText={onGoToText}
           onDraftDone={onDraftDone}

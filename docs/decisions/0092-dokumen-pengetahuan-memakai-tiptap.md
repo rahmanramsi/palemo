@@ -6,7 +6,8 @@ lama ([rincian](../how-to/object-storage.md#dokumen-lama-dikosongkan-oleh-000099
 Mengganti [0064](0064-canvas-editor-menggantikan-wordcraft.md) seluruhnya, dan bagian
 [0036](0036-dokumen-knowledge-langsung-di-editor.md) tentang struktur baca dari server. Memperluas
 [0041](0041-pembaruan-langsung-lewat-sse.md) dengan sinyal Pengetahuan. Susunan layarnya ada di
-[0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md).
+[0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md). Komentar pembaca dan versi saat penulis berganti ada di
+[0094](0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md).
 
 ## Konteks
 
@@ -60,6 +61,8 @@ Mengganti [0064](0064-canvas-editor-menggantikan-wordcraft.md) seluruhnya, dan b
 
 - DOCX hanya untuk impor dan ekspor. File asli yang diimpor tetap disimpan.
 - Bagian yang tidak bisa dibawa dicatat di `conversion.losses` dan ditampilkan setelah impor.
+- Baris pertama yang sama dengan judul dokumen tidak ikut diimpor, bila baris itu paragraf atau judul berisi teks saja.
+  Spasi dirapikan, dan huruf besar tidak dibedakan.
 - Catatan kaki menjadi angka kecil dan daftar di akhir dokumen.
 
 ### Dokumen lama

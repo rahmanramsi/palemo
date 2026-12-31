@@ -39,14 +39,12 @@ export function Quote({ children }: { children: ReactNode }) {
 
 function CommentText({
   comment,
-  manageable,
   comments,
   writing,
   timeBeside = false,
   children,
 }: {
   comment: KnowledgeComment;
-  manageable: boolean;
   comments: DocumentComments;
   writing: CommentWriting;
   timeBeside?: boolean;
@@ -79,7 +77,7 @@ function CommentText({
             <PersonTime at={comment.created_at} />
           </span>
         </span>
-        {manageable && !editing ? (
+        {(comment.can_edit || comment.can_delete) && !editing ? (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -109,16 +107,18 @@ function CommentText({
                   {t`Edit comment`}
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => {
-                  openingForm.current = false;
-                  writing.askDelete(comment);
-                }}
-              >
-                <Trash2Icon aria-hidden="true" />
-                {t`Delete comment`}
-              </DropdownMenuItem>
+              {comment.can_delete ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => {
+                    openingForm.current = false;
+                    writing.askDelete(comment);
+                  }}
+                >
+                  <Trash2Icon aria-hidden="true" />
+                  {t`Delete comment`}
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
@@ -151,7 +151,7 @@ export function CommentThreadCard({
   thread: { comment, replies },
   attached,
   inMargin = false,
-  manageable,
+  canReply,
   comments,
   writing,
   onGoToText,
@@ -159,7 +159,7 @@ export function CommentThreadCard({
   thread: CommentThread;
   attached: boolean;
   inMargin?: boolean;
-  manageable: boolean;
+  canReply: boolean;
   comments: DocumentComments;
   writing: CommentWriting;
   onGoToText?: ((id: string) => void) | undefined;
@@ -169,7 +169,7 @@ export function CommentThreadCard({
   const { author, anchor_text: anchor, group_id: groupId, id, resolved } = comment;
   const shown = groupId !== null && comments.shown === groupId;
   const open = !inMargin || shown;
-  const shared = { manageable, comments, writing, timeBeside: !inMargin };
+  const shared = { comments, writing, timeBeside: !inMargin };
 
   const setResolved = async (next: boolean, byCard = false) => {
     try {
@@ -229,7 +229,7 @@ export function CommentThreadCard({
           <Plural value={replies.length} one="# reply" other="# replies" />
         </span>
       )}
-      {!manageable ? null : writing.replyOpen(id) ? (
+      {canReply && writing.replyOpen(id) ? (
         <CommentForm
           label={t`Reply`}
           submitLabel={t`Reply`}
@@ -245,32 +245,36 @@ export function CommentThreadCard({
             comments.focusCard(id);
           }}
         />
-      ) : open ? (
+      ) : open && (canReply || comment.can_resolve) ? (
         <div className="-mx-1.5 -mb-1.5 flex flex-wrap gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground pointer-coarse:h-11"
-            onClick={() => writing.startReply(id)}
-          >
-            <ReplyIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Reply`}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground pointer-coarse:h-11"
-            onClick={() => void setResolved(!resolved, true)}
-          >
-            {resolved ? (
-              <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
-            ) : (
-              <CheckIcon aria-hidden="true" data-icon="inline-start" />
-            )}
-            {resolved ? t`Reopen` : t`Resolve`}
-          </Button>
+          {canReply ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground pointer-coarse:h-11"
+              onClick={() => writing.startReply(id)}
+            >
+              <ReplyIcon aria-hidden="true" data-icon="inline-start" />
+              {t`Reply`}
+            </Button>
+          ) : null}
+          {comment.can_resolve ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground pointer-coarse:h-11"
+              onClick={() => void setResolved(!resolved, true)}
+            >
+              {resolved ? (
+                <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
+              ) : (
+                <CheckIcon aria-hidden="true" data-icon="inline-start" />
+              )}
+              {resolved ? t`Reopen` : t`Resolve`}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </article>

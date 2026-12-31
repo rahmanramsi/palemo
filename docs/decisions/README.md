@@ -98,6 +98,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0091](0091-berkas-tempel-jadi-lampiran.md) | Berkas yang ditempel menjadi lampiran tugas | Diterima |
 | [0092](0092-dokumen-pengetahuan-memakai-tiptap.md) | Dokumen Pengetahuan memakai Tiptap | Diterima |
 | [0093](0093-pengetahuan-tabel-dan-dokumen-di-shell.md) | Pengetahuan: daftar tabel dan dokumen di dalam aplikasi | Diterima |
+| [0094](0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md) | Komentar pembaca dan versi saat penulis berganti | Diterima |
 
 ## Tambah keputusan
 

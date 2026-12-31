@@ -89,7 +89,11 @@ func (h *KnowledgeHandlers) PutKnowledgeDocument(ctx context.Context, req gen.Pu
 	if err != nil {
 		return nil, err
 	}
-	i, err := h.knowSvc().PutDocument(ctx, req.KnowledgeId, version, file)
+	title := ""
+	if req.Params.Title != nil {
+		title = *req.Params.Title
+	}
+	i, err := h.knowSvc().PutDocument(ctx, req.KnowledgeId, version, title, file)
 	if err != nil {
 		return nil, err
 	}

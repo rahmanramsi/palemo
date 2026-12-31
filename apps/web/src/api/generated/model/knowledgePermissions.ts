@@ -29,6 +29,8 @@
  * Display-only hints for this knowledge item (author, supervisor of the owning division, manager, admin).
  */
 export interface KnowledgePermissions {
+  /** `POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived. */
+  can_comment: boolean;
   /** `PATCH /knowledge/{id}`. */
   can_edit: boolean;
   /** `DELETE /knowledge/{id}`. */

@@ -15,20 +15,20 @@ import (
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 )
 
-func (s *Service) checkWritable(ctx context.Context, p authz.Principal, id uuid.UUID, version int32) error {
+func (s *Service) checkWritable(ctx context.Context, p authz.Principal, id uuid.UUID, version int32) (title string, err error) {
 	var cur q.LockKnowledgeRow
-	err := s.InTx(ctx, func(tx pgx.Tx) error {
+	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		var err error
 		cur, _, err = lockForWrite(ctx, q.New(tx), p, id)
 		return err
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if cur.Version != version {
-		return errVersionMismatch
+		return "", errVersionMismatch
 	}
-	return nil
+	return cur.Title, nil
 }
 
 func (s *Service) RequireContentWrite(ctx context.Context, id uuid.UUID) error {
@@ -73,6 +73,9 @@ func copyOfVersion(src q.GetKnowledgeDocumentVersionSourceRow, tenant, item, ver
 func addCurrentVersion(ctx context.Context, qq *q.Queries, v q.InsertKnowledgeDocumentVersionParams) (int32, error) {
 	ins, err := qq.InsertKnowledgeDocumentVersion(ctx, v)
 	if err != nil {
+		return 0, err
+	}
+	if err := settlePassages(ctx, qq, v.TenantID, v.ItemID, v.CommentGroupIds); err != nil {
 		return 0, err
 	}
 	return ins.Number, qq.SetKnowledgeDocumentCurrentVersion(ctx, q.SetKnowledgeDocumentCurrentVersionParams{

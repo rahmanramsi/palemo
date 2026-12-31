@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { KnowledgePassage } from './knowledgePassage.ts';
 
 /**
  * A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).
@@ -42,7 +43,7 @@ export interface KnowledgeComment {
      * @pattern ^[A-Za-z0-9_-]{1,64}$
      */
   group_id: string | null;
-  /** True when no `comment` mark in the content shown has the thread's `group_id`. */
+  /** True when no `comment` mark in the content shown has the thread's `group_id` and the thread has no `passage`. */
   detached: boolean;
   /**
      * Concurrency version of the comment (its `ETag`).
@@ -56,8 +57,14 @@ export interface KnowledgeComment {
      * @nullable
      */
   edited_at: string | null;
-  /** Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`. */
+  /** Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`. */
   can_edit: boolean;
+  /** Display hint: the caller may delete this comment (`deleteKnowledgeComment`). */
+  can_delete: boolean;
+  /** Display hint: the caller may resolve or reopen this thread; false for replies. */
+  can_resolve: boolean;
+  /** Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies. */
+  passage: KnowledgePassage | null;
   /**
      * Comment id (UUID), stable.
      * @maxLength 36

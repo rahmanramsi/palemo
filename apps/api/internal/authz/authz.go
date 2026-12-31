@@ -288,14 +288,14 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 	member := p.MemberOf(r.DivisionID)
 
 	switch a {
-	case ActionKnowledgeRead, ActionKnowledgeWrite:
+	case ActionKnowledgeRead, ActionKnowledgeWrite, ActionKnowledgeComment:
 		if r.PrivateDraft && !r.IsCreator {
 			return hide
 		}
 		if !p.CanReadDivision(r.DivisionID) && !r.IsCreator && !r.IsShared {
 			return hide
 		}
-		if a == ActionKnowledgeRead {
+		if a != ActionKnowledgeWrite {
 			return allow
 		}
 		return decideIf(admin || manager || sup || r.IsCreator)

@@ -73,6 +73,7 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000098_pin_knowledge` | `work_pins.item_type` menerima `knowledge` ([0086](../decisions/0086-rel-dan-ruang.md)). |
 | `000099_knowledge_rich_documents_delete_canvas_documents` | **Mengosongkan isi semua dokumen Pengetahuan lama** (versi, working copy, komentar, dan gambar); itemnya tetap ada ([rincian](../how-to/object-storage.md#dokumen-lama-dikosongkan-oleh-000099)). Menghapus `reading` dan `extraction_status`. Rollback menolak selama ada isi baru, dan tidak mengembalikan isi lama. |
 | `000100_signal_knowledge` | Trigger yang mengirim `knowledge.changed` dan `knowledge.comments` ([0092](../decisions/0092-dokumen-pengetahuan-memakai-tiptap.md)). Trigger pada `knowledge_items` bersifat deferred: migrasi yang meng-`UPDATE` lalu meng-`ALTER` tabel itu dalam satu transaksi perlu `SET CONSTRAINTS ALL IMMEDIATE` di antaranya. |
+| `000101_knowledge_reader_comments` | Komentar pembaca: `knowledge_document_comments.passage`. Versi saat penulis berganti: `knowledge_document_versions.handover_since`, dengan hak `DELETE` dan `UPDATE (number)` untuk `palemo_app`. Perubahan `open_comment_count` saja tidak lagi mengubah `knowledge_items.updated_at` ([0094](../decisions/0094-komentar-pembaca-dan-versi-saat-penulis-berganti.md)). |
 
 Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai `000077` belum dicatat di tabel ini; isinya ada di file migrasinya.
 

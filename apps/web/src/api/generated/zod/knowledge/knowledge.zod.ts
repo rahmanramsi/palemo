@@ -324,6 +324,7 @@ export const CreateKnowledgeResponse = zod.object({
 })).max(createKnowledgeResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -516,6 +517,7 @@ export const ImportKnowledgeResponse = zod.object({
 })).max(importKnowledgeResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -692,6 +694,7 @@ export const GetKnowledgeResponse = zod.object({
 })).max(getKnowledgeResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -895,6 +898,7 @@ export const UpdateKnowledgeResponse = zod.object({
 })).max(updateKnowledgeResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -960,7 +964,7 @@ export const GetKnowledgeDocumentResponse = zod.unknown()
  * Converts an uploaded Word file to the document of the item and adds it as a new version, which becomes current. Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable; checked before the body is read). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` once and returns the new `ETag`. The first save or import on an item still at version 1 without a document also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: `If-Match` rejects a duplicate retry with 412 (reload, compare `document.conversion.original.sha256`).
  * Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm; macros are never run) and `application/octet-stream`. Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
  * Limits: at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`; a valid file that cannot be converted within the limits of `putKnowledgeDocumentContent`, or whose XML is too large to convert → 422 `document_not_convertible`. Nothing is stored when any step fails.
- * The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
+ * The working copy, when present, is first kept as a version; earlier versions stay and can be restored with `restoreKnowledgeDocumentVersion`. The import is not lossless: `document.conversion` lists what was changed or left out, and the uploaded file stays downloadable byte for byte with `getKnowledgeDocumentVersionOriginal` of the new version. When the first line is a paragraph or heading of plain text equal to the title (spaces collapsed, letter case ignored), it is left out and is not a loss. Pictures are stored as `addKnowledgeDocumentMedia` stores them (409 `document_media_limit_reached`), comments of the file become comments of the item (409 `comment_limit_reached` when the item would have more than 500), and existing comments stay, detached from the new text. Audited as `knowledge_item.import_document` with version id/number, sizes, SHA-256, the type of the file and the loss codes and counts, never the content. Rate limited (429).
  * 409 `division_archived` when the division of the target is archived.
  * @summary Import a Word file into the knowledge item
  */
@@ -970,6 +974,14 @@ export const putKnowledgeDocumentPathKnowledgeIdMax = 36;
 
 export const PutKnowledgeDocumentParams = zod.object({
   "knowledge_id": zod.uuid().max(putKnowledgeDocumentPathKnowledgeIdMax).describe('Knowledge item id.')
+})
+
+export const putKnowledgeDocumentQueryTitleMax = 200;
+
+
+
+export const PutKnowledgeDocumentQueryParams = zod.object({
+  "title": zod.string().max(putKnowledgeDocumentQueryTitleMax).optional().describe('The title the document will have, when it is about to be renamed; default the current title. A first line equal to it is left out.')
 })
 
 export const putKnowledgeDocumentHeaderIfMatchMax = 64;
@@ -1119,6 +1131,7 @@ export const PutKnowledgeDocumentResponse = zod.object({
 })).max(putKnowledgeDocumentResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -1220,7 +1233,7 @@ export const PutKnowledgeDocumentContentParams = zod.object({
 export const putKnowledgeDocumentContentQueryAutosaveDefault = false;
 
 export const PutKnowledgeDocumentContentQueryParams = zod.object({
-  "autosave": zod.boolean().default(putKnowledgeDocumentContentQueryAutosaveDefault).describe('`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. Without it, any working copy is kept as a version, then the content is added as a version.')
+  "autosave": zod.boolean().default(putKnowledgeDocumentContentQueryAutosaveDefault).describe('`true` stores the content as the working copy (`KnowledgeDetail.working_copy`) instead of adding a version: it is overwritten on every autosave, search text follows it, and the item `version` still increments. Content identical to the working copy (same SHA-256) changes nothing; a working copy older than 30 minutes first becomes a version. A working copy of another user first becomes a version by that user, in the same transaction, so the last text of each writer stays in the history. Such a version takes the place and the `number` of the current version when that one was made the same way less than 30 minutes ago, has no name, is not referred to by another version, and all of its text and objects are still in the new one. Without it, any working copy is kept as a version, then the content is added as a version.')
 })
 
 export const putKnowledgeDocumentContentHeaderIfMatchMax = 64;
@@ -1375,6 +1388,7 @@ export const PutKnowledgeDocumentContentResponse = zod.object({
 })).max(putKnowledgeDocumentContentResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -1496,6 +1510,16 @@ export const listKnowledgeCommentsResponseItemsItemVersionMax = 2147483647;
 
 export const listKnowledgeCommentsResponseItemsItemEditedAtMax = 35;
 
+export const listKnowledgeCommentsResponseItemsItemPassageOneExactMin = 1;
+export const listKnowledgeCommentsResponseItemsItemPassageOneExactMax = 1000;
+
+export const listKnowledgeCommentsResponseItemsItemPassageOnePrefixMax = 64;
+
+export const listKnowledgeCommentsResponseItemsItemPassageOneSuffixMax = 64;
+
+export const listKnowledgeCommentsResponseItemsItemPassageOneNthMin = 0;
+export const listKnowledgeCommentsResponseItemsItemPassageOneNthMax = 1000000;
+
 export const listKnowledgeCommentsResponseItemsItemIdMax = 36;
 
 export const listKnowledgeCommentsResponseItemsItemParentIdMax = 36;
@@ -1520,10 +1544,18 @@ export const ListKnowledgeCommentsResponse = zod.object({
   "items": zod.array(zod.object({
   "author_id": zod.uuid().max(listKnowledgeCommentsResponseItemsItemAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
   "group_id": zod.string().max(listKnowledgeCommentsResponseItemsItemGroupIdMax).regex(listKnowledgeCommentsResponseItemsItemGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
-  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id` and the thread has no `passage`.'),
   "version": zod.int().min(listKnowledgeCommentsResponseItemsItemVersionMin).max(listKnowledgeCommentsResponseItemsItemVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(listKnowledgeCommentsResponseItemsItemEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
-  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
+  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.'),
+  "can_delete": zod.boolean().describe('Display hint: the caller may delete this comment (`deleteKnowledgeComment`).'),
+  "can_resolve": zod.boolean().describe('Display hint: the caller may resolve or reopen this thread; false for replies.'),
+  "passage": zod.union([zod.object({
+  "exact": zod.string().min(listKnowledgeCommentsResponseItemsItemPassageOneExactMin).max(listKnowledgeCommentsResponseItemsItemPassageOneExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(listKnowledgeCommentsResponseItemsItemPassageOnePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(listKnowledgeCommentsResponseItemsItemPassageOneSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(listKnowledgeCommentsResponseItemsItemPassageOneNthMin).max(listKnowledgeCommentsResponseItemsItemPassageOneNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.'),zod.null()]).describe('Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.'),
   "id": zod.string().max(listKnowledgeCommentsResponseItemsItemIdMax).describe('Comment id (UUID), stable.'),
   "parent_id": zod.string().max(listKnowledgeCommentsResponseItemsItemParentIdMax).nullable().describe('`id` of the thread\'s first comment for a reply; null for a thread.'),
   "author": zod.string().max(listKnowledgeCommentsResponseItemsItemAuthorMax).describe('The author\'s current display name; for comments taken over from a Word file the author name stored in that file.'),
@@ -1537,7 +1569,7 @@ export const ListKnowledgeCommentsResponse = zod.object({
 })
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Starts a thread on the passage marked with `group_id` in the content. The author is the session user. The group does not have to be in saved content yet: until a save contains it the comment is `detached`. A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Starts a thread. The author is the session user. With `passage` the comment points to that text of the current content: the document itself does not change, and the next save of an editor that holds the `group_id` mark takes the place over (`passage` becomes null). Text that is not in the content → 422 `comment_passage_missing`; `anchor_text` is then made by the server. Without `passage` the content shown must have a `comment` mark with `group_id` (422 `comment_passage_missing` otherwise) and the caller must be allowed to edit the document (403 `forbidden`). A group that already has a thread in this item → 409 `comment_group_taken` (reply instead). At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.add_comment` with the comment id, never its text. Rate limited (comment class).
  * @summary Comment on a passage of the document
  */
 export const createKnowledgeCommentPathKnowledgeIdMax = 36;
@@ -1570,12 +1602,28 @@ export const createKnowledgeCommentBodyAnchorTextMax = 160;
 export const createKnowledgeCommentBodyTextMin = 1;
 export const createKnowledgeCommentBodyTextMax = 500;
 
+export const createKnowledgeCommentBodyPassageExactMin = 1;
+export const createKnowledgeCommentBodyPassageExactMax = 1000;
+
+export const createKnowledgeCommentBodyPassagePrefixMax = 64;
+
+export const createKnowledgeCommentBodyPassageSuffixMax = 64;
+
+export const createKnowledgeCommentBodyPassageNthMin = 0;
+export const createKnowledgeCommentBodyPassageNthMax = 1000000;
+
 
 
 export const CreateKnowledgeCommentBody = zod.object({
   "group_id": zod.string().min(createKnowledgeCommentBodyGroupIdMin).max(createKnowledgeCommentBodyGroupIdMax).regex(createKnowledgeCommentBodyGroupIdRegExp).describe('Id of the `comment` mark on the passage; choose a random value. Names such as `__proto__` and `constructor` → 422.'),
-  "anchor_text": zod.string().min(createKnowledgeCommentBodyAnchorTextMin).max(createKnowledgeCommentBodyAnchorTextMax).describe('The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422.'),
-  "text": zod.string().min(createKnowledgeCommentBodyTextMin).max(createKnowledgeCommentBodyTextMax).describe('Plain text, trimmed; blank → 422 `required`.')
+  "anchor_text": zod.string().min(createKnowledgeCommentBodyAnchorTextMin).max(createKnowledgeCommentBodyAnchorTextMax).describe('The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422. Only for display. With `passage` the server makes it from `passage.exact` instead.'),
+  "text": zod.string().min(createKnowledgeCommentBodyTextMin).max(createKnowledgeCommentBodyTextMax).describe('Plain text, trimmed; blank → 422 `required`.'),
+  "passage": zod.object({
+  "exact": zod.string().min(createKnowledgeCommentBodyPassageExactMin).max(createKnowledgeCommentBodyPassageExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(createKnowledgeCommentBodyPassagePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(createKnowledgeCommentBodyPassageSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(createKnowledgeCommentBodyPassageNthMin).max(createKnowledgeCommentBodyPassageNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).optional().describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.')
 })
 
 export const createKnowledgeCommentResponseAuthorIdMax = 36;
@@ -1588,6 +1636,16 @@ export const createKnowledgeCommentResponseVersionMin = 1;
 export const createKnowledgeCommentResponseVersionMax = 2147483647;
 
 export const createKnowledgeCommentResponseEditedAtMax = 35;
+
+export const createKnowledgeCommentResponsePassageOneExactMin = 1;
+export const createKnowledgeCommentResponsePassageOneExactMax = 1000;
+
+export const createKnowledgeCommentResponsePassageOnePrefixMax = 64;
+
+export const createKnowledgeCommentResponsePassageOneSuffixMax = 64;
+
+export const createKnowledgeCommentResponsePassageOneNthMin = 0;
+export const createKnowledgeCommentResponsePassageOneNthMax = 1000000;
 
 export const createKnowledgeCommentResponseIdMax = 36;
 
@@ -1606,10 +1664,18 @@ export const createKnowledgeCommentResponseAnchorTextMax = 160;
 export const CreateKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(createKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
   "group_id": zod.string().max(createKnowledgeCommentResponseGroupIdMax).regex(createKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
-  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id` and the thread has no `passage`.'),
   "version": zod.int().min(createKnowledgeCommentResponseVersionMin).max(createKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(createKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
-  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
+  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.'),
+  "can_delete": zod.boolean().describe('Display hint: the caller may delete this comment (`deleteKnowledgeComment`).'),
+  "can_resolve": zod.boolean().describe('Display hint: the caller may resolve or reopen this thread; false for replies.'),
+  "passage": zod.union([zod.object({
+  "exact": zod.string().min(createKnowledgeCommentResponsePassageOneExactMin).max(createKnowledgeCommentResponsePassageOneExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(createKnowledgeCommentResponsePassageOnePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(createKnowledgeCommentResponsePassageOneSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(createKnowledgeCommentResponsePassageOneNthMin).max(createKnowledgeCommentResponsePassageOneNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.'),zod.null()]).describe('Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.'),
   "id": zod.string().max(createKnowledgeCommentResponseIdMax).describe('Comment id (UUID), stable.'),
   "parent_id": zod.string().max(createKnowledgeCommentResponseParentIdMax).nullable().describe('`id` of the thread\'s first comment for a reply; null for a thread.'),
   "author": zod.string().max(createKnowledgeCommentResponseAuthorMax).describe('The author\'s current display name; for comments taken over from a Word file the author name stored in that file.'),
@@ -1620,7 +1686,7 @@ export const CreateKnowledgeCommentResponse = zod.object({
 }).describe('A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).')
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. Only the author may edit (403 otherwise; also for comments taken over from a Word file, which have no Palemo author). `If-Match` uses the comment `version` (missing → 428; stale → 412 `version_mismatch`). Sets `edited_at`; the previous text is not kept. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.edit_comment`, never the text. Rate limited (comment class).
  * @summary Edit the text of my comment
  */
 export const updateKnowledgeCommentPathKnowledgeIdMax = 36;
@@ -1662,6 +1728,16 @@ export const updateKnowledgeCommentResponseVersionMax = 2147483647;
 
 export const updateKnowledgeCommentResponseEditedAtMax = 35;
 
+export const updateKnowledgeCommentResponsePassageOneExactMin = 1;
+export const updateKnowledgeCommentResponsePassageOneExactMax = 1000;
+
+export const updateKnowledgeCommentResponsePassageOnePrefixMax = 64;
+
+export const updateKnowledgeCommentResponsePassageOneSuffixMax = 64;
+
+export const updateKnowledgeCommentResponsePassageOneNthMin = 0;
+export const updateKnowledgeCommentResponsePassageOneNthMax = 1000000;
+
 export const updateKnowledgeCommentResponseIdMax = 36;
 
 export const updateKnowledgeCommentResponseParentIdMax = 36;
@@ -1679,10 +1755,18 @@ export const updateKnowledgeCommentResponseAnchorTextMax = 160;
 export const UpdateKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(updateKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
   "group_id": zod.string().max(updateKnowledgeCommentResponseGroupIdMax).regex(updateKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
-  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id` and the thread has no `passage`.'),
   "version": zod.int().min(updateKnowledgeCommentResponseVersionMin).max(updateKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
-  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
+  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.'),
+  "can_delete": zod.boolean().describe('Display hint: the caller may delete this comment (`deleteKnowledgeComment`).'),
+  "can_resolve": zod.boolean().describe('Display hint: the caller may resolve or reopen this thread; false for replies.'),
+  "passage": zod.union([zod.object({
+  "exact": zod.string().min(updateKnowledgeCommentResponsePassageOneExactMin).max(updateKnowledgeCommentResponsePassageOneExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(updateKnowledgeCommentResponsePassageOnePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(updateKnowledgeCommentResponsePassageOneSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(updateKnowledgeCommentResponsePassageOneNthMin).max(updateKnowledgeCommentResponsePassageOneNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.'),zod.null()]).describe('Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.'),
   "id": zod.string().max(updateKnowledgeCommentResponseIdMax).describe('Comment id (UUID), stable.'),
   "parent_id": zod.string().max(updateKnowledgeCommentResponseParentIdMax).nullable().describe('`id` of the thread\'s first comment for a reply; null for a thread.'),
   "author": zod.string().max(updateKnowledgeCommentResponseAuthorMax).describe('The author\'s current display name; for comments taken over from a Word file the author name stored in that file.'),
@@ -1693,7 +1777,7 @@ export const UpdateKnowledgeCommentResponse = zod.object({
 }).describe('A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).')
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). Anyone who may edit the document may delete any comment. Deleting the first comment of a thread deletes its replies. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. The author may delete their own comment, and anyone who may edit the document any comment (403 `forbidden` otherwise; `can_delete`). Deleting the first comment of a thread deletes its replies; without edit permission that is refused when someone else replied → 409 `comment_has_replies`. Permanent; a repeated delete → 404. The mark in the text is not changed by the server; the editor removes it with its next save. Optional `If-Match` with the comment `version`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.delete_comment` with the ids and the number of deleted replies, never the text. Rate limited (default class).
  * @summary Delete a comment or a thread
  */
 export const deleteKnowledgeCommentPathKnowledgeIdMax = 36;
@@ -1718,7 +1802,7 @@ export const DeleteKnowledgeCommentHeader = zod.object({
 export const DeleteKnowledgeCommentResponse = zod.void()
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. A resolved thread accepts replies and stays resolved. At most 500 comments per item, replies included → 409 `comment_limit_reached`. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reply_comment` with the ids, never the text. Rate limited (comment class).
  * @summary Reply to a comment
  */
 export const createKnowledgeCommentReplyPathKnowledgeIdMax = 36;
@@ -1763,6 +1847,16 @@ export const createKnowledgeCommentReplyResponseVersionMax = 2147483647;
 
 export const createKnowledgeCommentReplyResponseEditedAtMax = 35;
 
+export const createKnowledgeCommentReplyResponsePassageOneExactMin = 1;
+export const createKnowledgeCommentReplyResponsePassageOneExactMax = 1000;
+
+export const createKnowledgeCommentReplyResponsePassageOnePrefixMax = 64;
+
+export const createKnowledgeCommentReplyResponsePassageOneSuffixMax = 64;
+
+export const createKnowledgeCommentReplyResponsePassageOneNthMin = 0;
+export const createKnowledgeCommentReplyResponsePassageOneNthMax = 1000000;
+
 export const createKnowledgeCommentReplyResponseIdMax = 36;
 
 export const createKnowledgeCommentReplyResponseParentIdMax = 36;
@@ -1780,10 +1874,18 @@ export const createKnowledgeCommentReplyResponseAnchorTextMax = 160;
 export const CreateKnowledgeCommentReplyResponse = zod.object({
   "author_id": zod.uuid().max(createKnowledgeCommentReplyResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
   "group_id": zod.string().max(createKnowledgeCommentReplyResponseGroupIdMax).regex(createKnowledgeCommentReplyResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
-  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id` and the thread has no `passage`.'),
   "version": zod.int().min(createKnowledgeCommentReplyResponseVersionMin).max(createKnowledgeCommentReplyResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(createKnowledgeCommentReplyResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
-  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
+  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.'),
+  "can_delete": zod.boolean().describe('Display hint: the caller may delete this comment (`deleteKnowledgeComment`).'),
+  "can_resolve": zod.boolean().describe('Display hint: the caller may resolve or reopen this thread; false for replies.'),
+  "passage": zod.union([zod.object({
+  "exact": zod.string().min(createKnowledgeCommentReplyResponsePassageOneExactMin).max(createKnowledgeCommentReplyResponsePassageOneExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(createKnowledgeCommentReplyResponsePassageOnePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(createKnowledgeCommentReplyResponsePassageOneSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(createKnowledgeCommentReplyResponsePassageOneNthMin).max(createKnowledgeCommentReplyResponsePassageOneNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.'),zod.null()]).describe('Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.'),
   "id": zod.string().max(createKnowledgeCommentReplyResponseIdMax).describe('Comment id (UUID), stable.'),
   "parent_id": zod.string().max(createKnowledgeCommentReplyResponseParentIdMax).nullable().describe('`id` of the thread\'s first comment for a reply; null for a thread.'),
   "author": zod.string().max(createKnowledgeCommentReplyResponseAuthorMax).describe('The author\'s current display name; for comments taken over from a Word file the author name stored in that file.'),
@@ -1794,7 +1896,7 @@ export const CreateKnowledgeCommentReplyResponse = zod.object({
 }).describe('A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).')
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.resolve_comment`. Rate limited (default class).
  * @summary Mark a thread as resolved
  */
 export const resolveKnowledgeCommentPathKnowledgeIdMax = 36;
@@ -1830,6 +1932,16 @@ export const resolveKnowledgeCommentResponseVersionMax = 2147483647;
 
 export const resolveKnowledgeCommentResponseEditedAtMax = 35;
 
+export const resolveKnowledgeCommentResponsePassageOneExactMin = 1;
+export const resolveKnowledgeCommentResponsePassageOneExactMax = 1000;
+
+export const resolveKnowledgeCommentResponsePassageOnePrefixMax = 64;
+
+export const resolveKnowledgeCommentResponsePassageOneSuffixMax = 64;
+
+export const resolveKnowledgeCommentResponsePassageOneNthMin = 0;
+export const resolveKnowledgeCommentResponsePassageOneNthMax = 1000000;
+
 export const resolveKnowledgeCommentResponseIdMax = 36;
 
 export const resolveKnowledgeCommentResponseParentIdMax = 36;
@@ -1847,10 +1959,18 @@ export const resolveKnowledgeCommentResponseAnchorTextMax = 160;
 export const ResolveKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(resolveKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
   "group_id": zod.string().max(resolveKnowledgeCommentResponseGroupIdMax).regex(resolveKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
-  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id` and the thread has no `passage`.'),
   "version": zod.int().min(resolveKnowledgeCommentResponseVersionMin).max(resolveKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(resolveKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
-  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
+  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.'),
+  "can_delete": zod.boolean().describe('Display hint: the caller may delete this comment (`deleteKnowledgeComment`).'),
+  "can_resolve": zod.boolean().describe('Display hint: the caller may resolve or reopen this thread; false for replies.'),
+  "passage": zod.union([zod.object({
+  "exact": zod.string().min(resolveKnowledgeCommentResponsePassageOneExactMin).max(resolveKnowledgeCommentResponsePassageOneExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(resolveKnowledgeCommentResponsePassageOnePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(resolveKnowledgeCommentResponsePassageOneSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(resolveKnowledgeCommentResponsePassageOneNthMin).max(resolveKnowledgeCommentResponsePassageOneNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.'),zod.null()]).describe('Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.'),
   "id": zod.string().max(resolveKnowledgeCommentResponseIdMax).describe('Comment id (UUID), stable.'),
   "parent_id": zod.string().max(resolveKnowledgeCommentResponseParentIdMax).nullable().describe('`id` of the thread\'s first comment for a reply; null for a thread.'),
   "author": zod.string().max(resolveKnowledgeCommentResponseAuthorMax).describe('The author\'s current display name; for comments taken over from a Word file the author name stored in that file.'),
@@ -1861,7 +1981,7 @@ export const ResolveKnowledgeCommentResponse = zod.object({
 }).describe('A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).')
 
 /**
- * Same permission as `putKnowledgeDocumentContent` (403 `forbidden` otherwise; item not readable, or comment of another item → 404). `comment_id` is the first comment of a thread; the id of a reply → 404. Anyone who may edit the document may do it. No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class).
+ * Everyone who can read a published document may comment (`KnowledgePermissions.can_comment`); a draft only its author. Item not readable, or comment of another item → 404. `comment_id` is the first comment of a thread; the id of a reply → 404. The author of the thread and anyone who may edit the document may do it (403 `forbidden` otherwise; `can_resolve`). No body and no `If-Match`: a thread that is already in that state is returned unchanged (200, no audit event); otherwise the comment `version` increments. 409 `division_archived` when the owning division is archived. The item `version` and `ETag` do not change, so an open editor keeps saving; `open_comment_count` is updated. Audited as `knowledge_item.reopen_comment`. Rate limited (default class).
  * @summary Reopen a resolved thread
  */
 export const reopenKnowledgeCommentPathKnowledgeIdMax = 36;
@@ -1897,6 +2017,16 @@ export const reopenKnowledgeCommentResponseVersionMax = 2147483647;
 
 export const reopenKnowledgeCommentResponseEditedAtMax = 35;
 
+export const reopenKnowledgeCommentResponsePassageOneExactMin = 1;
+export const reopenKnowledgeCommentResponsePassageOneExactMax = 1000;
+
+export const reopenKnowledgeCommentResponsePassageOnePrefixMax = 64;
+
+export const reopenKnowledgeCommentResponsePassageOneSuffixMax = 64;
+
+export const reopenKnowledgeCommentResponsePassageOneNthMin = 0;
+export const reopenKnowledgeCommentResponsePassageOneNthMax = 1000000;
+
 export const reopenKnowledgeCommentResponseIdMax = 36;
 
 export const reopenKnowledgeCommentResponseParentIdMax = 36;
@@ -1914,10 +2044,18 @@ export const reopenKnowledgeCommentResponseAnchorTextMax = 160;
 export const ReopenKnowledgeCommentResponse = zod.object({
   "author_id": zod.uuid().max(reopenKnowledgeCommentResponseAuthorIdMax).nullable().describe('Palemo user who wrote the comment; null for comments taken over from a Word file.'),
   "group_id": zod.string().max(reopenKnowledgeCommentResponseGroupIdMax).regex(reopenKnowledgeCommentResponseGroupIdRegExp).nullable().describe('Id of the `comment` mark on the passage in the content; null for replies.'),
-  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id`.'),
+  "detached": zod.boolean().describe('True when no `comment` mark in the content shown has the thread\'s `group_id` and the thread has no `passage`.'),
   "version": zod.int().min(reopenKnowledgeCommentResponseVersionMin).max(reopenKnowledgeCommentResponseVersionMax).describe('Concurrency version of the comment (its `ETag`).'),
   "edited_at": zod.iso.datetime({"offset":true}).max(reopenKnowledgeCommentResponseEditedAtMax).nullable().describe('Last edit of the text; null when never edited.'),
-  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Reply, resolve and delete follow `KnowledgePermissions.can_edit`.'),
+  "can_edit": zod.boolean().describe('Display hint: the caller may edit this text (`updateKnowledgeComment`). Replying follows `KnowledgePermissions.can_comment`.'),
+  "can_delete": zod.boolean().describe('Display hint: the caller may delete this comment (`deleteKnowledgeComment`).'),
+  "can_resolve": zod.boolean().describe('Display hint: the caller may resolve or reopen this thread; false for replies.'),
+  "passage": zod.union([zod.object({
+  "exact": zod.string().min(reopenKnowledgeCommentResponsePassageOneExactMin).max(reopenKnowledgeCommentResponsePassageOneExactMax).describe('The commented text.'),
+  "prefix": zod.string().max(reopenKnowledgeCommentResponsePassageOnePrefixMax).describe('Text just before it.'),
+  "suffix": zod.string().max(reopenKnowledgeCommentResponsePassageOneSuffixMax).describe('Text just after it.'),
+  "nth": zod.int().min(reopenKnowledgeCommentResponsePassageOneNthMin).max(reopenKnowledgeCommentResponsePassageOneNthMax).describe('How many times `prefix`, `exact` and `suffix` together occur earlier in the text.')
+}).describe('A piece of the document\'s text. The text is the content of every paragraph, heading and code block that is not empty, joined with one line feed; a hard break is a line feed. `prefix`, `exact` and `suffix` follow each other in it.'),zod.null()]).describe('Where the thread belongs while no save contains its mark; null once the content has the mark, and for replies.'),
   "id": zod.string().max(reopenKnowledgeCommentResponseIdMax).describe('Comment id (UUID), stable.'),
   "parent_id": zod.string().max(reopenKnowledgeCommentResponseParentIdMax).nullable().describe('`id` of the thread\'s first comment for a reply; null for a thread.'),
   "author": zod.string().max(reopenKnowledgeCommentResponseAuthorMax).describe('The author\'s current display name; for comments taken over from a Word file the author name stored in that file.'),
@@ -1928,7 +2066,7 @@ export const ReopenKnowledgeCommentResponse = zod.object({
 }).describe('A comment or reply of the item (`createKnowledgeComment`, `createKnowledgeCommentReply`, or taken over from an imported Word file).')
 
 /**
- * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version (an import adds two: the original file and the converted content); versions are never edited or removed while the item exists, except a version made when another user started to save: the next one of that kind may replace it, only when it still holds everything the replaced one had (parameter `autosave` of `putKnowledgeDocumentContent`). Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
  * @summary Version history of the knowledge item's document
  */
 export const listKnowledgeDocumentVersionsPathKnowledgeIdMax = 36;
@@ -2222,6 +2360,7 @@ export const CreateKnowledgeDocumentVersionResponse = zod.object({
 })).max(createKnowledgeDocumentVersionResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -2633,6 +2772,7 @@ export const RestoreKnowledgeDocumentVersionResponse = zod.object({
 })).max(restoreKnowledgeDocumentVersionResponseSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),
@@ -2823,6 +2963,7 @@ export const CloseKnowledgeEditorResponse = zod.object({
 })).max(closeKnowledgeEditorResponseItemOneSharesMax).describe('Divisions and teams the item is shared with (besides the owning division).'),
   "can_edit": zod.boolean().describe('Display hint only (author, supervisor of the owning division, manager, admin); the server re-checks on update/delete.'),
   "permissions": zod.object({
+  "can_comment": zod.boolean().describe('`POST /knowledge/{id}/comments` and replies: everyone who can read the document, unless its division is archived.'),
   "can_edit": zod.boolean().describe('`PATCH /knowledge/{id}`.'),
   "can_delete": zod.boolean().describe('`DELETE /knowledge/{id}`.')
 }).optional().describe('Display hints for the caller (`can_edit` mirrors the top-level `can_edit`, kept for compatibility).'),

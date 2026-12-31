@@ -46,7 +46,7 @@ export function createDocumentEditor({
   let created: Editor | null = null;
   const attributes = (): Record<string, string> => {
     const common = { class: "doc-text", "aria-label": label() };
-    if (!(created?.isEditable ?? editable)) return { ...common, role: "article" };
+    if (!(created?.isEditable ?? editable)) return { ...common, role: "article", tabindex: "-1" };
     return {
       ...common,
       role: "textbox",

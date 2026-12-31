@@ -14,14 +14,14 @@ type Tab = "open" | "resolved";
 export function CommentsPanel({
   comments,
   writing,
-  manageable,
+  canReply,
   marksKnown,
   onGoToText,
   onDraftDone,
 }: {
   comments: DocumentComments;
   writing: CommentWriting;
-  manageable: boolean;
+  canReply: boolean;
   marksKnown: boolean;
   onGoToText: (id: string) => void;
   onDraftDone: (id: string | null) => void;
@@ -104,7 +104,7 @@ export function CommentsPanel({
                 <CommentThreadCard
                   thread={thread}
                   attached={groupId !== null && (marksKnown ? marks.has(groupId) : !detached)}
-                  manageable={manageable}
+                  canReply={canReply}
                   comments={comments}
                   writing={writing}
                   onGoToText={onGoToText}

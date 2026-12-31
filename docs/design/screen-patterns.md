@@ -722,7 +722,10 @@ menyambung yang langsung bisa diketik
   Baris itu memakai `role="toolbar"` dengan satu tab stop. `Alt+F10` pindah ke alat dan `Esc` kembali ke teks.
 - **Lakukan**: **+** dan `/` menyisipkan blok. Pegangan di kiri blok memindahkannya, juga dengan `Alt+Shift+↑/↓`.
   Tabel punya pegangan baris dan kolom.
-- **Lakukan**: teks terpilih menampilkan **Komentar** dan **Buat tugas**.
+- **Lakukan**: teks terpilih menampilkan **Komentar** dan **Buat tugas**. Pembaca hanya melihat **Komentar**, juga di
+  ponsel.
+- **Lakukan**: kolom tabel minimal selebar kata terpanjangnya, sampai 18 huruf. Tabel yang lebih lebar dari halaman
+  digulir menyamping di dalam tabelnya; halamannya tidak ikut bergeser.
 - **Jangan**: tab alat, atau alat tabel yang menggeser baris alat.
 - **Cek**: di 1024 px setiap alat terlihat atau ada di **⋯**. Pakai semuanya hanya dengan keyboard.
 - **Status**: S
@@ -742,8 +745,10 @@ menyambung yang langsung bisa diketik
   **Tampilan lebar** menyala, atau panel lain terbuka, komentar ada di panel.
 - **Lakukan**: komentar yang teksnya dihapus tetap ada dengan label **Teks dihapus**. Menyelesaikan komentar bisa
   diurungkan. Komentar yang belum dikirim tidak hilang tanpa konfirmasi.
+- **Lakukan**: aksi di komentar mengikuti hak dari server: **Balas** untuk semua pembaca, **Selesaikan** untuk pembuat
+  utas dan yang boleh mengubah dokumen.
 - **Jangan**: menampilkan komentar draf kepada orang yang tidak bisa membaca draf.
-- **Cek**: jalankan J-W11.
+- **Cek**: jalankan J-W11 dan J-W15.
 - **Status**: S
 
 ### Tautan di dalam dokumen
@@ -767,7 +772,7 @@ menyambung yang langsung bisa diketik
 
 - **Lakukan**: perubahan disimpan otomatis ±2 detik setelah berhenti mengetik, saat tab disembunyikan, dan saat dokumen
   ditutup. `Ctrl+S` / `Cmd+S` menyimpan seketika. Satu versi dibuat per sesi: saat dokumen ditutup, setelah 30 menit
-  tanpa aktivitas, atau lewat **Beri nama versi**. Konflik `412` menghentikan simpan otomatis sampai orangnya memilih.
+  tanpa aktivitas, saat orang lain mulai menyimpan, atau lewat **Beri nama versi**. Konflik `412` menghentikan simpan otomatis sampai orangnya memilih.
 - **Jangan**: versi per simpan otomatis; meninggalkan dokumen saat ada perubahan yang gagal disimpan tanpa konfirmasi.
 - **Cek**: ubah dokumen yang sama di dua tab. Tab kedua menampilkan pilihan, dan teksnya masih ada.
 - **Status**: S

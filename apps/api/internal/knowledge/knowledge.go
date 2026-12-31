@@ -74,6 +74,7 @@ type Item struct {
 	UpdatedAt        time.Time
 	Shares           []Share
 	CanEdit          bool
+	CanComment       bool
 	SharesCount      int32
 	Status           string
 	PublishedAt      *time.Time
@@ -200,8 +201,8 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 		Kind: r.Kind, Title: r.Title, Version: r.Version,
 		VersionOffset: int32(r.VersionOffset),
 		CreatedAt:     r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Shares: shares,
-		CanEdit: canWrite(p, res),
-		Status:  r.Status, PublishedAt: tsPtr(r.PublishedAt),
+		CanEdit: canWrite(p, res), CanComment: authz.Can(p, authz.ActionKnowledgeComment, res),
+		Status: r.Status, PublishedAt: tsPtr(r.PublishedAt),
 		Document: doc, Working: workingOf(r),
 		OpenCommentCount: r.OpenCommentCount,
 	}, nil
@@ -618,19 +619,24 @@ type Patch struct {
 }
 
 func lockForWrite(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID) (q.LockKnowledgeRow, []Share, error) {
+	cur, shares, _, err := lockFor(ctx, qq, p, id, authz.ActionKnowledgeWrite)
+	return cur, shares, err
+}
+
+func lockFor(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID, action authz.Action) (q.LockKnowledgeRow, []Share, authz.Resource, error) {
 	cur, err := qq.LockKnowledge(ctx, q.LockKnowledgeParams{TenantID: p.TenantID, ID: id})
 	if err != nil {
-		return cur, nil, notFoundIfNoRows(err)
+		return cur, nil, authz.Resource{}, notFoundIfNoRows(err)
 	}
 	shares, err := loadShares(ctx, qq, p.TenantID, id)
 	if err != nil {
-		return cur, nil, err
+		return cur, nil, authz.Resource{}, err
 	}
 	res, err := resourceFor(ctx, qq, p, cur.DivisionID, cur.AuthorID, cur.Status, shares)
 	if err != nil {
-		return cur, nil, err
+		return cur, nil, res, err
 	}
-	return cur, shares, authz.Require(ctx, authz.ActionKnowledgeWrite, res)
+	return cur, shares, res, authz.Require(ctx, action, res)
 }
 
 func (s *Service) UpdateKnowledge(ctx context.Context, id uuid.UUID, version int32, in Patch) (Item, error) {

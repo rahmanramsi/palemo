@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { KnowledgePassage } from './knowledgePassage.ts';
 
 export interface KnowledgeCommentCreate {
   /**
@@ -34,7 +35,7 @@ export interface KnowledgeCommentCreate {
      */
   group_id: string;
   /**
-     * The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422.
+     * The marked text, cut to 160 characters by the client; whitespace is collapsed. Longer or blank → 422. Only for display. With `passage` the server makes it from `passage.exact` instead.
      * @minLength 1
      * @maxLength 160
      */
@@ -45,4 +46,5 @@ export interface KnowledgeCommentCreate {
      * @maxLength 500
      */
   text: string;
+  passage?: KnowledgePassage;
 }

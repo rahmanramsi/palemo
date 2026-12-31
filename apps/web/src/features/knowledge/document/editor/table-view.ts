@@ -1,7 +1,7 @@
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 
-import { fittedColumns } from "@/features/knowledge/document/editor/column-widths";
+import { fittedColumns, widthForWords } from "@/features/knowledge/document/editor/column-widths";
 
 const COLLAPSED_BORDER_PX = 1;
 
@@ -14,6 +14,33 @@ function columnWidths(table: Node): number[] {
   return widths;
 }
 
+const wordsOfCell = new WeakMap<Node, number>();
+
+function wordWidth(cell: Node): number {
+  const known = wordsOfCell.get(cell);
+  if (known !== undefined) return known;
+  const width = widthForWords(cell.textBetween(0, cell.content.size, "\n", "\n"));
+  wordsOfCell.set(cell, width);
+  return width;
+}
+
+function wordWidths(table: Node): number[] {
+  const widest: number[] = [];
+  let covered: number[] = [];
+  table.forEach((row) => {
+    const below = covered.map((rows) => Math.max(0, rows - 1));
+    let column = 0;
+    row.forEach((cell) => {
+      while ((covered[column] ?? 0) > 0) column++;
+      const { colspan, rowspan } = cell.attrs as { colspan: number; rowspan: number };
+      if (colspan === 1) widest[column] = Math.max(widest[column] ?? 0, wordWidth(cell));
+      for (let i = 0; i < colspan; i++) below[column++] = rowspan - 1;
+    });
+    covered = Array.from(below, (rows) => rows ?? 0);
+  });
+  return Array.from(widest, (width) => width ?? 0);
+}
+
 export const tableView: NodeViewRenderer = ({ node: first }) => {
   const dom = document.createElement("div");
   dom.className = "doc-table";
@@ -21,12 +48,15 @@ export const tableView: NodeViewRenderer = ({ node: first }) => {
   const columns = table.appendChild(document.createElement("colgroup"));
   const contentDOM = table.appendChild(document.createElement("tbody"));
   let widths: number[] = [];
+  let words: number[] = [];
   let shown = "";
   let room = 0;
   const show = () => {
     const areAllSet = widths.length > 0 && widths.every((width) => width > 0);
-    const natural = areAllSet ? widths.reduce((sum, width) => sum + width, 0) : Infinity;
-    const fitted = room > 0 ? fittedColumns(widths, Math.min(room, natural)) : widths;
+    const natural = areAllSet
+      ? widths.reduce((sum, width, i) => sum + Math.max(width, words[i] ?? 0), 0)
+      : Infinity;
+    const fitted = room > 0 ? fittedColumns(widths, Math.min(room, natural), words) : widths;
     const next = fitted.join();
     if (next === shown) return;
     shown = next;
@@ -42,6 +72,7 @@ export const tableView: NodeViewRenderer = ({ node: first }) => {
   };
   const read = (node: Node) => {
     widths = columnWidths(node);
+    words = wordWidths(node);
     show();
   };
   const measure = () => {

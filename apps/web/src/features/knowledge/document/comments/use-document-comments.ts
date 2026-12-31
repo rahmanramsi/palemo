@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
 
-import { isConflictError, isPreconditionRequiredError } from "@/api/client";
+import { isConflictError, isPreconditionRequiredError, isProblem } from "@/api/client";
 import type { KnowledgeComment } from "@/api/generated/model/knowledgeComment";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import {
@@ -26,15 +26,19 @@ import {
   cancelDraft,
   commentIds,
   commitDraft,
+  draftPassage,
+  placeWaitingComments,
   removeComment,
   setHiddenComments,
   setShownComment,
+  setWaitingComments,
   startDraft,
 } from "@/features/knowledge/document/editor";
 import { mayHaveArrived } from "@/features/knowledge/document/save-failure";
 import type { DocumentSession } from "@/features/knowledge/document/use-document-session";
 
 const PLACING_ATTEMPTS = 3;
+const COMPOSITION_ENDS_MS = 40;
 
 export class PassageChangedError extends Error {}
 
@@ -53,6 +57,7 @@ export function useDocumentComments({
   item,
   editor,
   editable,
+  typing,
   panelOpen,
   session,
   placingRef,
@@ -61,6 +66,7 @@ export function useDocumentComments({
   item: KnowledgeDetail;
   editor: Editor | null;
   editable: boolean;
+  typing: boolean;
   panelOpen: boolean;
   session: Session;
   placingRef: RefObject<boolean>;
@@ -108,6 +114,30 @@ export function useDocumentComments({
       clearTimeout(first);
       clearTimeout(timer);
       editor.off("transaction", later);
+    };
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !threads) return;
+    setWaitingComments(
+      editor,
+      threads.flatMap(({ comment: { group_id: id, passage } }) =>
+        id !== null && passage !== null && !deleted.current.has(id) ? [{ id, passage }] : [],
+      ),
+    );
+  }, [editor, threads]);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const { dom } = editor.view;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const placeSoon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => placeWaitingComments(editor), COMPOSITION_ENDS_MS);
+    };
+    dom.addEventListener("compositionend", placeSoon);
+    return () => {
+      clearTimeout(timer);
+      dom.removeEventListener("compositionend", placeSoon);
     };
   }, [editor]);
 
@@ -196,10 +226,33 @@ export function useDocumentComments({
     return !isError && data !== undefined && data.items.some((sent) => sent.group_id === id);
   };
 
+  const createHere = async (id: string, anchor: string, text: string) => {
+    if (!editor) return;
+    for (let attempt = 1; ; attempt++) {
+      const passage = draftPassage(editor);
+      if (!passage) throw new PassageChangedError();
+      try {
+        await create({ group_id: id, anchor_text: anchor, text, passage });
+        return;
+      } catch (error) {
+        if (mayHaveArrived(error) && (await arrived(id))) return;
+        if (!isProblem(error, "comment_passage_missing") || attempt === PLACING_ATTEMPTS)
+          throw error;
+      }
+      await loadLatest();
+    }
+  };
+
   const submitDraft = async (text: string) => {
     if (!draft || !editor) return;
     const { id, anchor } = draft;
     await session.flushOrThrow();
+    if (!typing) {
+      await createHere(id, anchor, text);
+      dropDraft();
+      setShown(id);
+      return;
+    }
     placingRef.current = true;
     try {
       await placeAndSave(id);
@@ -240,9 +293,10 @@ export function useDocumentComments({
     const id = comment.group_id;
     if (id === null) return;
     deleted.current.add(id);
-    if (!editor || editor.isDestroyed || !editable || !commentIds(editor).has(id)) return;
-    removeComment(editor, id);
-    session.onDirtyChange(true);
+    if (!editor || editor.isDestroyed || !commentIds(editor).has(id)) return;
+    const isInText = editable && comment.passage === null;
+    removeComment(editor, id, { silent: !isInText });
+    if (isInText) session.onDirtyChange(true);
   };
 
   return {

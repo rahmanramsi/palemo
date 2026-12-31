@@ -37,8 +37,14 @@ export async function importWordFile(
   queryClient: QueryClient,
   item: Pick<KnowledgeDetail, "id" | "version">,
   file: Blob,
+  title: string,
 ) {
-  const next = await putKnowledgeDocument(item.id, file, { "If-Match": ifMatch(item.version) });
+  const next = await putKnowledgeDocument(
+    item.id,
+    file,
+    { "If-Match": ifMatch(item.version) },
+    { title },
+  );
   storeKnowledge(queryClient, next);
   void invalidateKnowledgeLists(queryClient);
   void invalidateKnowledgeVersions(queryClient, item.id);

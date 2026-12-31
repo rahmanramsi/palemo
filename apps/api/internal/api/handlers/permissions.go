@@ -80,7 +80,7 @@ func canCreateSubtask(p authz.Principal, t tasks.Task, kpi *authz.Resource, proj
 }
 
 func knowPerms(i knowledge.Item) *gen.KnowledgePermissions {
-	return &gen.KnowledgePermissions{CanEdit: i.CanEdit, CanDelete: i.CanEdit}
+	return &gen.KnowledgePermissions{CanEdit: i.CanEdit, CanDelete: i.CanEdit, CanComment: i.CanComment}
 }
 
 func reviewPerms(p authz.Principal, r reviews.Review, currentAssignee *uuid.UUID) *gen.ReviewPermissions {
