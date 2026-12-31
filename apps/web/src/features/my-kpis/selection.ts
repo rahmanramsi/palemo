@@ -1,20 +1,6 @@
-import type { KpiWithObjective } from "@/api/generated/model/kpiWithObjective";
 import { entryKey, type SheetRow } from "@/features/my-kpis/entry-state";
 
-export type SheetItem = { kind: "due"; row: SheetRow } | { kind: "other"; item: KpiWithObjective };
-
-export function itemKey(item: SheetItem): string {
-  return item.kind === "due" ? item.row.target.key : item.item.kpi.id;
-}
-
-export function itemKpi(item: SheetItem): KpiWithObjective {
-  return item.kind === "due" ? item.row.target : item.item;
-}
-
-export function itemSearch(item: SheetItem): { kpi: string; at?: string } {
-  const { kpi } = itemKpi(item);
-  return item.kind === "due" ? { kpi: kpi.id, at: item.row.target.period.start } : { kpi: kpi.id };
-}
+export type RowAddress = { kpi: string; at?: string };
 
 export function rowKeyToFill(
   rows: readonly SheetRow[],

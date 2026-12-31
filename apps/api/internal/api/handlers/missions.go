@@ -94,6 +94,18 @@ func missionsIn(v *apperr.ValidationError, missions *[]gen.MissionInput, mission
 	return items, set
 }
 
+func missionSummaryOut(it org.MissionSummaryItem) gen.MissionSummaryItem {
+	out := gen.MissionSummaryItem{Mission: missionOut(it.Mission), ObjectiveCount: it.ObjectiveCount,
+		KpiCount: it.KPIs, ScoredKpiCount: it.ScoredKPIs, MeasuredKpiCount: it.MeasuredKPIs,
+		Achievement: nullable.NewNullNullable[float64](),
+		ObjectiveRisk: gen.RiskCounts{OnTrack: it.OnTrack, Late: it.Late,
+			NotMeasured: it.NotMeasured, Total: it.OnTrack + it.Late + it.NotMeasured}}
+	if it.Achievement != nil {
+		out.Achievement = nullable.NewNullableWithValue(progress.Round1(*it.Achievement))
+	}
+	return out
+}
+
 func (h *OrgHandlers) GetDivisionMissionSummary(ctx context.Context, req gen.GetDivisionMissionSummaryRequestObject) (gen.GetDivisionMissionSummaryResponseObject, error) {
 	today := h.TodayFor(ctx)
 	year := intconv.SaturateInt32(today.Year())
@@ -107,17 +119,7 @@ func (h *OrgHandlers) GetDivisionMissionSummary(ctx context.Context, req gen.Get
 	if err != nil {
 		return nil, err
 	}
-	body := gen.MissionSummary{Year: year, Items: mapItems(items, func(it org.MissionSummaryItem) gen.MissionSummaryItem {
-		out := gen.MissionSummaryItem{Mission: missionOut(it.Mission), ObjectiveCount: it.ObjectiveCount,
-			KpiCount: it.KPIs, ScoredKpiCount: it.ScoredKPIs, MeasuredKpiCount: it.MeasuredKPIs,
-			Achievement: nullable.NewNullNullable[float64](),
-			ObjectiveRisk: gen.RiskCounts{OnTrack: it.OnTrack, Late: it.Late,
-				NotMeasured: it.NotMeasured, Total: it.OnTrack + it.Late + it.NotMeasured}}
-		if it.Achievement != nil {
-			out.Achievement = nullable.NewNullableWithValue(progress.Round1(*it.Achievement))
-		}
-		return out
-	})}
+	body := gen.MissionSummary{Year: year, Items: mapItems(items, missionSummaryOut)}
 	return gen.GetDivisionMissionSummary200JSONResponse{Body: body,
 		Headers: gen.GetDivisionMissionSummary200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }

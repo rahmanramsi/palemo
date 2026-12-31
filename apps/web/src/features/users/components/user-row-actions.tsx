@@ -82,7 +82,7 @@ export function UserRowActions({
             <CopyIcon aria-hidden="true" />
             {t`Copy email`}
           </DropdownMenuItem>
-          <DropdownMenuItem render={<Link to="/audit" search={{ user_id: user.id }} />}>
+          <DropdownMenuItem render={<Link to="/admin/audit" search={{ user_id: user.id }} />}>
             <HistoryIcon aria-hidden="true" />
             {t`Open activity`}
           </DropdownMenuItem>

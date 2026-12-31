@@ -46,11 +46,13 @@ tebal di atas. Pertahankan format ini saat menambah journey.
 
 - **Titik awal selalu beranda setelah login.** Login memakai tombol dev **Sign in as…** di halaman
   masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff dan Supervisor → Tasks,
-  Manager → Performance di submenu **Organization**, Admin → Divisi di submenu **Organisasi**.
-- **Tanpa mengetik URL.** Navigasi hanya lewat bilah samping (pemilih divisi **Switch division**, menu dengan
-  submenu **Tasks** dan **Organization**/**Organisasi**, **Pinned**, **Projects**, menu akun dengan
-  **Recently opened**, dan lonceng **Notifications**), yang di ponsel dibuka dengan **Open navigation** di bar
-  halaman, serta tautan, tombol, pencarian, dan keyboard.
+  Manager → Performance di ruang **Strategy**, Admin → **Pengguna** di konsol admin, atau **Kinerja** bila
+  ia anggota divisi aktif.
+- **Tanpa mengetik URL.** Navigasi hanya lewat bilah samping: rel ruang (**Work**, **Strategy**,
+  **Knowledge**), panel ruang yang aktif dengan menunya, pemilih divisi **Switch division**, **Pinned**,
+  **Projects**, lonceng **Notifications**, dan menu akun dengan **Recently opened** serta konsol admin.
+  Di bawah lebar 1024 px bilah samping dibuka dengan **Open navigation** di bar halaman. Selain itu
+  navigasi memakai tautan, tombol, tab, pencarian, dan keyboard.
   Bila tujuan hanya tercapai dengan mengetik URL, lewat kontrol
   tersembunyi, atau melewati teks yang menyesatkan, itu cacat aplikasi bertingkat high. Jangan
   mengakalinya di skrip uji.

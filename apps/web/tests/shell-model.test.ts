@@ -11,11 +11,17 @@ import {
   hasInbox,
   hasMenuItem,
   hasWork,
-  homeFor,
+  appHomeOf,
+  appSpacesOf,
+  chosenGoalsTab,
+  goalsTabOf,
+  homeOf as homeLinkOf,
+  itemsIn,
+  spaceHomeOf,
+  spaceWaits,
   personaOf,
-  menuGroupsOf,
+  listAfterSwitch,
   menuItemStaysAfterSwitch,
-  orgMenuOf,
   shellPathOf,
   shellViewerOf,
   spaceOf,
@@ -24,7 +30,7 @@ import {
 } from "../src/app/shell/shell-model";
 import { workSectionKey } from "../src/app/shell/section-storage";
 
-const homeOf = (viewer: ShellViewer) => homeFor(viewer.tenantRole ?? viewer.activeDivisionRole).to;
+const homeOf = (viewer: ShellViewer) => homeLinkOf(viewer).to;
 
 const none: MePermissions = {
   manage_organization: false,
@@ -101,13 +107,27 @@ const noDivision = viewer({ tenant_role: null, memberships: [], active_division_
 const ids = (items: readonly { id: string }[]) => items.map((entry) => entry.id);
 
 function menu(v: ShellViewer) {
-  const groups = menuGroupsOf(v);
   return {
-    main: ids(groups.main),
-    more: ids(groups.more),
-    installation: ids(groups.installation),
+    work: ids(itemsIn(v, "work")),
+    strategy: ids(itemsIn(v, "strategy")),
+    knowledge: ids(itemsIn(v, "knowledge")),
+    console: ids(itemsIn(v, "console")),
   };
 }
+
+const platformStaff = viewer({
+  tenant_role: null,
+  memberships: [{ division_id: "a", role: "staff" }],
+  active_division_id: "a",
+  platform_admin: true,
+});
+const platformAdmin = viewer({
+  tenant_role: "admin",
+  memberships: [],
+  active_division_id: "a",
+  permissions: adminPermissions,
+  platform_admin: true,
+});
 
 describe("persona", () => {
   test("maps the /me shape to the ADR 0050 rows", () => {
@@ -138,292 +158,140 @@ describe("persona", () => {
   });
 });
 
-describe("menu items per role (ADR 0050)", () => {
+describe("menu items per role and space", () => {
+  const leads = ["goals", "overview", "workload", "members"];
+  const consoleItems = ["users", "admin-divisions", "audit", "org-settings"];
+
   test("Staff", () => {
     expect(menu(staff)).toEqual({
-      main: ["tasks", "my-kpis", "knowledge"],
-      more: ["division"],
-      installation: [],
+      work: ["tasks"],
+      strategy: ["goals", "members"],
+      knowledge: ["knowledge"],
+      console: [],
     });
     expect(homeOf(staff)).toBe("/tasks");
   });
 
-  test("Staff with review rights keep the Review queue", () => {
+  test("Supervisor and manager", () => {
+    for (const v of [supervisor, manager]) {
+      expect(menu(v)).toEqual({
+        work: ["tasks", "reviews"],
+        strategy: leads,
+        knowledge: ["knowledge"],
+        console: [],
+      });
+    }
+    expect(homeOf(supervisor)).toBe("/tasks");
+    expect(homeOf(manager)).toBe("/overview");
+  });
+
+  test("Admins get the console; without a division it is their first page", () => {
+    expect(menu(adminMember)).toEqual({
+      work: ["tasks", "reviews"],
+      strategy: leads,
+      knowledge: ["knowledge"],
+      console: consoleItems,
+    });
+    expect(menu(admin).work).toEqual(["reviews", "projects"]);
+    expect(activeItemsOf(admin, "/projects/p1").item).toBe("projects");
+    expect(homeOf(adminMember)).toBe("/overview");
+    expect(homeOf(admin)).toBe("/admin/users");
+    expect(appHomeOf(admin).to).toBe("/overview");
+  });
+
+  test("Without a division only Knowledge remains", () => {
+    expect(appSpacesOf(noDivision)).toEqual(["knowledge"]);
+    expect(homeOf(noDivision)).toBe("/");
+  });
+
+  test("Ecopa is reachable for every platform admin", () => {
+    expect(menu(platformStaff).console).toEqual(["platform-ecopa"]);
+    expect(spaceHomeOf(platformStaff, "console")?.to).toBe("/admin/ecopa");
+    expect(menu(platformAdmin).console).toEqual([...consoleItems, "platform-ecopa"]);
+  });
+
+  test("items follow the display permissions, Workload stays for a supervisor", () => {
+    const limited = viewer({
+      tenant_role: null,
+      memberships: [{ division_id: "a", role: "supervisor" }],
+      active_division_id: "a",
+      permissions: { ...none, review_tasks: true },
+    });
+    expect(menu(limited).strategy).toEqual(["goals", "workload", "members"]);
+  });
+
+  test("staff with review rights keep the Review queue", () => {
     const reviewer = viewer({
       tenant_role: null,
       memberships: [{ division_id: "a", role: "staff" }],
       active_division_id: "a",
       permissions: { ...none, review_tasks: true },
     });
-    expect(menu(reviewer).more).toEqual(["division", "reviews"]);
-    expect(activeItemsOf(reviewer, "/reviews/r1").item).toBe("reviews");
-  });
-
-  test("Supervisor", () => {
-    expect(menu(supervisor)).toEqual({
-      main: ["tasks", "reviews", "my-kpis", "division"],
-      more: ["overview", "workload", "knowledge"],
-      installation: [],
-    });
-    expect(homeOf(supervisor)).toBe("/tasks");
-  });
-
-  test("Manager", () => {
-    expect(menu(manager)).toEqual({
-      main: ["org-space", "reviews", "tasks", "my-kpis"],
-      more: ["knowledge"],
-      installation: [],
-    });
-    expect(homeOf(manager)).toBe("/overview");
-  });
-
-  test("Admin who is a member of the active division", () => {
-    expect(menu(adminMember)).toEqual({
-      main: ["org-space", "reviews", "tasks", "my-kpis"],
-      more: ["knowledge"],
-      installation: [],
-    });
-    expect(homeOf(adminMember)).toBe("/org");
-  });
-
-  test("Admin who is not a member of the active division", () => {
-    expect(menu(admin)).toEqual({
-      main: ["org-space", "reviews"],
-      more: ["knowledge"],
-      installation: [],
-    });
-    expect(homeOf(admin)).toBe("/org");
-  });
-
-  test("Without a division", () => {
-    expect(menu(noDivision)).toEqual({ main: ["knowledge"], more: [], installation: [] });
-    expect(homeOf(noDivision)).toBe("/");
-  });
-
-  test("Projects is never a menu item for users with Work", () => {
-    for (const v of [staff, supervisor, manager, adminMember]) {
-      const all = Object.values(menu(v)).flat();
-      expect(all).not.toContain("projects");
-    }
-  });
-
-  test("the Organization item opens the first page of the space", () => {
-    const orgItem = (v: ShellViewer) => menuGroupsOf(v).main.find((e) => e.id === "org-space");
-    expect(orgItem(manager)?.to).toBe("/overview");
-    expect(orgItem(adminMember)?.to).toBe("/org");
-    expect(orgItem(admin)?.to).toBe("/org");
-  });
-
-  test("Ecopa integration sits in Installation for platform admins who are not admins", () => {
-    const platformStaff = viewer({
-      tenant_role: null,
-      memberships: [{ division_id: "a", role: "staff" }],
-      active_division_id: "a",
-      platform_admin: true,
-    });
-    expect(menu(platformStaff).installation).toEqual(["platform-ecopa"]);
-    const platformAdmin = viewer({
-      tenant_role: "admin",
-      memberships: [],
-      active_division_id: "a",
-      permissions: adminPermissions,
-      platform_admin: true,
-    });
-    expect(menu(platformAdmin).installation).toEqual([]);
-    expect(orgMenuOf(platformAdmin).at(-1)).toMatchObject({
-      key: "installation",
-      items: [{ id: "platform-ecopa" }],
-    });
-  });
-
-  test("items follow the display permissions from /me", () => {
-    const supervisorWithoutDashboard = viewer({
-      tenant_role: null,
-      memberships: [{ division_id: "a", role: "supervisor" }],
-      active_division_id: "a",
-      permissions: { ...none, review_tasks: true },
-    });
-    expect(menu(supervisorWithoutDashboard).more).toEqual(["workload", "knowledge"]);
-  });
-
-  test("Workload stays in More for a supervisor because the API allows it per division", () => {
-    const supervisorWithoutOverview = viewer({
-      tenant_role: null,
-      memberships: [{ division_id: "a", role: "supervisor" }],
-      active_division_id: "a",
-      permissions: { ...none, review_tasks: true },
-    });
-    expect(menu(supervisorWithoutOverview).more).toContain("workload");
-    expect(activeItemsOf(supervisorWithoutOverview, "/workload").item).toBe("workload");
-    expect(menu(staff).more).not.toContain("workload");
-  });
-
-  test("a manager or admin without any division has no Work items", () => {
-    const lonelyManager = viewer({
-      tenant_role: "manager",
-      memberships: [],
-      active_division_id: null,
-      permissions: managerPermissions,
-    });
-    expect(menu(lonelyManager).main).toEqual(["org-space", "reviews"]);
-    const lonelyAdmin = viewer({
-      tenant_role: "admin",
-      memberships: [],
-      active_division_id: null,
-      permissions: adminPermissions,
-    });
-    expect(menu(lonelyAdmin).main).toEqual(["org-space", "reviews"]);
-  });
-
-  test("the Division area uses one icon for every role", () => {
-    const groups = menuGroupsOf(supervisor);
-    const division = [...groups.main, ...groups.more].find((entry) => entry.id === "division");
-    const divisions = (v: ShellViewer) =>
-      orgMenuOf(v)
-        .flatMap((group) => group.items)
-        .find((entry) => entry.id === "org-divisions");
-    expect(division).toBeDefined();
-    expect(divisions(admin)?.icon).toBe(division!.icon);
-    expect(divisions(manager)?.icon).toBe(division!.icon);
-  });
-});
-
-describe("Organization submenu", () => {
-  test("admin", () => {
-    expect(orgMenuOf(admin).map((group) => ids(group.items))).toEqual([
-      ["org-divisions", "org-settings", "users", "audit"],
-      ["overview", "workload"],
-    ]);
-  });
-
-  test("manager", () => {
-    const groups = orgMenuOf(manager);
-    expect(groups.map((group) => ids(group.items))).toEqual([
-      ["org-divisions"],
-      ["overview", "workload"],
-    ]);
-    expect(groups[0]?.items[0]?.to).toBe("/org");
-  });
-
-  test("no Organization space for other roles", () => {
-    for (const v of [staff, supervisor, noDivision]) expect(orgMenuOf(v)).toEqual([]);
+    expect(menu(reviewer).work).toEqual(["tasks", "reviews"]);
   });
 });
 
 describe("space and active item", () => {
-  test("Tasks is active on its list and records; Projects has its own group", () => {
-    for (const v of [staff, supervisor, manager, adminMember]) {
-      for (const path of ["/tasks", "/tasks/ABC-1", "/projects", "/projects/p1"]) {
-        expect(spaceOf(v, path)).toBe("work");
-        expect(activeItemsOf(v, path)).toEqual({
-          item: path.startsWith("/tasks") ? "tasks" : null,
-          org: null,
-          work: workActiveOf(path),
-        });
-      }
-    }
+  test("Work pages", () => {
+    expect(activeItemsOf(staff, "/tasks/ABC-1")).toEqual({
+      space: "work",
+      item: "tasks",
+      work: null,
+    });
+    expect(activeItemsOf(staff, "/projects/p1")).toEqual({
+      space: "work",
+      item: null,
+      work: "projects",
+    });
+    expect(activeItemsOf(supervisor, "/reviews/r1").item).toBe("reviews");
   });
 
-  test("the inbox page belongs to the bell, not to a menu item", () => {
-    for (const v of [staff, manager, admin]) {
-      expect(spaceOf(v, "/inbox")).toBe("other");
-      expect(activeItemsOf(v, "/inbox")).toEqual({ item: null, org: null, work: null });
+  test("Strategy pages", () => {
+    for (const path of ["/my-kpis", "/division", "/division/map", "/kpis/k1"]) {
+      for (const v of [staff, supervisor, manager, adminMember]) {
+        expect(activeItemsOf(v, path)).toEqual({ space: "strategy", item: "goals", work: null });
+      }
     }
+    expect(activeItemsOf(manager, "/overview/overdue-tasks").item).toBe("overview");
+    expect(activeItemsOf(staff, "/division/members").item).toBe("members");
+    expect(activeItemsOf(manager, "/divisions/d1").item).toBe("goals");
+  });
+
+  test("console pages belong to the console only for those who may use it", () => {
+    expect(activeItemsOf(admin, "/admin/divisions/d1")).toEqual({
+      space: "console",
+      item: "admin-divisions",
+      work: null,
+    });
+    expect(spaceOf(platformStaff, "/admin/ecopa/sync")).toBe("console");
+    expect(spaceOf(staff, "/admin/users")).toBeNull();
+  });
+
+  test("notifications and settings belong to no space", () => {
+    for (const path of ["/inbox", "/settings"]) expect(spaceOf(staff, path)).toBeNull();
   });
 
   test("everyone with an active division has the bell", () => {
     expect([staff, supervisor, manager, adminMember, admin].every(hasInbox)).toBe(true);
     expect(hasInbox(noDivision)).toBe(false);
   });
+});
 
-  test("Organization space pages", () => {
-    expect(spaceOf(admin, "/users")).toBe("org");
-    expect(activeItemsOf(admin, "/users")).toEqual({
-      item: "org-space",
-      org: "users",
-      work: null,
-    });
-    expect(activeItemsOf(admin, "/org/settings")).toEqual({
-      item: "org-space",
-      org: "org-settings",
-      work: null,
-    });
-    expect(activeItemsOf(admin, "/org/divisions/d1").org).toBe("org-divisions");
-    expect(activeItemsOf(manager, "/overview")).toEqual({
-      item: "org-space",
-      org: "overview",
-      work: null,
-    });
-    expect(activeItemsOf(manager, "/division")).toEqual({
-      item: "org-space",
-      org: "org-divisions",
-      work: null,
-    });
+describe("Goals tabs", () => {
+  test("My KPIs first when something is to be filled in, else the division", () => {
+    expect(chosenGoalsTab(staff, null, 2)).toBe("mine");
+    expect(chosenGoalsTab(staff, null, 0)).toBe("division");
+    expect(chosenGoalsTab(admin, null, 2)).toBe("division");
   });
 
-  test("division pages stay in the Organization space for managers and admins", () => {
-    for (const path of [
-      "/division",
-      "/division/members",
-      "/division/kpis",
-      "/objectives/o1",
-      "/objectives/o1/kpis/k1",
-      "/kpis/k1",
-    ]) {
-      for (const v of [manager, adminMember, admin]) {
-        expect(spaceOf(v, path)).toBe("org");
-        expect(activeItemsOf(v, path)).toEqual({
-          item: "org-space",
-          org: "org-divisions",
-          work: null,
-        });
-      }
-      expect(spaceOf(supervisor, path)).toBe("other");
-    }
+  test("the last tab wins unless it is not available", () => {
+    expect(chosenGoalsTab(staff, "map", 2)).toBe("map");
+    expect(chosenGoalsTab(admin, "mine", 0)).toBe("division");
   });
 
-  test("Performance is a plain menu item for supervisors", () => {
-    expect(spaceOf(supervisor, "/overview")).toBe("other");
-    expect(activeItemsOf(supervisor, "/overview").item).toBe("overview");
-  });
-
-  test("other pages pick the longest menu match or an alias", () => {
-    expect(activeItemsOf(staff, "/my-kpis").item).toBe("my-kpis");
-    expect(activeItemsOf(staff, "/knowledge").item).toBe("knowledge");
-    expect(activeItemsOf(supervisor, "/division/members").item).toBe("division");
-    expect(activeItemsOf(supervisor, "/objectives/o1").item).toBe("division");
-    expect(activeItemsOf(supervisor, "/reviews/r1").item).toBe("reviews");
-    expect(activeItemsOf(staff, "/settings")).toEqual({
-      item: null,
-      org: null,
-      work: null,
-    });
-  });
-
-  test("Ecopa integration belongs to the Organization space only for admins", () => {
-    const platformAdmin = viewer({
-      tenant_role: "admin",
-      memberships: [],
-      active_division_id: "a",
-      permissions: adminPermissions,
-      platform_admin: true,
-    });
-    expect(activeItemsOf(platformAdmin, "/platform/ecopa")).toEqual({
-      item: "org-space",
-      org: "platform-ecopa",
-      work: null,
-    });
-    const platformStaff = viewer({
-      tenant_role: null,
-      memberships: [{ division_id: "a", role: "staff" }],
-      active_division_id: "a",
-      platform_admin: true,
-    });
-    expect(activeItemsOf(platformStaff, "/platform/ecopa/sync")).toEqual({
-      item: "platform-ecopa",
-      org: null,
-      work: null,
-    });
+  test("the tab of a page", () => {
+    expect(goalsTabOf("/division/map/")).toBe("map");
+    expect(goalsTabOf("/objectives/o1")).toBeNull();
   });
 });
 
@@ -455,57 +323,27 @@ describe("KPI pages follow the space they were opened from", () => {
     expect(shellPathOf("/objectives/o1", "/my-kpis")).toBe("/objectives/o1");
   });
 
-  test("opened from KPI saya, Tasks or Performance", () => {
-    expect(activeItemsOf(manager, "/kpis/k1", "/my-kpis")).toEqual({
-      item: "my-kpis",
-      org: null,
-      work: null,
+  test("the origin picks the item inside the same space only", () => {
+    expect(activeItemsOf(manager, "/kpis/k1", "/overview").item).toBe("overview");
+    expect(activeItemsOf(staff, "/kpis/k1", "/tasks")).toMatchObject({
+      space: "strategy",
+      item: "goals",
     });
-    expect(activeItemsOf(staff, "/kpis/k1", "/tasks")).toEqual({
-      item: "tasks",
-      org: null,
-      work: null,
-    });
-    expect(activeItemsOf(manager, "/kpis/k1", "/overview")).toEqual({
-      item: "org-space",
-      org: "overview",
-      work: null,
-    });
-    expect(activeItemsOf(adminMember, "/kpis/k1", "/division")).toEqual({
-      item: "org-space",
-      org: "org-divisions",
-      work: null,
-    });
-  });
-});
-
-describe("a person's final score", () => {
-  test("belongs to Performance, or to My KPIs when opened from there", () => {
-    expect(activeItemsOf(manager, "/scores/u1", "/overview")).toEqual({
-      item: "org-space",
-      org: "overview",
-      work: null,
-    });
-    expect(activeItemsOf(manager, "/scores/u1", "/my-kpis").item).toBe("my-kpis");
-    expect(activeItemsOf(staff, "/scores/u1", "/my-kpis").item).toBe("my-kpis");
+    expect(activeItemsOf(manager, "/scores/u1", "/overview").item).toBe("overview");
+    expect(activeItemsOf(manager, "/scores/u1", "/my-kpis").item).toBe("goals");
   });
 });
 
 describe("lists opened from another area keep that area active", () => {
   test("a filtered list from Performance keeps Performance highlighted", () => {
-    for (const list of ["/division", "/division/kpis", "/projects"]) {
-      expect(activeItemsOf(manager, list, "/overview", "/overview")).toEqual({
-        item: "org-space",
-        org: "overview",
-        work: null,
-      });
-      expect(spaceOf(manager, shellPathOf(list, "/overview", "/overview"))).toBe("org");
+    for (const list of ["/division", "/division/map"]) {
+      expect(activeItemsOf(manager, list, "/overview", "/overview").item).toBe("overview");
     }
+    expect(activeItemsOf(manager, "/projects", "/overview", "/overview").space).toBe("work");
   });
 
   test("without a link origin the list owns its area", () => {
-    expect(activeItemsOf(manager, "/division", "/division").org).toBe("org-divisions");
-    expect(activeItemsOf(manager, "/division", "/overview", null).org).toBe("org-divisions");
+    expect(activeItemsOf(manager, "/division", "/overview", null).item).toBe("goals");
     expect(shellPathOf("/division/import", "/overview", "/overview")).toBe("/division/import");
     expect(shellPathOf("/tasks/t1", "/overview", "/overview")).toBe("/tasks/t1");
   });
@@ -514,10 +352,6 @@ describe("lists opened from another area keep that area active", () => {
     expect(shellPathOf("/tasks/t1", null, "/reviews")).toBe("/reviews");
     expect(shellPathOf("/tasks/t1", "/reviews", null)).toBe("/tasks/t1");
     expect(activeItemsOf(supervisor, "/tasks/t1", null, "/reviews").item).toBe("reviews");
-  });
-
-  test("Knowledge opened from Tasks keeps Tasks active", () => {
-    expect(activeItemsOf(staff, "/knowledge", "/tasks", "/tasks").item).toBe("tasks");
   });
 });
 
@@ -533,6 +367,24 @@ describe("switching the active division", () => {
     expect(menuItemStaysAfterSwitch(supervisor, "tasks", asStaff)).toBe(true);
     expect(menuItemStaysAfterSwitch(supervisor, null, asStaff)).toBe(true);
     expect(menuItemStaysAfterSwitch(staff, "reviews", asStaff)).toBe(true);
+    expect(menuItemStaysAfterSwitch(admin, "projects", asStaff)).toBe(true);
+  });
+
+  test("an open record gives way to its list", () => {
+    const listOf = (path: string) => listAfterSwitch(supervisor, path, asStaff);
+    expect(listOf("/tasks/ABC-1")).toBe("/tasks");
+    expect(listOf("/projects/p1")).toBe("/projects");
+    expect(listOf("/projects/p1/edit")).toBe("/projects");
+    for (const path of ["/kpis/k1", "/objectives/o1"]) expect(listOf(path)).toBe("/division");
+    for (const path of ["/tasks", "/projects", "/projects/new", "/division/map", "/my-kpis"]) {
+      expect(listOf(path)).toBeNull();
+    }
+  });
+
+  test("a list the new division does not have is not opened", () => {
+    const notMember = { activeDivisionId: "b", activeDivisionRole: null };
+    expect(listAfterSwitch(adminMember, "/tasks/ABC-1", notMember)).toBeNull();
+    expect(listAfterSwitch(adminMember, "/projects/p1", notMember)).toBe("/projects");
   });
 });
 
@@ -546,13 +398,12 @@ describe("Work section collapse key", () => {
 });
 
 describe("bootHintOf", () => {
-  test("records menu, Organization and Tasks rows for the first-paint skeleton", () => {
-    expect(bootHintOf(admin)).toBe("3:6:0");
-    expect(bootHintOf(adminMember)).toBe("5:6:3");
-    expect(bootHintOf(manager)).toBe("5:3:3");
-    expect(bootHintOf(supervisor)).toBe("7:0:3");
-    expect(bootHintOf(staff)).toBe("4:0:3");
-    expect(bootHintOf(noDivision)).toBe("1:0:0");
+  test("records Work, Strategy and console rows for the first-paint skeleton", () => {
+    expect(bootHintOf(admin)).toBe("2:4:4");
+    expect(bootHintOf(adminMember)).toBe("5:4:4");
+    expect(bootHintOf(manager)).toBe("5:4:0");
+    expect(bootHintOf(staff)).toBe("4:2:0");
+    expect(bootHintOf(noDivision)).toBe("0:0:0");
   });
 });
 
@@ -589,16 +440,12 @@ describe("landing (ADR 0069)", () => {
 describe("what is waiting (ADR 0069)", () => {
   const nothing = { pendingReviews: 0, inboxUnread: 0, actualsToFill: 0 };
 
-  test("My KPIs carries the number of actuals to fill in", () => {
-    expect(badgeCountOf("my-kpis", { ...nothing, actualsToFill: 4 })).toBe(4);
-    expect(badgeCountOf("tasks", { ...nothing, actualsToFill: 4 })).toBe(0);
-  });
-
-  test("the number belongs to everyone with the My KPIs item, managers included", () => {
-    for (const v of [staff, supervisor, manager, adminMember]) {
-      expect(hasMenuItem(v, "my-kpis")).toBe(true);
-    }
-    for (const v of [admin, noDivision]) expect(hasMenuItem(v, "my-kpis")).toBe(false);
+  test("Goals carries the number of actuals to fill in, and its space the dot", () => {
+    const counts = { ...nothing, actualsToFill: 4 };
+    expect(badgeCountOf("goals", counts)).toBe(4);
+    expect(badgeCountOf("tasks", counts)).toBe(0);
+    expect(spaceWaits(staff, "strategy", counts)).toBe(true);
+    expect(spaceWaits(staff, "work", counts)).toBe(false);
   });
 
   test("any one source is enough, and nothing left means no dot", () => {

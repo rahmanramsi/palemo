@@ -44,7 +44,7 @@ function EventLink({
   const label = actionLabel(i18n, event.action);
   return (
     <Link
-      from="/audit"
+      from="/admin/audit"
       to="."
       search={(prev) => ({ ...prev, event: event.id })}
       state={(prev) => ({ ...prev, palemoOverlay: "event" })}

@@ -540,7 +540,9 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
 }
 
 export function ObjectiveImportPage() {
-  const divisionId = useActiveDivisionId();
+  const { division } = routeApi.useSearch();
+  const activeId = useActiveDivisionId();
+  const divisionId = division ?? activeId;
   if (!divisionId) return <Navigate to="/division" replace />;
   return <ImportContent key={divisionId} divisionId={divisionId} />;
 }
@@ -664,7 +666,9 @@ function ImportContent({ divisionId }: { divisionId: string }) {
           const key = query.queryKey[0];
           return (
             typeof key === "string" &&
-            /^\/api\/v1\/(objectives|kpis|projects|divisions|dashboard|people|tasks|me)\b/.test(key)
+            /^\/api\/v1\/(goals|objectives|kpis|projects|divisions|dashboard|people|tasks|me)\b/.test(
+              key,
+            )
           );
         },
       });
@@ -677,7 +681,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
       });
       void navigate({
         to: "/division",
-        search: { year: result.year },
+        search: { year: result.year, division: search.division },
       });
     } catch (error) {
       setCommitError(error);
@@ -694,7 +698,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
     crumbs: [
       {
         label: divisionName ?? t`Objectives`,
-        link: { to: "/division", search: { year } },
+        link: { to: "/division", search: { year, division: search.division } },
       },
     ],
     actions: (

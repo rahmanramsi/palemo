@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../lib/journey";
+import { clickShellLink, expect, test } from "../lib/journey";
 import { openSecondUser, type SecondUser } from "../lib/second-user";
 import { commentEditor, inboxRow, panelRow, rowLink, unreadIn } from "../lib/new-inbox";
-import { bellButton, closeBell, mainNav, openBell, openInbox, shellRootOf } from "../lib/shell";
+import { bellButton, closeBell, openBell, openInbox, shellRootOf } from "../lib/shell";
 import { dragCard } from "../lib/staff-work-board";
 import { backToBoard, boardCard, lane, laneCard as card, openTasks, searchTasks, taskDetail, tasksBoard } from "../lib/tasks";
 
@@ -40,7 +40,7 @@ test("J-S13 Berkolaborasi di task: mention, notifikasi, dan papan yang berubah t
     await j.step(2, "Supervisor (jendela kedua): Tasks › buka kartu › komentar dengan @Dev Staff", async () => {
       second = await openSecondUser(browser, baseURL, "supervisor");
       sup = second.page;
-      await mainNav(await shellRootOf(sup)).getByRole("link", { name: "Tasks", exact: true }).click();
+      await clickShellLink(sup, /^Tasks$/);
       await expect(tasksBoard(sup)).toBeVisible();
       await searchTasks(sup, title);
       await boardCard(sup, title).getByRole("link", { name: title, exact: true }).click();

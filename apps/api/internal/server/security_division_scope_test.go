@@ -130,6 +130,30 @@ func dsPin(w *dsWorld, s dsSet, cookie string, task uuid.UUID) string {
 	return b.ID
 }
 
+func dsMine(w *dsWorld, cookie string) string {
+	var me struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
+	_ = json.Unmarshal(do(w.h, req(http.MethodGet, "/api/v1/me", cookie, "")).Body.Bytes(), &me)
+	rw := do(w.h, dsIdem(http.MethodPost, "/api/v1/tasks", cookie,
+		`{"division_id":"`+w.divA.String()+`","title":"Mine","assignee_ids":["`+me.User.ID+`"]}`))
+	var b struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(rw.Body.Bytes(), &b) != nil || b.ID == "" {
+		return uuid.NewV7().String()
+	}
+	return b.ID
+}
+
+func dsMinePlace(method, path, cookie, body, version string) *http.Request {
+	r := dsIdem(method, path, cookie, body)
+	r.Header.Set("If-Match", `"`+version+`"`)
+	return r
+}
+
 func dsSnooze(w *dsWorld, cookie string, task uuid.UUID) {
 	do(w.h, dsIdem(http.MethodPut, "/api/v1/me/snoozes/"+task.String()+"?division_id="+w.divA.String(), cookie, `{"preset":"one_day"}`))
 }
@@ -348,6 +372,15 @@ func dsCases() map[string]dsCase {
 			dsSnooze(w, c, s.reviewTask)
 			return req(http.MethodDelete, "/api/v1/me/snoozes/"+id(s.reviewTask)+q(w), c, "")
 		}},
+		"listMyAssignedTasks": get(func(w *dsWorld, _ dsSet) string { return "/api/v1/me/assigned-tasks" + q(w) }),
+		"moveMyAssignedTask": {build: func(w *dsWorld, _ dsSet, c string) *http.Request {
+			return dsMinePlace(http.MethodPut, "/api/v1/me/assigned-tasks/"+dsMine(w, c)+"/place"+q(w), c, `{"group":"today"}`, "1")
+		}},
+		"undoMyAssignedTaskMove": {build: func(w *dsWorld, _ dsSet, c string) *http.Request {
+			mine := "/api/v1/me/assigned-tasks/" + dsMine(w, c) + "/place"
+			do(w.h, dsMinePlace(http.MethodPut, mine+q(w), c, `{"group":"today"}`, "1"))
+			return dsMinePlace(http.MethodPost, mine+"/undo"+q(w), c, "", "2")
+		}},
 		"listMyPins": get(func(w *dsWorld, _ dsSet) string { return "/api/v1/me/pins" + q(w) }),
 		"createMyPin": idem(0, http.MethodPost, func(w *dsWorld, _ dsSet) string { return "/api/v1/me/pins" + q(w) },
 			func(_ *dsWorld, s dsSet) string { return `{"item_type":"task","item_id":"` + id(s.task) + `"}` }),
@@ -484,8 +517,11 @@ func dsCases() map[string]dsCase {
 		"createProject": idem(0, http.MethodPost, func(*dsWorld, dsSet) string { return "/api/v1/projects" }, func(w *dsWorld, _ dsSet) string {
 			return `{"division_id":"` + id(w.divA) + `","name":"New","start_date":"` + w.today + `","finish_date":"` + w.today + `"}`
 		}),
-		"getProject":       get(func(_ *dsWorld, s dsSet) string { return proj(s) }),
-		"updateProject":    match(0, http.MethodPatch, func(_ *dsWorld, s dsSet) string { return proj(s) }, "projects", func(s dsSet) uuid.UUID { return s.project }, `{"name":"Renamed"}`),
+		"getProject":    get(func(_ *dsWorld, s dsSet) string { return proj(s) }),
+		"updateProject": match(0, http.MethodPatch, func(_ *dsWorld, s dsSet) string { return proj(s) }, "projects", func(s dsSet) uuid.UUID { return s.project }, `{"name":"Renamed"}`),
+		"getProjectTimeline": get(func(_ *dsWorld, s dsSet) string {
+			return proj(s) + "/timeline?from=2030-01-01&to=2030-03-31"
+		}),
 		"listBoardColumns": get(func(_ *dsWorld, s dsSet) string { return proj(s) + "/board-columns" }),
 		"replaceBoardColumns": idem(0, http.MethodPost, func(_ *dsWorld, s dsSet) string { return proj(s) + "/board-columns" }, func(*dsWorld, dsSet) string {
 			return `{"columns":[{"name":"Todo","category":"todo"},{"name":"Doing","category":"in_progress"},{"name":"Review","category":"review"},{"name":"Done","category":"done"}]}`

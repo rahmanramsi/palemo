@@ -8,20 +8,22 @@ Bagian ini menetapkan pola untuk layar utama Palemo. Struktur halaman detail dia
 Layar ini (`/tasks`) dipakai staff, supervisor, manager, dan admin yang menjadi anggota divisi aktif. Isinya
 semua task yang boleh dibaca pemirsa di divisi aktif: task lepas, task KPI, dan task project. Keputusannya ada
 di [0040](../decisions/0040-halaman-tugas-papan-tim.md), [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md),
-dan [0083](../decisions/0083-kalender-tugas.md).
+[0083](../decisions/0083-kalender-tugas.md), dan [0089](../decisions/0089-kelompok-pribadi-tugas.md).
 
 - **Tiga tampilan**: tab **Papan**, **Daftar**, dan **Kalender** (`?mode=board|list|calendar`). **Papan** adalah
   bawaannya, dan tampilan terakhir diingat. Pindah tampilan mempertahankan filter dan pencarian. Di ponsel tabnya
   berupa ikon dengan nama aksesibel. Aturannya ada di [Papan task](#papan-task) dan
   [Kalender tugas](#kalender-tugas).
 - **Tiga lingkup** di submenu **Tugas**: **Semua tugas** (bawaan), **Ditugaskan ke saya** (PIC = pemirsa), dan
-  **Diikuti**. Filter mempersempit lingkup itu, tidak pernah memperluasnya. Tautannya di bilah samping membuka
+  **Diikuti**. Filter mempersempit lingkup itu, tidak pernah memperluasnya. Tautannya di panel Kerja membuka
   lingkup tanpa filter.
 - **Cari** dan **Filter** ada di halaman. Tombol **Filter** menampilkan jumlah filter aktif, dan panelnya punya
   **Hapus filter**. Tidak ada chip filter. Isinya **Tenggat** (`?due=overdue|today|week|none`), **PIC** (`?pic=`,
   ID user atau `none`), **Label** (`?label=`), dan **Project** (`?project=`). Di **Daftar** ada juga
   **Status** dan **Urutkan**. Di **Kalender** tidak ada **Tenggat**.
 - **Ponsel**: filter ada di menu **⋯** (**Filter tugas**), yang mendapat titik bila ada filter aktif.
+- **Daftar** dikelompokkan menurut status. Di **Ditugaskan ke saya**, kelompoknya
+  [pribadi](#kelompok-pribadi).
 - **Buat tugas** membuka dialog `?new=task`. Setelah tersimpan, halaman, filter, dan posisi gulir tetap, dan
   toast menawarkan **Buka tugas**.
 - **Memuat lanjutan**: kartu dan baris berikutnya dimuat saat digulir mendekati akhir. Bila gagal, tempatnya
@@ -33,20 +35,35 @@ dan [0083](../decisions/0083-kalender-tugas.md).
   ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)).
 - Tenggat terlambat ditandai dengan ikon dan teks; merah hanya tambahan.
 
+### Kelompok pribadi
+
+**Daftar** di **Ditugaskan ke saya** (`src/features/tasks/mine`) mengatur rencana kerja pemirsa
+([0089](../decisions/0089-kelompok-pribadi-tugas.md)).
+
+- **Kelompok**, berurutan: **Baru ditugaskan**, **Hari ini**, **Minggu depan**, **Nanti**, lalu **Selesai**. Keempatnya
+  selalu tampil, juga saat kosong. Kelompok kosong tidak menampilkan angka.
+- **Memindahkan**: seret (tekan lama di layar sentuh), menu ⋯ baris, atau **Alt+↑** / **Alt+↓**. Toast menawarkan
+  **Urungkan** satu langkah.
+- **Sub-tugas** tampil di kelompoknya sendiri dengan nama induknya.
+- **Papan** dan **Kalender** di lingkup ini tidak memakai kelompok pribadi.
+- **Jangan**: memindahkan task otomatis menurut tanggal; menampilkan kelompok seseorang kepada orang lain; mengubah
+  status, tenggat, atau urutan papan saat task dipindah.
+- **Cek**: pindahkan satu task ke **Hari ini**, muat ulang, lalu buka **Papan**. Kelompoknya tersimpan, dan kolom serta
+  urutan papannya sama.
+
 ## KPI saya
 
-Layar ini (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusan:
-[0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md).
+Tab ketiga di [Tujuan](#tujuan) (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusan:
+[0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md) dan [0088](../decisions/0088-ruang-strategi.md).
 
-- **Susunan**: daftar dan bidang baca ([Daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca)).
-  Nilai akhir tahun itu di atas daftar, lalu kelompok **Perlu diisi** dan **KPI lainnya**. KPI terpilih
-  terbuka di kanan (`?kpi=ID`), dan KPI pertama terbuka sendiri di desktop.
+- **Susunan**: nilai akhir tahun itu dengan **Rincian nilai**, lalu kelompok **Perlu diisi** dan **KPI lainnya**.
+  Nama KPI membuka [panel samping](#panel-samping) (`?kpi=ID`).
 - **Tahun** ada di bar (`?year=`, tahun berjalan di zona waktu organisasi tidak ditulis ke URL). Tahun yang
-  dipilih terbawa ke Kinerja dan Divisi, dan sebaliknya
+  dipilih terbawa ke Kinerja dan tab lain di Tujuan, dan sebaliknya
   ([0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)).
 - **Perlu diisi**: satu baris per KPI dan periode, yang terlambat paling dulu. Nilainya diketik langsung di
   baris, tanpa membuka KPI. Barisnya berasal dari `periods_to_fill` dan `permissions.can_checkin`; klien tidak
-  menghitung jendela waktu sendiri. Mengisi baris menampilkan KPI-nya di kanan tanpa memindahkan fokus.
+  menghitung jendela waktu sendiri.
 - **Perlu diisi** tidak mengikuti **Tahun**: isinya, jumlahnya, dan angka di menu sama di tahun mana pun.
   Hanya **KPI lainnya** yang berganti. Periode
   tahun lain yang masih terbuka (mis. pada Januari) tampil dengan tahunnya.
@@ -70,8 +87,6 @@ Layar ini (`/my-kpis`) adalah lembar isian untuk KPI yang PIC-nya user. Keputusa
 - **KPI lainnya**: daftar ringkas KPI yang sudah terisi, hanya dipantau, atau dihitung dari tugas. **Isi**
   membuka isian periode berjalan yang belum waktunya.
 - Tautan `?kpi=ID&checkin=new` memfokuskan isian KPI itu.
-- KPI yang dibuka dari tempat lain di halaman ini tampil di bidang baca bila ada di daftar, dan sebagai sheet
-  (`?peek=ID`) bila tidak.
 - Daftar panjang memuat lanjutannya dengan cursor, bukan pagination.
 
 ## Detail task
@@ -171,6 +186,7 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md) dan
 - **Penyimpanan**: Markdown. Callout sebagai `> [!NOTE]`, Toggle sebagai `<details><summary>`. Markdown
   yang tidak didukung editor (mis. tabel) dibuka sebagai teks Markdown biasa supaya tidak ada isi yang
   hilang.
+- **Berkas** yang ditempel atau dijatuhkan menjadi [lampiran task](#lampiran-task). Teksnya tidak berubah.
 
 ## Komentar dan aktivitas task
 
@@ -198,6 +214,8 @@ proyek ([0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md),
   mengirim. Mengetik `@` membuka daftar orang (`role="listbox"`); panah memilih, Enter atau Tab
   menyisipkan, Esc menutup daftar itu saja. Penghitung karakter baru muncul di atas 80% batas 4.000. Tanpa hak
   komentar, kotak tidak tampil.
+- **Berkas** yang ditempel atau dijatuhkan ke kotak komentar menjadi [lampiran task](#lampiran-task). Draf yang
+  sedang ditulis tetap.
 - **Draf** disimpan di `sessionStorage` per task dan dihapus setelah terkirim.
 - **Dialog Pengikut** ([ADR 0047](../decisions/0047-digest-feedback-bukti-wajib-dan-pengikut.md)):
   daftar pengikut dengan nama dan alasan (**Pembuat**, **PIC**, **Reviewer**, **Berkomentar**,
@@ -215,6 +233,10 @@ Lampiran berada tepat di bawah deskripsi, tanpa judul bagian yang terlihat
 - **Tombol klip** (nama aksesibel **Tambah lampiran**) untuk tim task. Tooltip menampilkan nama dan batas
   berkas. Tombol membuka pemilih berkas dengan `accept` dari `limits.extensions` dan menerima beberapa
   berkas sekaligus.
+- **Tempel atau jatuhkan** ke komentar atau deskripsi task
+  ([0091](../decisions/0091-berkas-tempel-jadi-lampiran.md)): berkas masuk antrean unggah yang sama, dengan
+  pemeriksaan dan pesan gagal yang sama. Gambar tidak masuk ke dalam teks. Isian lain, termasuk **Buat tugas** dan
+  deskripsi proyek, mengabaikan berkas.
 - **Tampil** bila pemirsa boleh mengunggah, bila ada lampiran, atau bila ada unggahan yang sedang
   berjalan.
 - **Ruang dicadangkan** selama daftar dimuat, menurut jumlah lampiran dan izin di task. Gagal memuat
@@ -272,9 +294,9 @@ Umpan balik atasan berada di riwayat periode Detail KPI
 ## Notifikasi
 
 Keputusan: [0051](../decisions/0051-blok-work-dan-kotak-masuk.md) untuk isi, arsip, dan aksi, dan
-[0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md) untuk tempatnya.
+[0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md) untuk halaman dan daftarnya.
 
-- **Lonceng** ada di bawah bilah samping bagi semua user yang punya divisi aktif. Titik berarti ada yang belum
+- **Lonceng** ada di bawah rel bagi semua user yang punya divisi aktif. Titik berarti ada yang belum
   dibaca, tanpa angka. Nama aksesibelnya memuat jumlah, mis. "Notifikasi, 3 belum dibaca". Live region
   `polite` di shell mengumumkan "N notifikasi baru" paling sering sekali per menit; fokus tidak pernah
   dipindahkan.
@@ -306,11 +328,11 @@ Keputusan: [0051](../decisions/0051-blok-work-dan-kotak-masuk.md) untuk isi, ars
 Timer disembunyikan sementara di semua layar ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)). Pola di bagian ini berlaku bila timer
 ditampilkan lagi.
 
-Timer aktif ada di bagian bawah bilah samping, tepat di atas menu akun.
+Timer aktif ada di bagian bawah rel, tepat di atas lonceng dan menu akun.
 
-- **Tablet dan desktop**: bilah samping selalu tampil, juga saat diciutkan, sehingga timer tidak menggeser
+- **Mulai 1024 px**: rel selalu tampil, juga saat panel tertutup, sehingga timer tidak menggeser
   konten (lihat [Layout shift](foundations.md#layout-shift)).
-- **Ponsel**: timer tampil saat bilah samping dibuka lewat **Buka navigasi**.
+- **Di bawah 1024 px**: timer tampil saat navigasi dibuka lewat **Buka navigasi**.
 - Timer berisi durasi (format di bawah) sebagai tautan ke task, dan tombol Stop. Nama task
   menjadi bagian nama aksesibel tautan.
 - Durasi dihitung dari `started_at` milik server, bukan dari penghitung lokal. Tampilan diperbarui
@@ -330,7 +352,7 @@ Timer aktif ada di bagian bawah bilah samping, tepat di atas menu akun.
 ## Papan task
 
 - Papan dan daftar adalah tampilan dari task yang sama, di [Tugas](#tugas) (`?mode=`) dan di Detail project
-  (`?view=board`).
+  (`?view=board`). Detail project juga punya [Timeline](#timeline-proyek).
 - Aturan pindah mengikuti [0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md):
   setiap kolom menerima setiap kartu, ke arah mana pun, dengan atau tanpa PIC dan review wajib.
   Kolomnya **Belum dikerjakan**, **Sedang dikerjakan**, **Dalam review**, **Selesai**, kolom kustom,
@@ -367,12 +389,16 @@ Timer aktif ada di bagian bawah bilah samping, tepat di atas menu akun.
 - **Lebar**: papan memakai lebar penuh area konten. Mulai `md`, kolom berbagi lebar sama rata
   (14,75–20rem), dan papan bergeser ke samping bila tidak muat. Di bawah `md`, kolom selebar
   `min(82vw, 20rem)` dan digeser dengan scroll snap. Kolom kosong tetap selebar kolom lain.
-- **Kepala kolom** berisi nama, jumlah, dan tombol **+**. Tidak ada menu di kepala kolom.
+- **Kepala kolom** berisi [ikon status](foundations.md#ikon-status-tugas), nama, jumlah, dan tombol **+**. Tidak ada menu di kepala kolom.
 - **Di Detail project**: papan memakai seluruh lebar isi. Tampilan Daftar tetap di kolom 1.152 px.
 - **Kartu** berisi enam hal: nomor, prioritas bila bukan Normal, judul (maks. 3 baris, judul lengkap di
   tooltip), KPI atau project, tenggat, dan avatar PIC. Tenggat relatif bila terlambat atau jatuh tempo segera
   ("Besok"; merah hanya untuk terlambat), selain itu absolut. Tanpa tenggat, tanggal tidak tampil. Project
   tidak tampil di papan project itu sendiri. Label, review, dan jumlah sub-tugas hanya ada di Detail task.
+- **Centang di kartu** ([0089](../decisions/0089-kelompok-pribadi-tugas.md)) menjalankan **Selesaikan** atau **Ajukan
+  review**, sesuai keadaan task, dengan **Urungkan**. Aturannya sama dengan centang di
+  [Kalender](#kalender-tugas). Hanya tampil bagi PIC yang boleh mengubahnya, dan tidak saat task terkunci atau dalam
+  review. Sasaran sentuhnya 44 px. Mencentang tidak membuka task, tidak memulai seret, dan tidak mengubah tinggi kartu.
 - **Menu papan** adalah **⋯** di bar halaman. Isinya **Tampilkan Ditolak** (`?rejected=show`), **Buka arsip**,
   **Kelola label** (hanya bila `can_manage`), **Ubah kolom** (hanya di papan project bila `can_manage`), dan
   **Buka seri berulang**.
@@ -437,6 +463,32 @@ Tampilan ketiga di [Tugas](#tugas) (`?mode=calendar`, `src/features/tasks/calend
 - **Cek**: seret satu batang melewati batas minggu, urungkan, buka task-nya, lalu kembali. Tanggal, skala, dan posisi
   gulir sama. Di tab Network satu seret adalah satu `PATCH`.
 
+## Timeline proyek
+
+Tampilan ketiga di Detail project (`?view=timeline`, `src/features/projects/timeline`). Keputusan:
+[0090](../decisions/0090-timeline-proyek.md). Warna, menu batang, dan aturan seretnya sama dengan
+[Kalender tugas](#kalender-tugas).
+
+- **Isi**: satu baris per task dan satu batang dari tanggal mulai sampai tenggat, termasuk task selesai. Task tanpa
+  tanggal mulai menempati hari tenggatnya. Sub-tugas dan arsip tidak tampil.
+- **Bar timeline**: mundur, **Hari ini**, maju, bulan yang terlihat; kelompok **Status** atau **PIC**;
+  skala **Minggu**, **Bulan**, atau **Kuartal**; dan **Tanpa tenggat** dengan jumlahnya.
+- **Alamat**: `scale=week|month|quarter`, `group=pic`, dan `date=YYYY-MM-DD`. Bawaannya bulan, status, dan hari ini.
+  Menggulir mengganti entri riwayat. Filter project tetap saat pindah tampilan.
+- **Kelompok** bisa dilipat dan menampilkan jumlah task. Tingginya tidak berubah saat digulir ke samping. Task dengan
+  beberapa PIC tampil di setiap kelompoknya.
+- **Mengubah tanggal**: seret batang, atau salah satu ujungnya. **Esc** membatalkan, dan toast menawarkan
+  **Urungkan**. Tanpa seret: **Ubah tenggat** di menu batang.
+- **Buat tugas**: klik tempat kosong, atau **+** di kepala kelompok. Task baru berlangsung lima hari dengan status
+  atau PIC kelompok itu.
+- **Tanpa tenggat** membuka panel berisi task tanpa tenggat. Task diseret ke sebuah tanggal.
+- **Tanggal selesai proyek** adalah garis tegak dengan nama aksesibel berisi tanggalnya.
+- **Project selesai atau dibatalkan** hanya bisa dibaca.
+- **Ponsel**: tab **Timeline** tidak tampil, dan alamatnya menampilkan **Daftar**.
+- **Jangan**: garis dependensi, garis rencana awal, atau persentase per batang.
+- **Cek**: di skala **Kuartal**, gulir enam bulan ke samping. Baris tidak berpindah. Geser satu batang lalu
+  **Urungkan**: kedua tanggalnya kembali. Di tab Network satu seret adalah satu `PATCH`.
+
 ## Tugas berulang
 
 Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
@@ -500,34 +552,68 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
   notifikasinya dihapus. Timer yang dihentikan keputusan itu tidak berjalan lagi.
 - Bila sudah terlambat atau task sudah berubah, toast menyebut alasannya dan keputusan tetap berlaku.
 
-## Divisi, objective, KPI, dan editor bobot
+## Tujuan, objective, KPI, dan editor bobot
 
-Susunan halaman Divisi mengikuti [0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md) dan
-[0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md).
+### Tujuan
 
-- **Bar atas** sama di semua tab: nama divisi, pilihan tahun (`?year=`, terbawa ke Kinerja dan KPI saya,
-  [0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)), dan satu menu **⋯** berisi **Tentang divisi**,
-  **Ubah visi dan misi**, **Buka aktivitas**, **Ubah prefix nomor tugas**, **Impor dari Excel**, dan **Ekspor
-  Excel**, sesuai izin.
-- **Tab** **Objective**, **Peta**, **KPI**, dan **Anggota** dengan jumlahnya. **Tim** hanya bagi yang boleh
-  mengatur divisi.
-- **Orang** terbuka di sheet kanan dari nama di tab **Anggota** dan dari **Cari** (`?member=ORANG.DIVISI`).
-  Isinya per divisi yang boleh dibaca user: **Tugas terbuka**, **Terlambat**, tugas urut tenggat, dan KPI tahun
-  berjalan. **Median tugas terbuka** hanya bagi yang boleh membuka Kinerja divisi itu. **Nilai akhir** hanya
-  bagi orang itu sendiri dan yang boleh membuka Kinerja.
+**Tujuan** adalah satu halaman dengan tab **Peta** (`/division/map`), **Tujuan divisi** (`/division`), dan **KPI saya**
+(`/my-kpis`). Keputusan: [0088](../decisions/0088-ruang-strategi.md).
+
+- **Tab**: `/goals` membuka tab terakhir. Pertama kali: **KPI saya** bila ada realisasi yang perlu diisi, selain itu
+  **Tujuan divisi**. Tab **KPI saya** menampilkan jumlah yang perlu diisi, dan tidak ada bagi user yang tidak bekerja
+  di divisi aktif.
+- **Bar atas** sama di semua tab: pilihan tahun (`?year=`, terbawa ke Kinerja,
+  [0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)) dan satu menu **⋯** berisi **Tentang divisi**,
+  **Ubah visi dan misi**, **Buka aktivitas**, **Buka laporan kinerja**, **Impor dari Excel**, **Ekspor Excel**, dan
+  **Buka daftar divisi**, sesuai izin.
 - **Tentang divisi** berisi **Visi** dan **Supervisor**, sebagai sheet (`?about=division`).
-- Tab **Objective** memakai [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca). Daftarnya berisi
-  misi dan objective di bawahnya, dengan capaian (%) dan **Terlambat** bila terlambat.
-  - Misi terpilih (`?mission=ID`) menampilkan teks lengkap, capaian, jumlah terlambat, dan tabel objective-nya.
-    Panah di awal baris (`aria-expanded`) membuka KPI di tempat tanpa request baru.
-  - Objective terpilih (`/objectives/$id`) menampilkan capaian, deskripsi, tabel KPI, dan orang. Halamannya
-    memakai bingkai Divisi yang sama: `<h1>` nama divisi, `<h2>` nama objective.
-- **Tambah objective** ada di misi yang terbuka, **Tambah KPI** di objective, dan **Tambah misi** di akhir
-  daftar. Setelah objective dibuat, halaman tetap dan toast menawarkan membukanya.
-- **Terlambat** (`?risk=late`) menyaring daftar.
-- Tab **KPI** berisi semua KPI divisi. Tombol **Filter** menampilkan jumlah filter aktif dan berisi **Perlu isi
-  realisasi**, **Tanpa penanggung jawab**, dan **Terlambat**.
-- **Detail KPI** (`/kpis/$id`) menampilkan KPI lain dari objective yang sama di kirinya. **Isi realisasi** ada
+- **Tambah** membuat misi atau objective. **Tambah KPI** ada di baris, panel, dan halaman objective. Setelah objective
+  dibuat, halaman tetap dan toast menawarkan membukanya.
+
+**Tujuan divisi** adalah tabel pohon misi, objective, dan KPI (`role="treegrid"`):
+
+- Kolomnya **Nama**, **Capaian**, **Bobot**, **Realisasi dan target**, dan **PIC**. Kepala kolom **Nama**, **Capaian**,
+  dan **Bobot** mengurutkan (`?sort=`).
+- Manager dan admin melihat semua divisi di satu tabel, dan bisa memilih satu (`?division=`). Divisi yang belum dimuat
+  menampilkan jumlahnya dan dimuat saat dibuka.
+- **Kelompokkan menurut** **Misi**, **PIC**, atau **Tanpa kelompok** (`?group=`).
+- **Filter** menampilkan jumlah filter aktif dan berisi **Perlu isi realisasi** (`?needs_checkin=`), **Tanpa PIC**
+  (`?without_pic=`), dan **Terlambat** (`?risk=late`).
+- Kelompok, urutan, dan filter yang diubah user diingat selama sesi. Yang berasal dari tautan tidak diingat.
+- Objective atau KPI yang baru dibuat tetap tampil walaupun tidak cocok dengan filter, sampai filter diganti.
+- Panah di awal baris membuka anaknya. **Buka semua** membuka semua baris. Keadaan lipat tetap saat panel dibuka.
+- Di ponsel tabel menjadi daftar dengan urutan dan lipatan yang sama.
+
+**Peta** menampilkan satu divisi dari atas ke bawah: visi, misi, objective, KPI.
+
+- Seret menggeser. Roda, cubit, dan tombol **Perbesar** dan **Perkecil** mengubah ukuran. **Paskan ke layar**
+  menampilkan seluruh peta, dan **Peta mini** bisa disembunyikan. Tampilan awal menjaga kartu tidak tertutup kontrol
+  di pojok; bila tidak ada tempat, **Peta mini** awalnya tersembunyi. Pilihan user selalu didahulukan.
+- **Keyboard**: panah berpindah antarkartu; `+`, `-`, dan `0` mengatur ukuran.
+- Tombol di bawah kartu membuka cabangnya dan menyebut jumlah anaknya. Cabang yang terbuka ada di alamat (`?open=`).
+- Kartu membuka [panel samping](#panel-samping).
+- **Cek**: buka tiga cabang, salin alamatnya ke tab lain. Cabang yang sama terbuka.
+
+### Panel samping
+
+Misi, objective, KPI, divisi, dan orang dibaca di panel kanan di halaman ruang Strategi.
+
+- Panel tidak menutup daftar di desktop, dan memenuhi layar di ponsel.
+- Alamatnya `?show=` berisi tumpukan sampai enam item. Item yang dibuka dari dalam panel ditaruh di atasnya, dengan
+  tombol kembali. Membuka panel menambah satu entri riwayat, sehingga Kembali browser menutup panel.
+- **Esc** menutup panel, dan fokus kembali ke baris asalnya.
+- **Buka halaman** membuka halaman penuh: `/objectives/$id`, `/kpis/$id`, Kinerja divisi, atau Rincian nilai.
+- **Orang** menampilkan **Tugas terbuka**, **Terlambat**, tugas urut tenggat, dan KPI tahun berjalan, per divisi yang
+  boleh dibaca user. **Median tugas terbuka** hanya bagi yang boleh membuka Kinerja divisi itu. **Nilai akhir** hanya
+  bagi orang itu sendiri dan yang boleh membuka Kinerja.
+- **Jangan**: panel di atas panel; form panjang di panel.
+- **Cek**: buka objective, lalu satu KPI di dalamnya, lalu tombol kembali di panel. Objective tampil lagi, dan tabel
+  tidak bergulir.
+
+### Objective dan KPI
+
+- **Halaman objective** (`/objectives/$id`) berisi tabel KPI, **Tambah KPI**, **Atur bobot**, dan rincian di kanan.
+- **Halaman KPI** (`/kpis/$id`) berisi isi yang sama dengan panelnya, dengan tabel periode penuh. **Isi realisasi** ada
   di bawah fakta kuncinya.
 - **Ubah visi dan misi** membuka satu dialog berisi visi dan semua misi, disimpan sekali:
   - Enter menambah misi di bawahnya, dan menempel beberapa baris membuat satu misi per baris;
@@ -540,8 +626,6 @@ Susunan halaman Divisi mengikuti [0065](../decisions/0065-halaman-divisi-berpusa
   **Diarsipkan** dan **Pulihkan** di atas isi halaman.
 - KPI tampil sebagai tabel mulai `md` dan sebagai kartu di ponsel (lihat
   [Ponsel: tabel menjadi kartu](data-tables.md#ponsel-tabel-menjadi-kartu)).
-- Kolom tab KPI: nama, objective, penanggung jawab, realisasi terakhir, dan capaian. **Terlambat** tampil di
-  samping nama.
 - **Editor bobot** dibuka lewat tombol **Atur bobot** (mode edit di halaman objective):
   - Di tabel, kolom **Capaian** berganti menjadi **Bobot** dengan lebar yang sama, dan tinggi baris tidak
     berubah. Di kartu, field bobot menempati tempat tombol **⋯**. Target dan realisasi tetap terlihat.
@@ -568,7 +652,7 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
 - Warna tidak dipakai untuk menyatakan besaran.
   [NN/g dashboards](https://www.nngroup.com/articles/dashboards-preattentive/) — V.
 - **Kinerja** (manager): tanpa tile. `DataTable` satu baris per divisi (kartu di ponsel) berisi nilai
-  akhir, bar bertumpuk, capaian KPI, proyek, dan **Terlambat**. Seluruh baris membuka divisinya. Nilai akhir tertinggi di atas
+  akhir, bar bertumpuk, capaian KPI, proyek, dan **Terlambat**. Baris membuka panel divisi, dan **Buka halaman** membuka Kinerja divisi itu. Nilai akhir tertinggi di atas
   ([0067](../decisions/0067-nilai-akhir-divisi-dengan-proyek.md)). `/overview?division=ID` menampilkan **Kinerja ‹Divisi›**, dashboard
   selama tahun berjalan dan laporan sesudahnya ([0077](../decisions/0077-kinerja-divisi-sekaligus-laporan.md)): tile
   nilai, grafik **Capaian KPI per bulan**, **Objective dan KPI**, proyek, dan **Orang**. Selama tahun berjalan ada
@@ -585,8 +669,8 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
   [Hanya tanda Terlambat](ui-messages.md#hanya-tanda-terlambat)); token warnanya di
   [Token shadcn](foundations.md#token-shadcn).
 - Beban kerja: tabel **Orang**, **Tugas terbuka**, **Selesai**, **Tenggat minggu ini**, dan **Terlambat**, dengan
-  median dan total. Angka saja, tanpa warna merah. Minggu dipilih lewat URL `?week=`. Orang membuka sheet berisi
-  tugasnya (`?person=`); task bisa dialihkan ke orang lain dari sana, dengan **Urungkan**.
+  median dan total. Angka saja, tanpa warna merah. Minggu dipilih lewat URL `?week=`. Orang membuka
+  [panel samping](#panel-samping) berisi tugasnya; task bisa dialihkan ke orang lain dari sana, dengan **Urungkan**.
 - Grafik dimuat secara lazy, dan setiap grafik punya padanan teks atau tabel (WCAG 1.1.1, 1.4.1).
 - Angka di dashboard sama persis dengan respons API. Pembulatan memakai satu helper format persen
   di `src/shared/lib`, sehingga tidak ada pembulatan berbeda antarlayar.
@@ -787,6 +871,11 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
   opened** (paling banyak 6) dan **Other documents**. Dokumen terpilih (`?doc=ID`) menampilkan struktur bacanya
   di kanan, dengan **Open** untuk dokumen penuh dan **Edit** bila boleh mengubah.
 - **Lakukan**: di ponsel, baris langsung membuka dokumen penuh.
+- **Lakukan**: panel Pengetahuan memuat pilihan yang sering dipakai (**Semua dokumen**, **Dibagikan ke saya**, **Draf
+  saya**, **Ada komentar terbuka**, dan jenis dokumen) dan **Disematkan**. Pilihan itu memakai filter yang sama dengan
+  halaman, sehingga alamatnya sama.
+- **Lakukan**: dokumen disematkan dari menunya. Batas dan sifatnya sama dengan sematan task dan project
+  ([0086](../decisions/0086-rel-dan-ruang.md)).
 - **Lakukan**: filter **Show** (All documents / My drafts, `?status=draft`) bagi yang boleh menulis, bersama
   **Comments** (Has open comments), **Kind**, dan **Source**. Filter aktif tampil sebagai chip di atas daftar.
 - **Jangan**: mengubah tinggi **Recently opened** saat datanya berisi, karena daftar di bawahnya akan bergeser.

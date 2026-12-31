@@ -1,12 +1,14 @@
 # 0050. Shell dengan rail, ruang Organisasi, panel Work, dan laci ponsel
 
 Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md),
-[0069](0069-halaman-awal-tanpa-dashboard.md), [0076](0076-organisasi-di-urutan-pertama.md), dan
-[0081](0081-bilah-samping-daftar-dan-pembaca.md)
+[0069](0069-halaman-awal-tanpa-dashboard.md), [0076](0076-organisasi-di-urutan-pertama.md),
+[0081](0081-bilah-samping-daftar-dan-pembaca.md), dan [0087](0087-konsol-admin.md)
 
 Bagian yang diganti 0081: seluruh bentuk shell. Satu bilah samping menggantikan rail, panel Work, panel
 Organisasi, dan laci; lonceng dan **Ctrl+B** / **⌘B** kembali ada. Bagian **Divisi aktif** dan **Hak akses** tetap
 berlaku.
+
+Bagian yang diganti 0087: alamat halaman organisasi. Halaman itu kini di `/admin`.
 
 Bagian yang diganti: strip **Halaman terbuka**; grup **Tema** di menu akun; syarat tampil **Terakhir
 dibuka**, yang kini selalu ada di menu akun; `GET /dashboard/durations` serta `GET /project-types`,

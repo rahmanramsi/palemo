@@ -10,7 +10,7 @@ import {
 import type { ListUsersParams } from "@/api/generated/model/listUsersParams";
 import type { User } from "@/api/generated/model/user";
 
-export const usersRoute = getRouteApi("/_app/users");
+export const usersRoute = getRouteApi("/_app/admin/users");
 
 export function useUsersList() {
   const search = usersRoute.useSearch();

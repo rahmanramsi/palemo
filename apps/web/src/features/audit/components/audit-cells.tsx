@@ -95,7 +95,7 @@ export function EntityLink({
       );
     case "division":
       return (
-        <Link to="/org/divisions/$divisionId" params={{ divisionId: id }} className={linkClass}>
+        <Link to="/admin/divisions/$divisionId" params={{ divisionId: id }} className={linkClass}>
           {children}
         </Link>
       );

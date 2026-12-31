@@ -3,6 +3,7 @@ package pins
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 	"uuid"
@@ -12,14 +13,16 @@ import (
 
 	"github.com/palemo/palemo/api/internal/authz"
 	"github.com/palemo/palemo/api/internal/collab"
+	"github.com/palemo/palemo/api/internal/knowledgeref"
 	"github.com/palemo/palemo/api/internal/platform/apperr"
 	"github.com/palemo/palemo/api/internal/platform/db/q"
 	"github.com/palemo/palemo/api/internal/tasknum"
 )
 
 const (
-	ItemTask    = "task"
-	ItemProject = "project"
+	ItemTask      = "task"
+	ItemProject   = "project"
+	ItemKnowledge = "knowledge"
 
 	MaxPerDivision = 100
 
@@ -48,6 +51,14 @@ type ProjectRef struct {
 	Status string
 }
 
+type KnowledgeRef struct {
+	ID         uuid.UUID
+	Title      string
+	Kind       string
+	Status     string
+	DivisionID uuid.UUID
+}
+
 type Pin struct {
 	ID        uuid.UUID
 	ItemType  string
@@ -56,6 +67,7 @@ type Pin struct {
 	CreatedAt time.Time
 	Task      *TaskRef
 	Project   *ProjectRef
+	Knowledge *KnowledgeRef
 }
 
 var (
@@ -89,11 +101,21 @@ func (sc scope) list(ctx context.Context, qq *q.Queries, pinID *uuid.UUID) ([]Pi
 	if err != nil {
 		return nil, 0, err
 	}
+	documents := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		if r.KnowledgeID != nil {
+			documents = append(documents, *r.KnowledgeID)
+		}
+	}
+	readable, err := knowledgeref.ReadableIDs(ctx, qq, sc.p, documents)
+	if err != nil {
+		return nil, 0, err
+	}
 	out := make([]Pin, 0, len(rows))
 	stale := 0
 	for _, r := range rows {
 		pin, ok := pinFrom(r)
-		if !ok {
+		if !ok || pin.Knowledge != nil && !readable[pin.ItemID] {
 			stale++
 			continue
 		}
@@ -110,6 +132,9 @@ func pinFrom(r q.ListMyPinsRow) (Pin, bool) {
 			Title: r.TaskTitle.String, Status: r.TaskStatus.String}
 	case r.ItemType == ItemProject && r.ProjectID != nil:
 		pin.Project = &ProjectRef{ID: *r.ProjectID, Name: r.ProjectName.String, Status: r.ProjectStatus.String}
+	case r.ItemType == ItemKnowledge && r.KnowledgeID != nil && r.KnowledgeDivisionID != nil:
+		pin.Knowledge = &KnowledgeRef{ID: *r.KnowledgeID, Title: r.KnowledgeTitle.String, Kind: r.KnowledgeKind.String,
+			Status: r.KnowledgeStatus.String, DivisionID: *r.KnowledgeDivisionID}
 	default:
 		return Pin{}, false
 	}
@@ -148,8 +173,18 @@ func (sc scope) positions(ctx context.Context, qq *q.Queries) ([]q.ListMyPinPosi
 }
 
 func (sc scope) dropStale(ctx context.Context, qq *q.Queries) (int64, error) {
+	documents, err := qq.ListMyPinnedKnowledge(ctx, q.ListMyPinnedKnowledgeParams{TenantID: sc.p.TenantID, UserID: sc.p.UserID,
+		DivisionID: sc.divisionID})
+	if err != nil {
+		return 0, err
+	}
+	found, err := knowledgeref.ReadableIDs(ctx, qq, sc.p, documents)
+	if err != nil {
+		return 0, err
+	}
+	readable := slices.AppendSeq([]uuid.UUID{}, maps.Keys(found))
 	return qq.DeleteStaleMyPins(ctx, q.DeleteStaleMyPinsParams{TenantID: sc.p.TenantID, UserID: sc.p.UserID,
-		DivisionID: sc.divisionID, DeletedAfter: pgtype.Timestamptz{Time: time.Now().Add(-deletedTaskPinGrace), Valid: true}})
+		DivisionID: sc.divisionID, ReadableKnowledge: readable, DeletedAfter: pgtype.Timestamptz{Time: time.Now().Add(-deletedTaskPinGrace), Valid: true}})
 }
 
 func (s *Service) List(ctx context.Context, divisionID uuid.UUID) ([]Pin, error) {
@@ -210,6 +245,9 @@ func (sc scope) requireItem(ctx context.Context, qq *q.Queries, itemType string,
 			return apperr.ErrNotFound
 		}
 		return authz.Require(ctx, authz.ActionProjectRead, authz.Resource{DivisionID: d})
+	case ItemKnowledge:
+		_, err := knowledgeref.Readable(ctx, qq, sc.p, itemID)
+		return err
 	}
 	return apperr.ErrNotFound
 }

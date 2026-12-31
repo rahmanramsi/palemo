@@ -6,14 +6,17 @@ import {
   Building2Icon,
   ChartColumnIcon,
   ClipboardCheckIcon,
-  GaugeIcon,
+  FolderIcon,
+  GoalIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
-  NetworkIcon,
   PlugZapIcon,
   ScrollTextIcon,
   SettingsIcon,
+  SquareCheckIcon,
+  TargetIcon,
   UserCogIcon,
+  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -76,18 +79,18 @@ export function hasOrgSpace(viewer: ShellViewer): boolean {
 
 export type ShellItemId =
   | "tasks"
-  | "my-kpis"
-  | "knowledge"
-  | "division"
   | "reviews"
+  | "projects"
+  | "goals"
   | "overview"
   | "workload"
-  | "org-space"
-  | "platform-ecopa"
-  | "org-divisions"
-  | "org-settings"
+  | "members"
+  | "knowledge"
   | "users"
-  | "audit";
+  | "admin-divisions"
+  | "audit"
+  | "org-settings"
+  | "platform-ecopa";
 
 export interface ShellItem {
   id: ShellItemId;
@@ -99,9 +102,6 @@ export interface ShellItem {
 
 const item = {
   tasks: { id: "tasks", to: "/tasks", label: msg`Tasks`, icon: ListTodoIcon },
-  myKpis: { id: "my-kpis", to: "/my-kpis", label: msg`My KPIs`, icon: GaugeIcon },
-  knowledge: { id: "knowledge", to: "/knowledge", label: msg`Knowledge`, icon: BookOpenIcon },
-  division: { id: "division", to: "/division", label: msg`My division`, icon: Building2Icon },
   reviews: {
     id: "reviews",
     to: "/reviews",
@@ -109,6 +109,8 @@ const item = {
     icon: ClipboardCheckIcon,
     permission: "review_tasks",
   },
+  projects: { id: "projects", to: "/projects", label: msg`Projects`, icon: FolderIcon },
+  goals: { id: "goals", to: "/goals", label: msg`Goals`, icon: GoalIcon },
   overview: {
     id: "overview",
     to: "/overview",
@@ -129,69 +131,59 @@ const item = {
     label: msg`Workload`,
     icon: ChartColumnIcon,
   },
-  platform: {
-    id: "platform-ecopa",
-    to: "/platform/ecopa",
-    label: msg`Ecopa integration`,
-    icon: PlugZapIcon,
-    permission: "manage_platform",
-  },
-  orgDivisions: {
-    id: "org-divisions",
-    to: "/org",
-    label: msg`Divisions`,
-    icon: Building2Icon,
-    permission: "manage_organization",
-  },
-  managerDivisions: {
-    id: "org-divisions",
-    to: "/org",
-    label: msg`Divisions`,
-    icon: Building2Icon,
-    permission: "view_all_divisions",
-  },
-  orgSettings: {
-    id: "org-settings",
-    to: "/org/settings",
-    label: msg`Settings`,
-    icon: SettingsIcon,
-    permission: "manage_tenant",
-  },
+  members: { id: "members", to: "/division/members", label: msg`Members`, icon: UsersIcon },
+  knowledge: { id: "knowledge", to: "/knowledge", label: msg`Knowledge`, icon: BookOpenIcon },
   users: {
     id: "users",
-    to: "/users",
+    to: "/admin/users",
     label: msg`Users`,
     icon: UserCogIcon,
     permission: "manage_users",
   },
+  adminDivisions: {
+    id: "admin-divisions",
+    to: "/admin/divisions",
+    label: msg`Divisions`,
+    icon: Building2Icon,
+    permission: "manage_organization",
+  },
   audit: {
     id: "audit",
-    to: "/audit",
+    to: "/admin/audit",
     label: msg`Audit log`,
     icon: ScrollTextIcon,
     permission: "view_audit",
   },
+  orgSettings: {
+    id: "org-settings",
+    to: "/admin/settings",
+    label: msg`Settings`,
+    icon: SettingsIcon,
+    permission: "manage_tenant",
+  },
+  platform: {
+    id: "platform-ecopa",
+    to: "/admin/ecopa",
+    label: msg`Ecopa`,
+    icon: PlugZapIcon,
+    permission: "manage_platform",
+  },
 } satisfies Record<string, ShellItem>;
 
-const orgSpaceLabel = msg`Organization`;
+export const appSpaceIds = ["work", "strategy", "knowledge"] as const;
+export type AppSpace = (typeof appSpaceIds)[number];
+export type ShellSpace = AppSpace | "console";
 
-function orgSpaceItem(home: ShellItem["to"]): ShellItem {
-  return { id: "org-space", to: home, label: orgSpaceLabel, icon: NetworkIcon };
+export interface SpaceInfo {
+  label: MessageDescriptor;
+  icon: LucideIcon;
 }
 
-export function homeFor(role: Role | null) {
-  switch (role) {
-    case "staff":
-    case "supervisor":
-      return { to: "/tasks" } as const;
-    case "manager":
-      return { to: "/overview" } as const;
-    case "admin":
-      return { to: "/org" } as const;
-    default:
-      return { to: "/" } as const;
-  }
-}
+export const spaceInfo: Record<AppSpace, SpaceInfo> = {
+  work: { label: msg`Work`, icon: SquareCheckIcon },
+  strategy: { label: msg`Strategy`, icon: TargetIcon },
+  knowledge: { label: msg`Knowledge`, icon: BookOpenIcon },
+};
 
 export const roleLabels: Record<Role, MessageDescriptor> = {
   admin: msg`Admin`,
@@ -200,20 +192,57 @@ export const roleLabels: Record<Role, MessageDescriptor> = {
   staff: msg`Staff`,
 };
 
+export function homeFor(role: Role | null) {
+  switch (role) {
+    case "staff":
+    case "supervisor":
+      return { to: "/tasks" } as const;
+    case "manager":
+      return { to: "/overview" } as const;
+    default:
+      return { to: "/" } as const;
+  }
+}
+
+export function appHomeOf(viewer: ShellViewer) {
+  return viewer.tenantRole === "admin"
+    ? ({ to: "/overview" } as const)
+    : homeFor(viewer.tenantRole ?? viewer.activeDivisionRole);
+}
+
+export function homeOf(viewer: ShellViewer) {
+  return personaOf(viewer) === "admin" ? ({ to: "/admin/users" } as const) : appHomeOf(viewer);
+}
+
 export type Area = Pick<ShellItem, "to" | "label" | "permission">;
 
-const projectsArea: Area = { to: "/projects", label: msg`Projects` };
-const orgArea: Area = { to: "/org", label: orgSpaceLabel, permission: "manage_organization" };
-const allDivisionsArea: Area = { to: "/division", label: msg`Divisions` };
+const goalsArea: Area = { to: "/division", label: msg`Goals` };
+const myKpisArea: Area = { to: "/my-kpis", label: msg`My KPIs` };
+const divisionListArea: Area = { to: "/divisions", label: msg`Divisions` };
+const consoleAreas: readonly Area[] = [
+  item.users,
+  item.adminDivisions,
+  item.audit,
+  item.orgSettings,
+];
 
 const areasByRole: Record<Role, readonly Area[]> = {
-  staff: [item.tasks, item.myKpis, projectsArea, item.knowledge, item.division, item.reviews],
+  staff: [
+    item.tasks,
+    myKpisArea,
+    item.projects,
+    item.knowledge,
+    goalsArea,
+    item.members,
+    item.reviews,
+  ],
   supervisor: [
     item.tasks,
     item.reviews,
-    item.myKpis,
-    item.division,
-    projectsArea,
+    myKpisArea,
+    goalsArea,
+    item.members,
+    item.projects,
     item.overview,
     item.divisionWorkload,
     item.knowledge,
@@ -221,19 +250,23 @@ const areasByRole: Record<Role, readonly Area[]> = {
   manager: [
     item.overview,
     item.reviews,
-    projectsArea,
+    item.projects,
     item.tasks,
-    item.myKpis,
-    allDivisionsArea,
+    myKpisArea,
+    goalsArea,
+    divisionListArea,
+    item.members,
     item.workload,
     item.knowledge,
   ],
   admin: [
-    orgArea,
-    item.users,
+    ...consoleAreas,
     item.reviews,
-    item.audit,
+    item.projects,
     item.overview,
+    goalsArea,
+    divisionListArea,
+    item.members,
     item.workload,
     item.knowledge,
   ],
@@ -242,7 +275,7 @@ const areasByRole: Record<Role, readonly Area[]> = {
 export function areasFor(role: Role | null, me: Me | null): Area[] {
   if (!role) return [];
   const memberWork: readonly Area[] =
-    role === "admin" && activeDivisionRole(me) !== null ? [item.tasks, item.myKpis] : [];
+    role === "admin" && activeDivisionRole(me) !== null ? [item.tasks, myKpisArea] : [];
   const permissions = me?.permissions;
   const areas: Area[] = [...areasByRole[role], ...memberWork, item.platform];
   return areas.filter(
@@ -251,148 +284,110 @@ export function areasFor(role: Role | null, me: Me | null): Area[] {
   );
 }
 
-export interface MenuGroups {
-  main: ShellItem[];
-  more: ShellItem[];
-  installation: ShellItem[];
-}
-
-function menuGroupsByPersona(persona: ShellPersona): Omit<MenuGroups, "installation"> {
-  switch (persona) {
-    case "staff":
-      return {
-        main: [item.tasks, item.myKpis, item.knowledge],
-        more: [item.division, item.reviews],
-      };
-    case "supervisor":
-      return {
-        main: [item.tasks, item.reviews, item.myKpis, item.division],
-        more: [item.overview, item.divisionWorkload, item.knowledge],
-      };
-    case "manager":
-      return {
-        main: [orgSpaceItem("/overview"), item.reviews, item.tasks, item.myKpis],
-        more: [item.knowledge],
-      };
-    case "admin-member":
-      return {
-        main: [orgSpaceItem("/org"), item.reviews, item.tasks, item.myKpis],
-        more: [item.knowledge],
-      };
-    case "admin":
-      return { main: [orgSpaceItem("/org"), item.reviews], more: [item.knowledge] };
-    case "no-division":
-      return { main: [item.knowledge], more: [] };
+function itemsBySpace(viewer: ShellViewer, space: ShellSpace): readonly ShellItem[] {
+  const org = hasOrgSpace(viewer);
+  switch (space) {
+    case "work":
+      if (hasWork(viewer)) return [item.tasks, item.reviews];
+      return org && viewer.activeDivisionId ? [item.reviews, item.projects] : [item.reviews];
+    case "strategy":
+      if (org) return [item.goals, item.overview, item.workload, item.members];
+      if (!hasWork(viewer)) return [];
+      return viewer.activeDivisionRole === "supervisor"
+        ? [item.goals, item.overview, item.divisionWorkload, item.members]
+        : [item.goals, item.members];
+    case "knowledge":
+      return [item.knowledge];
+    case "console":
+      return viewer.tenantRole === "admin"
+        ? [item.users, item.adminDivisions, item.audit, item.orgSettings, item.platform]
+        : viewer.platformAdmin
+          ? [item.platform]
+          : [];
   }
 }
 
-function displayed(permissions: MePermissions | null) {
-  return (entry: ShellItem) =>
-    !entry.permission || (permissions !== null && permissions[entry.permission]);
+export function itemsIn(viewer: ShellViewer, space: ShellSpace): ShellItem[] {
+  const { permissions } = viewer;
+  return itemsBySpace(viewer, space).filter(
+    ({ permission }) => !permission || (permissions !== null && permissions[permission]),
+  );
 }
 
-const workItemIds: ReadonlySet<ShellItemId> = new Set(["tasks", "my-kpis"]);
-
-function availableIn(viewer: ShellViewer) {
-  const work = hasWork(viewer);
-  return (entry: ShellItem) => work || !workItemIds.has(entry.id);
+export function hasSpace(viewer: ShellViewer, space: ShellSpace): boolean {
+  return itemsIn(viewer, space).length > 0;
 }
 
-export function menuGroupsOf(viewer: ShellViewer): MenuGroups {
-  const persona = personaOf(viewer);
-  const groups = menuGroupsByPersona(persona);
-  const permitted = displayed(viewer.permissions);
-  const available = availableIn(viewer);
-  const keep = (entry: ShellItem) => permitted(entry) && available(entry);
-  const installation = viewer.platformAdmin && viewer.tenantRole !== "admin" ? [item.platform] : [];
-  return {
-    main: groups.main.filter(keep),
-    more: groups.more.filter(keep),
-    installation: installation.filter(keep),
-  };
+export function appSpacesOf(viewer: ShellViewer): AppSpace[] {
+  return appSpaceIds.filter((space) => hasSpace(viewer, space));
 }
 
-export interface OrgMenuGroup {
-  key: "admin" | "dashboards" | "installation";
-  label?: MessageDescriptor;
-  items: ShellItem[];
+export function hasMenuItem(viewer: ShellViewer, id: ShellItemId): boolean {
+  return [...appSpaceIds, "console" as const].some((space) =>
+    itemsIn(viewer, space).some((entry) => entry.id === id),
+  );
 }
 
-export function orgMenuOf(viewer: ShellViewer): OrgMenuGroup[] {
-  const keep = displayed(viewer.permissions);
-  const groups: OrgMenuGroup[] =
-    viewer.tenantRole === "admin"
-      ? [
-          {
-            key: "admin",
-            items: [item.orgDivisions, item.orgSettings, item.users, item.audit],
-          },
-          { key: "dashboards", items: [item.overview, item.workload] },
-          ...(viewer.platformAdmin
-            ? [{ key: "installation" as const, label: msg`Installation`, items: [item.platform] }]
-            : []),
-        ]
-      : viewer.tenantRole === "manager"
-        ? [
-            { key: "admin", items: [item.managerDivisions] },
-            { key: "dashboards", items: [item.overview, item.workload] },
-          ]
-        : [];
-  return groups
-    .map((group) => ({ ...group, items: group.items.filter(keep) }))
-    .filter((group) => group.items.length > 0);
+export function spaceHomeOf(viewer: ShellViewer, space: ShellSpace): ShellItem | null {
+  const items = itemsIn(viewer, space);
+  const home = space === "console" ? homeOf(viewer).to : appHomeOf(viewer).to;
+  return items.find((entry) => entry.to === home) ?? items[0] ?? null;
 }
 
-export type ShellSpace = "work" | "org" | "other";
+const pathsBySpace: Record<ShellSpace, readonly string[]> = {
+  work: ["/tasks", "/projects", "/reviews"],
+  strategy: [
+    "/goals",
+    "/my-kpis",
+    "/division",
+    "/divisions",
+    "/objectives",
+    "/kpis",
+    "/scores",
+    "/overview",
+    "/workload",
+  ],
+  knowledge: ["/knowledge"],
+  console: ["/admin"],
+};
 
-const workPaths = ["/tasks", "/projects"] as const;
-const orgPaths = ["/org", "/users", "/audit", "/overview", "/workload"] as const;
-const adminOrgPaths = ["/platform"] as const;
-const divisionAreaPaths = ["/division", "/objectives", "/kpis"] as const;
-
-function within(pathname: string, path: string): boolean {
+export function within(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-export function isWorkPath(pathname: string): boolean {
-  return workPaths.some((path) => within(pathname, path));
+export function spaceOf(viewer: ShellViewer, pathname: string): ShellSpace | null {
+  const space = [...appSpaceIds, "console" as const].find((id) =>
+    pathsBySpace[id].some((path) => within(pathname, path)),
+  );
+  return space && hasSpace(viewer, space) ? space : null;
 }
 
-export function isDivisionAreaPath(pathname: string): boolean {
-  return divisionAreaPaths.some((path) => within(pathname, path));
-}
-
-export function isOrgPath(viewer: ShellViewer, pathname: string): boolean {
-  if (!hasOrgSpace(viewer)) return false;
-  if (orgPaths.some((path) => within(pathname, path))) return true;
-  if (viewer.tenantRole === "admin" && adminOrgPaths.some((path) => within(pathname, path))) {
-    return true;
-  }
-  return isDivisionAreaPath(pathname);
-}
-
-export function spaceOf(viewer: ShellViewer, pathname: string): ShellSpace {
-  if (isOrgPath(viewer, pathname)) return "org";
-  if (hasWork(viewer) && isWorkPath(pathname)) return "work";
-  return "other";
-}
-
-const menuAliases: readonly [prefix: string, id: ShellItemId][] = [
-  ["/objectives/", "division"],
-  ["/kpis/", "division"],
+const strategyItemPaths: readonly [path: string, id: ShellItemId][] = [
+  ["/overview", "overview"],
+  ["/workload", "workload"],
+  ["/division/members", "members"],
 ];
 
-function longestMatch(items: readonly ShellItem[], pathname: string): ShellItem | undefined {
-  return items
-    .filter((entry) => within(pathname, entry.to))
-    .sort((left, right) => right.to.length - left.to.length)[0];
+function itemOfPath(space: ShellSpace, pathname: string): ShellItemId | null {
+  switch (space) {
+    case "work":
+      if (within(pathname, "/tasks")) return "tasks";
+      if (within(pathname, "/projects")) return "projects";
+      return within(pathname, "/reviews") ? "reviews" : null;
+    case "strategy":
+      return strategyItemPaths.find(([path]) => within(pathname, path))?.[1] ?? "goals";
+    case "knowledge":
+      return "knowledge";
+    case "console":
+      return Object.values(item).find((entry) => within(pathname, entry.to))?.id ?? null;
+  }
 }
 
 export type WorkItemId = "tasks" | "projects";
 
 export interface ActiveItems {
+  space: ShellSpace | null;
   item: ShellItemId | null;
-  org: ShellItemId | null;
   work: WorkItemId | null;
 }
 
@@ -407,10 +402,8 @@ const reviewQueuePath = "/reviews";
 
 const listsThatFollowTheirLinkOrigin: ReadonlySet<string> = new Set([
   "/division",
-  "/division/kpis",
+  "/division/map",
   "/division/members",
-  "/projects",
-  "/knowledge",
 ]);
 
 export function shellPathOf(
@@ -427,40 +420,43 @@ export function shellPathOf(
 
 export function activeItemsOf(
   viewer: ShellViewer,
-  realPathname: string,
+  pathname: string,
   originArea?: string | null,
   linkOriginArea?: string | null,
 ): ActiveItems {
-  const pathname = shellPathOf(realPathname, originArea, linkOriginArea);
   const space = spaceOf(viewer, pathname);
-  const groups = menuGroupsOf(viewer);
-  const menu = [...groups.main, ...groups.more, ...groups.installation];
-  const inMenu = (id: ShellItemId) => menu.some((entry) => entry.id === id);
-  if (space === "work") {
-    return {
-      item: within(pathname, "/tasks") && inMenu("tasks") ? "tasks" : null,
-      org: null,
-      work: workActiveOf(realPathname),
-    };
-  }
-  if (space === "org") {
-    const orgItems = orgMenuOf(viewer).flatMap((group) => group.items);
-    const divisions = orgItems.some((entry) => entry.id === "org-divisions");
-    const org =
-      longestMatch(orgItems, pathname)?.id ??
-      (divisions && isDivisionAreaPath(pathname) ? "org-divisions" : null);
-    return { item: inMenu("org-space") ? "org-space" : null, org, work: null };
-  }
-  const direct = longestMatch(
-    menu.filter((entry) => entry.id !== "org-space"),
-    pathname,
-  )?.id;
-  const alias = menuAliases.find(([prefix]) => pathname.startsWith(prefix))?.[1];
+  if (!space) return { space: null, item: null, work: null };
+  const followed = shellPathOf(pathname, originArea, linkOriginArea);
+  const id = itemOfPath(space, spaceOf(viewer, followed) === space ? followed : pathname);
   return {
-    item: direct ?? (alias && inMenu(alias) ? alias : null),
-    org: null,
-    work: null,
+    space,
+    item: id && itemsIn(viewer, space).some((entry) => entry.id === id) ? id : null,
+    work: space === "work" && hasWork(viewer) ? workActiveOf(pathname) : null,
   };
+}
+
+export const goalsTabs = ["map", "division", "mine"] as const;
+export type GoalsTab = (typeof goalsTabs)[number];
+
+export const goalsTabPaths = {
+  map: "/division/map",
+  division: "/division",
+  mine: "/my-kpis",
+} as const satisfies Record<GoalsTab, string>;
+
+export function goalsTabOf(pathname: string): GoalsTab | null {
+  const path = pathname.replace(/\/+$/, "");
+  return goalsTabs.find((tab) => goalsTabPaths[tab] === path) ?? null;
+}
+
+export function chosenGoalsTab(
+  viewer: ShellViewer,
+  remembered: GoalsTab | null,
+  actualsToFill: number,
+): GoalsTab {
+  const mine = hasWork(viewer);
+  if (remembered && (remembered !== "mine" || mine)) return remembered;
+  return mine && actualsToFill > 0 ? "mine" : "division";
 }
 
 export type RailCurrent = "page" | "true";
@@ -477,35 +473,60 @@ export interface BadgeCounts {
 
 export function badgeCountOf(id: ShellItemId, counts: BadgeCounts): number {
   if (id === "reviews") return counts.pendingReviews;
-  if (id === "my-kpis") return counts.actualsToFill;
+  if (id === "goals") return counts.actualsToFill;
   return 0;
+}
+
+export function spaceWaits(viewer: ShellViewer, space: AppSpace, counts: BadgeCounts): boolean {
+  return itemsIn(viewer, space).some((entry) => badgeCountOf(entry.id, counts) > 0);
 }
 
 export function anythingWaiting(counts: BadgeCounts): boolean {
   return counts.pendingReviews > 0 || counts.inboxUnread > 0 || counts.actualsToFill > 0;
 }
 
+type DivisionChange = Pick<ShellViewer, "activeDivisionId" | "activeDivisionRole">;
+
+const hasProjects = (viewer: ShellViewer) => hasWork(viewer) || hasMenuItem(viewer, "projects");
+
 export function menuItemStaysAfterSwitch(
   viewer: ShellViewer,
   active: ShellItemId | null,
-  next: Pick<ShellViewer, "activeDivisionId" | "activeDivisionRole">,
+  next: DivisionChange,
 ): boolean {
   if (active === null || !hasMenuItem(viewer, active)) return true;
-  return hasMenuItem({ ...viewer, ...next }, active);
+  const switched = { ...viewer, ...next };
+  return active === "projects" ? hasProjects(switched) : hasMenuItem(switched, active);
 }
 
-export function hasMenuItem(viewer: ShellViewer, id: ShellItemId): boolean {
-  const { main, more, installation } = menuGroupsOf(viewer);
-  return [...main, ...more, ...installation].some((entry) => entry.id === id);
+const recordLists = [
+  { records: /^\/tasks\/[^/]/, list: "/tasks", shown: (v) => hasMenuItem(v, "tasks") },
+  { records: /^\/projects\/(?!new\/?$)[^/]/, list: "/projects", shown: hasProjects },
+  {
+    records: /^\/(?:objectives|kpis)\/[^/]/,
+    list: "/division",
+    shown: (v) => hasMenuItem(v, "goals"),
+  },
+] as const satisfies readonly {
+  records: RegExp;
+  list: string;
+  shown: (viewer: ShellViewer) => boolean;
+}[];
+
+export function listAfterSwitch(viewer: ShellViewer, pathname: string, next: DivisionChange) {
+  const found = recordLists.find(({ records }) => records.test(pathname));
+  return found?.shown({ ...viewer, ...next }) ? found.list : null;
 }
 
 const TASK_VIEW_ROWS = 3;
 
 export function bootHintOf(viewer: ShellViewer): string {
-  const { main, more, installation } = menuGroupsOf(viewer);
-  const orgRows = orgMenuOf(viewer).reduce((sum, group) => sum + group.items.length, 0);
-  const rows = main.length + more.length + installation.length;
-  return [rows, orgRows, hasWork(viewer) ? TASK_VIEW_ROWS : 0].join(":");
+  const rows = (space: ShellSpace) => itemsIn(viewer, space).length;
+  return [
+    rows("work") + (hasWork(viewer) ? TASK_VIEW_ROWS : 0),
+    rows("strategy"),
+    rows("console"),
+  ].join(":");
 }
 
 const MAX_EXACT_BADGE = 99;

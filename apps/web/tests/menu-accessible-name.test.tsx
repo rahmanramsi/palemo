@@ -1,17 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
 import type { MePermissions } from "../src/api/generated/model/mePermissions";
-import { useMenuItemName } from "../src/app/shell/nav-menu";
-import { menuGroupsOf, type ShellItem, type ShellItemId } from "../src/app/shell/shell-model";
+import { useMenuItemName } from "../src/app/shell/space-menu";
+import { itemsIn, type ShellItem, type ShellItemId } from "../src/app/shell/shell-model";
 import { renderHtml } from "./components/render";
 
-const items = menuGroupsOf({
-  tenantRole: "admin",
-  activeDivisionId: "a",
-  activeDivisionRole: null,
-  platformAdmin: false,
-  permissions: { review_tasks: true } as MePermissions,
-}).main;
+const items = itemsIn(
+  {
+    tenantRole: "admin",
+    activeDivisionId: "a",
+    activeDivisionRole: null,
+    platformAdmin: false,
+    permissions: { review_tasks: true } as MePermissions,
+  },
+  "work",
+);
 const itemOf = (id: ShellItemId) => items.find((item) => item.id === id)!;
 
 function nameOf(item: ShellItem, badge: number): string {

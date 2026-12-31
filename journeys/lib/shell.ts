@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, isPhone, navDrawer, shellRootOf, type Journey } from "./journey";
+import { closeNavDrawer, expect, SHELL_PANEL, shellPanel, shellRootOf, type Journey } from "./journey";
 
 export { navDrawer, openNavDrawer, shellRootOf } from "./journey";
 
@@ -8,16 +8,11 @@ export async function shellRoot(j: Journey): Promise<Locator> {
 }
 
 export function mainNav(root: Locator): Locator {
-  return root.getByRole("navigation", { name: /^(Main|Utama)$/ });
+  return shellPanel(root, SHELL_PANEL);
 }
 
 export async function closeNav(page: Page): Promise<void> {
-  if (!isPhone(page)) return;
-  const drawer = navDrawer(page);
-  await expect(async () => {
-    if (await drawer.isVisible().catch(() => false)) await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden({ timeout: 1_000 });
-  }).toPass({ timeout: 10_000 });
+  await closeNavDrawer(page);
 }
 
 export function bellPanel(page: Page): Locator {

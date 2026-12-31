@@ -74,7 +74,16 @@ export function usePinActions(divisionId: string | null | undefined) {
     if (!divisionId) return;
     await queryClient.cancelQueries({ queryKey: listKey });
     const previous = queryClient.getQueryData<PinList>(listKey);
-    queryClient.setQueryData<PinList>(listKey, (old) => (old ? { ...old, items: plan.pins } : old));
+    queryClient.setQueryData<PinList>(listKey, (old) =>
+      old
+        ? {
+            ...old,
+            items: old.items.map((item) =>
+              item.id === plan.pinId ? { ...item, position: plan.position } : item,
+            ),
+          }
+        : old,
+    );
     try {
       await moveMyPin(
         { pin_id: plan.pinId, after_id: plan.afterId, before_id: plan.beforeId },

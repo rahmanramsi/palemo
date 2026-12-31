@@ -20,7 +20,7 @@ import {
   type BoardLane,
 } from "@/features/tasks/board/board-model";
 import { useTask } from "@/features/tasks/queries";
-import { taskStatusLabels } from "@/shared/display/task-status";
+import { TaskStatusIcon, taskStatusLabels } from "@/shared/display/task-status";
 
 function LaneOptions({
   task,
@@ -47,6 +47,7 @@ function LaneOptions({
       disabled={!allowed(target)}
       data-board-move={target.key}
     >
+      <TaskStatusIcon status={target.status} />
       <span className="min-w-0 truncate">
         {target.name ?? i18n._(taskStatusLabels[target.status])}
       </span>

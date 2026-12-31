@@ -1,6 +1,7 @@
-import type * as React from "react";
+import * as React from "react";
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import SidebarTooltips from "@/components/ui/sidebar-tooltips";
 import { cn } from "@/shared/lib/utils";
 
 export default function SidebarSheet({
@@ -20,6 +21,7 @@ export default function SidebarSheet({
   label: string;
   finalFocus?: React.ComponentProps<typeof SheetContent>["finalFocus"];
 }) {
+  const [root, setRoot] = React.useState<HTMLElement | null>(null);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -36,9 +38,10 @@ export default function SidebarSheet({
         side={side}
       >
         <SheetTitle className="sr-only">{label}</SheetTitle>
-        <div className="flex min-h-0 w-full flex-1 flex-col" {...props}>
+        <div ref={setRoot} className="flex min-h-0 w-full flex-1 flex-col" {...props}>
           {children}
         </div>
+        {root ? <SidebarTooltips root={root} /> : null}
       </SheetContent>
     </Sheet>
   );

@@ -22,7 +22,7 @@ const searchSchema = listSearchSchema({
   dir: optionalEnum(["asc", "desc"]),
   new: optionalEnum(["user"]), // overlay param, see Overlay
 });
-export const Route = createFileRoute("/_app/users")({
+export const Route = createFileRoute("/_app/admin/users")({
   validateSearch: searchSchema,
   search: { middlewares: listSearchMiddlewares<z.infer<typeof searchSchema>>() },
   component: UsersPage,
@@ -90,7 +90,8 @@ Aturan lain untuk layar daftar:
 
 Pedoman: [Daftar dan bidang baca](../design/navigation.md#daftar-dan-bidang-baca).
 
-`ListReader` (`shared/list-reader`) menampilkan daftar di kiri dan record terpilih di kanan. Halamannya memakai
+`ListReader` (`shared/list-reader`) menampilkan daftar di kiri dan record terpilih di kanan. Notifikasi dan
+Pengetahuan memakainya; halaman lain membuka record di [panel samping](../design/navigation.md#daftar-dan-bidang-baca). Halamannya memakai
 `PageFrame body="fill"`, dan pilihan ada di URL:
 
 ```tsx

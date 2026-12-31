@@ -35,6 +35,7 @@ import {
   type ConversationEntry,
 } from "@/features/collaboration/conversation";
 import { DecisionEvent, SubmissionEvent } from "@/features/reviews/components/review-event";
+import { useTaskUploads } from "@/features/tasks/attachments/task-uploads";
 import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
@@ -44,6 +45,7 @@ import { lazyWithRetry } from "@/shared/lib/lazy";
 import { cn } from "@/shared/lib/utils";
 import { DiscardChangesGuard, useDiscardOnCancel } from "@/shared/overlays/discard-guard";
 import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
+import { UploadEntryList } from "@/shared/uploads/upload-parts";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));
 
@@ -70,6 +72,9 @@ export default function TaskComments({
   const { t } = useLingui();
   const taskId = task.id;
   const deleted = useTaskDeleted();
+  const uploads = useTaskUploads();
+  const attach = uploads ? (files: File[]) => uploads.add(files, "comment") : undefined;
+  const queue = uploads?.queues.comment;
   const queryClient = useQueryClient();
   const query = useTaskComments(taskId, task.version);
   const comments = (query.data?.pages ?? [])
@@ -164,6 +169,7 @@ export default function TaskComments({
             label={t`Edit comment`}
             submitLabel={t`Save`}
             autoFocus
+            onFiles={attach}
             draft={editing.draft}
             onDraftChange={(next) => setEditing({ ...editing, draft: next })}
             onCancel={() => switchEditing(null)}
@@ -257,6 +263,19 @@ export default function TaskComments({
               taskId={taskId}
               label={t`Comment`}
               submitLabel={t`Comment`}
+              onFiles={attach}
+              uploads={
+                queue && queue.entries.length > 0 ? (
+                  <div className="flex max-h-40 flex-col-reverse overflow-y-auto overscroll-contain bg-background">
+                    <UploadEntryList
+                      entries={queue.entries}
+                      rules={uploads.rules}
+                      onRetry={queue.retry}
+                      onRemove={queue.remove}
+                    />
+                  </div>
+                ) : null
+              }
               draft={draft}
               onDraftChange={changeDraft}
               onSubmit={async (body) => {

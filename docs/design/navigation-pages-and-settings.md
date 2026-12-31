@@ -54,10 +54,10 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 ### Pengaturan organisasi di halamannya sendiri
 
 - **Lakukan**: zona waktu organisasi, masa retensi log audit, dan tampilan organisasi berada di
-  halaman pengaturan organisasi (`/org/settings`, khusus admin), satu bagian per pengaturan dengan
+  **Pengaturan** di konsol admin (`/admin/settings`), satu bagian per pengaturan dengan
   tombol Simpan per bagian.
 - **Jangan**: menaruh pengaturan itu di atas atau di bawah daftar divisi, user, atau log audit.
-- **Cek**: sebagai admin, buka Organisasi, User, dan Log audit di 1280 px dan 360 px, lalu scroll
+- **Cek**: sebagai admin, buka Divisi, Pengguna, dan Log audit di konsol admin di 1280 px dan 360 px, lalu scroll
   sampai bawah. Tidak ada field zona waktu, masa retensi, atau tema. Pengaturan itu terbuka dari
   satu tempat yang jelas di navigasi admin.
 - **Sumber**: [Linear workspaces](https://linear.app/docs/workspaces),
@@ -84,8 +84,8 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 ### Pengaturan pribadi di menu akun
 
 - **Lakukan**: profil, bahasa, dan tema pribadi berada di route `/settings` (**Pengaturan saya**),
-  yang dibuka dari menu akun di bagian bawah bilah samping. Setelah masuk, ini satu-satunya tempat mengubah bahasa dan tema.
-- **Jangan**: pengaturan pribadi di halaman Organisasi atau di halaman kerja; pilihan tema di menu
+  yang dibuka dari menu akun di bagian bawah rel. Setelah masuk, ini satu-satunya tempat mengubah bahasa dan tema.
+- **Jangan**: pengaturan pribadi di konsol admin atau di halaman kerja; pilihan tema di menu
   akun.
 - **Cek**: sebagai staff dan admin, `/settings` bisa dibuka dari menu akun di 1280 px dan 360 px,
   dan hanya memuat pengaturan pribadi.
@@ -144,7 +144,6 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 
 - **Lakukan**: paling banyak 4 tab, diurutkan menurut kepentingan, dengan label kata benda pendek
   yang paralel. Semua tab memakai ikon dan teks, atau semua tanpa ikon.
-- **Pengecualian**: Divisi punya tab kelima **Tim** bagi user yang boleh mengatur divisi.
 - **Jangan**: tab kelima atau lebih; campuran label kata benda dan kata kerja ("KPI / Tambah
   anggota").
 - **Cek**: hitung tab dan baca labelnya di setiap halaman.
@@ -157,6 +156,8 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 
 - **Lakukan**: tab yang mengganti URL dibuat sebagai `<nav>` berisi link dengan
   `aria-current="page"`. Tab yang tidak mengganti URL memakai `Tabs` (`role="tablist"`).
+- **Pengecualian**: tab **Tujuan** (**Peta**, **Tujuan divisi**, **KPI saya**) memakai `role="tablist"` meski
+  mengganti URL.
 - **Jangan**: satu baris tab yang sebagian mengganti URL dan sebagian tidak; tab di dalam tab.
 - **Cek**: pilih setiap tab. URL berubah untuk semua tab di baris itu, atau tidak untuk satu pun.
   Tab aktif ditandai minimal dua cara (mis. garis bawah dan teks tebal).
@@ -165,8 +166,8 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 
 ### Halaman saudara satu objek
 
-- **Lakukan**: halaman-halaman dari satu objek (mis. Divisi: ikhtisar `/division` dan anggota
-  `/division/members`) memakai header objek yang sama (nama, status, aksi utama) dan navigasi tab
+- **Lakukan**: halaman-halaman dari satu objek (mis. Integrasi Ecopa: konfigurasi `/admin/ecopa` dan
+  sinkronisasi akun `/admin/ecopa/sync`) memakai header objek yang sama (nama, status, aksi utama) dan navigasi tab
   yang mengganti URL: `<nav>` dengan link dan `aria-current="page"`, bukan `role="tablist"`.
 - **Jangan**: header yang berbeda antarhalaman saudara; halaman saudara yang hanya bisa dicapai
   lewat tombol di dalam konten.

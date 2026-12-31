@@ -23,7 +23,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
-| Objective | Objective | Objective | Bukan "Sasaran" atau "Goal" di `id`. Aksi: `Add objective` / `Tambah objective` di daftar, judul dan tombol dialog, dan Peta ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)); bukan "Create"/"Buat". |
+| Objective | Objective | Objective | Bukan "Sasaran" atau "Goal" di `id`, dan bukan "Tujuan", yang hanya dipakai untuk halaman **Tujuan** berisi misi, objective, dan KPI. Aksi: `Add objective` / `Tambah objective` di menu **Tambah**, judul dan tombol dialog, dan Peta ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)); bukan "Create"/"Buat". |
 | KPI | KPI | KPI | Istilah baku organisasi, tidak diterjemahkan. |
 | Task | Task | Tugas | Bukan "task" di teks `id`. Task tanpa project atau KPI: `Standalone task` / `Tugas lepas`, hanya di form buat task. Di tempat lain induk yang kosong tidak ditampilkan ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)). |
 | File | File | File | Bukan "berkas" ([0074](../decisions/0074-komentar-terpisah-dan-teks-ringkas.md)). |
@@ -32,7 +32,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Review | Review | Review | Kata kerja: `mereview`, `direview`. Status: `In review` / `Dalam review`. Bukan "tinjauan" di `id` ([0063](../decisions/0063-susunan-detail-task.md)). |
 | Sub-tugas | belum ditetapkan | Sub-tugas | Task yang punya induk; hanya satu tingkat. Judul bagian di Detail task induk: **Sub-tugas** ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)). |
 | Nomor tugas | belum ditetapkan | Nomor tugas | Nomor tampilan `PREFIX-n` per divisi, mis. `KEU-123` ([0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)). |
-| Prefix | belum ditetapkan | Prefix | Bagian huruf dan angka nomor tugas milik divisi: A–Z dan 0–9, 1–10 karakter, unik di organisasi ([0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)). |
+| Awalan nomor tugas | Task number prefix | Awalan nomor tugas | Bagian huruf dan angka nomor tugas milik divisi: A–Z dan 0–9, 1–10 karakter, unik di organisasi ([0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)). |
 | Divisi | Division | Divisi | — |
 | Visi | Vision | Visi | Satu teks per divisi. |
 | Misi | Mission / Missions | Misi | Daftar bernomor per divisi. Label item `Mission 2` / `Misi 2`; opsi dan fakta `2 · TEKS_MISI`. Misi yang dilepas dari daftar = `Archived` / `Diarsipkan` (bukan "Dihapus"). Aksi: `Add mission` / `Tambah misi`, `Edit vision and missions` / `Ubah visi dan misi` (juga judul dialognya), dan nama tombol pensil per misi `Edit mission 2` / `Ubah misi 2`. |
@@ -43,7 +43,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Reviewer tugas | Reviewer | Reviewer | Reviewer efektif tugas; sumbernya di popover `Reviewer source` / `Sumber reviewer`, mis. `Set on this task` / `Diatur di tugas ini`. Tanpa pilihan: placeholder `Default: ‹nama›` / `Bawaan: ‹nama›`. Di daftar pilihan Detail task: `Default` / `Bawaan` dan `Multiple reviewers` / `Beberapa reviewer`. |
 | Bagian dari | Part of | Bagian dari | Project atau KPI tempat task berada, sebagai properti di Detail task. |
 | Perlu review | Requires review | Perlu review | Centang di menu ⋯ Detail task. Properti `Review` hanya tampil dengan nilai `Required` / `Wajib`. |
-| Penanggung jawab (KPI) | Person in charge | Penanggung jawab | Bukan "PIC" di label, header, atau field audit. Nilai kosong di bawah label: `None` / `Tidak ada`. Tanpa label: `No person in charge` / `Tanpa penanggung jawab`. |
+| Penanggung jawab (KPI) | Person in charge | Penanggung jawab | Bukan "PIC" di label, header, atau field audit. Pengecualian: kolom, pengelompokan, dan filter di **Tujuan divisi** memakai `PIC` karena ruangnya sempit. Nilai kosong di bawah label: `None` / `Tidak ada`. Tanpa label: `No person in charge` / `Tanpa penanggung jawab`. |
 | Pembuat record | Created by | Dibuat oleh | Pembuat objective, project, dan knowledge (label dan nama). Bukan "Owner"/"Pemilik", "By"/"Oleh", atau "Author"/"Penulis". Pelaku event audit tetap `By` / `Oleh`. |
 | Pengguna | User | Pengguna | — |
 | Peran | Role | Peran | Nama peran Staff, Supervisor, Manager, dan Admin tidak diterjemahkan. |
@@ -73,10 +73,13 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Hanya lihat | View only | Hanya lihat | Bukan "Read-only" / "Hanya baca". Di halaman Divisi untuk tahun lalu: `Closed year · View only` / `Tahun ditutup · Hanya lihat`. |
 | Tidak tersedia | Not available | Tidak tersedia | Bukan "Belum tersedia". |
 | Ditugaskan | Assigned | Ditugaskan | Bukan "ditunjuk". |
+| Baru ditugaskan | Recently assigned | Baru ditugaskan | Kelompok pribadi pertama di **Ditugaskan ke saya**: tugas yang belum dipindah pemiliknya ([0089](../decisions/0089-kelompok-pribadi-tugas.md)). |
+| Hari ini, Minggu depan, Nanti | Today / Next week / Later | Hari ini / Minggu depan / Nanti | Kelompok pribadi di **Ditugaskan ke saya**. Bukan tenggat, dan tidak berpindah sendiri ([0089](../decisions/0089-kelompok-pribadi-tugas.md)). |
+| Tanpa tenggat | No due date | Tanpa tenggat | Panel **Timeline** berisi tugas tanpa tenggat ([0090](../decisions/0090-timeline-proyek.md)). |
 | Semua tugas | All tasks | Semua tugas | Lingkup bawaan di submenu **Tugas**, tanpa kondisi tetap ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Ditugaskan ke saya | Assigned to me | Ditugaskan ke saya | Lingkup di submenu **Tugas**: PIC = pemirsa ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Diikuti | Followed | Diikuti | Lingkup di submenu **Tugas**: pemirsa adalah pengikut aktif ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
-| Disematkan | Pinned | Disematkan | Kelompok di bilah samping berisi pin pribadi. Aksi `id`: **Sematkan tugas** atau **Sematkan proyek**, dan lepas sematannya ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
+| Disematkan | Pinned | Disematkan | Kelompok di panel berisi pin pribadi: tugas dan proyek di **Kerja**, dokumen di **Pengetahuan**. Aksi `id`: **Sematkan tugas**, **Sematkan proyek**, atau **Sematkan dokumen**, dan lepas sematannya ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), [0086](../decisions/0086-rel-dan-ruang.md)). |
 | Diarsipkan (tab Notifikasi) | Archived | Diarsipkan | Tab `/inbox` berisi subjek yang diarsipkan; aksi baris **Kembalikan** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Umpan balik | Feedback | Umpan balik | Catatan atasan pada realisasi KPI (`Evidence missing` / `Bukti kurang`, `Note` / `Catatan`). Bukan "Komentar" dan bukan penolakan. |
 | Bukti wajib | Evidence required | Bukti wajib | Setelan KPI; judul **Bukti hasil** bertanda `*`. |
@@ -92,28 +95,39 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
+| Kerja | Work | Kerja | Ruang berisi Tugas, Antrean review, dan Proyek ([0086](../decisions/0086-rel-dan-ruang.md)). |
+| Strategi | Strategy | Strategi | Ruang berisi Tujuan, Kinerja, Beban kerja, dan Anggota ([0088](../decisions/0088-ruang-strategi.md)). |
+| Tujuan | Goals | Tujuan | Halaman dengan tab Peta, Tujuan divisi, dan KPI saya. Hanya nama halaman; isinya tetap misi, objective, dan KPI. |
+| Tujuan divisi | Division goals | Tujuan divisi | Tab berisi tabel misi, objective, dan KPI (`/division`). Menggantikan "Divisi saya". |
+| Peta | Map | Peta | Tab berisi peta satu divisi (`/division/map`). Kontrolnya `Fit to screen` / `Paskan ke layar` dan `Mini map` / `Peta mini`. |
+| Daftar divisi | Division list | Daftar divisi | Halaman `/divisions` untuk manager dan admin. Di konsol admin namanya **Divisi**. |
+| Konsol admin | Admin console | Konsol admin | Shell halaman admin di `/admin` ([0087](../decisions/0087-konsol-admin.md)). Bukan "Organisasi". |
+| Buka Palemo | Open Palemo | Buka Palemo | Tautan dari konsol admin ke halaman aplikasi yang terakhir dibuka. |
 | Tugas | Tasks | Tugas | Area `/tasks`, task tim sebagai papan, daftar, atau kalender. Sama di navigasi dan `<h1>`. |
 | Notifikasi | Notifications | Notifikasi | Area `/inbox`, lonceng, dan `<h1>` ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | Kotak masuk | Inbox | Kotak masuk | Hanya nama tab pertama di halaman **Notifikasi**: yang tidak diarsipkan dan tidak ditunda. Bukan nama halaman atau menu. |
-| Lonceng | — | Lonceng | Sebutan di dokumen untuk tombol **Notifikasi** di bilah samping. Tidak ditulis di layar. |
-| Cari | Search | Cari | Pencarian semua jenis di bilah samping. Pencarian satu daftar menyebut objeknya, mis. `Search knowledge` / `Cari pengetahuan`. |
-| Bilah samping | Sidebar | Bilah samping | Navigasi utama di semua lebar ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). Bukan "rail", "panel", atau "laci". |
+| Lonceng | — | Lonceng | Sebutan di dokumen untuk tombol **Notifikasi** di rel. Tidak ditulis di layar. |
+| Cari | Search | Cari | Pencarian semua jenis di panel. Pencarian satu daftar menyebut objeknya, mis. `Search knowledge` / `Cari pengetahuan`. |
+| Bilah samping | Sidebar | Bilah samping | Rel dan panel bersama-sama, di semua lebar ([0086](../decisions/0086-rel-dan-ruang.md)). Bukan "laci". |
+| Rel, panel, ruang | Spaces (nama aksesibel rel) | Ruang | Sebutan di dokumen: rel adalah kolom ikon, panel adalah menunya, dan ruang adalah Kerja, Strategi, atau Pengetahuan. "Rel" dan "panel" tidak ditulis di layar. |
+| Panel samping | — | Panel samping | Sebutan di dokumen untuk panel kanan berisi misi, objective, KPI, divisi, atau orang. Tidak ditulis di layar. Tautannya `Open page` / `Buka halaman`. |
 | Bidang baca | — | Bidang baca | Sebutan di dokumen untuk kolom isi di samping daftar (`ListReader`). Tidak ditulis di layar. |
 | Papan, Daftar, dan Kalender | Board / List / Calendar | Papan / Daftar / Kalender | Tiga tampilan task ([0083](../decisions/0083-kalender-tugas.md)). |
-| Minggu dan Bulan | Week / Month | Minggu / Bulan | Skala **Kalender**. |
-| Batang | — | Batang | Sebutan di dokumen untuk satu task di **Kalender**. Tidak ditulis di layar. |
-| KPI saya | My KPIs | KPI saya | Area `/my-kpis`. Sama di navigasi dan `<h1>`. "KPI" tidak diterjemahkan. |
+| Timeline | Timeline | Timeline | Tampilan ketiga di halaman proyek ([0090](../decisions/0090-timeline-proyek.md)). Tidak diterjemahkan. |
+| Minggu, Bulan, dan Kuartal | Week / Month / Quarter | Minggu / Bulan / Kuartal | Skala **Kalender** (Minggu dan Bulan) dan **Timeline** (ketiganya). |
+| Batang | — | Batang | Sebutan di dokumen untuk satu task di **Kalender** dan **Timeline**. Tidak ditulis di layar. |
+| KPI saya | My KPIs | KPI saya | Tab `/my-kpis` di **Tujuan**. "KPI" tidak diterjemahkan. |
 | Perlu diisi | To fill in | Perlu diisi | Bagian KPI saya berisi periode yang sudah waktunya diisi ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). Baris lewat waktu ditandai `Overdue` / `Terlambat`. |
 | KPI lainnya | Other KPIs | KPI lainnya | Bagian KPI saya untuk KPI yang tidak perlu diisi sekarang. |
 | Lampirkan bukti | Attach evidence | Lampirkan bukti | Pesan di bawah isian KPI saya bila angka sudah diketik dan bukti yang wajib belum ada. |
 | Antrean review | Review queue | Antrean review | Nama area berhuruf kapital di tautan (`Go to Review queue` / `Buka Antrean review`). Tanpa label pendek. |
-| Beban kerja | Workload | Beban kerja | — |
+| Beban kerja | Workload | Beban kerja | Tugas terbuka per orang di satu divisi (`/workload`). |
 | Kinerja | Performance | Kinerja | Beranda Manager di navigasi dan `<h1>`. Bukan "Overview" / "Ringkasan". |
 | Kinerja divisi | Division performance | Kinerja divisi | `<h1>`: `‹Divisi› performance` / `Kinerja ‹Divisi›`. Bukan "Division dashboard" atau "Division overview". |
 | Log audit | Audit log | Log audit | — |
 | Peristiwa audit | Audit event | Peristiwa audit | Bukan "entri audit". Kolom tabel log audit: `Event` / `Peristiwa` (bukan "Aksi", yang dipakai kolom aksi baris). |
 | Masa retensi | Retention period | Masa retensi | Label field masa retensi log audit (`Audit log retention` / `Masa retensi log audit`). Tombol: `Save retention period` / `Simpan masa retensi`. Bukan "masa simpan", yang bentrok dengan tombol Simpan. |
-| Pengaturan | Settings | Pengaturan | Bagian Organisasi (`/org/settings`). Area pribadi `/settings` bernama `My settings` / `Pengaturan saya` di menu akun dan `<h1>`, agar admin tidak melihat dua "Pengaturan". |
+| Pengaturan | Settings | Pengaturan | Halaman konsol admin (`/admin/settings`). Area pribadi `/settings` bernama `My settings` / `Pengaturan saya` di menu akun dan `<h1>`, agar admin tidak melihat dua "Pengaturan". |
 | Tampilan | Appearance | Tampilan | — |
 | Zona waktu | Time zone | Zona waktu | — |
 
@@ -128,7 +142,7 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Simpan | Save | Simpan | — |
 | Batal | Cancel | Batal | "Batalkan …" hanya untuk membatalkan objek (Batalkan proyek). Di dialog itu, tombol tutupnya `Keep project` / `Pertahankan proyek`, bukan "Batal". |
 | Urungkan | Undo | Urungkan | Hapus task: `Task deleted` / `Tugas dihapus`. Gagal: `Task not restored` / `Tugas tidak dipulihkan` dengan alasannya. |
-| Ubah tenggat | Change due date | Ubah tenggat | Menu task di **Kalender**; membuka pemilih tanggal. |
+| Ubah tenggat | Change due date | Ubah tenggat | Menu task di **Kalender** dan **Timeline**; membuka pemilih tanggal. |
 | Tunda | Snooze | Tunda | Menunda task di Notifikasi sampai waktu pilihan; juga dari menu ⋯ Detail task, menjadi pengingat mandiri bila task tidak punya notifikasi aktif. Tab: **Ditunda**. Aksi: **Ubah waktu tunda**, **Kembalikan sekarang**, **Batalkan penundaan** ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |
 | Ditunda (tab Notifikasi) | Snoozed | Ditunda | Tab `/inbox` berisi subjek yang sedang ditunda, paling cepat kembali di atas; waktu diganti **Kembali** dengan tanggal dan jam kembali; baris kedua pengingat mandiri: **Pengingat** ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)). |
 | Ubah waktu tunda | belum ditetapkan | Ubah waktu tunda | Aksi baris tab **Ditunda** dan penanda tunda di Detail task: mengganti waktu kembali ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md), [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)). |

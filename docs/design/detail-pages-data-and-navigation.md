@@ -237,8 +237,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
   - state memuat dengan bingkai yang sama, dan halaman tidak tersedia tanpa judul di bar.
 
   Fakta tanpa nilai tidak tampil. Detail task ([0063](../decisions/0063-susunan-detail-task.md)) memakai
-  `PageFrame` langsung. Objective dan KPI memakai `ListReader` di dalam `PageFrame`, dengan tampilan yang sama
-  di halamannya sendiri, di **Divisi**, dan di **KPI saya** ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)).
+  `PageFrame` langsung. Objective dan KPI memakai isi yang sama di halamannya sendiri dan di
+  [panel samping](screen-patterns.md#panel-samping) ([0088](../decisions/0088-ruang-strategi.md)).
 - **Jangan**: header, grid, atau skeleton detail buatan sendiri per fitur; slot yang diisi dengan
   urutan berbeda antarlayar.
 - **Cek**: di 360 px dan 1280 px, bar, judul, fakta kunci, dan panel berada di posisi yang sama di semua detail.
@@ -251,10 +251,10 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 |---|---|
 | `tasks/$taskId` | Bingkai sendiri: bar atas (kembali, nomor, aksi utama sesuai keadaan, menu ⋯, tombol **Properti**), kolom isi (**Keputusan** bagi yang memutuskan, judul, deskripsi, lampiran, **Sub-tugas**, **Percakapan**), dan panel properti dengan **Info**. Ponsel: properti ringkas di bawah judul (lihat [Detail task](screen-patterns.md#detail-task)). |
 | `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Properti: tanggal, progres, jumlah task, anggota, reviewer, **Info**. Isi: task project yang dibatasi dengan **Lihat semua**, lalu deskripsi. Tutup atau arsip dengan alasan. |
-| `objectives/$objectiveId` | Bingkai Divisi, dengan daftar misi dan objective di kiri. Isi: misi, nama (`<h2>`), **Terlambat** bila terlambat, capaian, deskripsi, tabel KPI dengan editor bobot, **Anggota dan reviewer**, lalu pembuat dan waktu. Objective tahun lalu hanya lihat. |
-| `kpis/$kpiId` | Daftar KPI satu objective di kiri. Isi: nama, **Terlambat** bila terlambat, capaian ("Hanya dipantau" untuk KPI yang tidak dinilai), realisasi, target, penanggung jawab, **Isi realisasi**, periode, task tertaut, lalu aturan hitungnya. Tampilan yang sama dipakai di KPI saya. |
+| `objectives/$objectiveId` | Bar: jejak **Tujuan**, nama objective, **Ubah objective**, **Tambah KPI**, ⋯. Isi: deskripsi dan tabel KPI dengan editor bobot. Rincian di kanan: capaian, misi, **Anggota dan reviewer**, divisi, lalu pembuat dan waktu. Objective tahun lalu hanya lihat. |
+| `kpis/$kpiId` | Bar: jejak **Tujuan** dan objective, nama KPI, ⋯. Isi: **Terlambat** bila terlambat, capaian ("Hanya dipantau" untuk KPI yang tidak dinilai), realisasi, target, penanggung jawab, **Isi realisasi**, periode, task tertaut, lalu aturan hitungnya. Tampilan yang sama dipakai di panel samping. |
 | `knowledge/$id` | Dokumen layar penuh, tanpa pola halaman detail ini; lihat [Knowledge: dokumen di editor penuh](screen-patterns.md#knowledge-dokumen-di-editor-penuh). |
 | `reviews/$reviewId` | Bukan halaman: mengalihkan ke `tasks/$taskId`, tempat keputusan diambil. |
-| `org/divisions/$divisionId` | Halaman **Divisi › Tim**, saudara dari halaman objective dan anggota divisi, dengan bingkai divisi yang sama (bar atas dan tab dengan jumlah; lihat [Divisi](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot)). Main: tim yang dibatasi; tim diubah di sheet `?team=ID`. |
-| User | Belum ada route detail (`/users` adalah daftar). Bila dibuat: header nama, role, status; fakta email dan divisi; **Ubah role** dengan konfirmasi; main berisi aktivitas dari audit; tanpa header halaman di dalam sheet. |
-| Event audit | Belum ada route detail (`/audit` adalah daftar). Bila dibuat: header aksi dan entitas, waktu di zona organisasi; fakta aktor, request ID yang bisa disalin, entitas tertaut; main berisi sebelum dan sesudah; hanya lihat. |
+| `admin/divisions/$divisionId` | Halaman divisi di konsol admin: awalan nomor tugas, supervisor, jumlah anggota, lalu tim yang dibatasi. Tim diubah di sheet `?team=ID`. `divisions/$divisionId` menampilkan tim yang sama bagi manager, hanya lihat. |
+| User | Belum ada route detail (`/admin/users` adalah daftar). Bila dibuat: header nama, role, status; fakta email dan divisi; **Ubah role** dengan konfirmasi; main berisi aktivitas dari audit; tanpa header halaman di dalam sheet. |
+| Event audit | Belum ada route detail (`/admin/audit` adalah daftar). Bila dibuat: header aksi dan entitas, waktu di zona organisasi; fakta aktor, request ID yang bisa disalin, entitas tertaut; main berisi sebelum dan sesudah; hanya lihat. |

@@ -25,7 +25,7 @@ import { projectRoute, useProject } from "@/features/projects/queries";
 import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
 import { PageFrame } from "@/shared/components/page-frame";
 import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
-import { isRecordId } from "@/shared/detail/detail-nav";
+import { isRecordId } from "@/shared/detail/record-id";
 import { DETAIL_PANEL_ID, DETAIL_PANEL_STORAGE_KEY } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
@@ -172,11 +172,10 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       )}
       <ProjectDescription project={project} />
       <ProjectTasksSection
-        projectId={project.id}
-        divisionId={project.division_id}
+        project={project}
         search={search}
         assignable={active}
-        total={project.tasks_total}
+        canAddTask={canAddTask}
         people={project.people.map((person) => person.user)}
       />
       {panel.fits ? null : <ProjectPeopleAndInfo {...sides} />}

@@ -10,8 +10,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { CalendarKit } from "@/features/tasks/calendar/calendar-bar";
-import { canMoveDates, finishActionOf } from "@/features/tasks/calendar/use-calendar-changes";
+import type { CalendarActions, CalendarKit } from "@/features/tasks/calendar/calendar-bar";
+import { canMoveDates, finishActionOf } from "@/features/tasks/calendar/use-bar-changes";
 import { taskFieldAccess } from "@/features/tasks/edit-model";
 import { useLockText } from "@/features/tasks/inline/inline-trigger";
 import { isPlainClick } from "@/shared/lib/plain-click";
@@ -26,6 +26,10 @@ export type Asked = {
   back: RefObject<HTMLElement | null>;
 };
 
+export type BarMenuKit = Pick<CalendarKit, "viewerId" | "cardState"> & {
+  actions: Pick<CalendarActions, "open" | "finish">;
+};
+
 export function BarMenu({
   asked,
   task,
@@ -37,7 +41,7 @@ export function BarMenu({
 }: {
   asked: Asked;
   task: Task;
-  kit: CalendarKit;
+  kit: BarMenuKit;
   busy: boolean;
   onClose: (kind: Asked["kind"]) => void;
   onDue: () => void;

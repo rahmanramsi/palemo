@@ -9,6 +9,7 @@ const OVERLAY_PARAMS = new Set([
   "edit",
   "about",
   "actual",
+  "checkin",
   "event",
   "member",
   "peek",
@@ -24,6 +25,7 @@ const isNavigationOrigin = (key: string, value: string | null) =>
 
 function withoutOverlays(searchStr: string, listOwnParams?: readonly string[]): string {
   const params = new URLSearchParams(searchStr);
+  if (params.has("checkin")) params.delete("kpi");
   for (const key of [...params.keys()])
     if (
       OVERLAY_PARAMS.has(key) ||

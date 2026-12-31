@@ -1,6 +1,6 @@
 import { expect, test } from "../lib/journey";
-import { addUser, memberRow, newUserIdentity, openMembers, openTeam, openUsers, signOut } from "../lib/admin-users";
-import { openDivision } from "../lib/division";
+import { addUser, memberRow, newUserIdentity, openDivisionSetup, openMembers, openTeam, openUsers, signOut } from "../lib/admin-users";
+import { expectShellDivision, openGoals } from "../lib/division";
 import { openCreatedTask } from "../lib/new-work";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
 
@@ -21,18 +21,18 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
   });
 
   await j.step(2, `Divisi › ${division} › Tim › ${team}: user baru ada di Anggota tim`, async () => {
-    await openDivision(j, division);
+    await openDivisionSetup(j, division);
     const sheet = await openTeam(page, team);
     await expect(sheet.getByRole("button", { name: `Hapus ${name}`, exact: true })).toBeVisible();
     await sheet.getByRole("button", { name: "Batal" }).click();
     await expect(sheet).toBeHidden();
   });
 
-  await j.step(3, `Anggota ${division}, muat ulang: user baru tampil sebagai Staff dengan timnya`, async () => {
-    await openMembers(page);
+  await j.step(3, `Strategi › Anggota ${division}, muat ulang: user baru tampil sebagai Staff dengan timnya`, async () => {
+    await openMembers(j, division);
     await j.reload();
     await expect(memberRow(page, name)).toContainText("Staff");
-    await expect(memberRow(page, name), "Anggota menampilkan tim anggota (web-screen-map: Divisi › Anggota)").toContainText(team);
+    await expect(memberRow(page, name), "Anggota menampilkan tim anggota (web-screen-map: Strategi › Anggota)").toContainText(team);
   });
 
   await j.step(4, "Admin keluar", async () => {
@@ -41,10 +41,10 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
 
   await j.login("staff", { as: "User JRN", email });
 
-  await j.step(5, `User baru masuk: beranda Tasks, My division menampilkan ${division}`, async () => {
+  await j.step(5, `User baru masuk: beranda Tasks, divisi aktif ${division}, Goals terbuka`, async () => {
     await expect(main.getByRole("heading", { level: 1, name: "All tasks" })).toBeVisible();
-    await j.nav("My division");
-    await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
+    await expectShellDivision(j, division);
+    await openGoals(j);
     await signOut(j);
   });
 

@@ -5,7 +5,6 @@ import { useState } from "react";
 
 import { getListKpisQueryOptions, useListKpis } from "@/api/generated/endpoints/kpis/kpis";
 import type { ListKpisParams } from "@/api/generated/model/listKpisParams";
-import { ActiveDivisionLink } from "@/app/active-division";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -103,10 +102,9 @@ export function KpiMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           render={
-            <ActiveDivisionLink
-              divisionId={divisionId}
-              to="/division/kpis"
-              search={{ from: "overview", year, ...filter }}
+            <Link
+              to="/division"
+              search={{ from: "overview", division: divisionId, year, group: "kpi", ...filter }}
             />
           }
         >

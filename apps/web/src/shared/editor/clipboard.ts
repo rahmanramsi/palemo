@@ -1,7 +1,7 @@
 import { Fragment, Slice, type Node, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import type { EditorProps } from "@tiptap/pm/view";
 
-import { filesIn, type FileHandler } from "@/shared/editor/files";
+import { takeFiles, type FileHandler } from "@/shared/editor/files";
 import { openMarkdown } from "@/shared/editor/from-markdown";
 import { pastedHtml } from "@/shared/editor/pasted-html";
 
@@ -56,16 +56,9 @@ export function textSlice(blocks: readonly Node[], $context: ResolvedPos): Slice
 export function clipboardProps(onFiles: () => FileHandler | undefined): EditorProps {
   let pastedText: Slice | null = null;
   return {
-    handlePaste: (_view, event) => {
-      const files = onFiles() ? filesIn(event.clipboardData) : [];
-      if (files.length > 0) onFiles()?.(files, "paste");
-      return files.length > 0;
-    },
-    handleDrop: (_view, event, _slice, moved) => {
-      const files = onFiles() && !moved ? filesIn(event.dataTransfer) : [];
-      if (files.length > 0) onFiles()?.(files, "drop");
-      return files.length > 0;
-    },
+    handlePaste: (_view, event) => takeFiles(event, event.clipboardData, "paste", onFiles()),
+    handleDrop: (_view, event, _slice, moved) =>
+      !moved && takeFiles(event, event.dataTransfer, "drop", onFiles()),
     clipboardTextParser: (text, $context, plain, view) => {
       pastedText = textSlice(textBlocks(view.state.schema, text, plain), $context);
       return pastedText;

@@ -16,9 +16,9 @@ import type { Kpi } from "../src/api/generated/model/kpi";
 import type { KpiCheckin } from "../src/api/generated/model/kpiCheckin";
 import type { KpiPeriodValue } from "../src/api/generated/model/kpiPeriodValue";
 import { SessionProvider } from "../src/app/session";
-import { KpiCard } from "../src/features/objectives/components/kpi-cells";
 import { KpiDetailPage } from "../src/features/objectives/components/kpi-detail-page";
-import { countsUpToTarget, kpiActualFacts } from "../src/features/objectives/components/kpi-view";
+import { kpiActualFacts } from "../src/features/objectives/components/kpi-view";
+import { countsUpToTarget } from "../src/features/objectives/counts-up";
 import {
   expectedMatchesTarget,
   KpiPeriodsTable,
@@ -170,14 +170,8 @@ describe("KPI detail", () => {
     expect(await detail(kpiOf())).not.toContain("Closed year");
   });
 
-  test("the list beside it holds the KPIs of the objective", async () => {
-    const html = await detail(kpiOf());
-    expect(html).toContain('aria-label="Reliable service"');
-    expect(html).toContain("data-list-reader");
-  });
-
   test("of the target only when the actuals add up to it", () => {
-    const sum = { aggregation: "sum", direction: "higher_is_better" } as const;
+    const sum = { actual: 3, aggregation: "sum", direction: "higher_is_better" } as const;
     expect(countsUpToTarget(kpiOf(sum))).toBe(true);
     expect(countsUpToTarget(kpiOf({ ...sum, baseline_value: 10 }))).toBe(false);
     expect(countsUpToTarget(kpiOf({ ...sum, direction: "lower_is_better" }))).toBe(false);
@@ -331,23 +325,5 @@ describe("KPI periods", () => {
     const all = periodsOf(currentYear() + 1);
     expect(await table(kpiOf({ periods: all }))).toContain("Show all periods (12)");
     expect(await table(kpiOf({ periods: all.slice(0, 3) }))).not.toContain("Show all periods");
-  });
-});
-
-describe("KPI card", () => {
-  test("a monitoring KPI is empty, with a text for screen readers", async () => {
-    const html = await renderPage(() => (
-      <KpiCard kpi={kpiOf({ monitoring: true, risk_status: "late" })} />
-    ));
-    expect(html).toContain('<span class="sr-only">Not scored</span>');
-    expect(html).not.toContain("Monitoring");
-    expect(html).not.toContain("Late<");
-  });
-
-  test("Late follows the name, and nothing replaces it otherwise", async () => {
-    expect(await renderPage(() => <KpiCard kpi={measured()} />)).toContain("Late<");
-    const html = await renderPage(() => <KpiCard kpi={kpiOf()} />);
-    expect(html).not.toContain("Late<");
-    expect(html).not.toContain("Not measured");
   });
 });

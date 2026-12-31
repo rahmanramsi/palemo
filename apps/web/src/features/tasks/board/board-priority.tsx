@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react";
-import { FlagIcon } from "lucide-react";
 
 import type { TaskPriority } from "@/api/generated/model/taskPriority";
 import { taskPriorityLabels } from "@/shared/display/task-priority";
+import { taskPriorityIcons } from "@/shared/display/task-priority-icons";
 import { cn } from "@/shared/lib/utils";
 
 export function BoardPriority({
@@ -14,6 +14,7 @@ export function BoardPriority({
 }) {
   const { i18n } = useLingui();
   if (priority !== "high" && priority !== "urgent") return null;
+  const Icon = taskPriorityIcons[priority];
   return (
     <span
       className={cn(
@@ -23,7 +24,7 @@ export function BoardPriority({
       )}
       data-board-priority={priority}
     >
-      <FlagIcon aria-hidden="true" className="size-3.5" />
+      <Icon aria-hidden="true" className="size-3.5" />
       {i18n._(taskPriorityLabels[priority])}
     </span>
   );

@@ -1,13 +1,13 @@
 import type { Locator } from "@playwright/test";
-import { cellUnder } from "../lib/facts";
+import { closePanel, expectPanel } from "../lib/division";
+import { definitionOf } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
-import { kpiReader, kpiRow, noteAndEvidence, openEntry, openKpi, openMyKpis, saveEntries } from "../lib/my-kpis";
+import { expectMyKpis, kpiPanel, kpiRow, noteAndEvidence, openEntry, openKpi, openMyKpis, periodFact, saveEntries } from "../lib/my-kpis";
 import { expectActiveNav } from "../lib/shell";
 
 test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff", { as: "PIC KPI (Staff)" });
   const kpi = "Tiket selesai tepat waktu";
-  const main = page.getByRole("main");
   const valueDifferentEachRun = String(81 + (Math.floor(Date.now() / 1000) % 13));
   let period = "";
 
@@ -27,53 +27,31 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     await saveEntries(page, 1);
   });
 
-  await j.step(3, "Buka baris KPI: rinciannya tampil di samping daftar, di ponsel menggantikan daftar", async () => {
+  await j.step(3, "Buka baris KPI: rinciannya tampil di samping daftar, di ponsel menutupi layar", async () => {
     await openKpi(page, kpi);
   });
 
   await j.step(4, "Lihat tabel periode, Last actual, dan Activity", async () => {
     await expectSaved();
-    await expectActiveNav(j, "My KPIs");
-    await expectBackToMyKpis();
-    const activity = await openActivity(page);
+    const activity = await openActivity(page, kpiPanel(page));
     await expect(activity, "KPI detail should show an Activity history").toBeVisible();
     await expect(activity.getByText(/Actual (saved|changed)/).first()).toBeVisible();
     await closeActivity(page);
   });
 
-  await j.step(5, "Muat ulang: nilai tetap; menu tetap My KPIs", async () => {
+  await j.step(5, "Muat ulang: nilai tetap; tutup panel, daftar My KPIs tampil dan menu Goals aktif", async () => {
     await j.reload();
-    await expect(kpiReader(page).getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
+    await expectPanel(page, kpi);
     await expectSaved();
-    await expectActiveNav(j, "My KPIs");
-    await expectBackToMyKpis();
+    await closePanel(page);
+    await expectMyKpis(page);
+    await expect(kpiRow(page, kpi)).toBeVisible();
+    await expectActiveNav(j, "Goals");
   });
 
-  async function expectBackToMyKpis() {
-    if (j.isMobile) {
-      await expect(kpiReader(page).getByRole("button", { name: "Back to My KPIs" })).toBeVisible();
-    } else {
-      await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
-      await expect(kpiRow(page, kpi)).toBeVisible();
-    }
-  }
-
   async function expectSaved() {
-    const periods = main.getByRole("region", { name: "Periods" });
-    if (!j.isMobile) {
-      const table = periods.getByRole("table", { name: "Periods" });
-      const row = table.getByRole("row").filter({
-        has: page.getByRole("rowheader", { name: new RegExp(`^${period}\\b`) }),
-      });
-      await expect(await cellUnder(table, row, "Actual")).toContainText(`${valueDifferentEachRun}%`);
-    } else {
-      const item = periods.getByRole("list", { name: "Periods" }).getByRole("listitem").filter({ hasText: new RegExp(`^${period}`) });
-      const checkIn = item.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]");
-      await expect(checkIn).toHaveText(`${valueDifferentEachRun}%`);
-    }
-    const lastTerm = main.getByRole("term").filter({ hasText: /^Last actual$/ });
-    await expect(lastTerm).toBeVisible();
-    await expect(lastTerm.locator("xpath=following-sibling::*[1]")).toContainText(new RegExp(`^${period}`));
+    await expect(await periodFact(kpiPanel(page), period, "Actual")).toContainText(`${valueDifferentEachRun}%`);
+    await expect(definitionOf(kpiPanel(page), "Last actual")).toContainText(new RegExp(`^${period}`));
   }
 });
 

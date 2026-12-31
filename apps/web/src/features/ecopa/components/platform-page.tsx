@@ -24,7 +24,7 @@ export function PlatformEcopaPage() {
   if (legacyCursor) {
     return (
       <Navigate
-        to="/platform/ecopa/sync"
+        to="/admin/ecopa/sync"
         search={{
           cursor: legacyCursor,
           limit: isPageSize(legacyLimit) ? legacyLimit : defaultPageSize,

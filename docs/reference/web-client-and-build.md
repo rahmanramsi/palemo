@@ -91,6 +91,9 @@ generate.
 - Detail Objective memuat seluruh KPI dalam satu request terbatas (paling banyak 50 menurut
   kontrak). Editor bobot, deep link `#kpi-ID`, dan batas 50 membutuhkan semua KPI. UI menampilkan 10
   pertama dengan **View all KPIs (n)**.
+- `useGoalTree` (`features/objectives/goals/goal-tree-queries.ts`) mengisi **Tujuan divisi** dan **Peta** dari satu
+  `GET /goals/tree`. Divisi dengan `loaded: false` dibaca saat barisnya dibuka. Tidak ada request per objective atau KPI
+  sebelum panelnya dibuka.
 - Grafik KPI memutus garis realisasi pada periode yang sudah dimulai tanpa check-in. Di periode itu
   `actual_to_date` mengulang nilai periode lalu dan akan menggambar segmen datar palsu.
 - Bantuan capaian agregat (Objective, misi, dashboard) menyebut bahwa setiap KPI dihitung paling
@@ -122,7 +125,7 @@ generate.
   breadcrumb tidak pernah membuka ulang dialog.
 - Tahun halaman KPI ([ADR 0072](../decisions/0072-tahun-terbawa-di-halaman-kpi.md)) ada di memori
   (`shared/lib/chosen-year.ts`). `router.ts` mencatat tahun halaman yang dibuka, dan middleware
-  `carryChosenYear` di route Kinerja, Divisi, dan KPI saya menambahkannya ke tautan tanpa `year`. Tautan ke
+  `carryChosenYear` di route Kinerja, Tujuan divisi, Peta, dan KPI saya menambahkannya ke tautan tanpa `year`. Tautan ke
   tahun tertentu harus menulis `year`, juga untuk tahun berjalan; middleware menghapusnya dari URL.
 - Data itu dihapus saat keluar, saat redirect `401` ke halaman masuk, dan saat sinyal keluar dari
   tab lain.
@@ -240,6 +243,15 @@ kontrak itu:
   - Paling banyak 7 entri disimpan.
   - `removeUserQueries` di `src/app/session-cache.ts` menghapus semua kunci ini saat sesi berakhir.
     Shell menghapus daftar milik akun lain saat user dimuat.
+- **Ruang** tidak memakai API ([0086](../decisions/0086-rel-dan-ruang.md)). `localStorage` menyimpan
+  (`src/app/shell/spaces/memory.ts`):
+  - kunci `palemo-spaces:<tenant>:<user>`: ruang terakhir, tab Tujuan terakhir, halaman konsol terakhir, dan alamat
+    terakhir setiap ruang untuk paling banyak 12 divisi. Hanya alamat dalam aplikasi, paling panjang 2.048 karakter;
+  - alamat formulir (`/new`, `/edit`, `/import`) dan parameter dialog tidak disimpan;
+  - isinya dihapus saat keluar bersama **Terakhir dibuka**. Alamat yang tidak lagi boleh dibuka diganti halaman utama
+    ruang.
+- **Lipat panel** disimpan di `palemo-sidebar` dan `palemo-sidebar-console`. `palemo-boot-shell` menyimpan jumlah baris
+  menu Kerja, Strategi, dan konsol untuk kerangka awal.
 - 401 → arahkan ke login; 403 → pesan tidak berhak; 404 → halaman tidak ditemukan (termasuk data
   tenant lain); 429 → hormati `Retry-After`.
 - `GET /api/v1/me` dibaca sekali saat aplikasi mulai: user, tenant, role, divisi/tim, dan flag izin

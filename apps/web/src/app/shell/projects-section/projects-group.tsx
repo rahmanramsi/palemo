@@ -1,13 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import { useLocation } from "@tanstack/react-router";
 import { cn } from "cn";
-import { FolderIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useState, type DragEvent } from "react";
 
-import { useGetProject, useListProjects } from "@/api/generated/endpoints/projects/projects";
+import { useGetProject } from "@/api/generated/endpoints/projects/projects";
 import type { ProjectCompact } from "@/api/generated/model/projectCompact";
-import type { ProjectCompactList } from "@/api/generated/model/projectCompactList";
-import type { ProjectList } from "@/api/generated/model/projectList";
 import { useSession } from "@/app/session";
 import { dropLineClass } from "@/app/shell/drop-line";
 import { GroupHeading, groupActionClass } from "@/app/shell/group-heading";
@@ -18,9 +16,9 @@ import {
   openProjectIdOf,
   orderedProjects,
   progressOf,
-  projectPanelParams,
   withOpenProject,
 } from "@/app/shell/projects-section/model";
+import { usePanelProjects } from "@/app/shell/projects-section/queries";
 import { setProjectOrder, useProjectOrder } from "@/app/shell/projects-section/storage";
 import { ProgressRing } from "@/app/shell/projects-section/progress-ring";
 import {
@@ -39,13 +37,6 @@ import {
 } from "@/components/ui/sidebar";
 import { useFormat } from "@/shared/lib/format";
 
-const PROJECTS_STALE_MS = 60_000;
-
-function compactProjects(data: ProjectList | ProjectCompactList): ProjectCompactList {
-  if (data.fields !== "compact") throw new Error("Unexpected full project list");
-  return data;
-}
-
 type SidebarProject = Pick<ProjectCompact, "id" | "name" | "tasks_done" | "tasks_total">;
 
 export default function ProjectsGroup({ scope }: { scope: WorkSectionScope }) {
@@ -56,13 +47,7 @@ export default function ProjectsGroup({ scope }: { scope: WorkSectionScope }) {
   const title = t`Projects`;
   const collapsed = useWorkSectionCollapsed(scope, "projects");
   const order = useProjectOrder(scope);
-  const query = useListProjects(projectPanelParams(scope.divisionId), {
-    query: {
-      enabled: !collapsed,
-      staleTime: PROJECTS_STALE_MS,
-      select: compactProjects,
-    },
-  });
+  const query = usePanelProjects(scope.divisionId, !collapsed);
   const openId = useLocation({ select: (location) => openProjectIdOf(location.pathname) });
   const listed = query.data?.items ?? [];
   const inList = openId !== null && listed.some((project) => project.id.toLowerCase() === openId);
@@ -88,127 +73,102 @@ export default function ProjectsGroup({ scope }: { scope: WorkSectionScope }) {
   };
 
   return (
-    <>
-      <SidebarGroup className="hidden group-data-[collapsible=icon]:flex">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              isActive={active}
-              tooltip={title}
-              aria-label={title}
-              render={<ShellLink link={{ to: "/projects" }} current={active ? "page" : null} />}
-            >
-              <FolderIcon aria-hidden="true" />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarGroup>
-      <Collapsible
+    <Collapsible
+      open={!collapsed}
+      onOpenChange={(open) => setWorkSectionCollapsed(scope, "projects", !open)}
+      render={<SidebarGroup role="group" aria-label={title} />}
+    >
+      <GroupHeading
+        title={title}
+        link={{ to: "/projects" }}
+        current={active && currentId === null && !pinIsActive}
         open={!collapsed}
-        onOpenChange={(open) => setWorkSectionCollapsed(scope, "projects", !open)}
-        render={
-          <SidebarGroup
-            role="group"
-            aria-label={title}
-            className="group-data-[collapsible=icon]:hidden"
-          />
-        }
       >
-        <GroupHeading
-          title={title}
-          link={{ to: "/projects" }}
-          current={active && currentId === null && !pinIsActive}
-          open={!collapsed}
-        >
-          {me?.permissions.create_projects ? (
-            <ShellLink
-              link={{ to: "/projects/new" }}
-              aria-label={t`Create project`}
-              title={t`Create project`}
-              className={groupActionClass}
-            >
-              <PlusIcon aria-hidden="true" />
-            </ShellLink>
-          ) : null}
-        </GroupHeading>
-        <CollapsibleContent>
-          <SidebarMenu>
-            {rows.map((project, index) => {
-              const showDrop = drag !== null && drag.id !== project.id && drag.over === index;
-              const current = project.id === currentId && !pinIsActive;
-              const percent = progressOf(project);
-              const progress = format.percent(percent);
-              return (
-                <SidebarMenuItem
-                  key={project.id}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    setDrag({ id: project.id, over: index });
-                  }}
-                  onDragOver={(event) => {
-                    if (!drag) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    const over = dropIndex(event, index);
-                    if (over !== drag.over) setDrag({ ...drag, over });
-                  }}
-                  onDrop={(event) => {
-                    if (!drag) return;
-                    event.preventDefault();
-                    const from = ids.indexOf(drag.id);
-                    const to = dropIndex(event, index);
-                    setProjectOrder(
-                      scope,
-                      moveProject(ids, order, drag.id, to > from ? to - 1 : to),
-                    );
-                    setDrag(null);
-                  }}
-                  onDragEnd={() => setDrag(null)}
-                  className={cn(drag?.id === project.id && "opacity-50", showDrop && dropLineClass)}
+        {me?.permissions.create_projects ? (
+          <ShellLink
+            link={{ to: "/projects/new" }}
+            aria-label={t`Create project`}
+            title={t`Create project`}
+            className={groupActionClass}
+          >
+            <PlusIcon aria-hidden="true" />
+          </ShellLink>
+        ) : null}
+      </GroupHeading>
+      <CollapsibleContent>
+        <SidebarMenu>
+          {rows.map((project, index) => {
+            const showDrop = drag !== null && drag.id !== project.id && drag.over === index;
+            const current = project.id === currentId && !pinIsActive;
+            const percent = progressOf(project);
+            const progress = format.percent(percent);
+            return (
+              <SidebarMenuItem
+                key={project.id}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  setDrag({ id: project.id, over: index });
+                }}
+                onDragOver={(event) => {
+                  if (!drag) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  const over = dropIndex(event, index);
+                  if (over !== drag.over) setDrag({ ...drag, over });
+                }}
+                onDrop={(event) => {
+                  if (!drag) return;
+                  event.preventDefault();
+                  const from = ids.indexOf(drag.id);
+                  const to = dropIndex(event, index);
+                  setProjectOrder(scope, moveProject(ids, order, drag.id, to > from ? to - 1 : to));
+                  setDrag(null);
+                }}
+                onDragEnd={() => setDrag(null)}
+                className={cn(drag?.id === project.id && "opacity-50", showDrop && dropLineClass)}
+              >
+                <PinContextMenu
+                  itemType="project"
+                  itemId={project.id}
+                  divisionId={scope.divisionId}
                 >
-                  <PinContextMenu
-                    itemType="project"
-                    itemId={project.id}
-                    divisionId={scope.divisionId}
+                  <SidebarMenuButton
+                    isActive={current}
+                    title={project.name}
+                    render={
+                      <ShellLink
+                        link={{ to: "/projects/$projectId", params: { projectId: project.id } }}
+                        current={current ? "page" : null}
+                        draggable={false}
+                        onClick={(event) =>
+                          rememberProjectClick(
+                            { projectId: project.id.toLowerCase(), from: "project-row" },
+                            event,
+                          )
+                        }
+                      />
+                    }
                   >
-                    <SidebarMenuButton
-                      isActive={current}
-                      title={project.name}
-                      render={
-                        <ShellLink
-                          link={{ to: "/projects/$projectId", params: { projectId: project.id } }}
-                          current={current ? "page" : null}
-                          draggable={false}
-                          onClick={(event) =>
-                            rememberProjectClick(
-                              { projectId: project.id.toLowerCase(), from: "project-row" },
-                              event,
-                            )
-                          }
-                        />
-                      }
-                    >
-                      <ProgressRing percent={percent} label={t`Progress ${progress}`} />
-                      <span>{project.name}</span>
-                    </SidebarMenuButton>
-                  </PinContextMenu>
-                </SidebarMenuItem>
-              );
-            })}
-            {more ? (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  className="text-muted-foreground"
-                  render={<ShellLink link={{ to: "/projects" }} />}
-                >
-                  <span>{t`View all`}</span>
-                </SidebarMenuButton>
+                    <ProgressRing percent={percent} label={t`Progress ${progress}`} />
+                    <span>{project.name}</span>
+                  </SidebarMenuButton>
+                </PinContextMenu>
               </SidebarMenuItem>
-            ) : null}
-          </SidebarMenu>
-        </CollapsibleContent>
-      </Collapsible>
-    </>
+            );
+          })}
+          {more ? (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                className="text-muted-foreground"
+                render={<ShellLink link={{ to: "/projects" }} />}
+              >
+                <span>{t`View all`}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ) : null}
+        </SidebarMenu>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

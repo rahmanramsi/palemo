@@ -14,6 +14,7 @@ const loadAccessPages = () => import("@/app/access-pages");
 const LazyForbidden = lazyWithRetry(() =>
   loadAccessPages().then((m) => ({ default: m.Forbidden })),
 );
+const LeaveUnavailable = lazyWithRetry(() => import("@/app/shell/spaces/leave-unavailable"));
 const LazyNotFound = lazyWithRetry(() => loadAccessPages().then((m) => ({ default: m.NotFound })));
 
 export function NotFound() {
@@ -36,10 +37,12 @@ export function Centered({
   icon,
   children,
   embedded = false,
+  retry = false,
 }: {
   icon: ReactNode;
   children: ReactNode;
   embedded?: boolean;
+  retry?: boolean;
 }) {
   "use no memo";
   const content = (
@@ -54,6 +57,11 @@ export function Centered({
     return (
       <div className="grid min-h-[calc(var(--page-h)-9rem)] flex-1 place-items-center px-4 pb-[8vh]">
         {content}
+        {retry ? null : (
+          <Suspense fallback={null}>
+            <LeaveUnavailable />
+          </Suspense>
+        )}
       </div>
     );
   return (
@@ -141,7 +149,11 @@ export function ErrorFallback({
   const { t, i18n } = useLingui();
   const api = isApiError(error);
   return (
-    <Centered embedded={embedded} icon={<CircleAlertIcon aria-hidden="true" className="size-5" />}>
+    <Centered
+      retry
+      embedded={embedded}
+      icon={<CircleAlertIcon aria-hidden="true" className="size-5" />}
+    >
       <div role="alert" className="grid gap-1">
         <h1 className="text-base font-semibold">{title ?? t`Page couldn’t be loaded`}</h1>
         <p className="text-sm text-muted-foreground">

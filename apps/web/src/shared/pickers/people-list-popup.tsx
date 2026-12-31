@@ -7,6 +7,7 @@ import { useListPeople } from "@/api/generated/endpoints/users/users";
 import type { UserSummary } from "@/api/generated/model/userSummary";
 import { Button } from "@/components/ui/button";
 import { Combobox, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
+import { PersonInitials } from "@/shared/display/person-initials";
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
 import { useOpenTaskCount } from "@/shared/lookups/division-members";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
@@ -191,7 +192,10 @@ function PeopleListBody({
                     openTasks={openTasksOf(option.person.id)}
                   />
                 ) : (
-                  <OptionLabel label={option.name} />
+                  <>
+                    <PersonInitials name={null} />
+                    <OptionLabel label={option.name} />
+                  </>
                 )}
               </ComboboxItem>
             ))}

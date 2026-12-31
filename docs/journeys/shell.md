@@ -6,18 +6,18 @@
   untuk semua role
 - **Tujuan:** Sebagai supervisor saya ingin kembali ke KPI yang sedang saya isi setelah sebentar
   memeriksa antrean review supaya pekerjaan yang setengah jalan tidak perlu dicari ulang.
-- **Titik awal:** Beranda (Tasks) › My division.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
-  1. "Add objective" "JRN objective N1 ‹waktu›" di misi "Layanan andal", buka objective itu, tambah satu KPI
-     (baseline 0, target 100), lalu buka Detail KPI dari daftar KPI objective.
-  2. Buka Review queue dari navigasi utama, lalu buka task teratas untuk diperiksa.
-  3. Kembali ke KPI lewat menu akun di bawah bilah samping (ponsel: lewat "Open navigation") ›
+  1. "Add objective" "JRN objective N1 ‹waktu›" di baris misi "Layanan andal", buka objective itu, tambah satu
+     KPI (baseline 0, target 100), buka KPI itu di panel objective, lalu "Open page".
+  2. Buka Review queue di ruang Work, lalu buka task teratas untuk diperiksa.
+  3. Kembali ke KPI lewat menu akun di rel (ponsel: lewat "Open navigation") ›
      "Recently opened".
   4. "Record actual": isi nilai untuk periode yang diusulkan, simpan.
   5. Muat ulang, lalu buka lagi menu akun › "Recently opened".
 - **Kriteria berhasil:** task dari antrean terbuka dengan bagian "Decision"; "Recently opened" berisi
-  paling banyak 6 halaman; KPI membuka Detail KPI yang sama (h1 nama KPI) dengan item "My division" di
-  bilah samping tetap aktif; setelah muat ulang nilai realisasi tampil di baris periodenya di tabel Periods, dan
+  paling banyak 6 halaman; KPI membuka halaman KPI yang sama (h1 nama KPI) dengan item "Goals" di
+  ruang Strategy tetap aktif; setelah muat ulang nilai realisasi tampil di baris periodenya di tabel Periods, dan
   "Recently opened" memuat task yang tadi diperiksa tanpa KPI yang sedang dibuka.
 - **Data:** objective dan KPI JRN baru di Operations; review pending yang ada. "Recently opened"
   tersimpan di browser per user dan divisi aktif. Memakai akun supervisor kedua.
@@ -31,7 +31,7 @@
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Tasks › "Assigned to me", buka kartu task pertama di papan.
-  2. Menu akun di bawah bilah samping (ponsel: lewat "Open navigation") › Sign out.
+  2. Menu akun di rel (ponsel: lewat "Open navigation") › Sign out.
   3. Muat ulang halaman.
   4. Tekan tombol Back browser (tombol Back mouse).
 - **Kriteria berhasil:** setelah Sign out tampil "Sign in" dan "You’re signed out."; setelah muat ulang
@@ -73,7 +73,7 @@
 - **Tujuan:** Sebagai anggota dua divisi saya ingin berpindah divisi aktif supaya Tasks, My KPIs, dan
   Notifications hanya menampilkan pekerjaan divisi yang sedang saya kerjakan
   ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md#aplikasi-web),
-  [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)).
+  [0086](../decisions/0086-rel-dan-ruang.md)).
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Buka "Switch division" di bilah samping (di ponsel lewat "Open navigation"); buka Tasks ("All tasks"), My

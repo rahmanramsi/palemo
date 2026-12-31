@@ -9,6 +9,7 @@ import { meQueryOptions } from "@/app/session";
 import { resetSessionCache } from "@/app/session-cache";
 import { PAGE_SCROLLER_ID } from "@/app/shell/page-scroller";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
+import { clearSpaces } from "@/app/shell/spaces/memory";
 import { noteShownYear } from "@/shared/lib/chosen-year";
 import { routeTree } from "@/routeTree.gen";
 
@@ -42,6 +43,7 @@ function pageHandlesItsOwnUnauthorized(pathname: string): boolean {
 let purgeSharedByConcurrent401s = false;
 setUnauthorizedHandler(() => {
   clearRecentPages();
+  clearSpaces();
   const location = router.state.location;
   if (pageHandlesItsOwnUnauthorized(location.pathname) || purgeSharedByConcurrent401s) return;
   purgeSharedByConcurrent401s = true;

@@ -2,7 +2,6 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
 import type { DashboardProjectItem } from "@/api/generated/model/dashboardProjectItem";
 import type { DashboardTaskItem } from "@/api/generated/model/dashboardTaskItem";
@@ -126,14 +125,13 @@ export function DivisionTopLists({
     if (data.projects.late > data.top_projects.length) {
       const late = format.number(data.projects.late);
       projectsMore = (
-        <ActiveDivisionLink
-          divisionId={divisionId}
+        <Link
           to="/projects"
-          search={{ from: "overview", status: "active", risk: "late" }}
+          search={{ from: "overview", division: divisionId, status: "active", risk: "late" }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {t`All late (${late})`}
-        </ActiveDivisionLink>
+        </Link>
       );
     }
     if (data.overdue_task_count > data.top_overdue_tasks.length) {

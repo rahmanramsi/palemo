@@ -112,6 +112,10 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
+  ListMyAssignedTasksParams
+} from '../../model/listMyAssignedTasksParams.ts';
+
+import type {
   ListMyNotificationsParams
 } from '../../model/listMyNotificationsParams.ts';
 
@@ -140,8 +144,28 @@ import type {
 } from '../../model/meUpdate.ts';
 
 import type {
+  MoveMyAssignedTaskHeaders
+} from '../../model/moveMyAssignedTaskHeaders.ts';
+
+import type {
+  MoveMyAssignedTaskParams
+} from '../../model/moveMyAssignedTaskParams.ts';
+
+import type {
   MoveMyPinParams
 } from '../../model/moveMyPinParams.ts';
+
+import type {
+  MyTaskGroupList
+} from '../../model/myTaskGroupList.ts';
+
+import type {
+  MyTaskMove
+} from '../../model/myTaskMove.ts';
+
+import type {
+  MyTaskPlace
+} from '../../model/myTaskPlace.ts';
 
 import type {
   NoContentResponse
@@ -204,6 +228,14 @@ import type {
 } from '../../model/pinMove.ts';
 
 import type {
+  PreconditionFailedResponse
+} from '../../model/preconditionFailedResponse.ts';
+
+import type {
+  PreconditionRequiredResponse
+} from '../../model/preconditionRequiredResponse.ts';
+
+import type {
   ReturnMySnoozeHeaders
 } from '../../model/returnMySnoozeHeaders.ts';
 
@@ -254,6 +286,14 @@ import type {
 import type {
   UnauthorizedResponse
 } from '../../model/unauthorizedResponse.ts';
+
+import type {
+  UndoMyAssignedTaskMoveHeaders
+} from '../../model/undoMyAssignedTaskMoveHeaders.ts';
+
+import type {
+  UndoMyAssignedTaskMoveParams
+} from '../../model/undoMyAssignedTaskMoveParams.ts';
 
 import type {
   UndoMyNotificationsParams
@@ -1989,7 +2029,7 @@ export const useUndoMyNotifications = <TError = ErrorType<BadRequestResponse | U
 
 /**
  * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
- * @summary Pinned tasks and projects of the active division
+ * @summary Pinned tasks, projects and documents of the active division
  */
 export const listMyPins = async (params: ListMyPinsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PinList> => {
 
@@ -2037,7 +2077,7 @@ export type ListMyPinsQueryError = ErrorType<InvalidCursorResponse | Unauthorize
 
 /**
  * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
- * @summary Pinned tasks and projects of the active division
+ * @summary Pinned tasks, projects and documents of the active division
  */
 export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  params: ListMyPinsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>> & Pick<
@@ -2051,7 +2091,7 @@ export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TE
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
- * @summary Pinned tasks and projects of the active division
+ * @summary Pinned tasks, projects and documents of the active division
  */
 export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>> & Pick<
@@ -2065,7 +2105,7 @@ export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TE
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
- * @summary Pinned tasks and projects of the active division
+ * @summary Pinned tasks, projects and documents of the active division
  */
 export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2073,7 +2113,7 @@ export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TE
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
- * @summary Pinned tasks and projects of the active division
+ * @summary Pinned tasks, projects and documents of the active division
  */
 export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -2108,8 +2148,8 @@ export const getCreateMyPinUrl = (params: CreateMyPinParams,) => {
 }
 
 /**
- * Requires `Idempotency-Key`. Pins a task or project of the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live, readable by the caller and in that division, otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
- * @summary Pin a task or project
+ * Requires `Idempotency-Key`. Pins a task, project or Knowledge document in the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live and readable by the caller; a task or project must be in that division, a document may belong to another division; otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
+ * @summary Pin a task, project or document
  */
 export const createMyPin = async (pinCreate: PinCreate,
     params: CreateMyPinParams,
@@ -2163,8 +2203,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateMyPinMutationVariables = {data: BodyType<PinCreate>;params: CreateMyPinParams;headers: CreateMyPinHeaders}
 
     /**
- * Requires `Idempotency-Key`. Pins a task or project of the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live, readable by the caller and in that division, otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
- * @summary Pin a task or project
+ * Requires `Idempotency-Key`. Pins a task, project or Knowledge document in the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live and readable by the caller; a task or project must be in that division, a document may belong to another division; otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
+ * @summary Pin a task, project or document
  */
 export const useCreateMyPin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMyPin>>, TError,CreateMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -2342,6 +2382,297 @@ export const useDeleteMyPin = <TError = ErrorType<BadRequestResponse | Unauthori
         TContext
       > => {
       return useMutation(getDeleteMyPinMutationOptions(options), queryClient);
+    }
+    export const getListMyAssignedTasksUrl = (params: ListMyAssignedTasksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/assigned-tasks?${stringifiedParams}` : `/api/v1/me/assigned-tasks`
+}
+
+/**
+ * Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited.
+ * @summary My open tasks in my personal groups
+ */
+export const listMyAssignedTasks = async (params: ListMyAssignedTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<MyTaskGroupList> => {
+
+  return apiFetch<MyTaskGroupList>(getListMyAssignedTasksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMyAssignedTasksQueryKey = (params?: ListMyAssignedTasksParams,) => {
+    return [
+    `/api/v1/me/assigned-tasks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMyAssignedTasksQueryOptions = <TData = Awaited<ReturnType<typeof listMyAssignedTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListMyAssignedTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAssignedTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyAssignedTasksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyAssignedTasks>>> = ({ signal }) => listMyAssignedTasks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyAssignedTasks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMyAssignedTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listMyAssignedTasks>>>
+export type ListMyAssignedTasksQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited.
+ * @summary My open tasks in my personal groups
+ */
+export function useListMyAssignedTasks<TData = Awaited<ReturnType<typeof listMyAssignedTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyAssignedTasksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAssignedTasks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyAssignedTasks>>,
+          TError,
+          Awaited<ReturnType<typeof listMyAssignedTasks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited.
+ * @summary My open tasks in my personal groups
+ */
+export function useListMyAssignedTasks<TData = Awaited<ReturnType<typeof listMyAssignedTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyAssignedTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAssignedTasks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyAssignedTasks>>,
+          TError,
+          Awaited<ReturnType<typeof listMyAssignedTasks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited.
+ * @summary My open tasks in my personal groups
+ */
+export function useListMyAssignedTasks<TData = Awaited<ReturnType<typeof listMyAssignedTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyAssignedTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAssignedTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited.
+ * @summary My open tasks in my personal groups
+ */
+export function useListMyAssignedTasks<TData = Awaited<ReturnType<typeof listMyAssignedTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyAssignedTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAssignedTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMyAssignedTasksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getMoveMyAssignedTaskUrl = (taskId: string,
+    params: MoveMyAssignedTaskParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/assigned-tasks/${taskId}/place?${stringifiedParams}` : `/api/v1/me/assigned-tasks/${taskId}/place`
+}
+
+/**
+ * Requires `Idempotency-Key` and `If-Match` with `my_place.version`. Puts the task in a group and a position of the caller's own list (see `MyTaskMove`). The task must be listed by `listMyAssignedTasks` in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`: a task the caller is not a PIC of, a finished, archived or deleted task, a task of a closed project, of another division or tenant. Status, dates, version and board order of the task do not change. A move that changes nothing returns the same version. Private state: not audited, no realtime signal and no notification. The place is deleted when the caller stops being a PIC of the task.
+ * @summary Move a task in my personal groups
+ */
+export const moveMyAssignedTask = async (taskId: string,
+    myTaskMove: MyTaskMove,
+    params: MoveMyAssignedTaskParams,
+    headers: MoveMyAssignedTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<MyTaskPlace> => {
+
+  return apiFetch<MyTaskPlace>(getMoveMyAssignedTaskUrl(taskId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(myTaskMove)
+  }
+);}
+
+
+
+
+
+export const getMoveMyAssignedTaskMutationKey = () => ['moveMyAssignedTask'] as const;
+
+export const getMoveMyAssignedTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveMyAssignedTask>>, TError,MoveMyAssignedTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moveMyAssignedTask>>, TError,MoveMyAssignedTaskMutationVariables, TContext> => {
+
+const mutationKey = getMoveMyAssignedTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveMyAssignedTask>>, MoveMyAssignedTaskMutationVariables> = (props) => {
+          const {taskId,data,params,headers} = props ?? {};
+
+          return  moveMyAssignedTask(taskId,data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MoveMyAssignedTaskMutationResult = NonNullable<Awaited<ReturnType<typeof moveMyAssignedTask>>>
+    export type MoveMyAssignedTaskMutationBody = BodyType<MyTaskMove>
+    export type MoveMyAssignedTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type MoveMyAssignedTaskMutationVariables = {taskId: string;data: BodyType<MyTaskMove>;params: MoveMyAssignedTaskParams;headers: MoveMyAssignedTaskHeaders}
+
+    /**
+ * Requires `Idempotency-Key` and `If-Match` with `my_place.version`. Puts the task in a group and a position of the caller's own list (see `MyTaskMove`). The task must be listed by `listMyAssignedTasks` in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`: a task the caller is not a PIC of, a finished, archived or deleted task, a task of a closed project, of another division or tenant. Status, dates, version and board order of the task do not change. A move that changes nothing returns the same version. Private state: not audited, no realtime signal and no notification. The place is deleted when the caller stops being a PIC of the task.
+ * @summary Move a task in my personal groups
+ */
+export const useMoveMyAssignedTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveMyAssignedTask>>, TError,MoveMyAssignedTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moveMyAssignedTask>>,
+        TError,
+        MoveMyAssignedTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMoveMyAssignedTaskMutationOptions(options), queryClient);
+    }
+    export const getUndoMyAssignedTaskMoveUrl = (taskId: string,
+    params: UndoMyAssignedTaskMoveParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/assigned-tasks/${taskId}/place/undo?${stringifiedParams}` : `/api/v1/me/assigned-tasks/${taskId}/place/undo`
+}
+
+/**
+ * Requires `Idempotency-Key` and `If-Match` with the version the move returned; no body. Puts the task back in the group and position it had before the caller's last move, one step only. Nothing to undo → 422 `undo_expired`. Same 404 rule and privacy as `moveMyAssignedTask`.
+ * @summary Undo my last move of a task
+ */
+export const undoMyAssignedTaskMove = async (taskId: string,
+    params: UndoMyAssignedTaskMoveParams,
+    headers: UndoMyAssignedTaskMoveHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<MyTaskPlace> => {
+
+  return apiFetch<MyTaskPlace>(getUndoMyAssignedTaskMoveUrl(taskId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getUndoMyAssignedTaskMoveMutationKey = () => ['undoMyAssignedTaskMove'] as const;
+
+export const getUndoMyAssignedTaskMoveMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoMyAssignedTaskMove>>, TError,UndoMyAssignedTaskMoveMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoMyAssignedTaskMove>>, TError,UndoMyAssignedTaskMoveMutationVariables, TContext> => {
+
+const mutationKey = getUndoMyAssignedTaskMoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoMyAssignedTaskMove>>, UndoMyAssignedTaskMoveMutationVariables> = (props) => {
+          const {taskId,params,headers} = props ?? {};
+
+          return  undoMyAssignedTaskMove(taskId,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoMyAssignedTaskMoveMutationResult = NonNullable<Awaited<ReturnType<typeof undoMyAssignedTaskMove>>>
+
+    export type UndoMyAssignedTaskMoveMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UndoMyAssignedTaskMoveMutationVariables = {taskId: string;params: UndoMyAssignedTaskMoveParams;headers: UndoMyAssignedTaskMoveHeaders}
+
+    /**
+ * Requires `Idempotency-Key` and `If-Match` with the version the move returned; no body. Puts the task back in the group and position it had before the caller's last move, one step only. Nothing to undo → 422 `undo_expired`. Same 404 rule and privacy as `moveMyAssignedTask`.
+ * @summary Undo my last move of a task
+ */
+export const useUndoMyAssignedTaskMove = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoMyAssignedTaskMove>>, TError,UndoMyAssignedTaskMoveMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoMyAssignedTaskMove>>,
+        TError,
+        UndoMyAssignedTaskMoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoMyAssignedTaskMoveMutationOptions(options), queryClient);
     }
     export const getListMySnoozesUrl = (params: ListMySnoozesParams,) => {
   const normalizedParams = new URLSearchParams();

@@ -14,6 +14,7 @@ import {
 
 import { isPreconditionRequiredError } from "@/api/client";
 import type { Kpi } from "@/api/generated/model/kpi";
+import type { KpiSummary } from "@/api/generated/model/kpiSummary";
 import { reportError } from "@/app/error-reporter";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
@@ -55,8 +56,9 @@ export interface WeightEditorParts {
     onSubmit: (e: FormEvent) => void;
   };
   alert: ReactNode;
-  input: (kpi: Kpi, where: "row" | "card") => ReactNode;
+  input: (kpi: KpiSummary, where: "row" | "card") => ReactNode;
   bar: ReactNode;
+  dirty: boolean;
 }
 
 export function useWeightEditor({
@@ -88,7 +90,7 @@ export function useWeightEditor({
   const [error, setError] = useState<unknown>(undefined);
 
   const serverErrors = indexedFieldErrors(error, "weights");
-  const textFor = (kpi: Kpi) => texts[kpi.id] ?? String(kpi.weight);
+  const textFor = (kpi: Pick<Kpi, "id" | "weight">) => texts[kpi.id] ?? String(kpi.weight);
   const values = kpis.map((k) => parseWeight(textFor(k)));
   const total = values.reduce<number>((sum, v) => sum + (v ?? 0), 0);
   const invalidCount = values.filter((v) => v === null).length;
@@ -119,7 +121,7 @@ export function useWeightEditor({
     }
   };
 
-  const input = (kpi: Kpi, where: "row" | "card") => {
+  const input = (kpi: KpiSummary, where: "row" | "card") => {
     const i = kpis.findIndex((k) => k.id === kpi.id);
     if (i < 0) return null;
     const serverCode = serverErrors.byIndex.get(i);
@@ -139,7 +141,7 @@ export function useWeightEditor({
         <NumberInput
           id={inputId}
           data-weight=""
-          className="w-24 sm:w-24"
+          className="w-20 sm:w-20"
           suffix="%"
           integer
           value={textFor(kpi)}
@@ -162,7 +164,7 @@ export function useWeightEditor({
   const bar = (
     <div
       data-sticky-footer=""
-      className="sticky bottom-(--shell-bottom-h) z-20 -mx-4 grid gap-2 border-t bg-background px-4 py-3 sm:mx-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:rounded-xl sm:border sm:px-3"
+      className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 border-t bg-card p-3"
     >
       <div className="flex min-w-0 items-center gap-1">
         <p
@@ -245,5 +247,6 @@ export function useWeightEditor({
     ),
     input,
     bar,
+    dirty: kpis.some((kpi) => textFor(kpi).trim() !== String(kpi.weight)),
   };
 }

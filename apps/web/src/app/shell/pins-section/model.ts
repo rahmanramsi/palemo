@@ -26,10 +26,13 @@ export interface ProjectClick {
   from: "pin" | "project-row";
 }
 
+type PinnedItem = Pick<Pin, "id" | "item_type" | "task" | "project" | "knowledge">;
+
 export function openPinOf(
-  shown: readonly Pick<Pin, "id" | "item_type" | "task" | "project">[],
+  shown: readonly PinnedItem[],
   openTaskId: string | null,
   openProjectId: string | null,
+  openDocumentId: string | null = null,
 ): OpenPin | null {
   const find = (type: PinItemType, itemId: string | null) =>
     itemId
@@ -37,6 +40,8 @@ export function openPinOf(
       : undefined;
   const task = find("task", openTaskId);
   if (task) return { pinId: task.id, projectId: null };
+  const document = find("knowledge", openDocumentId);
+  if (document) return { pinId: document.id, projectId: null };
   const project = find("project", openProjectId);
   return project ? { pinId: project.id, projectId: openProjectId } : null;
 }
@@ -111,17 +116,18 @@ export function findPin<T extends Pick<Pin, "item_type" | "item_id">>(
   );
 }
 
-function pinnedItemIdOf(pin: Pick<Pin, "item_type" | "task" | "project">): string | null {
-  if (pin.item_type === "task") return pin.task?.id.toLowerCase() ?? null;
-  return pin.project?.id.toLowerCase() ?? null;
+function pinnedItemIdOf(pin: Omit<PinnedItem, "id">): string | null {
+  return pin[pin.item_type]?.id.toLowerCase() ?? null;
 }
 
 export function canPinItem(item: {
+  itemType?: PinItemType;
   divisionId: string;
   activeDivisionId: string | null | undefined;
   parentTaskId?: string | null;
 }): boolean {
   if (!item.activeDivisionId) return false;
+  if (item.itemType === "knowledge") return true;
   if (item.parentTaskId) return false;
   return item.divisionId.toLowerCase() === item.activeDivisionId.toLowerCase();
 }

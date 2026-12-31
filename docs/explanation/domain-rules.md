@@ -24,6 +24,10 @@ Keputusan yang membentuk domain dicatat sebagai ADR:
 | Siapa yang boleh mengubah task | [0059](../decisions/0059-anggota-divisi-boleh-mengubah-task.md) |
 | Mengubah task langsung, promosi PIC, dan urungkan pindah proyek atau KPI | [0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md) |
 | Mengurungkan keputusan review | [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md) |
+| Sematan dokumen | [0086](../decisions/0086-rel-dan-ruang.md) |
+| Pohon tujuan lintas divisi | [0088](../decisions/0088-ruang-strategi.md) |
+| Kelompok pribadi di Ditugaskan ke saya | [0089](../decisions/0089-kelompok-pribadi-tugas.md) |
+| Timeline proyek | [0090](../decisions/0090-timeline-proyek.md) |
 
 Urutan lock untuk penulisan yang menyentuh banyak baris ada di
 [Konkurensi dan urutan lock](concurrency-and-locks.md).
@@ -252,6 +256,49 @@ dengan `undo_move: true` dan status sebelumnya (`reviews.requireOwnMoveToDone`).
 - **Sub-task** hanya ikut dengan `include_subtasks=true` dan `assignee_id` pemanggil sendiri. Selain itu
   `400 invalid_parameter`.
 
+## Kelompok pribadi di Ditugaskan ke saya
+
+`GET /me/assigned-tasks` dan `PUT /me/assigned-tasks/{task_id}/place` menyimpan rencana kerja pribadi
+([0089](../decisions/0089-kelompok-pribadi-tugas.md), migrasi `000097`, `internal/tasks/my_places.go`).
+
+- **Isi**: task dan sub-task terbuka yang PIC-nya pemanggil, tidak diarsip, dan di luar project tertutup, untuk satu
+  divisi. Kelompoknya `new`, `today`, `next_week`, dan `later`.
+- **Tanpa catatan** berarti `new` dengan versi 1, task terbaru di atas. Baris di `my_task_places` baru dibuat saat task
+  dipindah.
+- **Pribadi**: tidak ada endpoint yang membaca kelompok orang lain. Pemindahan tidak diaudit, tidak mengirim sinyal, dan
+  tidak memberi notifikasi. Hanya operasi ini yang mengirim `my_place`.
+- **Tidak mengubah task**: status, tanggal, versi, dan urutan papan tetap.
+- **Berhenti menjadi PIC**: trigger `task_assignees_end_my_place` menghapus tempatnya. Trigger berjalan di akhir
+  transaksi, jadi mengganti daftar PIC tanpa mengeluarkan orang itu tidak menghapusnya.
+- **Urungkan** mengembalikan satu pemindahan terakhir. Bila kelompok dinomori ulang karena jarak antartugas habis,
+  pemindahan lain di kelompok itu tidak bisa diurungkan lagi (`422 undo_expired`).
+
+## Timeline proyek
+
+`GET /projects/{project_id}/timeline` mengisi [Timeline](../design/screen-patterns.md#timeline-proyek)
+([0090](../decisions/0090-timeline-proyek.md)).
+
+- **Hasil**: task yang punya tenggat dan bersinggungan dengan `from` sampai `to`, semua status. Task tanpa tanggal
+  mulai dihitung di tenggatnya. Arsip dan sub-task tidak ikut.
+- **Baris** tetap: `groups` memuat jumlah semua task bertenggat di kelompok, apa pun rentangnya, dan `rows` memuat
+  urutannya menurut papan. Mengubah tanggal tidak memindahkan baris.
+- **Beberapa PIC**: dengan `group_by=assignee`, task punya satu baris per PIC.
+- **Batas**: 400 hari dan 100 task per halaman.
+- **Tanpa tenggat** dibaca lewat `GET /tasks` dengan `due=none`.
+- **Project tertutup** tetap bisa dibaca. Perubahannya ditolak seperti di tempat lain.
+
+## Pohon tujuan
+
+`GET /goals/tree` mengisi **Tujuan divisi** dan **Peta** ([0088](../decisions/0088-ruang-strategi.md)).
+
+- **Hak**: dengan `division_id`, siapa pun yang boleh membaca divisi itu. Tanpa `division_id`, hanya manager dan admin
+  (`403` untuk yang lain), dan hanya divisi aktif.
+- **Batas** per jawaban: 500 divisi, 500 objective, dan 1.000 KPI. Divisi yang tidak muat bernilai `loaded: false` dengan jumlahnya,
+  lalu dibaca dengan `division_id`. Satu divisi yang melewati batas bernilai `truncated: true`; lanjutannya lewat
+  `GET /objectives`.
+- **`achievement`** adalah rata-rata capaian objective tahun itu, kosong bila belum ada yang terukur atau objective-nya
+  tidak lengkap di jawaban. Nilai ini bukan nilai akhir divisi.
+
 ## Sub-task saat induk pindah
 
 - Project dan KPI semua sub-task mengikuti induk, apa pun statusnya.
@@ -403,8 +450,8 @@ dan datanya tidak dimigrasikan.
   project-nya.
 - **Membuat**: yang boleh membuat sub-task adalah yang boleh membuat task di konteks induk dan boleh
   membaca induk.
-- **Tampilan**: sub-task hanya tampil di bagian **Sub-tugas** induk dan, untuk PIC-nya, di **Kalender** pada **Ditugaskan ke saya**; tidak di papan atau
-  daftar. Progres induk = sub-task Selesai ÷ sub-task yang tidak Ditolak.
+- **Tampilan**: sub-task hanya tampil di bagian **Sub-tugas** induk dan, untuk PIC-nya, di **Daftar** dan **Kalender** pada **Ditugaskan ke saya**; tidak di
+  papan atau daftar lain. Progres induk = sub-task Selesai ÷ sub-task yang tidak Ditolak.
 - **Hitungan dan tenggat**: semua hitungan dan progres hanya memakai task induk; pengingat tenggat
   juga memuat sub-task (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Sub-task tidak bisa disematkan
   ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)).
@@ -516,8 +563,9 @@ implementasi (migrasi `000048`).
 
 ## Lampiran task dan bukti realisasi KPI
 
-Keputusan lengkapnya ada di [0044](../decisions/0044-lampiran-task-dan-layanan-berkas.md) dan
-[0045](../decisions/0045-bukti-realisasi-kpi.md). Bagian ini mencatat aturan implementasi (migrasi
+Keputusan lengkapnya ada di [0044](../decisions/0044-lampiran-task-dan-layanan-berkas.md),
+[0045](../decisions/0045-bukti-realisasi-kpi.md), dan [0091](../decisions/0091-berkas-tempel-jadi-lampiran.md)
+(berkas yang ditempel memakai jalur unggah yang sama). Bagian ini mencatat aturan implementasi (migrasi
 `000049` sampai `000051`).
 
 - **Tabel**: `stored_files`, `tenant_file_usage`, `task_attachments`, dan `kpi_checkin_evidence`.
@@ -602,6 +650,17 @@ Bagian ini mencatat aturan implementasi (migrasi `000054`).
 - **Status**: `collab.EmitStatusChanged` dipanggil dari `tasks.Service.UpdateTask`, pemindahan papan,
   pengajuan review, dan keputusan review; tidak melakukan apa pun bila status tidak berubah.
   Penerimanya diambil dari indeks parsial `task_followers_explicit_idx`.
+
+## Sematan
+
+Keputusannya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) dan
+[0086](../decisions/0086-rel-dan-ruang.md).
+
+- **Jenis**: `task`, `project`, dan `knowledge` (migrasi `000098`). Ketiganya berbagi satu urutan dan satu batas 100 per
+  user per divisi.
+- **Dokumen**: semua yang boleh dibaca pemanggil, juga yang dibagikan dari divisi lain. Sematannya milik divisi di
+  `division_id`.
+- **Akses** diperiksa setiap kali daftar dibaca. Item yang dihapus atau tidak lagi terbaca tidak tampil.
 
 ## Tunda dan berhenti ikuti
 

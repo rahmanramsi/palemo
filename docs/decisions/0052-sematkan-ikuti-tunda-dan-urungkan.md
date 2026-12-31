@@ -1,11 +1,14 @@
 # 0052. Sematkan, ikuti, tunda, dan urungkan
 
-Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md) dan
-[0060](0060-ubah-task-langsung-dan-review-di-detail-task.md)
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md),
+[0060](0060-ubah-task-langsung-dan-review-di-detail-task.md), dan
+[0086](0086-rel-dan-ruang.md)
 
 Bagian yang diganti 0058: setelan batas tampil **Disematkan** (kini selalu 5, sisanya di balik **Tampilkan n
 lainnya**) dan aksi **Hapus** notifikasi. Ditambah 0060 dan [0084](0084-urungkan-hapus-tugas.md): daftar perubahan
 task yang punya **Urungkan**.
+
+Bagian yang diganti 0086: yang bisa disematkan hanya task dan project. Dokumen pengetahuan kini juga bisa.
 
 Keputusan ini mengganti sebagian [0043](0043-komentar-follow-dan-mention-task.md) (pemulihan follow
 lewat urungkan). Aturan follow, unfollow, dan `muted_at` di 0043 tetap berlaku.

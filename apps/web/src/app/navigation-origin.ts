@@ -11,9 +11,9 @@ export const areaOfOrigin = {
   overview: "/overview",
   "overdue-tasks": "/overview",
   projects: "/projects",
-  org: "/org",
-  users: "/users",
-  audit: "/audit",
+  org: "/divisions",
+  users: "/admin/users",
+  audit: "/admin/audit",
   knowledge: "/knowledge",
 } as const;
 
@@ -38,13 +38,13 @@ const routesOpenedFromAnOrigin = new Set([
   "/_app/projects/$projectId",
   "/_editor/knowledge/$id/",
   "/_app/reviews/$reviewId",
-  "/_app/org/divisions/$divisionId/",
+  "/_app/divisions/$divisionId",
   "/_app/scores/$userId",
 ]);
 
 const listsLinkedWithAnOrigin = new Set([
   "/_app/division/",
-  "/_app/division/kpis",
+  "/_app/division/map",
   "/_app/division/members",
   "/_app/projects/",
 ]);

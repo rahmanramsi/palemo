@@ -31,23 +31,3 @@ export function missionGroups(
   }
   return groups;
 }
-
-export function withAddedObjective(
-  objectives: readonly Objective[],
-  added: Objective | undefined,
-): readonly Objective[] {
-  if (!added || objectives.some((o) => o.id === added.id)) return objectives;
-  return [...objectives, added];
-}
-
-export type YearCounts = { objectives: number; kpis: number };
-
-export function yearCounts(summary: readonly MissionSummaryItem[]): YearCounts {
-  return summary.reduce(
-    (sum, item) => ({
-      objectives: sum.objectives + item.objective_count,
-      kpis: sum.kpis + item.kpi_count,
-    }),
-    { objectives: 0, kpis: 0 },
-  );
-}

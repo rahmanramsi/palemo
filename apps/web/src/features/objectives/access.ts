@@ -2,11 +2,15 @@ import type { Division } from "@/api/generated/model/division";
 import { useSession } from "@/app/session";
 import { currentYear } from "@/features/objectives/year";
 
+type DivisionRights = Pick<Division, "permissions">;
+
 export type ObjectiveAccess = {
   userId: string | undefined;
-  canCreate: (division: Division | undefined, year: number) => boolean | undefined;
-  canManage: (division: Division | undefined) => boolean | undefined;
-  canEditStatement: (division: Division | undefined) => boolean;
+  canCreate: (division: DivisionRights | undefined, year: number) => boolean | undefined;
+  canManage: (division: DivisionRights | undefined) => boolean | undefined;
+  canEditStatement: (division: DivisionRights | undefined) => boolean;
+  leads: (divisionId: string | null) => boolean;
+  leadsAny: boolean;
   ownDivisionIds: readonly string[] | null;
 };
 
@@ -21,17 +25,18 @@ export function useObjectiveAccess(): ObjectiveAccess {
     canManage: (division) =>
       division ? division.permissions.can_create_objective === true : undefined,
     canEditStatement: (division) => division?.permissions.can_edit === true,
+    leads: (divisionId) =>
+      divisionId !== null &&
+      me != null &&
+      (me.tenant_role !== null ||
+        me.memberships.some((m) => m.division_id === divisionId && m.role === "supervisor")),
+    leadsAny:
+      me != null &&
+      (me.tenant_role !== null || me.memberships.some((m) => m.role === "supervisor")),
     ownDivisionIds: !me
       ? null
       : me.permissions.view_all_divisions
         ? null
         : me.memberships.map((m) => m.division_id),
   };
-}
-
-export function setsUpDivision(division: Division): boolean {
-  return (
-    division.permissions.can_manage_supervisors === true ||
-    division.permissions.can_archive === true
-  );
 }

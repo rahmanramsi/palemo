@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toast-manager";
 import { MarkdownEditor } from "@/shared/editor/markdown-editor";
 import { ErrorState } from "@/shared/async/error-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
+import { TaskPriorityIcon } from "@/shared/display/task-priority-icon";
 import { taskPriorityLabels, taskPriorityOptions } from "@/shared/display/task-priority";
 import { ApiForm } from "@/shared/forms/api-form";
 import { DateField } from "@/shared/pickers/date-field";
@@ -435,6 +436,7 @@ export default function CreateTaskDialog({
                       options={taskPriorityOptions.map((value) => ({
                         value,
                         label: i18n._(taskPriorityLabels[value]),
+                        mark: <TaskPriorityIcon priority={value} />,
                       }))}
                       onValueChange={(value) => field.handleChange(value ?? "normal")}
                       onBlur={field.handleBlur}

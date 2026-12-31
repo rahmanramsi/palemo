@@ -18,10 +18,10 @@ tampilan nilai, Markdown, izin, dan zona waktu. Pola daftar, form, overlay, dan 
 | `data-table/` | `DataTable`, `ListSearchBox` (`hint` untuk sintaks query), `CursorPagination`, `SortableHeader`, `useListSearch`, `useInvalidCursorReset`, `LoadMoreButton` + `nextCursorParam`/`flattenPages`, `ListToolbar` (pencarian, satu tombol **Filter**, chip aktif), `FilterButton` (popover filter dengan jumlah aktif), `FilterBar` (filter sebaris mulai 1024 px, tombol **Filter** dengan dialog di bawahnya) |
 | `list-reader/` | `ListReader`, `ListRow`, `ListRowLink`, `RowAvatar`, `RowIcon`, `ReaderHeader`, `ReaderBody`, `ReaderTitle`, `ReaderPending`, `ReaderError`: [Daftar dan bidang baca](web-shared-patterns.md#daftar-dan-bidang-baca) |
 | `forms/` | `FormField`, `FieldErrorMessage`, `namedFieldErrorText`, `Textarea size="sm"\|"md"`, `RequiredMark`, `RequiredNote`, `ApiForm`, `SubmitButton`, `FormActions` + `CancelLink`, `FormErrorAlert`, `useApiFormErrors`, `apiFormOptions`, `useIdempotentAction`, `useIdempotencyKey`, `useReportControlError`, `NumberInput` + `parseDecimal`/`decimalToText`, `SelectField`, `SelectControl` / `SearchableSelectControl` |
-| `editor/` | `MarkdownEditor` (`variant`: `full`, `compact`) dengan `preloadMarkdownEditor` dan `markdownEditorReady` dari `markdown-editor`; `isBlankMarkdown` dan `markdownLength` dari `markdown-content`. Tiptap hanya dimuat lazy. Pedoman: [Teks panjang memakai satu editor](../design/fields-and-pickers.md#teks-panjang-memakai-satu-editor) |
+| `editor/` | `MarkdownEditor` (`variant`: `full`, `compact`) dengan `preloadMarkdownEditor` dan `markdownEditorReady` dari `markdown-editor`; `isBlankMarkdown` dan `markdownLength` dari `markdown-content`. `onFiles` menerima berkas yang ditempel atau dijatuhkan di editor, lalu pemakainya mengunggahnya sebagai lampiran. Tiptap hanya dimuat lazy. Pedoman: [Teks panjang memakai satu editor](../design/fields-and-pickers.md#teks-panjang-memakai-satu-editor) |
 | `pickers/` | `DateField`, `PeoplePicker`, `LazyPeoplePicker`, `DivisionSelectControl`/`DivisionSelectField` (pencarian server, flag `permission` opsional), `RemoteSelectControl` + `useRemoteSearch`, `ComboboxDrawer`, `OptionLabel`, `ChipsDrawer`, `OptionMultiPicker`, `sameIds`. Daftar pilihan langsung tersimpan: `ListPopup`/`ListPopupStatus` (`list-popup`), `PeopleListPopup` (`people-list-popup`), `DateFieldPopup` (`date-field-popup`) |
 | `lookups/` | `useDivisionLookup` (+ `divisionNames`, `divisionsWhere`), `DivisionLookupError`, `useTeamLookup`: masing-masing satu request di cache untuk LABEL. `useDivisionSearch`/`useTeamSearch`: pencarian picker (`q` + `limit`) |
-| `display/` | `StatusBadge` (tone + ikon + teks), `LateBadge`, `ProgressBar` (bar + % yang terlihat), `TaskParent` (`task-parent`: ikon + nama KPI atau project; tidak merender apa pun tanpa induk), `PersonTime` (orang dan waktu dalam satu baris; `avatar` untuk avatar saja) |
+| `display/` | `StatusBadge` (tone + ikon + teks), `LateBadge`, `ProgressBar` (bar + % yang terlihat), `TaskParent` (`task-parent`: ikon + nama KPI atau project; tidak merender apa pun tanpa induk), `PersonTime` (orang dan waktu dalam satu baris; `avatar` untuk avatar saja), `TaskStatusIcon`, `TaskPriorityIcon`, `PersonInitials`, `DivisionTile` |
 | `overlays/` | Ringan: `useOverlayParam`, `useMountAfterFirstOpen`, `useOpening`, `useMediaQuery`/`MD_QUERY`, `useIsMobile`. Dimuat lazy: `ResponsiveDialog`, `SideSheet`, `ConfirmDialog`, `DiscardChangesGuard`, `UnsavedTextGuard` (satu konfirmasi untuk semua teks yang belum disimpan di satu halaman), `OverlayBody`/`OverlayFooter` |
 | `tasks/` | Satu dialog "New task" (`create-task-dialog`, dimuat lazy) untuk induk mandiri, Project, dan KPI (tipe `TaskParent` ringan), skemanya, dan `useCreateTask`; `task-parent-popup` memilih **Bagian dari** (tanpa induk, project, atau KPI) |
 | `async/` | `EmptyState`, `ErrorState`, `RequestIdCopy`, `SkeletonText`/`SkeletonBlock`/`SkeletonCards`, `LoadingStatus`, `useActionErrorToast` (`action-error-toast`) |
@@ -302,7 +302,7 @@ Kedua slot time-tracking disembunyikan selama `timeTrackingShown` di
 
 | Tempat | Komponen | Fitur |
 |---|---|---|
-| Bagian bawah bilah samping, di atas menu akun | `SidebarTimer` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
+| Bagian bawah panel ruang | `SidebarTimer` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
 | Bagian **Waktu** di kolom isi Detail task | `TaskTimerControl({task})` dari `@/features/time-tracking` | time-tracking |
 | Bar atas Detail task (aksi utama) | `TaskReviewAction({task})` (kirim untuk review) dari `@/features/reviews` | reviews |
 | Kolom utama Task / slot banner | `TaskReviewPanel({task})` (tersembunyi tanpa review), `TaskRevisionNotice({task})` dari `@/features/reviews` | reviews |
@@ -316,4 +316,4 @@ Kedua slot time-tracking disembunyikan selama `timeTrackingShown` di
 | `/reviews/$reviewId` | Mengalihkan (replace) ke `/tasks/$taskId` dengan `from` yang sama |
 | `/knowledge` | q, kind, division_id, status=draft, cursor, limit |
 | `/knowledge/$id` | Dokumen dan editor; layout `_editor` layar penuh, tanpa AppShell |
-| `/audit` | entity_type, entity_id, actor_id, from, to sebagai "YYYY-MM-DD", cursor, limit |
+| `/admin/audit` | entity_type, entity_id, actor_id, from, to sebagai "YYYY-MM-DD", cursor, limit |

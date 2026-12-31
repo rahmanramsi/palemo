@@ -1,9 +1,19 @@
 # 0081. Satu bilah samping, daftar dan pembaca berdampingan
 
-Status: Diterima (2026-12-31), diganti sebagian oleh [0083](0083-kalender-tugas.md). Diterapkan di kode (migrasi
-`000094` sampai `000096`).
+Status: Diterima (2026-12-31), diganti sebagian oleh [0083](0083-kalender-tugas.md),
+[0086](0086-rel-dan-ruang.md), [0087](0087-konsol-admin.md),
+[0088](0088-ruang-strategi.md), dan [0089](0089-kelompok-pribadi-tugas.md).
+Diterapkan di kode (migrasi `000094` sampai `000096`).
 
 Bagian yang diganti 0083: Tugas punya dua tampilan. **Kalender** menjadi tampilan ketiga.
+
+Bagian yang diganti 0086 dan 0087: **Satu bilah samping**, yaitu satu daftar menu di semua halaman, menu per role,
+submenu **Organisasi**, bentuk ciut, dan tablet. Rel dengan tiga ruang dan konsol admin menggantikannya.
+
+Bagian yang diganti 0088: daftar dan pembaca untuk KPI saya, KPI, misi, dan objective, serta sheet untuk KPI,
+objective, dan orang. Notifikasi dan Pengetahuan tetap memakai daftar dan pembaca.
+
+Bagian yang diganti 0089: **Daftar** pada **Ditugaskan ke saya** dikelompokkan menurut status.
 
 Mengganti sebagian:
 

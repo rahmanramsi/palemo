@@ -1,20 +1,13 @@
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react";
-import {
-  CheckIcon,
-  CircleDashedIcon,
-  CircleDotDashedIcon,
-  CircleDotIcon,
-  EyeIcon,
-  OctagonPauseIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react";
 
 import type { TaskStatus } from "@/api/generated/model/taskStatus";
 import { StatusBadge, type StatusTone } from "@/shared/display/status-badge";
+import { taskStatusIcons } from "@/shared/display/task-status-icons";
 import { cn } from "@/shared/lib/utils";
+
+export { taskStatusIcons };
 
 export const taskStatusLabels: Record<TaskStatus, MessageDescriptor> = {
   backlog: msg`Backlog`,
@@ -36,22 +29,34 @@ const tones: Record<TaskStatus, StatusTone> = {
   rejected: "danger",
 };
 
-const icons: Record<TaskStatus, LucideIcon> = {
-  backlog: CircleDotDashedIcon,
-  todo: CircleDashedIcon,
-  in_progress: CircleDotIcon,
-  review: EyeIcon,
-  blocked: OctagonPauseIcon,
-  done: CheckIcon,
-  rejected: XIcon,
+const iconColors: Record<TaskStatus, string> = {
+  backlog: "text-muted-foreground!",
+  todo: "text-muted-foreground!",
+  in_progress: "text-info!",
+  review: "text-info!",
+  blocked: "text-status-warning!",
+  done: "text-status-success!",
+  rejected: "text-destructive!",
 };
 
-export const taskStatusIcons: Readonly<Record<TaskStatus, LucideIcon>> = icons;
+export function TaskStatusIcon({ status }: { status: TaskStatus }) {
+  const Icon = taskStatusIcons[status];
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn("size-4 shrink-0 **:text-inherit!", iconColors[status])}
+    />
+  );
+}
 
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
   const { i18n } = useLingui();
   return (
-    <StatusBadge tone={tones[status]} icon={icons[status]} {...(className ? { className } : {})}>
+    <StatusBadge
+      tone={tones[status]}
+      icon={taskStatusIcons[status]}
+      {...(className ? { className } : {})}
+    >
       {i18n._(taskStatusLabels[status])}
     </StatusBadge>
   );

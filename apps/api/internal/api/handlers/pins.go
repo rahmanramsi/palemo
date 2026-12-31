@@ -15,7 +15,8 @@ func (h *MeHandlers) pinSvc() *pins.Service { return &pins.Service{InTx: h.InTx}
 
 func pinOut(p pins.Pin) gen.Pin {
 	out := gen.Pin{Id: p.ID, ItemType: gen.PinItemType(p.ItemType), ItemId: p.ItemID, Position: p.Position,
-		CreatedAt: p.CreatedAt, Task: nullable.NewNullNullable[gen.PinTask](), Project: nullable.NewNullNullable[gen.PinProject]()}
+		CreatedAt: p.CreatedAt, Task: nullable.NewNullNullable[gen.PinTask](), Project: nullable.NewNullNullable[gen.PinProject](),
+		Knowledge: nullable.NewNullNullable[gen.PinKnowledge]()}
 	if p.Task != nil {
 		out.Task = nullable.NewNullableWithValue(gen.PinTask{Id: p.Task.ID, Key: p.Task.Key, Title: p.Task.Title,
 			Status: gen.TaskStatus(p.Task.Status)})
@@ -23,6 +24,10 @@ func pinOut(p pins.Pin) gen.Pin {
 	if p.Project != nil {
 		out.Project = nullable.NewNullableWithValue(gen.PinProject{Id: p.Project.ID, Name: p.Project.Name,
 			Status: gen.ProjectStatus(p.Project.Status)})
+	}
+	if p.Knowledge != nil {
+		out.Knowledge = nullable.NewNullableWithValue(gen.PinKnowledge{Id: p.Knowledge.ID, Title: p.Knowledge.Title,
+			Kind: gen.KnowledgeKind(p.Knowledge.Kind), Status: gen.KnowledgeStatus(p.Knowledge.Status), DivisionId: p.Knowledge.DivisionID})
 	}
 	return out
 }

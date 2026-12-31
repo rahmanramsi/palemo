@@ -48,7 +48,7 @@ import {
   rowSize,
   topToShow,
 } from "../src/features/tasks/calendar/month-scroll";
-import { changedDates, finishActionOf } from "../src/features/tasks/calendar/use-calendar-changes";
+import { changedDates, finishActionOf } from "../src/features/tasks/calendar/use-bar-changes";
 import { findKnownTask } from "../src/features/tasks/known-task";
 import { addDays } from "../src/shared/lib/org-date";
 

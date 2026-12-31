@@ -17,7 +17,7 @@ test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async
     await expect(main.getByRole("heading", { level: 1, name: taskTitle })).toBeVisible();
   });
 
-  await j.step(2, "Menu akun di bilah samping › Sign out", async () => {
+  await j.step(2, "Menu akun di rel › Sign out", async () => {
     await j.account("Sign out");
     await expectSignedOutPage(page, taskTitle);
     await expect(page.getByText("Signed out", { exact: true })).toBeVisible();
@@ -40,7 +40,7 @@ test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async
 async function expectSignedOutPage(page: Page, taskTitle: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in as…" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: /^(Spaces|Work|Strategy|Knowledge)$/ })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Sidebar" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Open navigation/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /account menu for / })).toHaveCount(0);

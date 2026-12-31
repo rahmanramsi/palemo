@@ -32,7 +32,7 @@ import { submittedReviewId } from "@/features/tasks/undo/task-undo-model";
 import { useReviewApproval } from "@/features/tasks/undo/use-review-approval";
 import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
-import { TaskStatusBadge, taskStatusLabels } from "@/shared/display/task-status";
+import { TaskStatusBadge, TaskStatusIcon, taskStatusLabels } from "@/shared/display/task-status";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 
 const BoardDecisionDialog = lazyWithRetry(
@@ -64,6 +64,7 @@ export function TaskStatusMenuOptions({
             disabled={status !== current && plan.kind === "refuse"}
             data-task-status-option={status}
           >
+            <TaskStatusIcon status={status} />
             {i18n._(taskStatusLabels[status])}
           </DropdownMenuRadioItem>
         ))}

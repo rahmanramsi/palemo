@@ -174,12 +174,32 @@ Aturan token tambahan:
   [Tailwind dark mode](https://tailwindcss.com/docs/dark-mode) — V.
 - **Warna baru**: warna hex baru tanpa token tidak diterima.
 
+## Ikon status tugas
+
+`src/shared/display/task-status-icons.ts` adalah satu-satunya set ikon status tugas. Pakai `TaskStatusIcon` atau
+`taskStatusIcons`, bukan ikon lain.
+
+| Status | Bentuk |
+|---|---|
+| Backlog | Lingkaran titik-titik |
+| Belum dikerjakan | Lingkaran kosong |
+| Sedang dikerjakan | Setengah penuh |
+| Dalam review | Tiga perempat penuh |
+| Terhambat | Tanda larangan |
+| Selesai | Lingkaran penuh dengan centang |
+| Ditolak | Silang |
+
+- **Lakukan**: ikon yang sama di pilihan status, kepala kolom papan, **Pindahkan ke**, badge, sematan, pencarian,
+  Kalender, dan Timeline. Warnanya mengikuti token status, dan nama status selalu tersedia sebagai teks.
+- **Jangan**: ikon status lain di satu layar; ikon tanpa nama aksesibel.
+- **Status**: Aturan proyek
+
 ## Grid dan breakpoint
 
 | Aturan | Penerapan | Sumber | Status |
 |---|---|---|---|
-| Breakpoint default Tailwind: `sm` 640, `md` 768, `lg` 1024, `xl` 1280. | Di bawah `md`: ponsel (bilah samping terbuka di atas halaman, kartu). `md`–`lg`: bilah samping berupa ikon pada awalnya. Mulai `lg`: bilah samping terbuka pada awalnya ([Navigasi](navigation.md#shell-dan-navigasi-utama)). | [Tailwind responsive design](https://tailwindcss.com/docs/responsive-design) | V |
-| Container query bawaan Tailwind 4 (`@container`, `@md:`). | Kartu KPI, panel dashboard, bar halaman, dan `ListReader` menyesuaikan diri dengan lebar wadahnya, bukan layar, karena bilah samping bisa dibuka dan diciutkan. | idem | V |
+| Breakpoint default Tailwind: `sm` 640, `md` 768, `lg` 1024, `xl` 1280. | Di bawah `md`: ponsel (kartu, satu kolom). Di bawah `lg`: rel dan panel berada di satu lembar di atas halaman. Mulai `lg`: rel 56 px selalu tampil dan panel terbuka pada awalnya ([Navigasi](navigation.md#shell-dan-navigasi-utama)). | [Tailwind responsive design](https://tailwindcss.com/docs/responsive-design) | V |
+| Container query bawaan Tailwind 4 (`@container`, `@md:`). | Kartu KPI, panel dashboard, bar halaman, dan `ListReader` menyesuaikan diri dengan lebar wadahnya, bukan layar, karena panel bisa dibuka dan ditutup. | idem | V |
 | Tidak ada scroll dua arah pada lebar 320 px, kecuali di dalam tabel dan papan task (kolom papan bergeser horizontal dengan scroll snap). | Uji di lebar 320 px. | WCAG 1.4.10 | V |
 | `min-width: 0` pada anak flex atau grid yang berisi teks panjang. | Nama task, email, dan nama KPI memakai `min-w-0` + `truncate` atau `break-words`. | — | P |
 | Panjang baris teks bacaan ±65 karakter (`max-w-[65ch]`). | Knowledge, deskripsi objective, visi dan misi. | — | P |
@@ -239,7 +259,7 @@ dan "Assigned to me" (14), atau "Antrean review" (14) dan "Review queue" (12). A
 - Label pendek (tombol, tab, item navigasi, header kolom) diberi ruang +50% dari panjang bahasa
   Inggris.
 - Tombol dan tab tidak berlebar tetap. Teks boleh membungkus ke baris kedua.
-- Label item bilah samping satu baris dan tidak disingkat. Nama record yang panjang dipotong, dengan nama
+- Label di panel satu baris dan tidak disingkat. Nama record yang panjang dipotong, dengan nama
   lengkap di `title`.
 - Setiap layar diperiksa dalam dua bahasa.
 
@@ -290,7 +310,7 @@ persentil 75, diukur terpisah untuk ponsel dan desktop.
 | CLS baik ≤ 0.1, buruk > 0.25. Nilai yang dipakai adalah session window terbesar (jeda < 1 detik, maks 5 detik). Halaman yang lama terbuka terus terakumulasi. | SPA Palemo termasuk halaman yang lama terbuka, sehingga shift saat pindah route ikut dihitung. | [web.dev CLS](https://web.dev/articles/cls), [Web Vitals](https://web.dev/articles/vitals) | V |
 | INP baik ≤ 200 ms, perlu perbaikan 200–500 ms, buruk > 500 ms. Hanya klik, tap, dan tombol keyboard yang dihitung. | Interaksi berat dipecah atau ditunda. | idem | V |
 | Shift dalam 500 ms setelah input pengguna tidak dihitung, kecuali shift itu terjadi tanpa input (data datang sendiri). | Contoh saat timer ditampilkan: timer yang muncul karena user menekan Start aman. Timer yang muncul karena `GET /me/time-entries/active` selesai tidak aman. | [web.dev optimize CLS](https://web.dev/articles/optimize-cls) | V |
-| Cadangkan ruang untuk konten yang datang belakangan (`min-height`, `aspect-ratio`). | Badge jumlah review punya `min-w`. Kelompok **Disematkan** dan **Proyek** di bilah samping tampil sekaligus setelah datanya terjawab atau gagal. Bagian Lampiran di Detail task mencadangkan ruang menurut jumlah lampiran. Bila timer ditampilkan lagi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)), tempatnya di bagian bawah bilah samping agar tidak menggeser area konten. | idem | V |
+| Cadangkan ruang untuk konten yang datang belakangan (`min-height`, `aspect-ratio`). | Badge jumlah review punya `min-w`. Kelompok **Disematkan** dan **Proyek** di panel tampil sekaligus setelah datanya terjawab atau gagal. Bagian Lampiran di Detail task mencadangkan ruang menurut jumlah lampiran. Bila timer ditampilkan lagi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)), tempatnya di bagian bawah rel agar tidak menggeser area konten. | idem | V |
 | Skeleton berukuran sama dengan konten akhir. | Baris skeleton tabel setinggi baris asli, sebanyak ukuran halaman (maks 10 yang terlihat). Skeleton kartu setinggi kartu. | — | P |
 | Gambar dan avatar diberi `width` dan `height`. | Avatar user. | idem | V |
 | Animasi memakai `transform`/`opacity`, bukan `top`/`left`/`height`. | Lihat [Gerak dan animasi](interaction-and-motion.md#gerak-dan-animasi). | idem | V |

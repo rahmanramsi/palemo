@@ -240,6 +240,22 @@ Kuota per kelas ada di `internal/platform/ratelimit/ratelimit.go`. `GET /search`
 - **`GET /tasks` dengan `range_from` dan `range_to`**: paling banyak 42 hari, dan tidak bisa digabung dengan `overdue`,
   `due`, `parent_id`, `archived`, `board_column_id`, atau `sort` selain `due` (`400 invalid_parameter`;
   [aturan lengkap](../explanation/domain-rules.md#rentang-tanggal-di-daftar-task)).
+- **`GET /me/assigned-tasks`**: tanpa `group`, jawabannya selalu empat kelompok dengan halaman pertamanya. `cursor`
+  membutuhkan `group`. `total` menghitung semua task di kelompok dengan filter yang sama
+  ([aturan lengkap](../explanation/domain-rules.md#kelompok-pribadi-di-ditugaskan-ke-saya)).
+- **`PUT /me/assigned-tasks/{task_id}/place`**: wajib `If-Match` berisi `my_place.version` (`428` bila tidak ada, `412`
+  bila berubah) dan `Idempotency-Key`. `after_id` menaruh task tepat di bawah task itu dan `before_id` tepat di atasnya;
+  tanpa keduanya, di akhir kelompok. Tetangga di luar kelompok tujuan mendapat `422 not_found` pada field itu. Task
+  yang bukan milik pemanggil, sudah selesai, diarsip, atau di project tertutup mendapat `404`. Pemindahan yang tidak
+  mengubah apa pun mengembalikan versi yang sama.
+- **`POST /me/assigned-tasks/{task_id}/place/undo`**: tanpa body, dengan `If-Match` dan `Idempotency-Key`. Tanpa
+  pemindahan yang bisa dikembalikan: `422 undo_expired`.
+- **`GET /projects/{project_id}/timeline`**: `from` dan `to` wajib, inklusif, paling banyak 400 hari. `groups` tidak
+  bergantung pada rentang. Halaman berikutnya memakai query yang sama dengan `cursor`; gabungkan `rows` dan `tasks`
+  ([aturan lengkap](../explanation/domain-rules.md#timeline-proyek)).
+- **`GET /goals/tree`**: tanpa `division_id` hanya untuk manager dan admin (`403`). Divisi dengan `loaded: false` dibaca
+  ulang dengan `division_id` ([aturan lengkap](../explanation/domain-rules.md#pohon-tujuan)).
+- **`GET /me/pins`**: `Pin.knowledge` terisi bila `item_type` bernilai `knowledge`; `task` dan `project` lalu kosong.
 - **Nama referensi** (`refnames.Resolve`) hanya mengembalikan nama tampilan untuk record hidup yang
   boleh dibaca pemanggil menurut aturan `GET` record itu sendiri. Selain itu id-nya tidak muncul,
   sehingga nama tidak pernah mengungkap keberadaan record yang tidak terbaca. Nama tampilan user

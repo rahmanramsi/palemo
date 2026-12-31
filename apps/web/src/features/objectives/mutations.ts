@@ -27,6 +27,7 @@ import type { ObjectiveCreate } from "@/api/generated/model/objectiveCreate";
 import type { ObjectiveUpdate } from "@/api/generated/model/objectiveUpdate";
 import type { PersonAssignmentInput } from "@/api/generated/model/personAssignmentInput";
 import {
+  invalidateGoalTree,
   invalidateMissionDependents,
   invalidateObjectiveTree,
   removeObjective,
@@ -45,7 +46,9 @@ export function useUpdateDivisionStatement() {
         queryClient.setQueryData(getGetDivisionQueryKey(division.id), division);
         return Promise.all([
           queryClient.invalidateQueries({ queryKey: getListDivisionsQueryKey() }),
-          vars.data.missions !== undefined ? invalidateMissionDependents(queryClient) : null,
+          vars.data.missions !== undefined
+            ? invalidateMissionDependents(queryClient)
+            : invalidateGoalTree(queryClient),
         ]);
       },
     },

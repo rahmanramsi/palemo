@@ -810,7 +810,7 @@ export const UndoMyNotificationsResponse = zod.void()
 
 /**
  * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
- * @summary Pinned tasks and projects of the active division
+ * @summary Pinned tasks, projects and documents of the active division
  */
 export const listMyPinsQueryDivisionIdMax = 36;
 
@@ -829,6 +829,8 @@ export const listMyPinsResponseItemsItemTaskOneTitleMax = 200;
 
 export const listMyPinsResponseItemsItemProjectOneNameMax = 200;
 
+export const listMyPinsResponseItemsItemKnowledgeOneTitleMax = 200;
+
 export const listMyPinsResponseItemsItemCreatedAtMax = 35;
 
 export const listMyPinsResponseItemsMax = 100;
@@ -838,7 +840,7 @@ export const listMyPinsResponseItemsMax = 100;
 export const ListMyPinsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.uuid(),
-  "item_type": zod.enum(['task', 'project']),
+  "item_type": zod.enum(['task', 'project', 'knowledge']),
   "item_id": zod.uuid(),
   "position": zod.number().describe('Fractional order key, ascending.'),
   "task": zod.union([zod.object({
@@ -852,13 +854,20 @@ export const ListMyPinsResponse = zod.object({
   "name": zod.string().max(listMyPinsResponseItemsItemProjectOneNameMax),
   "status": zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.')
 }),zod.null()]).describe('Set when `item_type` is `project`.'),
+  "knowledge": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(listMyPinsResponseItemsItemKnowledgeOneTitleMax),
+  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "division_id": zod.uuid().describe('Division that owns the document; may differ from the division of the pin.')
+}),zod.null()]).describe('Set when `item_type` is `knowledge`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listMyPinsResponseItemsItemCreatedAtMax)
 }).describe('A private pin of the caller. Display fields come from the item at request time.')).max(listMyPinsResponseItemsMax)
 })
 
 /**
- * Requires `Idempotency-Key`. Pins a task or project of the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live, readable by the caller and in that division, otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
- * @summary Pin a task or project
+ * Requires `Idempotency-Key`. Pins a task, project or Knowledge document in the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live and readable by the caller; a task or project must be in that division, a document may belong to another division; otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
+ * @summary Pin a task, project or document
  */
 export const createMyPinQueryDivisionIdMax = 36;
 
@@ -884,7 +893,7 @@ export const createMyPinBodyItemIdMax = 36;
 
 
 export const CreateMyPinBody = zod.object({
-  "item_type": zod.enum(['task', 'project']),
+  "item_type": zod.enum(['task', 'project', 'knowledge']),
   "item_id": zod.uuid().max(createMyPinBodyItemIdMax)
 })
 
@@ -897,13 +906,15 @@ export const createMyPinResponseTaskOneTitleMax = 200;
 
 export const createMyPinResponseProjectOneNameMax = 200;
 
+export const createMyPinResponseKnowledgeOneTitleMax = 200;
+
 export const createMyPinResponseCreatedAtMax = 35;
 
 
 
 export const CreateMyPinResponse = zod.object({
   "id": zod.uuid(),
-  "item_type": zod.enum(['task', 'project']),
+  "item_type": zod.enum(['task', 'project', 'knowledge']),
   "item_id": zod.uuid(),
   "position": zod.number().describe('Fractional order key, ascending.'),
   "task": zod.union([zod.object({
@@ -917,6 +928,13 @@ export const CreateMyPinResponse = zod.object({
   "name": zod.string().max(createMyPinResponseProjectOneNameMax),
   "status": zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.')
 }),zod.null()]).describe('Set when `item_type` is `project`.'),
+  "knowledge": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(createMyPinResponseKnowledgeOneTitleMax),
+  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "division_id": zod.uuid().describe('Division that owns the document; may differ from the division of the pin.')
+}),zod.null()]).describe('Set when `item_type` is `knowledge`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(createMyPinResponseCreatedAtMax)
 }).describe('A private pin of the caller. Display fields come from the item at request time.')
 
@@ -955,13 +973,15 @@ export const moveMyPinResponseTaskOneTitleMax = 200;
 
 export const moveMyPinResponseProjectOneNameMax = 200;
 
+export const moveMyPinResponseKnowledgeOneTitleMax = 200;
+
 export const moveMyPinResponseCreatedAtMax = 35;
 
 
 
 export const MoveMyPinResponse = zod.object({
   "id": zod.uuid(),
-  "item_type": zod.enum(['task', 'project']),
+  "item_type": zod.enum(['task', 'project', 'knowledge']),
   "item_id": zod.uuid(),
   "position": zod.number().describe('Fractional order key, ascending.'),
   "task": zod.union([zod.object({
@@ -975,6 +995,13 @@ export const MoveMyPinResponse = zod.object({
   "name": zod.string().max(moveMyPinResponseProjectOneNameMax),
   "status": zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.')
 }),zod.null()]).describe('Set when `item_type` is `project`.'),
+  "knowledge": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(moveMyPinResponseKnowledgeOneTitleMax),
+  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "division_id": zod.uuid().describe('Division that owns the document; may differ from the division of the pin.')
+}),zod.null()]).describe('Set when `item_type` is `knowledge`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(moveMyPinResponseCreatedAtMax)
 }).describe('A private pin of the caller. Display fields come from the item at request time.')
 
@@ -999,6 +1026,332 @@ export const DeleteMyPinQueryParams = zod.object({
 })
 
 export const DeleteMyPinResponse = zod.void()
+
+/**
+ * Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited.
+ * @summary My open tasks in my personal groups
+ */
+export const listMyAssignedTasksQueryDivisionIdMax = 36;
+
+export const listMyAssignedTasksQueryQMin = 1;
+export const listMyAssignedTasksQueryQMax = 200;
+
+export const listMyAssignedTasksQueryLabelIdMax = 36;
+
+export const listMyAssignedTasksQueryProjectIdMax = 36;
+
+export const listMyAssignedTasksQueryCursorMax = 512;
+
+export const listMyAssignedTasksQueryLimitDefault = 50;
+export const listMyAssignedTasksQueryLimitMin = 1;
+export const listMyAssignedTasksQueryLimitMax = 100;
+
+
+
+export const ListMyAssignedTasksQueryParams = zod.object({
+  "division_id": zod.uuid().max(listMyAssignedTasksQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).optional().describe('Only this group; required with `cursor`.'),
+  "q": zod.string().min(listMyAssignedTasksQueryQMin).max(listMyAssignedTasksQueryQMax).optional().describe('Task number or title search, as in `listTasks`. Part of the cursor filter set.'),
+  "due": zod.enum(['today', 'overdue', 'week', 'none']).optional().describe('Due window in the organization time zone, as in `listTasks`. Part of the cursor filter set.'),
+  "label_id": zod.uuid().max(listMyAssignedTasksQueryLabelIdMax).optional().describe('Only tasks with this label. Part of the cursor filter set.'),
+  "project_id": zod.uuid().max(listMyAssignedTasksQueryProjectIdMax).optional().describe('Only tasks of this project. Part of the cursor filter set.'),
+  "cursor": zod.string().max(listMyAssignedTasksQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
+  "limit": zod.int().min(listMyAssignedTasksQueryLimitMin).max(listMyAssignedTasksQueryLimitMax).default(listMyAssignedTasksQueryLimitDefault).describe('Page size.')
+})
+
+export const listMyAssignedTasksResponseGroupsItemTotalMin = 0;
+export const listMyAssignedTasksResponseGroupsItemTotalMax = 2147483647;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemParentOneKeyMin = 3;
+export const listMyAssignedTasksResponseGroupsItemItemsItemParentOneKeyMax = 27;
+
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const listMyAssignedTasksResponseGroupsItemItemsItemParentOneTitleMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemMyPlaceVersionMin = 1;
+export const listMyAssignedTasksResponseGroupsItemItemsItemMyPlaceVersionMax = 2147483647;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemTitleMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemDescriptionMax = 10000;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemPriorityDefault = `normal`;
+export const listMyAssignedTasksResponseGroupsItemItemsItemNumberMin = 1;
+export const listMyAssignedTasksResponseGroupsItemItemsItemNumberMax = 9007199254740991;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemKeyMin = 3;
+export const listMyAssignedTasksResponseGroupsItemItemsItemKeyMax = 27;
+
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneDivisionIdsMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneTeamsItemNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneTeamsMax = 20;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneOpenTaskCountMin = 0;
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneOpenTaskCountMax = 2147483647;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneesItemNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAssigneesMax = 10;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemStartDateMax = 10;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemDueDateMax = 10;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemPositionMin = 0;
+export const listMyAssignedTasksResponseGroupsItemItemsItemPositionMax = 1000000;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemAttachmentCountMin = 0;
+export const listMyAssignedTasksResponseGroupsItemItemsItemAttachmentCountMax = 1000;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemContextKpiNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemContextObjectiveNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemContextProjectNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemContextDivisionNameMax = 200;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemCompletedAtMax = 35;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemVersionMin = 1;
+export const listMyAssignedTasksResponseGroupsItemItemsItemVersionMax = 2147483647;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemCreatedAtMax = 35;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemUpdatedAtMax = 35;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemPermissionsMoveTargetsMax = 6;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemLabelsItemIdMax = 36;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemLabelsItemNameMax = 40;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemLabelsMax = 10;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemBoardColumnIdMax = 36;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemArchivedAtMax = 35;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemParentTaskIdMax = 36;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressDoneMin = 0;
+export const listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressDoneMax = 2147483647;
+
+export const listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressTotalMin = 0;
+export const listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressTotalMax = 2147483647;
+
+export const listMyAssignedTasksResponseGroupsItemItemsMax = 100;
+
+export const listMyAssignedTasksResponseGroupsItemNextCursorMax = 512;
+
+export const listMyAssignedTasksResponseGroupsMax = 4;
+
+
+
+export const ListMyAssignedTasksResponse = zod.object({
+  "groups": zod.array(zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "total": zod.int().min(listMyAssignedTasksResponseGroupsItemTotalMin).max(listMyAssignedTasksResponseGroupsItemTotalMax).describe('Tasks of the group with the same filters, loaded or not.'),
+  "items": zod.array(zod.object({
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(listMyAssignedTasksResponseGroupsItemItemsItemParentOneKeyMin).max(listMyAssignedTasksResponseGroupsItemItemsItemParentOneKeyMax).regex(listMyAssignedTasksResponseGroupsItemItemsItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemMyPlaceVersionMin).max(listMyAssignedTasksResponseGroupsItemItemsItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemTitleMax),
+  "description": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(listMyAssignedTasksResponseGroupsItemItemsItemPriorityDefault),
+  "number": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemNumberMin).max(listMyAssignedTasksResponseGroupsItemItemsItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(listMyAssignedTasksResponseGroupsItemItemsItemKeyMin).max(listMyAssignedTasksResponseGroupsItemItemsItemKeyMax).regex(listMyAssignedTasksResponseGroupsItemItemsItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneTeamsItemNameMax)
+})).max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneOpenTaskCountMin).max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneeOneOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listMyAssignedTasksResponseGroupsItemItemsItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(listMyAssignedTasksResponseGroupsItemItemsItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(listMyAssignedTasksResponseGroupsItemItemsItemDueDateMax).nullable(),
+  "position": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemPositionMin).max(listMyAssignedTasksResponseGroupsItemItemsItemPositionMax),
+  "attachment_count": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemAttachmentCountMin).max(listMyAssignedTasksResponseGroupsItemItemsItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(listMyAssignedTasksResponseGroupsItemItemsItemCompletedAtMax).nullable(),
+  "version": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemVersionMin).max(listMyAssignedTasksResponseGroupsItemItemsItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(listMyAssignedTasksResponseGroupsItemItemsItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(listMyAssignedTasksResponseGroupsItemItemsItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(listMyAssignedTasksResponseGroupsItemItemsItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(listMyAssignedTasksResponseGroupsItemItemsItemLabelsItemIdMax),
+  "name": zod.string().max(listMyAssignedTasksResponseGroupsItemItemsItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(listMyAssignedTasksResponseGroupsItemItemsItemLabelsMax),
+  "board_column_id": zod.uuid().max(listMyAssignedTasksResponseGroupsItemItemsItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(listMyAssignedTasksResponseGroupsItemItemsItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(listMyAssignedTasksResponseGroupsItemItemsItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressDoneMin).max(listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressDoneMax),
+  "total": zod.int().min(listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressTotalMin).max(listMyAssignedTasksResponseGroupsItemItemsItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(listMyAssignedTasksResponseGroupsItemItemsMax),
+  "next_cursor": zod.string().max(listMyAssignedTasksResponseGroupsItemNextCursorMax).nullable().describe('Opaque cursor for the next page of this group (send it with `group`); null on the last page.')
+})).max(listMyAssignedTasksResponseGroupsMax)
+})
+
+/**
+ * Requires `Idempotency-Key` and `If-Match` with `my_place.version`. Puts the task in a group and a position of the caller's own list (see `MyTaskMove`). The task must be listed by `listMyAssignedTasks` in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`: a task the caller is not a PIC of, a finished, archived or deleted task, a task of a closed project, of another division or tenant. Status, dates, version and board order of the task do not change. A move that changes nothing returns the same version. Private state: not audited, no realtime signal and no notification. The place is deleted when the caller stops being a PIC of the task.
+ * @summary Move a task in my personal groups
+ */
+export const moveMyAssignedTaskPathTaskIdMax = 36;
+
+
+
+export const MoveMyAssignedTaskParams = zod.object({
+  "task_id": zod.uuid().max(moveMyAssignedTaskPathTaskIdMax).describe('Task id.')
+})
+
+export const moveMyAssignedTaskQueryDivisionIdMax = 36;
+
+
+
+export const MoveMyAssignedTaskQueryParams = zod.object({
+  "division_id": zod.uuid().max(moveMyAssignedTaskQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.')
+})
+
+export const moveMyAssignedTaskHeaderIfMatchMax = 64;
+
+export const moveMyAssignedTaskHeaderIdempotencyKeyMin = 8;
+export const moveMyAssignedTaskHeaderIdempotencyKeyMax = 255;
+
+
+export const moveMyAssignedTaskHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const MoveMyAssignedTaskHeader = zod.object({
+  "If-Match": zod.string().max(moveMyAssignedTaskHeaderIfMatchMax).describe('ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.'),
+  "Idempotency-Key": zod.string().min(moveMyAssignedTaskHeaderIdempotencyKeyMin).max(moveMyAssignedTaskHeaderIdempotencyKeyMax).regex(moveMyAssignedTaskHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const moveMyAssignedTaskBodyAfterIdMax = 36;
+
+export const moveMyAssignedTaskBodyBeforeIdMax = 36;
+
+
+
+export const MoveMyAssignedTaskBody = zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "after_id": zod.uuid().max(moveMyAssignedTaskBodyAfterIdMax).nullish(),
+  "before_id": zod.uuid().max(moveMyAssignedTaskBodyBeforeIdMax).nullish()
+}).describe('`after_id`: directly below that task. `before_id`: directly above that task. Both: directly below `after_id`, with `before_id` lower in the group. Neither: the bottom of the group. A neighbour that is not in `group` of the caller\'s list → 422 `not_found` on its field.')
+
+export const moveMyAssignedTaskResponseVersionMin = 1;
+export const moveMyAssignedTaskResponseVersionMax = 2147483647;
+
+
+
+export const MoveMyAssignedTaskResponse = zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(moveMyAssignedTaskResponseVersionMin).max(moveMyAssignedTaskResponseVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).describe('Place of a task in the caller\'s own personal groups; never about another person.')
+
+/**
+ * Requires `Idempotency-Key` and `If-Match` with the version the move returned; no body. Puts the task back in the group and position it had before the caller's last move, one step only. Nothing to undo → 422 `undo_expired`. Same 404 rule and privacy as `moveMyAssignedTask`.
+ * @summary Undo my last move of a task
+ */
+export const undoMyAssignedTaskMovePathTaskIdMax = 36;
+
+
+
+export const UndoMyAssignedTaskMoveParams = zod.object({
+  "task_id": zod.uuid().max(undoMyAssignedTaskMovePathTaskIdMax).describe('Task id.')
+})
+
+export const undoMyAssignedTaskMoveQueryDivisionIdMax = 36;
+
+
+
+export const UndoMyAssignedTaskMoveQueryParams = zod.object({
+  "division_id": zod.uuid().max(undoMyAssignedTaskMoveQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.')
+})
+
+export const undoMyAssignedTaskMoveHeaderIfMatchMax = 64;
+
+export const undoMyAssignedTaskMoveHeaderIdempotencyKeyMin = 8;
+export const undoMyAssignedTaskMoveHeaderIdempotencyKeyMax = 255;
+
+
+export const undoMyAssignedTaskMoveHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const UndoMyAssignedTaskMoveHeader = zod.object({
+  "If-Match": zod.string().max(undoMyAssignedTaskMoveHeaderIfMatchMax).describe('ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.'),
+  "Idempotency-Key": zod.string().min(undoMyAssignedTaskMoveHeaderIdempotencyKeyMin).max(undoMyAssignedTaskMoveHeaderIdempotencyKeyMax).regex(undoMyAssignedTaskMoveHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const undoMyAssignedTaskMoveResponseVersionMin = 1;
+export const undoMyAssignedTaskMoveResponseVersionMax = 2147483647;
+
+
+
+export const UndoMyAssignedTaskMoveResponse = zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(undoMyAssignedTaskMoveResponseVersionMin).max(undoMyAssignedTaskMoveResponseVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).describe('Place of a task in the caller\'s own personal groups; never about another person.')
 
 /**
  * Active snoozes of the caller (`until` in the future) on tasks of the required `division_id` (see the parameter for 404/400), soonest return first (`until` ascending, then task id), cursor-paged (`limit` 1–100, default 50). Snoozes of tasks the caller can no longer read (deleted, or out of the caller's scope) are left out. Each item carries the latest snoozed notification for the second line, or none for a standalone reminder (`reminder: true`). Snoozes of other users never appear. `division_id` is part of the cursor binding. Private state: not audited.

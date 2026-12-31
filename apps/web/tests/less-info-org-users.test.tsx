@@ -65,7 +65,7 @@ async function renderAt(path: string, client: QueryClient, node: ReactNode) {
     });
   const router = createRouter({
     routeTree: root.addChildren([
-      app.addChildren([leaf("/users"), leaf("/org/divisions/$divisionId/")]),
+      app.addChildren([leaf("/admin/users"), leaf("/divisions/$divisionId")]),
     ]),
     history: createMemoryHistory({ initialEntries: [`${path}?limit=50`] }),
   });
@@ -130,7 +130,7 @@ describe("users cards", () => {
       [getListUsersQueryKey({ limit: 50 }), page([row])],
       [getListDivisionsQueryKey({ limit: 100 }), page([])],
     ]);
-    const html = await renderAt("/users", client, <UsersPage />);
+    const html = await renderAt("/admin/users", client, <UsersPage />);
     return html.slice(html.indexOf("<ul"));
   };
 
@@ -178,7 +178,11 @@ describe("division teams", () => {
       ],
     ]);
   const render = (props: { canManage: boolean; reserveActions?: boolean }) =>
-    renderAt("/org/divisions/d1", client(), <TeamsSection divisionId="d1" {...props} />);
+    renderAt(
+      "/divisions/d1",
+      client(),
+      <TeamsSection divisionId="d1" search={{ limit: 50 }} {...props} />,
+    );
 
   test("the heading is for screen readers and still names the section", async () => {
     const html = await render({ canManage: true });

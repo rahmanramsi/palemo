@@ -1,322 +1,202 @@
-import type { KpiSummary } from "@/api/generated/model/kpiSummary";
-import type { Mission } from "@/api/generated/model/mission";
-import type { MissionSummaryItem } from "@/api/generated/model/missionSummaryItem";
-import type { Objective } from "@/api/generated/model/objective";
+export type MapNode = { id: string; children: readonly MapNode[] };
+export type MapSpot = { id: string; x: number; y: number; parent: string | null; level: number };
+export type CardSize = { width: number; height: number; gap: number; far: number; drop: number };
+export type MapPlan = { spots: ReadonlyMap<string, MapSpot>; width: number; height: number };
+export type MapView = { x: number; y: number; zoom: number };
+export type Box = { width: number; height: number };
 
-export type GoalNodeKind = "vision" | "mission" | "objective" | "kpi";
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 1.5;
+export const EDGE = 24;
+const READABLE_ZOOM = 0.7;
+const KEPT_IN_VIEW = 80;
+const PILL_ROOM = 12;
 
-type TreeBase<K extends GoalNodeKind> = { kind: K; id: string; children: GoalTreeNode[] };
-
-export type VisionTreeNode = TreeBase<"vision"> & { divisionId: string; text: string | null };
-export type MissionTreeNode = TreeBase<"mission"> & {
-  mission: Mission;
-  summary: MissionSummaryItem | null;
-};
-export type ObjectiveTreeNode = TreeBase<"objective"> & { objective: Objective };
-export type KpiTreeNode = TreeBase<"kpi"> & { kpi: KpiSummary; objectiveId: string };
-
-export type GoalTreeNode = VisionTreeNode | MissionTreeNode | ObjectiveTreeNode | KpiTreeNode;
-
-export type GoalTreeInput = {
-  divisionId: string;
-  vision: string | null;
-  missions: readonly Mission[];
-  missionSummary?: readonly MissionSummaryItem[] | undefined;
-  objectives: readonly Objective[];
+type Shape = {
+  left: number[];
+  right: number[];
+  place: (x: number, level: number, parent: string | null) => void;
 };
 
-export const goalNodeId = {
-  vision: (divisionId: string) => `vision:${divisionId}`,
-  mission: (missionId: string) => `mission:${missionId}`,
-  objective: (objectiveId: string) => `objective:${objectiveId}`,
-  kpi: (kpiId: string) => `kpi:${kpiId}`,
-};
+export function planGoalMap(
+  root: MapNode,
+  isOpen: (id: string) => boolean,
+  size: CardSize,
+): MapPlan {
+  const spots = new Map<string, MapSpot>();
+  const half = size.width / 2;
+  const spotAt = (id: string, x: number, level: number, parent: string | null) =>
+    spots.set(id, { id, x, y: level * (size.height + size.drop), parent, level });
 
-export function buildGoalTree(input: GoalTreeInput): VisionTreeNode {
-  const objectivesByMission = new Map<string, Objective[]>();
-  for (const objective of input.objectives) {
-    const list = objectivesByMission.get(objective.mission.id);
-    if (list) list.push(objective);
-    else objectivesByMission.set(objective.mission.id, [objective]);
-  }
-  const summaryByMission = new Map<string, MissionSummaryItem>();
-  for (const item of input.missionSummary ?? []) summaryByMission.set(item.mission.id, item);
-
-  const orderedMissions: Mission[] = [];
-  const seen = new Set<string>();
-  const add = (mission: Mission) => {
-    if (seen.has(mission.id)) return;
-    seen.add(mission.id);
-    orderedMissions.push(mission);
-  };
-  for (const item of input.missionSummary ?? []) add(item.mission);
-  for (const mission of input.missions) add(mission);
-  for (const objective of input.objectives) add(objective.mission);
-
-  const missionNodes: MissionTreeNode[] = orderedMissions.map((mission) => ({
-    kind: "mission",
-    id: goalNodeId.mission(mission.id),
-    mission,
-    summary: summaryByMission.get(mission.id) ?? null,
-    children: (objectivesByMission.get(mission.id) ?? []).map((objective): ObjectiveTreeNode => ({
-      kind: "objective",
-      id: goalNodeId.objective(objective.id),
-      objective,
-      children: objective.kpis.map((kpi): KpiTreeNode => ({
-        kind: "kpi",
-        id: goalNodeId.kpi(kpi.id),
-        kpi,
-        objectiveId: objective.id,
-        children: [],
-      })),
-    })),
-  }));
-
-  return {
-    kind: "vision",
-    id: goalNodeId.vision(input.divisionId),
-    divisionId: input.divisionId,
-    text: input.vision,
-    children: missionNodes,
-  };
-}
-
-export type GoalLayoutMetrics = {
-  nodeWidth: number;
-  unmeasuredHeight: number;
-  columnGap: number;
-  rowGap: number;
-};
-
-export const defaultGoalLayoutMetrics: GoalLayoutMetrics = {
-  nodeWidth: 256,
-  unmeasuredHeight: 112,
-  columnGap: 56,
-  rowGap: 16,
-};
-
-export type GoalLayoutNode = {
-  id: string;
-  parentId: string | null;
-  kind: GoalNodeKind;
-  depth: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  measured: boolean;
-  childCount: number;
-  collapsed: boolean;
-  item: GoalTreeNode;
-};
-
-export type GoalLayout = {
-  nodes: GoalLayoutNode[];
-  width: number;
-  height: number;
-  measured: boolean;
-};
-
-export type GoalNodeHeights = ReadonlyMap<string, number>;
-
-export function layoutGoalMap(
-  root: GoalTreeNode,
-  collapsed: ReadonlySet<string>,
-  heights: GoalNodeHeights,
-  metrics: GoalLayoutMetrics = defaultGoalLayoutMetrics,
-): GoalLayout {
-  const nodes: GoalLayoutNode[] = [];
-  let maxDepth = 0;
-
-  const placeSubtree = (
-    node: GoalTreeNode,
-    parentId: string | null,
-    depth: number,
-    top: number,
-  ): number => {
-    const measuredHeight = heights.get(node.id);
-    const height = measuredHeight ?? metrics.unmeasuredHeight;
-    const folded = node.children.length > 0 && collapsed.has(node.id);
-    maxDepth = Math.max(maxDepth, depth);
-    nodes.push({
-      id: node.id,
-      parentId,
-      kind: node.kind,
-      depth,
-      x: depth * (metrics.nodeWidth + metrics.columnGap),
-      y: top,
-      width: metrics.nodeWidth,
-      height,
-      measured: measuredHeight !== undefined,
-      childCount: node.children.length,
-      collapsed: folded,
-      item: node,
-    });
-    let bottom = top + height;
-    let childTop = top;
-    for (const child of folded ? [] : node.children) {
-      const childBottom = placeSubtree(child, node.id, depth + 1, childTop);
-      bottom = Math.max(bottom, childBottom);
-      childTop = childBottom + metrics.rowGap;
+  const shapeOf = (node: MapNode): Shape => {
+    const [first, ...rest] = isOpen(node.id) ? node.children.map(shapeOf) : [];
+    if (!first)
+      return {
+        left: [-half],
+        right: [half],
+        place: (x, level, parent) => void spotAt(node.id, x, level, parent),
+      };
+    const placed = [{ shape: first, at: 0 }];
+    const left = [...first.left];
+    const right = [...first.right];
+    for (const shape of rest) {
+      const at = Math.max(
+        ...shape.left.slice(0, right.length).map((edge, depth) => {
+          const space = depth === 0 ? size.gap : size.far;
+          return (right[depth] ?? 0) - edge + space;
+        }),
+      );
+      placed.push({ shape, at });
+      shape.left.forEach((edge, depth) => {
+        if (depth >= left.length) left[depth] = edge + at;
+      });
+      shape.right.forEach((edge, depth) => {
+        right[depth] = edge + at;
+      });
     }
-    return bottom;
-  };
-
-  const height = placeSubtree(root, null, 0, 0);
-  return {
-    nodes,
-    width: maxDepth * (metrics.nodeWidth + metrics.columnGap) + metrics.nodeWidth,
-    height,
-    measured: nodes.every((n) => n.measured),
-  };
-}
-
-export function withMeasuredHeights(
-  heights: GoalNodeHeights,
-  measured: readonly { id: string; height: number }[],
-): GoalNodeHeights {
-  const changed = measured.filter((m) => heights.get(m.id) !== m.height);
-  if (changed.length === 0) return heights;
-  const next = new Map(heights);
-  for (const m of changed) next.set(m.id, m.height);
-  return next;
-}
-
-const foldedOnOpen: Record<GoalNodeKind, boolean> = {
-  vision: false,
-  mission: false,
-  objective: true,
-  kpi: false,
-};
-
-export function collapsedGoalNodes(root: GoalTreeNode, toggled: ReadonlySet<string>): Set<string> {
-  const collapsed = new Set<string>();
-  const visit = (node: GoalTreeNode) => {
-    if (foldedOnOpen[node.kind] !== toggled.has(node.id)) collapsed.add(node.id);
-    node.children.forEach(visit);
-  };
-  visit(root);
-  return collapsed;
-}
-
-export function ancestorIdsOf(root: GoalTreeNode, id: string): string[] {
-  for (const child of root.children) {
-    if (child.id === id) return [root.id];
-    const below = ancestorIdsOf(child, id);
-    if (below.length > 0) return [root.id, ...below];
-  }
-  return [];
-}
-
-export type Size = { width: number; height: number };
-export type Rect = Size & { x: number; y: number };
-export type Viewport = { x: number; y: number; zoom: number };
-
-export const readableZoom = 0.85;
-
-export function initialGoalViewport({
-  content,
-  container,
-  focus,
-  padding = 16,
-  minReadableZoom = readableZoom,
-  maxZoom = 1,
-}: {
-  content: Size;
-  container: Size;
-  focus: Rect;
-  padding?: number;
-  minReadableZoom?: number;
-  maxZoom?: number;
-}): Viewport {
-  const fit = Math.min(
-    (container.width - 2 * padding) / content.width,
-    (container.height - 2 * padding) / content.height,
-    maxZoom,
-  );
-  if (fit >= minReadableZoom) {
+    const middle = (placed.at(-1)?.at ?? 0) / 2;
     return {
-      x: (container.width - content.width * fit) / 2,
-      y: (container.height - content.height * fit) / 2,
-      zoom: fit,
+      left: [-half, ...left.map((edge) => edge - middle)],
+      right: [half, ...right.map((edge) => edge - middle)],
+      place: (x, level, parent) => {
+        spotAt(node.id, x, level, parent);
+        for (const child of placed) child.shape.place(x + child.at - middle, level + 1, node.id);
+      },
     };
-  }
-  const zoom = minReadableZoom;
+  };
+
+  const whole = shapeOf(root);
+  const low = Math.min(...whole.left);
+  whole.place(-low, 0, null);
+  const depth = whole.left.length - 1;
   return {
-    x: padding - focus.x * zoom,
-    y: padding - focus.y * zoom,
+    spots,
+    width: Math.max(...whole.right) - low,
+    height: depth * (size.height + size.drop) + size.height,
+  };
+}
+
+export function linePath(from: MapSpot, to: MapSpot, size: CardSize): string {
+  const top = from.y + size.height;
+  const middle = (top + to.y) / 2;
+  return `M${from.x} ${top}C${from.x} ${middle} ${to.x} ${middle} ${to.x} ${to.y}`;
+}
+
+export const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+
+export function keptInView(view: MapView, plan: MapPlan, box: Box): MapView {
+  const x = Math.min(
+    box.width - KEPT_IN_VIEW,
+    Math.max(KEPT_IN_VIEW - plan.width * view.zoom, view.x),
+  );
+  const y = Math.min(
+    box.height - KEPT_IN_VIEW,
+    Math.max(KEPT_IN_VIEW - plan.height * view.zoom, view.y),
+  );
+  return { x, y, zoom: view.zoom };
+}
+
+const wholeZoom = (plan: MapPlan, box: Box) =>
+  Math.min((box.width - EDGE * 2) / plan.width, (box.height - EDGE * 2 - PILL_ROOM) / plan.height);
+
+export function coversCard(
+  plan: MapPlan,
+  view: MapView,
+  box: Box,
+  size: CardSize,
+  corner: Box,
+): boolean {
+  if (corner.width === 0) return false;
+  const left = box.width - corner.width;
+  const top = box.height - corner.height;
+  return [...plan.spots.values()].some((spot) => {
+    const start = (spot.x - size.width / 2) * view.zoom + view.x;
+    const end = start + size.width * view.zoom;
+    const upper = spot.y * view.zoom + view.y;
+    const lower = upper + (size.height + PILL_ROOM) * view.zoom;
+    return start < box.width && end > left && upper < box.height && lower > top;
+  });
+}
+
+export function startView(
+  plan: MapPlan,
+  box: Box,
+  rootId: string,
+  size: CardSize,
+  corner: Box,
+): MapView {
+  const at = (zoom: number): MapView => ({
     zoom,
-  };
+    x: box.width / 2 - (plan.spots.get(rootId)?.x ?? 0) * zoom,
+    y: EDGE,
+  });
+  const whole = wholeZoom(plan, box);
+  const view = at(whole >= READABLE_ZOOM ? Math.min(1, whole) : 1);
+  if (!coversCard(plan, view, box, size, corner)) return view;
+  const above = (box.height - corner.height - EDGE) / (plan.height + PILL_ROOM);
+  return above >= READABLE_ZOOM ? at(Math.min(view.zoom, above)) : view;
 }
 
-export function isRectInView(rect: Rect, viewport: Viewport, container: Size): boolean {
-  const left = rect.x * viewport.zoom + viewport.x;
-  const top = rect.y * viewport.zoom + viewport.y;
-  const right = left + rect.width * viewport.zoom;
-  const bottom = top + rect.height * viewport.zoom;
-  return left >= 0 && top >= 0 && right <= container.width && bottom <= container.height;
-}
-
-const firstChildrenRevealed = 3;
-const revealMargin = 16;
-const foldControlReach = 32;
-
-type Span = { start: number; end: number };
-
-function shiftIntoView(span: Span, size: number): number {
-  const overflow = Math.max(0, span.end - (size - revealMargin));
-  const shifted = span.start - overflow;
-  return shifted < revealMargin ? revealMargin - span.start : -overflow;
-}
-
-export function revealChildrenViewport({
-  viewport,
-  container,
-  parent,
-  children,
-}: {
-  viewport: Viewport;
-  container: Size;
-  parent: Rect;
-  children: readonly Rect[];
-}): Viewport {
-  const [first] = children;
-  if (!first) return viewport;
-  const toScreenX = (x: number) => x * viewport.zoom + viewport.x;
-  const toScreenY = (y: number) => y * viewport.zoom + viewport.y;
-  const fits = (child: Rect) =>
-    (child.y + child.height - first.y) * viewport.zoom <= container.height - 2 * revealMargin;
-  const last = children.slice(0, firstChildrenRevealed).findLast(fits) ?? first;
-
-  const shiftX = shiftIntoView(
-    { start: toScreenX(first.x), end: toScreenX(first.x + first.width) },
-    container.width,
-  );
-  const shiftY = shiftIntoView(
-    { start: toScreenY(first.y), end: toScreenY(last.y + last.height) },
-    container.height,
-  );
-  const foldControlStart = toScreenX(parent.x + parent.width - foldControlReach);
-  const furthestLeftShift = Math.min(0, -foldControlStart);
+export function fittedView(plan: MapPlan, box: Box): MapView {
+  const zoom = clampZoom(Math.min(1, wholeZoom(plan, box)));
   return {
-    x: viewport.x + Math.max(shiftX, furthestLeftShift),
-    y: viewport.y + shiftY,
-    zoom: viewport.zoom,
+    zoom,
+    x: (box.width - plan.width * zoom) / 2,
+    y: Math.max(EDGE, (box.height - plan.height * zoom) / 2),
   };
 }
 
-export function toggleCollapsed(collapsed: ReadonlySet<string>, id: string): Set<string> {
-  const next = new Set(collapsed);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
-}
-
-export const goalMapAttributionStrip = 24;
-
-export function goalMapNodeArea(container: Size): Size {
+export function zoomedAt(view: MapView, wanted: number, x: number, y: number): MapView {
+  const zoom = clampZoom(wanted);
   return {
-    width: container.width,
-    height: Math.max(0, container.height - goalMapAttributionStrip),
+    zoom,
+    x: x - ((x - view.x) * zoom) / view.zoom,
+    y: y - ((y - view.y) * zoom) / view.zoom,
   };
+}
+
+export function zoomStep(zoom: number, sign: 1 | -1): number {
+  const next = sign > 0 ? Math.floor(zoom * 4 + 1.001) / 4 : Math.ceil(zoom * 4 - 1.001) / 4;
+  return clampZoom(next);
+}
+
+export function viewShowing(
+  view: MapView,
+  spots: readonly MapSpot[],
+  size: CardSize,
+  box: Box,
+): MapView {
+  const [main] = spots;
+  if (!main) return view;
+  const left = (main.x - size.width / 2) * view.zoom + view.x;
+  const right = left + size.width * view.zoom;
+  const top = main.y * view.zoom + view.y;
+  const bottom = top + size.height * view.zoom;
+  let dx = 0;
+  let dy = 0;
+  if (left < EDGE) dx = EDGE - left;
+  else if (right > box.width - EDGE) dx = Math.max(box.width - EDGE - right, EDGE - left);
+  if (top < EDGE) dy = EDGE - top;
+  else if (bottom > box.height - EDGE) dy = Math.max(box.height - EDGE - bottom, EDGE - top);
+  if (spots.length > 1) {
+    const lowest = Math.max(...spots.map((spot) => (spot.y + size.height) * view.zoom + view.y));
+    const over = lowest + 16 + dy - (box.height - EDGE);
+    if (over > 0) dy -= Math.min(over, top + dy - EDGE);
+  }
+  return dx === 0 && dy === 0 ? view : { ...view, x: view.x + dx, y: view.y + dy };
+}
+
+export function spotsInView(plan: MapPlan, view: MapView, box: Box, size: CardSize): MapSpot[] {
+  const margin = size.width;
+  const left = -view.x / view.zoom - margin;
+  const right = (box.width - view.x) / view.zoom + margin;
+  const top = -view.y / view.zoom - margin;
+  const bottom = (box.height - view.y) / view.zoom + margin;
+  return [...plan.spots.values()].filter(
+    (spot) =>
+      spot.x + size.width / 2 >= left &&
+      spot.x - size.width / 2 <= right &&
+      spot.y + size.height >= top &&
+      spot.y <= bottom,
+  );
 }

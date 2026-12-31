@@ -6,7 +6,7 @@ export const storageKeys = {
   locale: "palemo-locale",
   bootShell: "palemo-boot-shell",
   sidebar: "palemo-sidebar",
-  sidebarTablet: "palemo-tablet-panel",
+  sidebarConsole: "palemo-sidebar-console",
 } as const;
 
 export function readPreference(key: string): string | null {

@@ -1,9 +1,12 @@
 # 0076. Organisasi di urutan pertama
 
-Status: Diterima (2026-12-26), diganti sebagian oleh
-[0081](0081-bilah-samping-daftar-dan-pembaca.md). Sudah diterapkan di kode.
+Status: Diterima (2026-12-26), diganti oleh
+[0081](0081-bilah-samping-daftar-dan-pembaca.md), [0086](0086-rel-dan-ruang.md), dan
+[0087](0087-konsol-admin.md).
 
 Bagian yang diganti 0081: rail. Urutan menu tetap dan kini berlaku di bilah samping.
+
+Bagian yang diganti 0086 dan 0087: menu **Organisasi**. Halamannya terbagi ke ruang Strategi dan konsol admin.
 
 ## Konteks
 

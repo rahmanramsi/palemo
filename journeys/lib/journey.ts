@@ -100,9 +100,41 @@ export function isPhone(page: Page): boolean {
   return (page.viewportSize()?.width ?? PHONE_BELOW_WIDTH) < PHONE_BELOW_WIDTH;
 }
 
+const NAV_SHEET_BELOW_WIDTH = 1024;
+const ACCOUNT_BUTTON = /(account menu for|menu akun) /;
+
+export function hasNavSheet(page: Page): boolean {
+  return (page.viewportSize()?.width ?? PHONE_BELOW_WIDTH) < NAV_SHEET_BELOW_WIDTH;
+}
+
 const SIDEBAR = /^(Sidebar|Bilah samping)$/;
-const SUBMENU_TOGGLE = /^(Expand|Buka) (Tasks|Tugas|Organization|Organisasi)$/;
-const PROJECT_GROUP_LINK = /^(Projects|Proyek|Create project|Buat proyek)$/;
+const SUBMENU_TOGGLE = /^(Expand|Buka) (Tasks|Tugas|Projects|Proyek)$/;
+const CONSOLE_PANEL = /^(Admin console|Konsol admin)$/;
+const CONSOLE_ENTRY = /^(Admin console|Konsol admin|Ecopa integration|Integrasi Ecopa)$/;
+const OPEN_PALEMO = /^(Open Palemo|Buka Palemo)$/;
+export const SHELL_PANEL = /^(Work|Kerja|Strategy|Strategi|Knowledge|Pengetahuan|Admin console|Konsol admin)$/;
+
+const SPACES = [
+  {
+    panel: /^(Work|Kerja)$/,
+    link: /^(Work|Kerja)(,|$)/,
+    labels: [
+      ...["Tasks", "All tasks", "Assigned to me", "Followed", "Review queue", "Projects", "Create project"],
+      ...["Tugas", "Semua tugas", "Ditugaskan ke saya", "Diikuti", "Antrean review", "Proyek", "Buat proyek"],
+    ],
+  },
+  {
+    panel: /^(Strategy|Strategi)$/,
+    link: /^(Strategy|Strategi)(,|$)/,
+    labels: ["Goals", "Performance", "Workload", "Members", "Tujuan", "Kinerja", "Beban kerja", "Anggota"],
+  },
+  { panel: /^(Knowledge|Pengetahuan)$/, link: /^(Knowledge|Pengetahuan)(,|$)/, labels: ["All documents", "Semua dokumen"] },
+];
+const CONSOLE_LABELS = ["Users", "Divisions", "Audit log", "Settings", "Ecopa", "Pengguna", "Divisi", "Log audit", "Pengaturan"];
+const GOAL_TAB_LABELS = ["Map", "Division goals", "My KPIs", "Peta", "Tujuan divisi", "KPI saya"];
+const KNOWLEDGE_LABELS = ["Knowledge", "Pengetahuan"];
+
+const matchesAny = (name: RegExp, labels: readonly string[]) => labels.some((label) => name.test(label));
 
 export function navDrawer(page: Page): Locator {
   return page.getByRole("dialog", { name: SIDEBAR });
@@ -118,22 +150,74 @@ export async function openNavDrawer(page: Page): Promise<Locator> {
 }
 
 export async function shellRootOf(page: Page): Promise<Locator> {
-  return isPhone(page) ? openNavDrawer(page) : page.getByRole("complementary", { name: SIDEBAR });
+  return hasNavSheet(page) ? openNavDrawer(page) : page.getByRole("complementary", { name: SIDEBAR });
+}
+
+export function shellPanel(root: Locator, name: RegExp = SHELL_PANEL): Locator {
+  return root.getByRole("navigation", { name });
+}
+
+async function panelAfter(page: Page, name: RegExp, open: (root: Locator) => Promise<void>): Promise<Locator> {
+  const root = await shellRootOf(page);
+  await expect(shellPanel(root)).toBeVisible();
+  if (!(await shellPanel(root, name).isVisible())) await open(root);
+  await expect(async () => {
+    await expect(shellPanel(await shellRootOf(page), name)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  return shellPanel(await shellRootOf(page), name);
+}
+
+async function openConsole(page: Page): Promise<Locator> {
+  return panelAfter(page, CONSOLE_PANEL, async (root) => {
+    await root.getByRole("button", { name: ACCOUNT_BUTTON }).click();
+    await page.getByRole("menuitem", { name: CONSOLE_ENTRY }).click();
+  });
+}
+
+export async function openSpacePanel(page: Page, name: "Work" | "Strategy" | "Knowledge"): Promise<Locator> {
+  return openSpace(page, SPACES.find(({ panel }) => panel.test(name))!);
+}
+
+async function openSpace(page: Page, space: (typeof SPACES)[number]): Promise<Locator> {
+  const root = await shellRootOf(page);
+  await expect(shellPanel(root)).toBeVisible();
+  if (await shellPanel(root, CONSOLE_PANEL).isVisible()) {
+    await shellPanel(root, CONSOLE_PANEL).getByRole("link", { name: OPEN_PALEMO }).click();
+    await expect(shellPanel(root, CONSOLE_PANEL)).toBeHidden();
+  }
+  return panelAfter(page, space.panel, (shell) =>
+    shell.getByRole("navigation", { name: /^(Spaces|Ruang)$/ }).getByRole("link", { name: space.link }).click(),
+  );
+}
+
+export async function closeNavDrawer(page: Page): Promise<void> {
+  if (!hasNavSheet(page)) return;
+  const drawer = navDrawer(page);
+  await expect(async () => {
+    if (await drawer.isVisible().catch(() => false)) await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+}
+
+async function clickIn(panel: Locator, name: RegExp): Promise<void> {
+  const listed = panel.getByRole("link", { name });
+  const closed = panel.getByRole("button", { name: SUBMENU_TOGGLE });
+  while (!(await listed.count()) && (await closed.count())) await closed.first().click();
+  await listed.first().click();
 }
 
 export async function clickShellLink(page: Page, name: RegExp): Promise<void> {
-  const root = await shellRootOf(page);
-  const nav = root.getByRole("navigation", { name: /^(Main|Utama)$/ });
-  await expect(nav).toBeVisible();
-  const listed = nav.getByRole("link", { name });
-  const projectHeading = root.getByRole("link", { name: PROJECT_GROUP_LINK }).and(root.getByRole("link", { name }));
-  if (!(await listed.count()) && (await projectHeading.count())) {
-    await projectHeading.first().click();
+  if (matchesAny(name, GOAL_TAB_LABELS)) {
+    await clickShellLink(page, /^(Goals|Tujuan)(,|$)/);
+    await closeNavDrawer(page);
+    await page.getByRole("main").getByRole("tablist", { name: /^(Goals|Tujuan)$/ }).getByRole("tab", { name }).click();
     return;
   }
-  const closed = nav.getByRole("button", { name: SUBMENU_TOGGLE });
-  while (!(await listed.count()) && (await closed.count())) await closed.first().click();
-  await listed.first().click();
+  const wanted = matchesAny(name, KNOWLEDGE_LABELS) ? /^(All documents|Semua dokumen)$/ : name;
+  const space = SPACES.find(({ labels }) => matchesAny(wanted, labels));
+  if (space) return clickIn(await openSpace(page, space), wanted);
+  if (matchesAny(wanted, CONSOLE_LABELS)) return clickIn(await openConsole(page), wanted);
+  throw new Error(`No menu item matches ${String(name)}`);
 }
 
 function parseTitle(testInfo: TestInfo): { id: string; rest: string } {
@@ -240,8 +324,6 @@ export const test = base.extend<{ j: Journey }>({
       await page.waitForTimeout(ms);
     };
 
-    const drawer = () => navDrawer(page);
-
     const j: Journey = {
       id,
       project,
@@ -283,18 +365,14 @@ export const test = base.extend<{ j: Journey }>({
       },
       step: (n, text, fn) => runStep(n, `langkah ${n}`, text, fn),
       async nav(label) {
-        const before = page.url();
         await clickShellLink(page, anchored(label));
         await settle();
-        if (isMobile && page.url() === before && (await drawer().isVisible().catch(() => false))) {
-          await page.keyboard.press("Escape");
-          await expect(drawer()).toBeHidden();
-        }
+        await closeNavDrawer(page);
       },
       async account(item) {
         const opt = typeof item === "string" ? { name: item, exact: true } : { name: item };
         const root = await shellRootOf(page);
-        await root.getByRole("button", { name: /(account menu for|menu akun) / }).click();
+        await root.getByRole("button", { name: ACCOUNT_BUTTON }).click();
         await page.getByRole("menuitem", opt).click();
         await settle();
       },
@@ -400,10 +478,9 @@ export function either(a: Locator, b: Locator): Locator {
   return a.or(b).first();
 }
 
-export async function openActivity(page: Page): Promise<Locator> {
-  const main = page.getByRole("main");
-  const button = main.getByRole("button", { name: /^(Activity|Aktivitas)$/ }).first();
-  const more = main.getByRole("button", { name: /^(More|Lainnya)$/ }).first();
+export async function openActivity(page: Page, scope: Locator = page.getByRole("main")): Promise<Locator> {
+  const button = scope.getByRole("button", { name: /^(Activity|Aktivitas)$/ }).first();
+  const more = scope.getByRole("button", { name: /^(More|Lainnya)$/ }).first();
   await expect(button.or(more).first()).toBeVisible();
   if (await button.isVisible()) await button.click();
   else {

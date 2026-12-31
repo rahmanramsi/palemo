@@ -14,6 +14,7 @@ import { useThisYear, YearSelect } from "@/features/dashboard/components/dashboa
 import { ProjectResult } from "@/features/dashboard/components/project-result";
 import { RecordKpiLink } from "@/features/dashboard/components/record-kpi-link";
 import { SectionHeading } from "@/features/dashboard/components/section-heading";
+import { PanelBody } from "@/features/dashboard/panel/panel-body";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import {
   CheckScoreDialog,
@@ -133,6 +134,7 @@ function PersonalScoreContent({ userId }: { userId: string }) {
       pending={!score && !query.error}
       documentTitle={score ? `${score.person.name} – ${t`Final score`}` : undefined}
       crumbs={crumbs}
+      body="fill"
       help={
         <span className="contents max-sm:*:-mx-1">
           <ReadingGuide topics={["personal-score"]} />
@@ -142,41 +144,43 @@ function PersonalScoreContent({ userId }: { userId: string }) {
         <YearSelect
           year={year}
           onChange={(next) => list.setFilters({ year: next })}
-          className="w-20 shrink-0 sm:w-24"
+          className="w-22 shrink-0 sm:w-24"
         />
       }
       actions={isMobile ? null : decisions}
     >
-      {query.error && !score ? (
-        <ErrorState
-          error={query.error}
-          title={t`The final score couldn’t be loaded`}
-          onRetry={() => void query.refetch()}
-        />
-      ) : (
-        <div className="@container/score">
-          {score ? null : <LoadingStatus />}
-          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @4xl/score:grid-cols-[minmax(0,1fr)_20rem] @4xl/score:grid-rows-[auto_1fr] @4xl/score:gap-x-4">
-            <div className="min-w-0 @4xl/score:col-start-2 @4xl/score:pt-10">
-              <ScoreSummary
-                score={score}
-                likelySet={year < thisYear}
-                busy={busy}
-                footer={isMobile ? decisions : null}
-              />
-            </div>
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl/score:col-start-1 @4xl/score:row-span-2 @4xl/score:row-start-1">
-              <KpiRows query={query} score={score} />
-              {score ? <ProjectRows query={query} score={score} /> : null}
-            </div>
-            {score && score.checks.length > 0 ? (
-              <div className="min-w-0 @4xl/score:col-start-2">
-                <Checks score={score} />
+      <PanelBody name="final-score">
+        {query.error && !score ? (
+          <ErrorState
+            error={query.error}
+            title={t`The final score couldn’t be loaded`}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <div className="@container/score">
+            {score ? null : <LoadingStatus />}
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @4xl/score:grid-cols-[minmax(0,1fr)_20rem] @4xl/score:grid-rows-[auto_1fr] @4xl/score:gap-x-4">
+              <div className="min-w-0 @4xl/score:col-start-2 @4xl/score:pt-10">
+                <ScoreSummary
+                  score={score}
+                  likelySet={year < thisYear}
+                  busy={busy}
+                  footer={isMobile ? decisions : null}
+                />
               </div>
-            ) : null}
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl/score:col-start-1 @4xl/score:row-span-2 @4xl/score:row-start-1">
+                <KpiRows query={query} score={score} />
+                {score ? <ProjectRows query={query} score={score} /> : null}
+              </div>
+              {score && score.checks.length > 0 ? (
+                <div className="min-w-0 @4xl/score:col-start-2">
+                  <Checks score={score} />
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </PanelBody>
       {score && !busy && dialog === "set" ? (
         <SetScoreDialog score={score} adjust={false} onClose={close} />
       ) : null}

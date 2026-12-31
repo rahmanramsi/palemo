@@ -187,7 +187,7 @@ func run() error {
 		HandlerTimeout: cfg.HandlerTimeout,
 		RouteTimeouts: middleware.ExpensiveRoutes(server.APIBasePath,
 			"GET /dashboard/overview", "GET /dashboard/divisions/{division_id}",
-			"GET /dashboard/workload"),
+			"GET /dashboard/workload", "GET /goals/tree"),
 		API:         api,
 		EcopaRoot:   handlers.NewEcopaRoot(deps),
 		Sessions:    sessions,

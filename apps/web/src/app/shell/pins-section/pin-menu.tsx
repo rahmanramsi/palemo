@@ -24,6 +24,7 @@ export interface PinTarget {
 function usePinnable(target: PinTarget): boolean {
   const { me } = useSession();
   return canPinItem({
+    itemType: target.itemType,
     divisionId: target.divisionId,
     activeDivisionId: me?.active_division_id,
     parentTaskId: target.parentTaskId ?? null,
@@ -33,6 +34,7 @@ function usePinnable(target: PinTarget): boolean {
 function usePinLabel(itemType: PinItemType, pinned: boolean): string {
   const { t } = useLingui();
   if (itemType === "task") return pinned ? t`Unpin task` : t`Pin task`;
+  if (itemType === "knowledge") return pinned ? t`Unpin document` : t`Pin document`;
   return pinned ? t`Unpin project` : t`Pin project`;
 }
 

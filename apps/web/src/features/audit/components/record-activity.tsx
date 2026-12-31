@@ -424,7 +424,7 @@ export default function RecordActivity({
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     {viewAudit ? (
                       <Link
-                        to="/audit"
+                        to="/admin/audit"
                         search={{ event: first.id }}
                         className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline"
                       >

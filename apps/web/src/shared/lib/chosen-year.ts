@@ -4,7 +4,7 @@ import { todayInZone } from "@/shared/lib/org-date";
 import { yearParam } from "@/shared/lib/search";
 
 const yearPage =
-  /^\/(?:overview|my-kpis|division(?:\/(?:kpis|members))?|org\/divisions\/[^/]+|scores\/[^/]+)\/?$/;
+  /^\/(?:overview|my-kpis|division(?:\/(?:map|members))?|(?:admin\/)?divisions\/[^/]+|scores\/[^/]+)\/?$/;
 
 let chosenYear: number | undefined;
 

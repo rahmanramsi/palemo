@@ -8,7 +8,7 @@ import { hasIssues, validateAuditFilters, type AuditFilterValues } from "@/featu
 import { addDays, dayStartInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 import { usePermissions } from "@/shared/lib/permissions";
 
-export const auditRoute = getRouteApi("/_app/audit");
+export const auditRoute = getRouteApi("/_app/admin/audit");
 
 export function useAuditFilterValues(): AuditFilterValues {
   const search = auditRoute.useSearch();

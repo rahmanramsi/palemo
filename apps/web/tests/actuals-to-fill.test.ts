@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 import { getListKpisQueryKey } from "../src/api/generated/endpoints/kpis/kpis";
 import { getGetMyActualsToFillCountQueryKey } from "../src/api/generated/endpoints/me/me";
-import { actualsToFillQueryKey } from "../src/features/my-kpis/actuals-to-fill";
+import { actualsToFillOptions } from "../src/features/my-kpis/actuals-to-fill";
 import { invalidateAfterCheckins } from "../src/features/objectives/checkins";
 import { invalidateObjectiveLists } from "../src/features/objectives/queries";
 
@@ -20,8 +20,8 @@ test("the count refreshes with the KPI lists, after saving actuals and after KPI
   ];
   for (const change of changes) {
     const client = new QueryClient();
-    client.setQueryData(actualsToFillQueryKey(DIVISION), { count: 3 });
+    client.setQueryData(actualsToFillOptions(DIVISION).queryKey, { count: 3 });
     await change(client);
-    expect(client.getQueryState(actualsToFillQueryKey(DIVISION))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(actualsToFillOptions(DIVISION).queryKey)?.isInvalidated).toBe(true);
   }
 });

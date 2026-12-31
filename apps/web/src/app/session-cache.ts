@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { meQueryOptions } from "@/app/session";
 import { forgetAllDrafts } from "@/features/collaboration/comment-draft";
 import { clearRecentPages } from "@/app/shell/recent-pages/store";
+import { clearSpaces } from "@/app/shell/spaces/memory";
 import { toast } from "@/components/ui/toast-manager";
 import { forgetChosenYear } from "@/shared/lib/chosen-year";
 import { clearListSearches } from "@/shared/lib/list-memory-store";
@@ -19,6 +20,7 @@ export function removeUserQueries(
   keep: readonly (readonly unknown[])[] = [],
 ): void {
   clearRecentPages();
+  clearSpaces();
   const kept = new Set([
     ...observedByLoginPageNeverPurged,
     ...keep.map((key) => JSON.stringify(key)),

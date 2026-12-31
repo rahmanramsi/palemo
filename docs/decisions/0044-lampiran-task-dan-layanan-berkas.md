@@ -2,6 +2,9 @@
 
 Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
 
+Diperluas oleh [0091](0091-berkas-tempel-jadi-lampiran.md): berkas yang ditempel ke komentar atau deskripsi task menjadi
+lampiran.
+
 Bagian yang diganti: unggahan tidak lagi mengirim notifikasi `attachment_added`. Sinyal SSE
 `task.attachments` dan bagian lain tetap berlaku.
 

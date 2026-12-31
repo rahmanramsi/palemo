@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import { Suspense, useRef, useState } from "react";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { useListDivisions } from "@/api/generated/endpoints/organization/organization";
 import type { DashboardWorkload } from "@/api/generated/model/dashboardWorkload";
@@ -18,6 +18,9 @@ import { PersonName } from "@/features/dashboard/components/person-name";
 import { WeekPicker } from "@/features/dashboard/components/week-picker";
 import { asListQuery } from "@/features/dashboard/list-adapter";
 import { canOpenWorkload, pickWorkloadDivision } from "@/features/dashboard/workload-division";
+import { PanelBody } from "@/features/dashboard/panel/panel-body";
+import { PanelLink, panelRowsClass } from "@/features/dashboard/panel/panel-link";
+import { panelRefText } from "@/features/dashboard/panel/panel-ref";
 import { useDashboardWorkload } from "@/features/dashboard/queries";
 import {
   workloadView,
@@ -37,14 +40,8 @@ import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
 import { divisionsWhere, LOOKUP_LIMIT, useDivisionLookup } from "@/shared/lookups/divisions";
 import { DivisionSelectField } from "@/shared/pickers/division-select";
-import { lazyWithRetry } from "@/shared/lib/lazy";
 import { cn } from "@/shared/lib/utils";
 import { useMediaQuery } from "@/shared/overlays/use-media-query";
-import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
-
-const PersonTasksSheet = lazyWithRetry(
-  () => import("@/features/dashboard/components/workload-person-tasks"),
-);
 
 const CHOICES_IN_BAR_QUERY = "(min-width: 64rem)";
 const routeApi = getRouteApi("/_app/workload");
@@ -126,18 +123,7 @@ export function DashboardWorkloadPage() {
   const noDivision = lookup.data !== undefined && divisionId === undefined;
   const lookupFailed = lookup.isError && divisionId === undefined;
   const retryLookup = () => void lookup.refetch();
-  const personSheet = useOverlayParam("person");
-  const personSheetMounted = useMountAfterFirstOpen(personSheet.isOpen);
-  const openedFrom = useRef<HTMLElement | null>(null);
-  const rememberOpener = (trigger: HTMLElement) => {
-    openedFrom.current = trigger;
-  };
-  const sheetPerson = personSheet.value
-    ? {
-        id: personSheet.value,
-        name: data?.people.find((p) => p.user.id === personSheet.value)?.user.name,
-      }
-    : undefined;
+  useOldPersonAddress(divisionId);
 
   const divisionField = (
     <DivisionSelectField
@@ -150,7 +136,7 @@ export function DashboardWorkloadPage() {
       onValueChange={(id) => {
         if (!id) return;
         rememberDivision(userId, id);
-        list.setFilters({ division_id: id });
+        list.setFilters({ division_id: id, show: undefined });
       }}
     />
   );
@@ -172,171 +158,172 @@ export function DashboardWorkloadPage() {
       />
     );
 
-  const personSheetElement = personSheetMounted ? (
-    <Suspense fallback={null}>
-      <PersonTasksSheet
-        open={personSheet.isOpen}
-        onClose={personSheet.close}
-        finalFocus={openedFrom}
-        divisionId={divisionId}
-        divisionName={shownName}
-        person={sheetPerson}
-        members={
-          members.data && members.data.divisionId === divisionId ? members.data.members : noMembers
-        }
-      />
-    </Suspense>
-  ) : null;
-
   return (
     <PageFrame
       title={t`Workload`}
-      controls={
-        choicesInBar ? (
-          <FilterLabels hidden>
-            {weekPicker}
-            {divisionField}
-          </FilterLabels>
-        ) : null
-      }
-      after={personSheetElement}
+      body="fill"
+      controls={choicesInBar ? <FilterLabels hidden>{divisionField}</FilterLabels> : null}
     >
-      {choicesInBar ? null : (
-        <FilterLabels hidden>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,18rem)_auto] md:items-center md:justify-between">
-            {divisionField}
+      <PanelBody
+        name="workload"
+        toolbar={
+          <FilterLabels hidden>
+            {choicesInBar ? null : <div className="w-full sm:w-72">{divisionField}</div>}
             {weekPicker}
-          </div>
-        </FilterLabels>
-      )}
-      {lookup.isError && !lookupFailed ? (
-        <ErrorState
-          error={lookup.error}
-          onRetry={retryLookup}
-          title={t`Division choices couldn’t be loaded`}
-          className="justify-items-start py-3 text-left"
-        />
-      ) : null}
-      {lookupFailed ? (
-        <DashboardError
-          error={lookup.error}
-          onRetry={retryLookup}
-          title={t`Divisions couldn’t be loaded`}
-        />
-      ) : noDivision ? (
-        <EmptyState title={t`No divisions to show`} />
-      ) : query.error && !data ? (
-        <DashboardError
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          title={t`Workload couldn’t be loaded`}
-        />
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-1">
-            <Totals
-              counts={view?.workload.totals}
-              overdueHelp={
-                week === currentWeek
-                  ? t`Open tasks with a due date before today`
-                  : t`Open tasks with a due date up to the end of the selected week`
-              }
-              busy={busy}
-            />
-            <MedianMark value={view ? view.median : undefined} />
-          </div>
-          {members.isError && !members.data ? (
-            <ErrorState
-              error={members.error}
-              onRetry={() => void members.refetch()}
-              title={t`Open tasks couldn’t be loaded`}
-              className="justify-items-start py-3 text-left"
-            />
-          ) : null}
-          {view?.workload.truncated ? (
-            <p role="note" className="text-sm text-muted-foreground">
-              {t`Showing first 500 people · Totals include everyone`}
-            </p>
-          ) : null}
-          <DataTable<PersonLoad>
-            caption={t`Workload per person`}
-            errorTitle={t`Workload couldn’t be loaded`}
-            query={asListQuery(
-              {
-                ...query,
-                data: view ?? undefined,
-                isPending: view === null,
-                isPlaceholderData: busy,
-              },
-              (v) => v.people,
-            )}
-            getRowKey={(p) => p.user.id}
-            skeletonRows={6}
-            rowClassName="h-13"
-            cardSkeletonClassName="h-[7.75rem]"
-            columns={[
-              {
-                id: "person",
-                header: t`Person`,
-                rowHeader: true,
-                minWidth: "13rem",
-                skeletonWidth: "12rem",
-                cell: (p) => <PersonLink person={p} onOpen={rememberOpener} />,
-              },
-              {
-                id: "open-tasks",
-                header: t`Open tasks`,
-                width: "10rem",
-                grow: 28,
-                cell: (p) => <OpenTasks person={p} view={view} />,
-              },
-              {
-                id: "done",
-                header: t`Done`,
-                align: "end",
-                width: "6rem",
-                grow: 12,
-                cell: (p) => format.number(p.done),
-              },
-              {
-                id: "open",
-                header: t`Due this week`,
-                align: "end",
-                width: "8rem",
-                grow: 16,
-                cell: (p) => format.number(p.open),
-              },
-              {
-                id: "overdue",
-                header: t`Overdue`,
-                align: "end",
-                width: "7rem",
-                grow: 13,
-                cell: (p) => <OverdueCount value={p.overdue} />,
-              },
-            ]}
-            renderCard={(p) => <PersonCard person={p} view={view} onOpen={rememberOpener} />}
-            empty={
-              <EmptyState
-                title={t`No one to show this week`}
-                action={
-                  divisionId ? (
-                    <Link
-                      to="/overview"
-                      search={{ division: divisionId }}
-                      className="text-sm underline underline-offset-4"
-                    >
-                      {t`Go to division overview`}
-                    </Link>
-                  ) : undefined
-                }
-              />
-            }
+          </FilterLabels>
+        }
+      >
+        {lookup.isError && !lookupFailed ? (
+          <ErrorState
+            error={lookup.error}
+            onRetry={retryLookup}
+            title={t`Division choices couldn’t be loaded`}
+            className="justify-items-start py-3 text-left"
           />
-        </div>
-      )}
+        ) : null}
+        {lookupFailed ? (
+          <DashboardError
+            error={lookup.error}
+            onRetry={retryLookup}
+            title={t`Divisions couldn’t be loaded`}
+          />
+        ) : noDivision ? (
+          <EmptyState title={t`No divisions to show`} />
+        ) : query.error && !data ? (
+          <DashboardError
+            error={query.error}
+            onRetry={() => void query.refetch()}
+            title={t`Workload couldn’t be loaded`}
+          />
+        ) : (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+            <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-1">
+              <Totals
+                counts={view?.workload.totals}
+                overdueHelp={
+                  week === currentWeek
+                    ? t`Open tasks with a due date before today`
+                    : t`Open tasks with a due date up to the end of the selected week`
+                }
+                busy={busy}
+              />
+              <MedianMark value={view ? view.median : undefined} />
+            </div>
+            {members.isError && !members.data ? (
+              <ErrorState
+                error={members.error}
+                onRetry={() => void members.refetch()}
+                title={t`Open tasks couldn’t be loaded`}
+                className="justify-items-start py-3 text-left"
+              />
+            ) : null}
+            {view?.workload.truncated ? (
+              <p role="note" className="text-sm text-muted-foreground">
+                {t`Showing first 500 people · Totals include everyone`}
+              </p>
+            ) : null}
+            <DataTable<PersonLoad>
+              caption={t`Workload per person`}
+              errorTitle={t`Workload couldn’t be loaded`}
+              query={asListQuery(
+                {
+                  ...query,
+                  data: view ?? undefined,
+                  isPending: view === null,
+                  isPlaceholderData: busy,
+                },
+                (v) => v.people,
+              )}
+              getRowKey={(p) => p.user.id}
+              skeletonRows={6}
+              rowClassName="relative h-13"
+              cardSkeletonClassName="h-[8.5rem]"
+              cardsBelow="reader"
+              narrow="rows"
+              className={panelRowsClass}
+              columns={[
+                {
+                  id: "person",
+                  header: t`Person`,
+                  rowHeader: true,
+                  minWidth: "13rem",
+                  skeletonWidth: "12rem",
+                  cell: (p) => <PersonLink person={p} divisionId={divisionId} />,
+                },
+                {
+                  id: "open-tasks",
+                  header: t`Open tasks`,
+                  width: "10rem",
+                  grow: 28,
+                  cell: (p) => <OpenTasks person={p} view={view} />,
+                },
+                {
+                  id: "done",
+                  header: t`Done`,
+                  align: "end",
+                  width: "6rem",
+                  grow: 12,
+                  cell: (p) => format.number(p.done),
+                },
+                {
+                  id: "open",
+                  header: t`Due this week`,
+                  align: "end",
+                  width: "8rem",
+                  grow: 16,
+                  cell: (p) => format.number(p.open),
+                },
+                {
+                  id: "overdue",
+                  header: t`Overdue`,
+                  align: "end",
+                  width: "7rem",
+                  grow: 13,
+                  cell: (p) => <OverdueCount value={p.overdue} />,
+                },
+              ]}
+              renderCard={(p) => <PersonRow person={p} view={view} divisionId={divisionId} />}
+              empty={
+                <EmptyState
+                  title={t`No one to show this week`}
+                  action={
+                    divisionId ? (
+                      <Link
+                        to="/overview"
+                        search={{ division: divisionId }}
+                        className="text-sm underline underline-offset-4"
+                      >
+                        {t`Go to division overview`}
+                      </Link>
+                    ) : undefined
+                  }
+                />
+              }
+            />
+          </div>
+        )}
+      </PanelBody>
     </PageFrame>
   );
+}
+
+function useOldPersonAddress(divisionId: string | undefined) {
+  const { person } = routeApi.useSearch();
+  const navigate = useNavigate();
+  const showPerson = useEffectEvent((id: string, inDivision: string) => {
+    void navigate({
+      to: "/workload",
+      search: (prev) => ({
+        ...prev,
+        person: undefined,
+        show: panelRefText({ kind: "person", id, divisionId: inDivision }),
+      }),
+      replace: true,
+    });
+  });
+  useEffect(() => {
+    if (person && divisionId) showPerson(person, divisionId);
+  }, [person, divisionId]);
 }
 
 function Totals({
@@ -390,7 +377,7 @@ function MedianMark({ value }: { value: number | null | undefined }) {
     <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
       <span aria-hidden="true" className="h-3.5 w-0.5 rounded-full bg-foreground" />
       {t`Median open tasks`}
-      <span className="font-numeric font-medium text-foreground tabular-nums">
+      <span className="min-w-[3ch] text-end font-numeric font-medium text-foreground tabular-nums">
         {value === undefined ? <SkeletonText width="2ch" className="h-4" /> : format.number(value)}
       </span>
     </div>
@@ -427,41 +414,36 @@ function OpenTasks({ person, view }: { person: PersonLoad; view: WorkloadView | 
 
 function OverdueCount({ value }: { value: number }) {
   const format = useFormat();
-  return <span className={cn(value > 0 && "font-medium")}>{format.number(value)}</span>;
+  return (
+    <span className={cn(value > 0 && "font-medium text-status-late")}>{format.number(value)}</span>
+  );
 }
 
 function PersonLink({
   person,
-  onOpen,
+  divisionId,
 }: {
   person: PersonLoad;
-  onOpen: (trigger: HTMLElement) => void;
+  divisionId: string | undefined;
 }) {
   const { t } = useLingui();
+  if (!divisionId) return <PersonName name={person.user.name} />;
   return (
-    <Link
-      from="/workload"
-      to="."
-      search={(prev) => ({ ...prev, person: person.user.id })}
-      state={(prev) => ({ ...prev, palemoOverlay: "person" })}
-      resetScroll={false}
-      onClick={(e) => onOpen(e.currentTarget)}
-      className="inline-flex max-w-full items-center rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-    >
+    <PanelLink record={{ kind: "person", id: person.user.id, divisionId }} className="block">
       <PersonName name={person.user.name} />
       <span className="sr-only">{t`, open tasks`}</span>
-    </Link>
+    </PanelLink>
   );
 }
 
-function PersonCard({
+function PersonRow({
   person,
   view,
-  onOpen,
+  divisionId,
 }: {
   person: PersonLoad;
   view: WorkloadView | null;
-  onOpen: (trigger: HTMLElement) => void;
+  divisionId: string | undefined;
 }) {
   const { t } = useLingui();
   const format = useFormat();
@@ -471,9 +453,9 @@ function PersonCard({
     { key: "overdue", label: t`Overdue`, value: <OverdueCount value={person.overdue} /> },
   ];
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 text-sm">
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-2 px-4 py-3 text-sm has-[[data-current]]:bg-selected">
       <span className="min-w-0">
-        <PersonLink person={person} onOpen={onOpen} />
+        <PersonLink person={person} divisionId={divisionId} />
       </span>
       <span className="sr-only">{t`Open tasks`}</span>
       <OpenTasks person={person} view={view} />

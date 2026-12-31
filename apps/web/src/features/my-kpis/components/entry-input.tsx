@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { useId, type FocusEvent } from "react";
+import { useId } from "react";
 
 import type { KpiPeriod } from "@/api/generated/model/kpiPeriod";
 import {
@@ -32,7 +32,7 @@ export function EntryInput({
   invalid: boolean;
   describedBy: string | undefined;
   onValueChange: (text: string) => void;
-  onBlur: (event: FocusEvent<HTMLInputElement>) => void;
+  onBlur: () => void;
 }) {
   const { t } = useLingui();
   const unitId = useId();
@@ -40,7 +40,7 @@ export function EntryInput({
   const fullPeriod = periodText(period.label, true);
   return (
     <InputGroup className="bg-raised dark:bg-raised">
-      <InputGroupAddon align="inline-start" className="shrink-0 font-normal">
+      <InputGroupAddon align="inline-start" className="shrink-0 ps-2.5 font-normal">
         <span aria-hidden="true">{periodText(period.label)}</span>
         <InputGroupButton
           size="icon-xs"

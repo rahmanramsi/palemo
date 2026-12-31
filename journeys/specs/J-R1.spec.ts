@@ -5,7 +5,7 @@ import { chooseDueDate, choosePic, clearDueDate } from "../lib/task-fields";
 import { backLink, chooseDue, expectTasksPage, findMyTask, laneCard, loadWholeBoard, openTasks, tasksBoard } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
 import { switchDivision, startInDivision } from "../lib/division";
-import { divisionsTable } from "../lib/overview";
+import { openDivisionPerformance } from "../lib/overview";
 
 const ZONE = "Asia/Makassar";
 const DAY_MS = 86_400_000;
@@ -83,9 +83,8 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
   await j.login("manager");
   await startInDivision(j, "Operations");
 
-  await j.step(3, "Performance › Operations: baca jumlah Overdue tasks", async () => {
-    await divisionsTable(page).getByRole("link", { name: "Operations", exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
+  await j.step(3, "Performance › Operations › Open page: baca jumlah Overdue tasks", async () => {
+    await openDivisionPerformance(page, "Operations");
     overdueBefore = Number(await overdueCount().textContent());
     expect(overdueBefore).toBeGreaterThan(0);
   });

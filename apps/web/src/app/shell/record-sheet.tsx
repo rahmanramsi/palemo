@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useEffectEvent } from "react";
 
-import { setRecordOpener, type RecordTarget } from "@/app/shell/open-record";
+import { setFallbackRecordOpener, type RecordTarget } from "@/app/shell/open-record";
 import { personRefText } from "@/features/people/person-ref";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
@@ -34,7 +34,7 @@ export function RecordSheet() {
   });
   useEffect(
     () =>
-      setRecordOpener((target) => {
+      setFallbackRecordOpener((target) => {
         open(target);
         return true;
       }),

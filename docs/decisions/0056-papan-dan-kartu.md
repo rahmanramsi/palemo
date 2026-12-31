@@ -3,6 +3,8 @@
 Status: Diterima, diganti sebagian oleh [0069](0069-halaman-awal-tanpa-dashboard.md) dan
 [0081](0081-bilah-samping-daftar-dan-pembaca.md)
 
+Dilengkapi [0089](0089-kelompok-pribadi-tugas.md): kartu punya kotak centang.
+
 Bagian yang diganti 0069: tombol **KPI** di bar papan.
 
 Bagian yang diganti 0081: isi bar, kartu tanpa tombol ⋯, dan pindah hanya dengan seret. Menu kartu kini bisa

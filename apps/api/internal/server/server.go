@@ -249,7 +249,8 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 			case pol.OperationID == "listMentionCandidates" || pol.OperationID == "search":
 				p = ratelimit.Search
 			case pol.Action == authz.ActionDashboardOverview || pol.Action == authz.ActionDashboardDivision,
-				importOpsRateLimitedAsExpensive[pol.OperationID]:
+				importOpsRateLimitedAsExpensive[pol.OperationID],
+				pol.OperationID == "getGoalTree" && !r.URL.Query().Has("division_id"):
 				p = ratelimit.Expensive
 			case pol.OperationID == "getEcopaOnboarding" || pol.OperationID == "createEcopaWorkspace":
 				p, key = ratelimit.SSO, byIP
@@ -270,7 +271,7 @@ var uploadOpsRateLimitedTogether = map[string]bool{"createTaskAttachment": true,
 	"createKpiEvidenceUpload": true, "addKnowledgeDocumentMedia": true, "importKnowledge": true}
 
 var listOpsRateLimitedAsSearchWhenQueried = map[string]bool{"listPeople": true, "listUsers": true, "listKnowledge": true,
-	"listTasks": true, "listShareTargets": true}
+	"listTasks": true, "listShareTargets": true, "listMyAssignedTasks": true, "getProjectTimeline": true}
 
 func checkPolicies(patterns []string) error {
 	ix := authz.NewPolicyIndex(APIBasePath)

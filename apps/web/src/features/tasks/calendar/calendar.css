@@ -13,22 +13,22 @@
   display: flex;
   flex-direction: column;
 }
-.cal [data-tone],
+:is(.cal, .tl) [data-tone],
 .cal-ghost[data-tone] {
   --tone: var(--muted-foreground);
   --fill: color-mix(in oklab, var(--tone) 34%, var(--raised));
   --on-fill: var(--foreground);
 }
-:is(.cal [data-tone="info"], .cal-ghost[data-tone="info"]) {
+:is(:is(.cal, .tl) [data-tone="info"], .cal-ghost[data-tone="info"]) {
   --tone: var(--info);
 }
-:is(.cal [data-tone="warning"], .cal-ghost[data-tone="warning"]) {
+:is(:is(.cal, .tl) [data-tone="warning"], .cal-ghost[data-tone="warning"]) {
   --tone: var(--status-warning);
 }
-:is(.cal [data-tone="late"], .cal-ghost[data-tone="late"]) {
+:is(:is(.cal, .tl) [data-tone="late"], .cal-ghost[data-tone="late"]) {
   --tone: var(--destructive);
 }
-.dark :is(.cal [data-tone], .cal-ghost[data-tone]) {
+.dark :is(:is(.cal, .tl) [data-tone], .cal-ghost[data-tone]) {
   --fill: var(--tone);
   --on-fill: var(--background);
 }

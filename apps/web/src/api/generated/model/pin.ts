@@ -25,6 +25,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PinItemType } from './pinItemType.ts';
+import type { PinKnowledge } from './pinKnowledge.ts';
 import type { PinProject } from './pinProject.ts';
 import type { PinTask } from './pinTask.ts';
 
@@ -41,6 +42,8 @@ export interface Pin {
   task: PinTask | null;
   /** Set when `item_type` is `project`. */
   project: PinProject | null;
+  /** Set when `item_type` is `knowledge`. */
+  knowledge: PinKnowledge | null;
   /** @maxLength 35 */
   created_at: string;
 }

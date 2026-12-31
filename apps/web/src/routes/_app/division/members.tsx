@@ -2,7 +2,8 @@ import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { originSearchParam } from "@/app/navigation-origin";
-import { DivisionMembersPage } from "@/features/objectives/components/division-members-page";
+import { MembersPage } from "@/features/people/components/members-page";
+import { panelParam } from "@/features/dashboard/panel/panel-ref";
 import { carryChosenYear } from "@/shared/lib/chosen-year";
 import {
   type InferSearch,
@@ -16,11 +17,13 @@ import {
 const title = msg`Members`;
 
 const searchSchema = listSearchSchema({
-  activity: optionalEnum(["open"]),
+  activity: optionalEnum(["open", "division"]),
   year: yearParam,
+  division: uuid,
   about: optionalEnum(["mission", "vision", "division"]),
   editMission: uuid,
   from: originSearchParam,
+  show: panelParam,
 });
 
 export const Route = createFileRoute("/_app/division/members")({
@@ -32,5 +35,5 @@ export const Route = createFileRoute("/_app/division/members")({
     ],
   },
   staticData: { title },
-  component: DivisionMembersPage,
+  component: MembersPage,
 });

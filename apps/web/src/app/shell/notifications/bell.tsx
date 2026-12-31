@@ -14,7 +14,7 @@ const preloadPanel = () =>
   void BellPopup.preload().then((module) => module?.preloadNotifications());
 
 const bellClass =
-  "relative size-8 text-muted-foreground hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent pointer-coarse:size-11";
+  "relative size-9 text-muted-foreground hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent pointer-coarse:size-11";
 
 export function NotificationsBell() {
   const { t } = useLingui();
@@ -34,6 +34,7 @@ export function NotificationsBell() {
       variant="ghost"
       size="icon"
       aria-label={label}
+      data-sidebar-tooltip={t`Notifications`}
       onPointerEnter={preloadPanel}
       onFocus={preloadPanel}
       className={bellClass}

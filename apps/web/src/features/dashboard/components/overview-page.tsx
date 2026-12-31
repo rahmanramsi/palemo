@@ -1,7 +1,7 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 
 import { Forbidden } from "@/app/access-pages";
 import type { DashboardDivisionSummary } from "@/api/generated/model/dashboardDivisionSummary";
@@ -18,6 +18,7 @@ import { ScoreBar, ScoreLegend, usePointsText } from "@/features/dashboard/compo
 import { NotMeasured } from "@/features/dashboard/components/not-measured";
 import { byScoreThenName } from "@/features/dashboard/division-score";
 import { asListQuery } from "@/features/dashboard/list-adapter";
+import { PanelLink, panelRowsClass } from "@/features/dashboard/panel/panel-link";
 import { prefetchOverview, useDashboardOverview } from "@/features/dashboard/queries";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { EmptyState } from "@/shared/async/empty-state";
@@ -60,7 +61,7 @@ function OverviewContent() {
   if (isPageForbidden(query.error, data !== undefined)) return <Forbidden embedded />;
   if (query.error && !data)
     return (
-      <OverviewFrame year={year} title={t`Performance`} guide={guide}>
+      <OverviewFrame year={year} title={t`Performance`} guide={guide} scrollName="performance">
         <DashboardError
           error={query.error}
           onRetry={() => void query.refetch()}
@@ -76,7 +77,13 @@ function OverviewContent() {
   const outdated = data && data.as_of !== todayInZone(format.timeZone);
 
   return (
-    <OverviewFrame year={year} title={t`Performance`} guide={guide}>
+    <OverviewFrame
+      year={year}
+      title={t`Performance`}
+      guide={guide}
+      scrollName="performance"
+      toolbar={!data || data.divisions.some((d) => d.score !== null) ? <ScoreLegend /> : <span />}
+    >
       {outdated ? <AsOfLine data={data} /> : null}
       {data?.truncated ? (
         <p role="note" className="text-sm text-muted-foreground">
@@ -91,8 +98,10 @@ function OverviewContent() {
         skeletonRows={5}
         paginationLabel={t`Divisions pages`}
         rowClassName="relative h-14"
-        cardSkeletonClassName="h-44"
+        cardSkeletonClassName="h-39"
         cardsBelow="container"
+        narrow="rows"
+        className={panelRowsClass}
         columns={[
           {
             id: "division",
@@ -142,10 +151,9 @@ function OverviewContent() {
             cell: (d) => <Attention row={d} year={shownYear} />,
           },
         ]}
-        renderCard={(d) => <DivisionCard row={d} year={shownYear} linkYear={search.year} />}
+        renderCard={(d) => <DivisionRow row={d} year={shownYear} linkYear={search.year} />}
         empty={<EmptyState title={t`No divisions to show`} />}
       />
-      {data && data.divisions.some((d) => d.score !== null) ? <ScoreLegend /> : null}
     </OverviewFrame>
   );
 }
@@ -201,10 +209,9 @@ function Attention({ row, year }: { row: DashboardDivisionSummary; year: number 
     <span className="font-numeric flex flex-wrap gap-x-4 text-sm whitespace-nowrap tabular-nums">
       {kpis.late > 0 ? (
         <LateLine
-          divisionId={division.id}
           link={{
-            to: "/division/kpis",
-            search: { from: "overview", year, risk: "late" },
+            to: "/division",
+            search: { from: "overview", division: division.id, year, group: "kpi", risk: "late" },
           }}
         >
           {plural(kpis.late, { one: "# KPI late", other: "# KPIs late" })}
@@ -212,10 +219,9 @@ function Attention({ row, year }: { row: DashboardDivisionSummary; year: number 
       ) : null}
       {currentYear && projects.late > 0 ? (
         <LateLine
-          divisionId={division.id}
           link={{
             to: "/projects",
-            search: { from: "overview", status: "active", risk: "late" },
+            search: { from: "overview", division: division.id, status: "active", risk: "late" },
           }}
         >
           {plural(projects.late, { one: "# project late", other: "# projects late" })}
@@ -229,20 +235,13 @@ function DivisionLink({ row, year }: { row: DashboardDivisionSummary; year: numb
   const queryClient = useQueryClient();
   const prefetch = () => prefetchOverview(queryClient, { division: row.division.id, year });
   return (
-    <Link
-      to="/overview"
-      search={{ division: row.division.id, year }}
-      onMouseEnter={prefetch}
-      onFocus={prefetch}
-      title={row.division.name}
-      className="line-clamp-2 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
-    >
+    <PanelLink record={{ kind: "division", id: row.division.id }} onIntent={prefetch}>
       {row.division.name}
-    </Link>
+    </PanelLink>
   );
 }
 
-function DivisionCard({
+function DivisionRow({
   row,
   year,
   linkYear,
@@ -254,14 +253,16 @@ function DivisionCard({
   const { t } = useLingui();
   const currentYear = year === useThisYear();
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 text-sm">
-      <DivisionLink row={row} year={linkYear} />
-      <div className="flex items-center gap-3">
-        <span className="sr-only">{t`Final score`}</span>
-        <span className="min-w-17">
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-1.5 px-4 py-3 text-sm has-[[data-current]]:bg-selected">
+      <div className="flex items-center justify-between gap-4">
+        <DivisionLink row={row} year={linkYear} />
+        <span className="shrink-0">
+          <span className="sr-only">{t`Final score`} </span>
           <Score value={row.score} />
         </span>
-        <ScoreBar row={row} className="min-w-0 flex-1" />
+      </div>
+      <div className="py-1 empty:hidden">
+        <ScoreBar row={row} />
       </div>
       <dl className="grid grid-cols-[minmax(0,1fr)] gap-1 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap justify-between gap-x-3">

@@ -142,6 +142,7 @@ export function PageFrame({
       <div
         ref={frameRef}
         data-slot="page-frame"
+        data-fill={fill || undefined}
         className={cn("flex min-w-0 flex-col", frameHeightClass)}
       >
         <div
@@ -170,6 +171,7 @@ export function PageFrame({
     <div
       ref={frameRef}
       data-slot="page-frame"
+      data-fill={fill || undefined}
       className={cn("grid min-w-0 grid-cols-1", side && sidePanelColumnsClass)}
     >
       <div className={cn("flex min-w-0 flex-col", frameHeightClass)}>

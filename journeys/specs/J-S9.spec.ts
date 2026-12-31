@@ -1,8 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
-import { expectObjectiveOpen, goalList, openMission, switchDivision } from "../lib/division";
-import { openDetailInfo } from "../lib/detail";
+import { backToObjective, expectObjectiveOpen, goalActions, goalList, objectiveKpi, objectivePanel, openGoals, openMission, openObjectiveKpi, switchDivision } from "../lib/division";
 import { openMoreMenu } from "../lib/new-work";
 
 const OBJECTIVE = "Menjaga layanan operasional tepat waktu";
@@ -24,15 +23,11 @@ const EDIT_CONTROLS = [
 test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async ({ j, page }) => {
   await j.login("staff");
   const main = page.getByRole("main");
-  const kpis = main.getByRole("region", { name: "KPIs" });
-  const kpiItem = (name: string) => kpis.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
+  const kpiItem = (name: string) => objectiveKpi(page, name);
 
-  await j.step(1, "My division (Switch division › Operations bila perlu): objective tahun ini, tanpa kontrol ubah", async () => {
-    await j.nav("My division");
-    const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
-    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
-    if (!(await operations.isVisible())) await switchDivision(j, "Operations");
-    await expect(operations).toBeVisible();
+  await j.step(1, "Goals (Switch division › Operations bila perlu): objective tahun ini, tanpa kontrol ubah", async () => {
+    await switchDivision(j, "Operations");
+    await openGoals(j);
     await expect(goalList(page)).toBeVisible();
     await expectNoEditControls(main);
     const menu = await openMoreMenu(main);
@@ -41,7 +36,7 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     await expect(menu).toBeHidden();
   });
 
-  await j.step(2, `Temukan objective "${OBJECTIVE}" di misinya, dengan capaian; buka KPI-nya di daftar`, async () => {
+  await j.step(2, `Temukan objective "${OBJECTIVE}" di misinya, dengan capaian; buka KPI-nya di panel misi`, async () => {
     const mission = await openMission(page, "Layanan andal");
     const row = mission.getByRole("row").filter({ has: page.getByRole("link", { name: OBJECTIVE, exact: true }) });
     await expect(row).toBeVisible();
@@ -56,38 +51,32 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
   });
 
   await j.step(3, "Objective: KPI saya dan KPI orang lain tampil dengan capaian", async () => {
-    await expect(main.getByRole("progressbar", { name: "Achievement", exact: true })).toHaveAttribute("aria-valuetext", /\d+%/);
+    await expect(objectivePanel(page).getByRole("progressbar", { name: "Achievement", exact: true })).toHaveAttribute("aria-valuetext", /\d+%/);
     const mine = kpiItem(MY_KPI);
     await expect(mine).toBeVisible();
     await expect(mine.getByRole("progressbar", { name: `Achievement of ${MY_KPI}` })).toHaveAttribute("aria-valuetext", /\d+%/);
     await expect(kpiItem(OTHERS_KPI)).toBeVisible();
   });
 
-  await j.step(4, "Baca saja: tanpa kontrol ubah objective/KPI; KPI orang lain tanpa aksi", async () => {
+  await j.step(4, "Baca saja: tanpa kontrol ubah objective/KPI; KPI orang lain hanya punya Open activity", async () => {
     await expectNoEditControls(main);
-    await expect(kpiItem(OTHERS_KPI).getByRole("button", { name: `Actions for ${OTHERS_KPI}` })).toHaveCount(0);
-    await expect(kpiItem(OTHERS_KPI).getByRole("button", { name: /^Record actual/ })).toHaveCount(0);
-    await expect(kpiItem(MY_KPI).getByRole("button", { name: `Record actual for ${MY_KPI}` })).toBeVisible();
+    expect(await goalActions(kpiItem(OTHERS_KPI), OTHERS_KPI)).toEqual(["Open activity"]);
+    expect(await goalActions(kpiItem(MY_KPI), MY_KPI)).toEqual(["Record actual", "Open activity"]);
   });
 
-  await j.step(5, "Buka KPI saya: PIC saya dan bobot, tetap baca saja, kembali ke objective lewat breadcrumb", async () => {
-    await kpiItem(MY_KPI).getByRole("link", { name: MY_KPI, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: MY_KPI })).toBeVisible();
-    await expect(definitionOf(main, "Person in charge")).toHaveText("Dev Staff");
-    await openDetailInfo(main);
-    await expect(definitionOf(main, "Weight")).toHaveText(/^\d+%$/);
+  await j.step(5, "Buka KPI saya: PIC saya dan bobot, tetap baca saja, kembali ke objective dengan Back", async () => {
+    const kpi = await openObjectiveKpi(page, MY_KPI);
+    await expect(definitionOf(kpi, "Person in charge")).toHaveText("Dev Staff");
+    await expect(definitionOf(kpi, "Weight")).toHaveText(/^\d+%$/);
     await expectNoEditControls(main);
-    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
-    await breadcrumb.getByRole("link", { name: OBJECTIVE }).click();
-    await expectObjectiveOpen(page, OBJECTIVE);
+    await backToObjective(page, OBJECTIVE);
   });
 
   await j.step(6, "Buka KPI orang lain: PIC bukan saya, kembali ke objective", async () => {
-    await kpiItem(OTHERS_KPI).getByRole("link", { name: OTHERS_KPI, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: OTHERS_KPI })).toBeVisible();
-    await expect(definitionOf(main, "Person in charge")).not.toContainText("Dev Staff");
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: OBJECTIVE }).click();
-    await expectObjectiveOpen(page, OBJECTIVE);
+    const kpi = await openObjectiveKpi(page, OTHERS_KPI);
+    await expect(definitionOf(kpi, "Person in charge")).toBeVisible();
+    await expect(definitionOf(kpi, "Person in charge")).not.toContainText("Dev Staff");
+    await backToObjective(page, OBJECTIVE);
   });
 });
 

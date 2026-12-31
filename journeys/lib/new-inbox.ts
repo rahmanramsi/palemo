@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, type Journey } from "./journey";
+import { clickShellLink, expect, type Journey } from "./journey";
 import { escapeRe } from "./division";
-import { bellButton, bellPanel, closeBell, mainNav, openBell, openInbox, shellRoot, shellRootOf } from "./shell";
+import { bellButton, bellPanel, closeBell, openBell, openInbox, shellRoot } from "./shell";
 
 export { toast } from "./division";
 import { backToBoard, boardCard, expectBoardLoaded, openTaskDetail, searchTasks, tasksBoard } from "./tasks";
@@ -130,7 +130,7 @@ export async function createOwnTask(page: Page, title: string): Promise<void> {
 }
 
 export async function supervisorTasks(sup: Page): Promise<void> {
-  await mainNav(await shellRootOf(sup)).getByRole("link", { name: "Tasks", exact: true }).click();
+  await clickShellLink(sup, /^Tasks$/);
   await expect(tasksBoard(sup)).toBeVisible();
 }
 

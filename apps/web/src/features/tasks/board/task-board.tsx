@@ -8,6 +8,7 @@ import { createTask } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import type { TaskCreate } from "@/api/generated/model/taskCreate";
 import { holdRealtimeUpdates } from "@/app/realtime/stream";
+import { useSession } from "@/app/session";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CardGhost, type CardActions } from "@/features/tasks/board/board-card";
 import { BoardColumn } from "@/features/tasks/board/board-column";
@@ -91,6 +92,7 @@ export default function TaskBoard({
   const targets = custom ? boardLanes(custom, true) : standardLanes(true);
   const showProject = projectId === undefined;
   const quickAdd = useQuickAddBase(scope);
+  const viewerId = useSession().me?.user.id;
 
   const dropAdded = (id: string) =>
     setAdded((prev) => {
@@ -125,7 +127,7 @@ export default function TaskBoard({
     move({ task, from: fromLane, to: toLane, placement: placementAt(ids, id, to.index) });
   };
   const { drag, spot, ghostRef, begin, takeSwallowedClick } = useCardDrag(boardRef, shown, onDrop);
-  const holdingLiveUpdates = drag !== null || busy !== null;
+  const holdingLiveUpdates = drag !== null || busy.length > 0;
   useEffect(() => (holdingLiveUpdates ? holdRealtimeUpdates() : undefined), [holdingLiveUpdates]);
 
   const focusAfterMenu = (id: string, from: BoardLane) =>
@@ -141,14 +143,34 @@ export default function TaskBoard({
       link?.focus();
     }, 50);
 
+  const keepFocusInColumn = (id: string, from: BoardLane) => {
+    const column = boardRef.current?.querySelector(`[data-board-column="${CSS.escape(from.key)}"]`);
+    const links = [...(column?.querySelectorAll<HTMLElement>("a[data-board-open]") ?? [])];
+    const at = links.findIndex((link) => link.closest(`[data-board-card="${CSS.escape(id)}"]`));
+    const next =
+      links[at + 1] ??
+      links[at - 1] ??
+      column?.querySelector<HTMLElement>("[data-board-add]") ??
+      boardRef.current;
+    next?.focus({ preventScroll: true });
+  };
+
   const actions: CardActions = {
     cardState,
+    viewerId,
     onOpen: rememberOpened,
     onGrab: begin,
     takeSwallowedClick,
     onPick: (task, from, to) => {
       move({ task, from, to, placement: {} });
       focusAfterMenu(task.id, from);
+    },
+    onFinish: (task, from, action) => {
+      const status = action === "submit" ? "review" : "done";
+      const to = lanes.find((lane) => lane.status === status);
+      if (!to) return;
+      keepFocusInColumn(task.id, from);
+      move({ task, from, to, placement: {} });
     },
   };
 
@@ -234,7 +256,7 @@ export default function TaskBoard({
               className="pointer-events-none invisible fixed top-0 left-0 z-50"
               style={{ width: drag.width }}
             >
-              <CardGhost task={lifted} showProject={showProject} />
+              <CardGhost task={lifted} showProject={showProject} viewerId={viewerId} />
             </div>,
             document.body,
           )

@@ -345,6 +345,18 @@ type KpiPic struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type MyTaskPlace struct {
+	TenantID         uuid.UUID
+	UserID           uuid.UUID
+	TaskID           uuid.UUID
+	TaskGroup        string
+	Position         pgtype.Float8
+	PreviousGroup    pgtype.Text
+	PreviousPosition pgtype.Float8
+	Version          int32
+	UpdatedAt        pgtype.Timestamptz
+}
+
 type Notification struct {
 	ID               uuid.UUID
 	TenantID         uuid.UUID

@@ -100,7 +100,13 @@ function ComboboxInput({
   return (
     <InputGroup className={cn("w-auto", className)}>
       <ComboboxPrimitive.Input
-        render={<InputGroupInput ref={labelledByOwnLabels} disabled={disabled} />}
+        render={
+          <InputGroupInput
+            ref={labelledByOwnLabels}
+            disabled={disabled}
+            className="text-ellipsis"
+          />
+        }
         {...props}
         onKeyDown={(event) => {
           onKeyDown?.(event);

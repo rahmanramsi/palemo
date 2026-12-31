@@ -302,7 +302,7 @@ func taskRange(ctx context.Context, pr gen.ListTasksParams) (*tasks.DateRange, b
 		return nil, false, errParam("range_from", "The range must be 1 to 42 days.")
 	}
 	if (pr.Overdue != nil && *pr.Overdue) || pr.Due != nil || pr.ParentId != nil || pr.Archived != nil || pr.BoardColumnId != nil ||
-		(pr.Sort != nil && *pr.Sort != gen.Due) {
+		(pr.Sort != nil && *pr.Sort != gen.ListTasksParamsSortDue) {
 		return nil, false, errParam("range_from", "A range cannot be combined with overdue, due, parent_id, archived, board_column_id or another sort.")
 	}
 	if withSubtasks {
@@ -323,7 +323,7 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 	if pr.ParentId != nil {
 		if pr.KpiId != nil || pr.ProjectId != nil || pr.NoProject != nil || pr.AssigneeId != nil || pr.Standalone != nil || pr.Q != nil ||
 			pr.Overdue != nil || pr.Open != nil || pr.Unassigned != nil || pr.Due != nil || pr.LabelId != nil ||
-			pr.Followed != nil || pr.Archived != nil || pr.BoardColumnId != nil || (pr.Sort != nil && *pr.Sort == gen.Board) {
+			pr.Followed != nil || pr.Archived != nil || pr.BoardColumnId != nil || (pr.Sort != nil && *pr.Sort == gen.ListTasksParamsSortBoard) {
 			return nil, errParam("parent_id", "parent_id combines only with status, sort, cursor and limit.")
 		}
 	}

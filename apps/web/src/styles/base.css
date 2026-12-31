@@ -69,6 +69,9 @@
     scrollbar-gutter: stable;
     scroll-padding-block-end: calc(var(--shell-bottom-h, 0px) + var(--sticky-footer-h, 0px));
   }
+  #main:has([data-slot="page-frame"][data-fill]) {
+    scrollbar-gutter: auto;
+  }
   #main:has([data-slot="page-top-bar"]) {
     background: linear-gradient(var(--border), var(--border)) 0
       calc(var(--page-bar-h, 3.0625rem) - 1px) / 100% 1px no-repeat;
@@ -215,10 +218,12 @@
   border-radius: 0.375rem;
   background: var(--muted);
 }
-#boot-shell .boot-side {
+#boot-shell .boot-side,
+#boot-shell .boot-rail {
   display: none;
 }
-#boot-shell .boot-side i {
+#boot-shell .boot-side i,
+#boot-shell .boot-rail i {
   background: var(--sidebar-accent);
 }
 #boot-shell .boot-top {
@@ -239,11 +244,11 @@
 }
 #boot-shell .boot-find {
   height: 2rem;
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
 }
 #boot-shell .boot-menu {
   height: calc(var(--boot-rows, 5) * var(--boot-row-h));
-  margin-top: 1rem;
+  margin-top: 2.625rem;
   border-radius: 0;
   background: repeating-linear-gradient(
     to bottom,
@@ -357,61 +362,93 @@
   :root[data-boot="app"] #root:empty + #boot-shell {
     background: var(--sidebar);
   }
+  #boot-shell .boot-main {
+    inset: 0.5rem;
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-sm);
+  }
+}
+@media (width >= 64rem) {
   #boot-shell {
-    --boot-side-w: 16rem;
+    --boot-rail-w: 3.5rem;
+    --boot-side-w: 15rem;
     --boot-row-h: 2rem;
+  }
+  :root[data-boot-space="console"] #boot-shell {
+    --boot-rail-w: 0rem;
+    --boot-side-w: 15.5rem;
+  }
+  #boot-shell .boot-rail {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    width: var(--boot-rail-w);
+    padding-top: 1.25rem;
+    border-inline-end: 1px solid var(--sidebar-border);
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  #boot-shell .boot-rail .boot-tile {
+    width: 2rem;
+    height: 2rem;
+    margin-bottom: 0.75rem;
+  }
+  #boot-shell .boot-space {
+    width: 2.5rem;
+    height: 2.5rem;
   }
   #boot-shell .boot-side {
     position: absolute;
     inset-block: 0;
-    inset-inline-start: env(safe-area-inset-left, 0px);
+    inset-inline-start: var(--boot-rail-w);
     display: flex;
     flex-direction: column;
     width: var(--boot-side-w);
-    padding: 1rem;
+    padding: 1rem 0.5rem 1rem 0.75rem;
   }
-  #boot-shell .boot-main {
-    inset-block: 0.5rem;
-    inset-inline: calc(var(--boot-side-w) + env(safe-area-inset-left, 0px)) 0.5rem;
-    border-radius: 0.75rem;
-    box-shadow: var(--shadow-sm);
+  #boot-shell .boot-side .boot-tile {
+    background: var(--sidebar-accent) !important;
   }
-  :root[data-boot-sidebar="closed"] #boot-shell {
-    --boot-side-w: 4rem;
-    --boot-rows: var(--boot-menu-rows, 5);
-  }
-  :root[data-boot-sidebar="closed"] #boot-shell .boot-name,
-  :root[data-boot-sidebar="closed"] #boot-shell .boot-account i:not(:first-child) {
+  :root[data-boot-space="app"] #boot-shell .boot-account,
+  :root[data-boot-space="console"] #boot-shell .boot-rail,
+  :root[data-boot-sidebar="closed"] #boot-shell .boot-side {
     display: none;
   }
-  :root[data-boot-sidebar="closed"] #boot-shell .boot-top {
-    height: 4.5rem;
-    align-items: start;
-    padding-top: 0.25rem;
-    padding-inline-start: 3px;
+  :root[data-boot-space="console"] #boot-shell .boot-side {
+    padding: 1rem;
   }
-  :root[data-boot-sidebar="closed"] #boot-shell .boot-account {
-    align-items: end;
-    padding-inline-start: 3px;
+  :root[data-boot-space="console"] #boot-shell .boot-side .boot-tile {
+    background: var(--primary) !important;
+  }
+  :root[data-boot-space="console"] #boot-shell .boot-menu {
+    margin-top: 0.75rem;
+  }
+  #boot-shell .boot-main {
+    inset-inline: calc(var(--boot-rail-w) + var(--boot-side-w)) 0.5rem;
+  }
+  :root[data-boot-sidebar="closed"] #boot-shell {
+    --boot-side-w: 0.5rem;
   }
 }
-@media (width >= 48rem) and (pointer: coarse) {
+@media (width >= 64rem) and (pointer: coarse) {
   #boot-shell {
     --boot-row-h: 2.75rem;
   }
-  :root[data-boot-sidebar="closed"] #boot-shell {
-    --boot-side-w: 4.75rem;
-  }
-  #boot-shell .boot-top {
+  #boot-shell .boot-find,
+  #boot-shell .boot-space {
     height: 2.75rem;
   }
-  :root[data-boot-sidebar="closed"] #boot-shell .boot-top {
-    height: 5.75rem;
-    padding-top: 0.5rem;
-    padding-inline-start: 0.5rem;
+  #boot-shell .boot-space {
+    width: 2.75rem;
   }
-  #boot-shell .boot-find {
-    height: 2.75rem;
+  #boot-shell .boot-rail {
+    padding-top: 1.375rem;
+  }
+  #boot-shell .boot-rail .boot-tile {
+    margin-bottom: 0.875rem;
   }
 }
 @media print {

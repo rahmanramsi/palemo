@@ -22,7 +22,9 @@ const searchSchema = searchObject({
   record: optionalEnum(["new", "edit"]),
   period: isoDate,
   task: optionalEnum(["new"]),
-  activity: optionalEnum(["open"]),
+  activity: optionalEnum(["open", "division"]),
+  about: optionalEnum(["mission", "vision", "division"]),
+  editMission: uuid,
 });
 
 export type MyKpisSearch = InferSearch<typeof searchSchema>;

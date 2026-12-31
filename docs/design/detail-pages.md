@@ -48,8 +48,8 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail tanpa
 ### Isi utama dan panel metadata
 
 - **Lakukan**: isi utama satu kolom. Deskripsi objective ada di bawah capaian, tanpa judul bagian, lalu tabel
-  KPI. Objective dan KPI tidak punya panel samping, karena daftarnya sudah ada di kiri
-  ([Daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca)). Di Detail project, deskripsi ada di bawah papan. Panel **Properti** 260 px di
+  KPI, dengan rincian di kanan. Halaman KPI satu kolom. Keduanya juga dibaca di
+  [panel samping](screen-patterns.md#panel-samping) dengan isi yang sama. Di Detail project, deskripsi ada di atas daftar task. Panel **Properti** 260 px di
   kanan yang bisa ditutup. Properti kosong tidak tampil. Di Detail task, properti kosong ada di **Tambah
   properti** ([0063](../decisions/0063-susunan-detail-task.md)). Papan project memakai seluruh lebar isi (lihat
   [Papan task](screen-patterns.md#papan-task)).

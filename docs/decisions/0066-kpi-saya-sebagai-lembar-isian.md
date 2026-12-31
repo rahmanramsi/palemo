@@ -1,10 +1,13 @@
 # 0066. KPI saya sebagai lembar isian
 
 Status: Diterima (2026-12-24), diganti sebagian oleh
-[0069](0069-halaman-awal-tanpa-dashboard.md) dan [0081](0081-bilah-samping-daftar-dan-pembaca.md).
+[0069](0069-halaman-awal-tanpa-dashboard.md),
+[0081](0081-bilah-samping-daftar-dan-pembaca.md), dan [0088](0088-ruang-strategi.md).
 Diterapkan di kode 2026-12-24.
 
 Bagian yang diganti 0081: KPI terbuka di samping daftarnya, bukan di halaman terpisah.
+
+Bagian yang diganti 0088: letaknya. **KPI saya** kini tab di **Tujuan**, dan KPI terbuka di panel samping.
 
 ## Konteks
 

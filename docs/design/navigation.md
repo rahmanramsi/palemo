@@ -9,69 +9,101 @@ mengikuti [Form dan field](forms.md#form-dan-field), [Tabel data](data-tables.md
 | Role | Halaman awal | Alasan |
 |---|---|---|
 | staff | **Tugas** (`/tasks`) | Task tim di **Semua tugas**; **Ditugaskan ke saya** menyaring task milik sendiri. |
-| supervisor | **Tugas** (`/tasks`) | Pekerjaan hari ini. Review dan isian KPI yang menunggu tampil sebagai angka di navigasi ([0069](../decisions/0069-halaman-awal-tanpa-dashboard.md)). |
-| manager | **Kinerja** semua divisi | Capaian dan risiko lintas divisi. |
-| admin | **Organisasi** | Struktur organisasi dan user. |
+| supervisor | **Tugas** (`/tasks`) | Pekerjaan hari ini. Review dan isian KPI yang menunggu tampil di navigasi ([0069](../decisions/0069-halaman-awal-tanpa-dashboard.md)). |
+| manager | **Kinerja** (`/overview`) | Capaian dan risiko lintas divisi. |
+| admin yang menjadi anggota divisi aktif | **Kinerja** (`/overview`) | Pekerjaannya ada di aplikasi. Konsol admin dibuka dari menu akun. |
+| admin tanpa divisi | **Pengguna** di [konsol admin](#konsol-admin) | Hanya mengelola organisasi. |
 
-Supervisor dan manager juga bisa menjadi PIC task dan PIC KPI, jadi **Tugas** dan **KPI saya**
-(`/my-kpis`) ada di navigasi semua role, termasuk admin yang menjadi anggota divisi aktif. Lihat
+Supervisor dan manager juga bisa menjadi PIC task dan PIC KPI, jadi **Tugas** dan **KPI saya** tersedia bagi semua
+role, termasuk admin yang menjadi anggota divisi aktif. Lihat
 [0040](../decisions/0040-halaman-tugas-papan-tim.md).
 
 ## Shell dan navigasi utama
 
-Shell terdiri atas satu bilah samping dan bidang halaman membulat di sampingnya
-([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). Bilah samping memakai `Sidebar` shadcn
-(`variant="inset"`, `collapsible="icon"`) di `src/app/shell/app-sidebar.tsx`. Isinya sama di semua halaman.
+Bilah samping terdiri atas rel dan panel, di samping bidang halaman membulat
+([0086](../decisions/0086-rel-dan-ruang.md)). Rel memilih ruang. Panel hanya berisi menu ruang yang aktif. Halaman
+admin memakai shell sendiri ([Konsol admin](#konsol-admin)).
 
-| Lebar | Bilah samping |
-|---|---|
-| Ponsel, di bawah 768 px | Terbuka dari kiri di atas halaman lewat **Buka navigasi** di kiri bar halaman. Tertutup saat halaman berpindah, dan fokus pindah ke judul halaman. Esc mengembalikan fokus ke tombolnya. |
-| Tablet, 768–1023 px | Berupa ikon pada awalnya. Bisa dibuka lewat tombolnya. |
-| Desktop, mulai 1024 px | Terbuka pada awalnya. Bisa diciutkan menjadi ikon. |
+**Rel** (56 px, `rail.tsx`) hanya berisi ikon. Nama ruang tampil sebagai tooltip saat disorot atau
+difokus dengan keyboard, dan selalu ada di nama aksesibelnya. Saat panel tertutup, menyorot ruang menampilkan menu
+melayang yang menyebut namanya, tanpa tooltip. Isi menu itu sama dengan panel dan dimuat sejak panel tertutup; sebelum
+isinya lengkap, ruang menampilkan tooltip. Dari atas:
 
-- **Ctrl+B** / **⌘B** membuka atau menciutkan bilah samping, kecuali saat mengetik dan di editor dokumen.
-- Pilihan diingat per perangkat, terpisah untuk desktop (`palemo-sidebar`) dan tablet
-  (`palemo-tablet-panel`).
-- Saat diciutkan, submenu terbuka sebagai menu di samping ikonnya, dan angka menjadi titik.
+1. **Palemo**: ke halaman awal.
+2. Ruang **Kerja**, **Strategi**, dan **Pengetahuan**.
+3. **Lonceng** ([Notifikasi](screen-patterns.md#notifikasi)) dan **menu akun** di bawah.
 
-Urutan isinya, dari atas:
+**Panel** (`space-panel.tsx`), dari atas:
 
 1. **Divisi aktif**: ubin prefix dan nama divisi. User dengan lebih dari satu divisi memilih divisi di sini.
-   Di sampingnya tombol untuk menciutkan bilah samping.
+   Di sampingnya tombol untuk menutup panel.
 2. **Cari** ([Pencarian](#pencarian)).
-3. **Menu** menurut role.
-4. **Disematkan**: pin pribadi di divisi aktif. Tidak tampil bila kosong.
-5. **Proyek**: proyek divisi aktif dengan cincin progres. Judulnya membuka semua proyek. Urutannya bisa
-   diubah dengan menyeret, dan diingat per perangkat.
-6. **Menu akun** dan **lonceng** ([Notifikasi](screen-patterns.md#notifikasi)). Timer di atasnya
-   [disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+3. **Menu** ruang yang aktif.
+
+Timer [disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+
+### Ruang
+
+- Klik ruang membuka halaman terakhirnya di divisi itu, dengan filternya. Tanpa halaman terakhir, terbuka halaman
+  utama ruang. Formulir dan dialog tidak diingat.
+- Halaman terakhir yang tidak ada lagi atau tidak boleh dibuka diganti halaman utama ruang, tanpa pesan galat.
+- Klik ruang yang sudah aktif menutup atau membuka panel.
+- **Notifikasi** dan **Pengaturan saya** tidak mengganti ruang yang aktif.
+- Ruang mendapat titik bila ada yang menunggu di dalamnya. Tidak ada angka di rel.
+- Browser hanya menyimpan alamat, ruang terakhir, dan tab Tujuan terakhir. Semuanya dihapus saat keluar.
+
+### Panel di setiap lebar
+
+| Lebar | Rel dan panel |
+|---|---|
+| Di bawah 1024 px | Satu lembar dari kiri lewat **Buka navigasi** di kiri bar halaman. Berpindah ruang tidak menutupnya; memilih halaman menutupnya dan fokus pindah ke judul halaman. Kembali dan Esc menutup lembar lebih dulu. |
+| Mulai 1024 px | Rel selalu tampil. Panel terbuka pada awalnya dan bisa ditutup. |
+
+- **Ctrl+B** / **⌘B** menutup atau membuka panel, kecuali saat mengetik dan di editor dokumen.
+- Saat panel tertutup, menyorot ruang menampilkan menunya sebagai panel melayang.
+- Pilihan diingat per perangkat, terpisah untuk aplikasi (`palemo-sidebar`) dan konsol (`palemo-sidebar-console`).
 
 ### Menu per role
 
 Daftarnya ada di `src/app/shell/shell-model.ts`.
 
-| Role | Menu, berurutan |
-|---|---|
-| Staff | **Tugas**, **KPI saya**, **Pengetahuan**, **Divisi saya** |
-| Supervisor | **Tugas**, **Antrean review**, **KPI saya**, **Divisi saya**, **Kinerja**, **Beban kerja**, **Pengetahuan** |
-| Manager | **Organisasi**, **Antrean review**, **Tugas**, **KPI saya**, **Pengetahuan** |
-| Admin anggota divisi aktif | **Organisasi**, **Antrean review**, **Tugas**, **KPI saya**, **Pengetahuan** |
-| Admin bukan anggota divisi aktif | **Organisasi**, **Antrean review**, **Pengetahuan** |
-| Tanpa divisi | **Pengetahuan** |
+| Ruang | Menu | Tampil untuk |
+|---|---|---|
+| **Kerja** | **Tugas**: **Semua tugas**, **Ditugaskan ke saya**, **Diikuti** | Anggota divisi aktif dan manager |
+| | **Antrean review** | User yang berhak memutuskan review |
+| | **Proyek** sebagai tautan ke daftar project | Admin tanpa divisi |
+| | **Disematkan**: pin task dan project. Tidak tampil bila kosong | Anggota divisi aktif dan manager |
+| | **Proyek**: project divisi aktif dengan cincin progres | Anggota divisi aktif dan manager |
+| **Strategi** | **Tujuan** | Semua yang punya divisi, manager, dan admin |
+| | **Kinerja**, **Beban kerja** | Supervisor, manager, dan admin |
+| | **Anggota** | Semua yang punya divisi, manager, dan admin |
+| **Pengetahuan** | **Semua dokumen**, **Dibagikan ke saya**, **Draf saya**, **Ada komentar terbuka**, dan jenis dokumen | Semua |
+| | **Disematkan**: pin dokumen. Tidak tampil bila kosong | User dengan divisi aktif |
 
-- Staff yang berhak memutuskan review juga mendapat **Antrean review**.
-- Submenu **Tugas**: **Semua tugas**, **Ditugaskan ke saya**, **Diikuti**.
-- Submenu **Organisasi** admin: **Divisi**, **Pengaturan**, **Pengguna**, **Log audit**, **Kinerja**,
-  **Beban kerja**, dan **Integrasi Ecopa** bila admin juga admin platform. Submenu manager: **Divisi**,
-  **Kinerja**, **Beban kerja**.
-- Nama menu membuka halaman dan submenunya. Panah di sampingnya hanya membuka atau menutup submenu.
-- **Organisasi** membuka halaman pertama role itu: admin ke **Organisasi**, manager ke **Kinerja**.
-- Admin platform yang bukan admin organisasi mendapat grup **Instalasi** berisi **Integrasi Ecopa**.
+- **Tujuan** membuka tab terakhir dari **Peta**, **Tujuan divisi**, dan **KPI saya**
+  ([Tujuan](screen-patterns.md#tujuan)).
+- Nama **Tugas** membuka halaman dan submenunya. Panah di sampingnya hanya membuka atau menutup submenu.
+- Urutan **Proyek** bisa diubah dengan menyeret, dan diingat per perangkat.
+- Ruang tanpa menu tidak tampil di rel.
 - User tanpa divisi melihat layar "belum punya divisi"
   ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)).
 
 Item yang izinnya tidak dimiliki user (`/me.permissions`) disembunyikan. Menyembunyikan item hanya
 tampilan; API tetap memeriksa izin.
+
+### Konsol admin
+
+Halaman admin berada di `/admin` dengan shell sendiri: satu panel tanpa rel, pemilih divisi, dan lonceng
+([0087](../decisions/0087-konsol-admin.md)).
+
+- Panel memuat tanda **Admin**, nama organisasi, lalu **Pengguna**, **Divisi**, **Log audit**, **Pengaturan**, dan
+  **Ecopa** sesuai izin.
+- Konsol dibuka lewat **Konsol admin** di menu akun, di tab yang sama. **Buka Palemo** kembali ke halaman aplikasi
+  yang terakhir dibuka.
+- Admin platform yang bukan admin organisasi membuka **Integrasi Ecopa** dari menu akun dan hanya melihat **Ecopa** di
+  konsol.
+- User lain yang membuka alamat konsol melihat halaman terbatas.
+- **Jangan**: menu admin di rel atau panel aplikasi; pilihan divisi di konsol.
 
 ### Divisi aktif
 
@@ -79,7 +111,8 @@ tampilan; API tetap memeriksa izin.
   manager dan admin yang bukan anggota divisi adalah divisi terakhir yang dipakai, lalu divisi pertama
   menurut nama.
 - Mengganti divisi tetap di halaman yang sama bila halaman itu ada di divisi baru. Bagian URL yang terikat
-  divisi lama (mis. PIC, project, dan item terpilih) dibuang.
+  divisi lama (mis. PIC, project, dan item terpilih) dibuang. Halaman satu task, project, KPI, atau objective
+  diganti daftarnya di divisi baru.
 - Pemilih divisi mendapat titik bila divisi lain milik user punya notifikasi yang belum dibaca. Divisi itu
   juga ditandai di daftarnya. Titik yang sama muncul bila ada review di divisi lain yang menunggu keputusan user.
   Nama aksesibelnya membedakan notifikasi dan review. Datanya `other_division_ids` dan `review_division_ids` di
@@ -92,13 +125,14 @@ tampilan; API tetap memeriksa izin.
 - Hasilnya task, project, KPI, orang, dokumen, dan halaman aplikasi, paling banyak 5 per jenis
   (`GET /search`). Pencarian mulai dari 2 karakter.
 - Hasil hanya berisi yang boleh dibaca user. Sub-tugas dan isi divisi yang diarsipkan tidak ikut.
-- KPI dan orang terbuka di sheet kanan di atas halaman yang sedang dibuka (`?peek=`, `?member=`). Menutupnya
-  kembali ke halaman itu. KPI yang dibuka dari sheet orang kembali ke sheet orang saat ditutup.
+- KPI dan orang terbuka di panel kanan di atas halaman yang sedang dibuka. Di halaman Strategi panelnya sama dengan
+  [panel tujuan](screen-patterns.md#panel-samping) (`?show=`), di halaman lain berupa sheet (`?peek=`, `?member=`).
+  Menutupnya kembali ke halaman itu. KPI yang dibuka dari sheet orang kembali ke sheet orang saat ditutup.
 
 ### Akun, bahasa, dan tema
 
-Menu akun (`src/app/shell/account-menu.tsx`) berisi nama, email, dan role; grup **Terakhir dibuka**;
-**Pengaturan saya**; **Keluar**; dan **Keluar dari semua perangkat** dengan konfirmasi
+Menu akun (`src/app/shell/account-menu.tsx`) berisi nama, email, dan role; **Konsol admin** atau
+**Integrasi Ecopa** sesuai izin; grup **Terakhir dibuka**; **Pengaturan saya**; **Keluar**; dan **Keluar dari semua perangkat** dengan konfirmasi
 ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 
 Bahasa dan tema hanya diatur di **Pengaturan saya** (`/settings`, `PATCH /me`). Halaman masuk punya menu
@@ -109,14 +143,15 @@ bahasa dan tema sendiri; halaman onboarding tidak.
 - Tautan **Lewati ke konten** adalah elemen fokus pertama.
 - Saat pindah route, fokus berpindah ke `<h1>` halaman (`tabIndex={-1}`, lewat
   `useFocusHeadingOnNavigate`) dan judul dokumen diperbarui. — Aturan proyek
-- Tepat satu item navigasi aktif, ditandai `aria-current="page"` dan bukan warna saja (WCAG 1.4.1).
-  Detail task selalu mengaktifkan **Tugas**, juga saat dibuka dari Antrean review.
+- Tepat satu item menu aktif, ditandai `aria-current="page"` dan bukan warna saja (WCAG 1.4.1). Detail objective
+  dan KPI mengaktifkan **Tujuan**, dan mengikuti asalnya bila dibuka dari **Kinerja**, **Beban kerja**, atau
+  **Anggota**.
 - Badge **Antrean review** berupa angka dari `/me.pending_reviews_count`. Nama aksesibel tautan
   menyebut angka sekali: "Antrean review, 3 menunggu". Di atas 99 angkanya `99+`.
-- Badge **KPI saya** adalah jumlah baris [**Perlu diisi**](screen-patterns.md#kpi-saya), dari
-  `GET /me/kpis/actuals-to-fill-count`. Badge tampil untuk semua orang yang punya item **KPI saya**
-  ([0069](../decisions/0069-halaman-awal-tanpa-dashboard.md)).
-- Tombol **Buka navigasi** di ponsel mendapat titik bila ada notifikasi divisi aktif yang belum dibaca,
+- Badge **Tujuan** dan tab **KPI saya** adalah jumlah baris [**Perlu diisi**](screen-patterns.md#kpi-saya), dari
+  `GET /me/kpis/actuals-to-fill-count`.
+- Ruang di rel hanya mendapat titik. Nama aksesibelnya "Strategi, ada yang menunggu".
+- Tombol **Buka navigasi** di bawah 1024 px mendapat titik bila ada notifikasi divisi aktif yang belum dibaca,
   review, atau isian KPI yang menunggu. Titik tanpa angka. Nama tombolnya menjadi "Buka navigasi, ada yang
   menunggu".
 - Angka dan titik diperbarui langsung lewat SSE dan hilang saat hal terakhir selesai. Titik tidak
@@ -143,9 +178,10 @@ isi item terpilih di kanan ([0081](../decisions/0081-bilah-samping-daftar-dan-pe
 | Halaman | Item | Item pertama terbuka sendiri di desktop |
 |---|---|---|
 | **Notifikasi** | Notifikasi | Tidak, karena membuka berarti menandai dibaca |
-| **KPI saya**, KPI satu objective | KPI | Ya |
-| **Divisi** › **Objective** | Misi dan objective | Ya |
 | **Pengetahuan** | Dokumen | Ya |
+
+Misi, objective, KPI, divisi, dan orang dibaca di [panel samping](screen-patterns.md#panel-samping)
+([0088](../decisions/0088-ruang-strategi.md)).
 
 - **Lakukan**:
   - Dua kolom bila wadahnya minimal 44rem. Lebih sempit: daftar atau isi, bergantian, dengan tombol kembali
@@ -179,7 +215,7 @@ ulang ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). Implementasiny
 `src/app/shell/recent-pages`.
 
 - **Isi**: paling banyak 6 halaman, yang terbaru di atas, di semua lebar layar. Halaman yang sedang
-  dibuka tidak ditampilkan. Halaman saudara satu divisi dihitung satu entri.
+  dibuka tidak ditampilkan. **Tujuan divisi**, **Peta**, dan **Anggota** masing-masing satu entri.
 - **Lingkup**: satu daftar per divisi aktif, tersimpan di perangkat ini dan tidak ikut ke perangkat
   lain.
 - **Judul**: nama record dari cache atau endpoint detail, diambil saat menu dibuka. Selama dimuat,
@@ -197,29 +233,30 @@ Format penyimpanannya ada di
 
 ### Navigasi utama berisi area, bukan record atau aksi
 
-- **Lakukan**: item menu adalah area tingkat atas (Tugas, KPI saya, Pengetahuan). Record hanya ada di
-  kelompok **Disematkan** dan **Proyek**.
+- **Lakukan**: item menu adalah area (Tugas, Tujuan, Anggota). Record hanya ada di kelompok **Disematkan** dan
+  **Proyek**.
 - **Jangan**: item menu ke satu record ("Project Q3") atau ke satu aksi ("Buat task").
 - **Cek**: daftar item navigasi setiap role; semuanya kata benda area.
 - **Sumber**: [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines),
   [Apple HIG tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars).
 - **Status**: V
 
-### Satu bilah samping di setiap lebar
+### Rel dan panel yang sama di setiap lebar
 
-- **Lakukan**: bilah samping yang sama di desktop, tablet, dan ponsel. Urutan item sama di semua halaman, dan
-  tepat satu item aktif.
-- **Jangan**: bottom nav, panel navigasi kedua, atau grup "Lainnya"; urutan item yang berubah per halaman.
-- **Cek**: di 360 px, **Buka navigasi** membuka bilah samping dengan focus trap dan Esc. Pindah ke tiga
-  halaman: urutan item sama, dan satu item ber-`aria-current="page"`.
-- **Sumber**: [0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md).
+- **Lakukan**: ruang dan menu yang sama di desktop, tablet, dan ponsel, dengan urutan yang tetap. Tepat satu menu
+  aktif.
+- **Jangan**: bottom nav; grup "Lainnya"; menu ruang lain di panel; urutan yang berubah per halaman.
+- **Cek**: di 360 px, **Buka navigasi** membuka lembar dengan focus trap dan Esc. Pindah ke tiga halaman di ruang yang
+  sama: urutan menu sama, dan satu item ber-`aria-current="page"`.
+- **Sumber**: [0086](../decisions/0086-rel-dan-ruang.md).
 - **Status**: Aturan proyek
 
 ### Lebar navigasi terbatas
 
-- **Lakukan**: menu per role berisi paling banyak 7 item tingkat atas. Halaman turunannya ada di submenu.
+- **Lakukan**: rel berisi paling banyak tiga ruang, dan menu satu ruang paling banyak 5 item tingkat atas. Halaman
+  turunannya ada di submenu, tab, atau menu ⋯.
 - **Jangan**: navigasi yang memuat semua halaman sebagai item datar.
-- **Cek**: hitung item navigasi untuk setiap role.
+- **Cek**: hitung ruang dan item menu untuk setiap role.
 - **Sumber**: [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines),
   [NN/g mobile navigation patterns](https://www.nngroup.com/articles/mobile-navigation-patterns/),
   [Microsoft NavigationView](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview),
@@ -244,7 +281,7 @@ Format penyimpanannya ada di
   project › task). Level ketiga menampilkan breadcrumb.
 - **Jangan**: level keempat; objek yang hanya bisa dicapai lewat objek lain padahal bisa dicapai
   langsung dari areanya.
-- **Cek**: breadcrumb di setiap halaman paling banyak tiga segmen, tanpa ikon beranda dan **Organisasi**.
+- **Cek**: breadcrumb di setiap halaman paling banyak tiga segmen, tanpa ikon beranda.
 - **Sumber**: [NN/g flat vs. deep hierarchy](https://www.nngroup.com/articles/flat-vs-deep-hierarchy/),
   [Microsoft navigation basics](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics).
   Batas tiga level adalah inferensi dari kedua sumber.
@@ -279,8 +316,7 @@ Format penyimpanannya ada di
   dengan `<h1>` yang sama.
 - **Pengecualian**: halaman saudara satu objek (lihat
   [Halaman saudara satu objek](navigation-pages-and-settings.md#halaman-saudara-satu-objek)), mis. Integrasi Ecopa ›
-  Konfigurasi / Sinkronisasi akun, atau Divisi › Objective / KPI /
-  Anggota, berbagi `<h1>` objek. Nama unik setiap halaman ada di link aktif navigasi halaman
+  Konfigurasi / Sinkronisasi akun, atau Tujuan › Peta / Tujuan divisi / KPI saya, berbagi `<h1>` objek. Nama unik setiap halaman ada di link aktif navigasi halaman
   saudara (`aria-current="page"`) dan di judul tab browser `HALAMAN – OBJEK – Palemo`. Dua halaman
   saudara tidak boleh punya judul tab yang sama.
 - **Cek**: sebutkan tujuan halaman dalam satu frasa kerja ("mengelola user"). Bila butuh kata "dan"

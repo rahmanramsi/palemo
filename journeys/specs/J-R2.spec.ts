@@ -1,9 +1,10 @@
 import { expect, test } from "../lib/journey";
-import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { definitionOf } from "../lib/facts";
+import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
-import { switchDivision, startInDivision } from "../lib/division";
-import { divisionsTable } from "../lib/overview";
+import { expectPanel, goalItems, openPanelPage, switchDivision, startInDivision } from "../lib/division";
+import { openDivisionPerformance } from "../lib/overview";
 
 const ZONE = "Asia/Makassar";
 const DAY_MS = 86_400_000;
@@ -35,22 +36,23 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
   let kpi = "";
   let pic: Pic = "Dev Staff";
 
-  await j.step(1, "Performance › Operations › KPIs needing actuals › View all: pilih KPI yang belum diisi dengan penanggung jawab", async () => {
-    await divisionsTable(page).getByRole("link", { name: "Operations", exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
+  await j.step(1, "Performance › Operations › Open page › KPIs needing actuals › View all: pilih KPI yang belum diisi dengan penanggung jawab", async () => {
+    await openDivisionPerformance(page, "Operations");
     await main.getByRole("button", { name: /^KPIs needing actuals, \d+$/ }).click();
     await page.getByRole("menuitem", { name: "View all" }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Operations", exact: true })).toBeVisible();
-    const rows = main.getByRole("table", { name: /^KPIs \d{4}$/ }).getByRole("rowgroup").nth(1).getByRole("row");
-    const candidate = rows.filter({ hasText: /Actual (overdue|due)/ }).filter({ hasNotText: "JRN" }).filter({ has: page.getByText(/^PIC: Dev (Staff|Supervisor)$/) }).first();
+    await expect(main.getByRole("heading", { level: 1, name: "Goals", exact: true })).toBeVisible();
+    const person = page.getByRole("link", { name: /^Dev (Staff|Supervisor)$/ });
+    const candidate = goalItems(page).filter({ hasText: /Actual (overdue|due)/ }).filter({ hasNotText: "JRN" }).filter({ has: person }).first();
     await expect(candidate).toBeVisible();
-    pic = ((await picSummary(candidate).textContent()) ?? "").replace(/^PIC: /, "").trim() as Pic;
-    const links = candidate.getByRole("rowheader").getByRole("link");
-    kpi = ((await links.nth(0).textContent()) ?? "").trim();
-    await links.nth(0).click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    const link = candidate.getByRole("link", { name: /^KPI: / });
+    kpi = ((await link.textContent()) ?? "").replace(/^KPI: /, "").trim();
+    await link.click();
+    await expectPanel(page, kpi);
+    await openPanelPage(page, kpi);
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
-    await expect(main.getByRole("term").filter({ hasText: /^Person in charge$/ }).locator("xpath=following-sibling::*[1]")).toHaveText(pic);
+    const picFact = definitionOf(main, "Person in charge");
+    await expect(picFact).toHaveText(/^Dev (Staff|Supervisor)$/);
+    pic = ((await picFact.textContent()) ?? "").trim() as Pic;
   });
 
   await j.step(2, `Tasks › Create task "${title}" untuk penanggung jawab, tenggat ${shown(due)}`, async () => {

@@ -148,21 +148,21 @@
   kontribusi KPI saya terhadap target divisi.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. My division; bila halaman membuka divisi lain (staff anggota lebih dari satu divisi), pilih
+  1. Ruang Strategy › Goals; bila divisi lain yang aktif (staff anggota lebih dari satu divisi), pilih
      Operations lewat "Switch division".
-  2. Di misi "Layanan andal", temukan objective "Menjaga layanan operasional tepat waktu", buka
+  2. Buka panel misi "Layanan andal", temukan objective "Menjaga layanan operasional tepat waktu", buka
      KPI-nya lewat panah di barisnya, lalu buka objective itu.
-  3. Lihat KPI "Tiket selesai tepat waktu" di daftar KPI objective.
-  4. Buka menu aksi KPI itu, lalu tutup.
-  5. Buka KPI itu, lalu kembali ke objective lewat breadcrumb.
+  3. Lihat KPI "Tiket selesai tepat waktu" di daftar KPI panel objective.
+  4. Buka menu aksi KPI itu dan KPI milik orang lain, lalu tutup.
+  5. Buka KPI itu, lalu kembali dengan "Back to ‹objective›".
   6. Buka KPI milik orang lain ("Skor kepuasan pelanggan"), lalu kembali ke objective.
-- **Kriteria berhasil:** menu "More" di bar atas divisi hanya berisi "About division", "Open activity", dan "Export Excel"; baris
+- **Kriteria berhasil:** menu "More" di bar atas Goals hanya berisi "About division", "Open activity", dan "Export Excel"; baris
   objective menampilkan capaian (%), dan panahnya menampilkan KPI saya; di objective, KPI saya tampil dengan capaian (%), di samping KPI milik
-  orang lain; Detail KPI saya menampilkan Person in charge "Dev Staff" dan bobot (%), Detail KPI orang lain
+  orang lain; panel KPI saya menampilkan Person in charge "Dev Staff" dan bobot (%), panel KPI orang lain
   tidak menyebut "Dev Staff" sebagai PIC; tidak ada kontrol "Add objective", "Edit objective",
   "Delete objective", "Add KPI", "Edit KPI", "Delete KPI", "Edit vision and missions", "Add mission", atau
-  "Import from Excel" di divisi, objective, maupun Detail KPI; KPI milik orang lain tidak punya menu aksi atau "Record
-  actual"; menu aksi KPI saya hanya berisi "Record actual".
+  "Import from Excel" di Goals maupun di panel misi, objective, dan KPI; menu aksi KPI milik orang lain hanya berisi
+  "Open activity"; menu aksi KPI saya hanya berisi "Record actual" dan "Open activity".
 - **Data:** objective dan KPI seed Operations 2026 (hanya dibaca).
 - **Ponsel (360×780):** tidak
 
@@ -282,16 +282,18 @@
 - **Role:** Penanggung jawab KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai penanggung jawab KPI saya ingin menemukan KPI saya dari beranda dan mengisi realisasi periode ini
   supaya capaian KPI divisi terbarui.
-- **Titik awal:** Beranda (Tasks), lalu navigasi › My KPIs.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals › My KPIs.
 - **Langkah:**
-  1. Dari beranda buka My KPIs (di ponsel lewat "Open navigation"); temukan "Tiket
+  1. Dari beranda buka ruang Strategy › Goals › My KPIs (di ponsel lewat "Open navigation"); temukan "Tiket
      selesai tepat waktu".
   2. Isi nilai periode terbuka (mis. 91) di barisnya, tambah catatan lewat ikon klip
      (kolomnya langsung terlihat di atas bar "Save"), lalu "Save 1 actual".
-  3. Buka baris KPI; rinciannya tampil di samping daftar (di ponsel menggantikan daftar).
-  4. Lihat tabel periode/grafik dan Activity.
+  3. Buka baris KPI; panelnya tampil di samping daftar (di ponsel satu layar).
+  4. Lihat periode, grafik, dan Activity.
+  5. Muat ulang, lalu tutup panel.
 - **Kriteria berhasil:** toast sukses; rincian KPI menampilkan nilai baru di periode itu dan "Last actual"
-  sesuai periode; Activity mencatat realisasi ("Actual saved"); setelah muat ulang nilai tetap; item bilah samping yang aktif tetap "My KPIs", dan di ponsel "Back to My KPIs" kembali ke daftar.
+  sesuai periode; Activity mencatat realisasi ("Actual saved"); setelah muat ulang nilai tetap; setelah panel ditutup
+  daftar My KPIs tampil dan "Goals" aktif di ruang Strategy.
 - **Data:** KPI seed Operations dengan penanggung jawab staff.
 - **Ponsel (360×780):** ya
 
@@ -301,13 +303,13 @@
   (`staff@palemo.test`)
 - **Tujuan:** Sebagai penanggung jawab KPI saya ingin memperbaiki realisasi yang salah saya isi supaya
   capaian KPI divisi memakai angka yang benar.
-- **Titik awal:** Beranda supervisor (Tasks) › My division, lalu beranda staff dan navigasi › My KPIs.
+- **Titik awal:** Beranda supervisor (Tasks) › ruang Strategy › Goals, lalu beranda staff › Goals › My KPIs.
 - **Langkah:**
   1. Supervisor membuat objective "JRN objective K8 ‹waktu›" di misi "Layanan andal" dan menambah KPI
      bulanan (unit %, baseline 0, target 100) dengan Person in charge "Dev Staff"; keluar.
-  2. Staff: navigasi › My KPIs › isi periode berjalan KPI itu dengan nilai salah 60, simpan.
+  2. Staff: Goals › My KPIs › isi periode berjalan KPI itu dengan nilai salah 60, simpan.
   3. Buka KPI itu dari daftar My KPIs.
-  4. Tabel Periods › "Edit actual" periode itu, ganti menjadi 85 dengan catatan "JRN koreksi salah
+  4. Periods › "Edit actual" periode itu, ganti menjadi 85 dengan catatan "JRN koreksi salah
      ketik", simpan.
   5. Muat ulang, lihat Activity.
 - **Kriteria berhasil:** setelah disimpan "Other KPIs" menampilkan 60%; dialog Edit actual terisi 60;
@@ -321,9 +323,9 @@
 - **Role:** Penanggung jawab KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai penanggung jawab KPI saya ingin melampirkan laporan dan berkas hasil kerja saat
   mengisi realisasi supaya atasan bisa memeriksa dasar angka itu di riwayat periode.
-- **Titik awal:** Beranda (Tasks), lalu navigasi › My KPIs.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals › My KPIs.
 - **Langkah:**
-  1. Navigasi › My KPIs › isi "Inspeksi keselamatan dilakukan" dengan nilai 4; buka ikon klip.
+  1. Ruang Strategy › Goals › My KPIs › isi "Inspeksi keselamatan dilakukan" dengan nilai 4; buka ikon klip.
   2. Di "Evidence" tekan "Add link"; isi "Link" dengan alamat laporan dan "Label (optional)" dengan
      "Laporan inspeksi"; tekan "Add link".
   3. "Add file" dan pilih "Berita acara inspeksi.pdf".

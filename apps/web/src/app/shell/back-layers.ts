@@ -64,6 +64,11 @@ function watch(router: AnyRouter): void {
   });
 }
 
+export async function navigateWithinLayers(router: AnyRouter, options: object): Promise<void> {
+  await router.navigate({ ...options, replace: layers.length > 0 } as never);
+  if (layers.length > 0) scheduleMatch(router);
+}
+
 export function leaveLayersByLink(): void {
   leavingByLink = layers.length > 0;
 }

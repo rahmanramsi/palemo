@@ -23,7 +23,7 @@ export interface RecentPage {
 interface RecentRoute {
   params?: readonly string[];
   record?: { kind: RecordKind; param: string };
-  group?: "division" | "org" | "platform-ecopa";
+  group?: "platform-ecopa";
   opensFor?: (me: Me) => boolean;
 }
 
@@ -50,9 +50,9 @@ const recentRoutes = new Map<string, RecentRoute>(
     "/_app/workload": { opensFor: canOpenWorkload },
     [OVERVIEW_ROUTE]: { opensFor: (me) => me.permissions.view_dashboard },
     [OVERDUE_ROUTE]: { opensFor: hasArea("/overview") },
-    "/_app/division/": { group: "division" },
-    "/_app/division/members": { group: "division" },
-    "/_app/division/kpis": { group: "division" },
+    "/_app/division/": {},
+    "/_app/division/map": {},
+    "/_app/division/members": {},
     "/_app/division/import": {},
     "/_app/objectives/$objectiveId/": recordRoute("objective", "objectiveId"),
     "/_app/objectives/$objectiveId/kpis/new": recordRoute("objective", "objectiveId"),
@@ -68,22 +68,18 @@ const recentRoutes = new Map<string, RecentRoute>(
     "/_app/reviews/": { opensFor: (me) => me.permissions.review_tasks },
     "/_app/reviews/$reviewId": recordRoute("review", "reviewId"),
     "/_app/knowledge/": {},
-    "/_app/org/": {
-      group: "org",
-      opensFor: (me) => me.permissions.view_all_divisions || me.permissions.manage_organization,
-    },
-    "/_app/org/settings": {
-      group: "org",
-      opensFor: (me) => me.permissions.manage_tenant,
-    },
-    "/_app/org/divisions/$divisionId/": {
+    "/_app/divisions/": { opensFor: hasArea("/divisions") },
+    "/_app/divisions/$divisionId": recordRoute("division", "divisionId"),
+    "/_app/admin/divisions/": { opensFor: (me) => me.permissions.manage_organization },
+    "/_app/admin/divisions/$divisionId": {
       ...recordRoute("division", "divisionId"),
-      group: "division",
+      opensFor: (me) => me.permissions.manage_organization,
     },
-    "/_app/users": { opensFor: (me) => me.permissions.manage_users },
-    "/_app/audit": { opensFor: (me) => me.permissions.view_audit },
-    "/_app/platform/ecopa/": { group: "platform-ecopa", opensFor: managesPlatform },
-    "/_app/platform/ecopa/sync": { group: "platform-ecopa", opensFor: managesPlatform },
+    "/_app/admin/settings": { opensFor: (me) => me.permissions.manage_tenant },
+    "/_app/admin/users": { opensFor: (me) => me.permissions.manage_users },
+    "/_app/admin/audit": { opensFor: (me) => me.permissions.view_audit },
+    "/_app/admin/ecopa/": { group: "platform-ecopa", opensFor: managesPlatform },
+    "/_app/admin/ecopa/sync": { group: "platform-ecopa", opensFor: managesPlatform },
   } satisfies Record<string, RecentRoute>),
 );
 
@@ -97,6 +93,8 @@ export const isRecentRedirectRoute = (route: string) => redirectRoutes.has(route
 export function canOpenRecentPage(page: Pick<RecentPage, "route">, me: Me): boolean {
   return recentRoutes.get(page.route)?.opensFor?.(me) ?? true;
 }
+
+export const isConsoleRoute = (route: string) => route.startsWith("/_app/admin/");
 
 export const isRecentFormRoute = (route: string) =>
   route.endsWith("/new") || route.endsWith("/edit");
@@ -153,12 +151,8 @@ export function recentPageOfVisit(
 
 export function recentPageIdentity(
   page: Pick<RecentPage, "route" | "params" | "division">,
-  activeDivisionId: string | null,
 ): string {
   const group = recentRoutes.get(page.route)?.group;
-  if (group === "division") {
-    return `division:${page.params["divisionId"] ?? activeDivisionId ?? ""}`.toLowerCase();
-  }
   if (group) return group;
   const ids = Object.keys(page.params)
     .sort()
@@ -166,15 +160,11 @@ export function recentPageIdentity(
   return [page.route, ...ids, page.division ?? ""].join("|").toLowerCase();
 }
 
-export function recordOfRecentPage(
-  page: RecentPage,
-  activeDivisionId: string | null,
-): RecordRef | null {
+export function recordOfRecentPage(page: RecentPage): RecordRef | null {
   const known = recentRoutes.get(page.route);
   const id = known?.record ? page.params[known.record.param] : undefined;
   if (known?.record && id) return { kind: known.record.kind, id };
-  const divisionId = known?.group === "division" ? activeDivisionId : page.division;
-  return divisionId ? { kind: "division", id: divisionId } : null;
+  return page.division ? { kind: "division", id: page.division } : null;
 }
 
 export function parseRecentPages(raw: string | null): RecentPage[] {
@@ -196,35 +186,24 @@ export function parseRecentPages(raw: string | null): RecentPage[] {
     .slice(0, RECENT_PAGES_STORED);
 }
 
-export function withRecentPage(
-  pages: readonly RecentPage[],
-  visited: RecentPage,
-  activeDivisionId: string | null,
-): RecentPage[] {
-  return [
-    visited,
-    ...withoutRecentPage(pages, recentPageIdentity(visited, activeDivisionId), activeDivisionId),
-  ].slice(0, RECENT_PAGES_STORED);
+export function withRecentPage(pages: readonly RecentPage[], visited: RecentPage): RecentPage[] {
+  return [visited, ...withoutRecentPage(pages, recentPageIdentity(visited))].slice(
+    0,
+    RECENT_PAGES_STORED,
+  );
 }
 
-export function withoutRecentPage(
-  pages: readonly RecentPage[],
-  identity: string,
-  activeDivisionId: string | null,
-): RecentPage[] {
-  return pages.filter((page) => recentPageIdentity(page, activeDivisionId) !== identity);
+export function withoutRecentPage(pages: readonly RecentPage[], identity: string): RecentPage[] {
+  return pages.filter((page) => recentPageIdentity(page) !== identity);
 }
 
 export function shownRecentPages(
   pages: readonly RecentPage[],
   currentIdentity: string | null,
-  activeDivisionId: string | null,
   canOpen: (page: RecentPage) => boolean,
 ): RecentPage[] {
   return pages
-    .filter(
-      (page) => canOpen(page) && recentPageIdentity(page, activeDivisionId) !== currentIdentity,
-    )
+    .filter((page) => canOpen(page) && recentPageIdentity(page) !== currentIdentity)
     .slice(0, RECENT_PAGES_SHOWN);
 }
 

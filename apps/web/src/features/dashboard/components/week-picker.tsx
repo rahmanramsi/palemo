@@ -36,7 +36,7 @@ export function WeekPicker({
           type="button"
           variant="ghost"
           className={cn(
-            "max-lg:order-last active:scale-[0.97] pointer-coarse:h-11",
+            "order-last active:scale-[0.97] pointer-coarse:h-11",
             week === currentWeek && "invisible",
           )}
           onClick={() => {

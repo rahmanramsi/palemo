@@ -2,7 +2,7 @@ import { useSession } from "@/app/session";
 import { useInboxUnread, useWaitingElsewhere } from "@/app/shell/inbox-unread";
 import {
   anythingWaiting,
-  hasMenuItem,
+  hasWork,
   type BadgeCounts,
   type ShellViewer,
 } from "@/app/shell/shell-model";
@@ -12,7 +12,7 @@ export function useBadgeCounts(viewer: ShellViewer | null): BadgeCounts {
   const { me } = useSession();
   const inbox = useInboxUnread();
   const actuals = useActualsToFill({
-    enabled: viewer !== null && hasMenuItem(viewer, "my-kpis"),
+    enabled: viewer !== null && hasWork(viewer),
   });
   return {
     pendingReviews: me?.pending_reviews_count ?? 0,

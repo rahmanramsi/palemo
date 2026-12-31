@@ -1,8 +1,8 @@
-import { expect, test } from "../lib/journey";
+import { expect, openSpacePanel, test } from "../lib/journey";
 import { addUser, auditDialog, auditRows, memberRow, newUserIdentity, openMembers, openUsers, searchUser, signOut } from "../lib/admin-users";
-import { openDivision, openMyDivision } from "../lib/division";
+import { expectShellDivision, openGoals } from "../lib/division";
 import { expectTasksPage } from "../lib/tasks";
-import { navDrawer, shellRoot } from "../lib/shell";
+import { closeNav, expectActiveNav, navDrawer, shellRoot } from "../lib/shell";
 
 test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berubah", { tag: "@mobile" }, async ({ j, page }) => {
   const division = "Operations";
@@ -18,9 +18,8 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
     await expect(row).toContainText(division);
   });
 
-  await j.step(2, `Divisi › ${division} › Anggota › menu baris › Jadikan Supervisor`, async () => {
-    await openDivision(j, division);
-    await openMembers(page);
+  await j.step(2, `Strategi › Anggota › ${division} › menu baris › Jadikan Supervisor`, async () => {
+    await openMembers(j, division);
     await expect(promoteRow()).toContainText("Staff");
     await promoteRow().getByRole("button", { name: `Aksi untuk ${user.name}` }).click();
     await page.getByRole("menuitem", { name: "Jadikan Supervisor" }).click();
@@ -39,18 +38,18 @@ test("J-A2 Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berub
 
   await j.login("staff", { as: "Supervisor JRN", email: user.email });
 
-  await j.step(5, `User masuk: beranda Tasks, My division ${division}, menu Supervisor, role Supervisor di menu akun`, async () => {
+  await j.step(5, `User masuk: beranda Tasks, divisi aktif ${division}, menu Supervisor, role Supervisor di menu akun`, async () => {
     await expectTasksPage(page);
-    await openMyDivision(j);
-    await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
+    await expect((await openSpacePanel(page, "Work")).getByRole("link", { name: /^Review queue\b/ })).toBeVisible();
+    await closeNav(page);
+    await openGoals(j);
     await j.reload();
-    await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
+    await expectShellDivision(j, division);
+    await expectActiveNav(j, "Goals");
+    const nav = await openSpacePanel(page, "Strategy");
     const root = await shellRoot(j);
-    const nav = root.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: /^My division$/ })).toHaveAttribute("aria-current", "page");
-    await expect(nav.getByRole("link", { name: /^Review queue\b/ })).toBeVisible();
     for (const item of ["Performance", "Workload"]) {
-      expect.soft(await nav.getByRole("link", { name: new RegExp(`^${item}\\b`) }).count(), `${item} ada di bilah samping Supervisor (ADR 0081)`).toBeGreaterThan(0);
+      expect.soft(await nav.getByRole("link", { name: new RegExp(`^${item}\\b`) }).count(), `${item} ada di ruang Strategy Supervisor`).toBeGreaterThan(0);
     }
     await root.getByRole("button", { name: /account menu for / }).click();
     const menu = page.getByRole("menu", { name: /account menu for / });

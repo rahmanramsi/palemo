@@ -9,11 +9,13 @@ import {
   listSearchSchema,
   optionalEnum,
   optionalText,
+  uuid,
 } from "@/shared/lib/search";
 
 const title = msg`Projects`;
 
 const searchSchema = listSearchSchema({
+  division: uuid,
   status: optionalEnum(["active", "completed", "cancelled"]),
   risk: optionalEnum(["late"]),
   q: optionalText(100),

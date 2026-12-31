@@ -10,16 +10,26 @@ import {
   hasMenuItem,
   shellViewerOf,
   type ActiveItems,
+  type ShellSpace,
   type ShellViewer,
 } from "@/app/shell/shell-model";
+import { shownSpaceOf } from "@/app/shell/spaces/address";
+import { useSpacesMemory, type SpacesMemory, type SpacesOwner } from "@/app/shell/spaces/memory";
 import { useCurrentNavHref, useNavigationOrigin } from "@/app/shell/use-page-title";
 
 export interface ShellState {
   viewer: ShellViewer | null;
   active: ActiveItems;
+  space: ShellSpace;
+  memory: SpacesMemory;
 }
 
-const noActive: ActiveItems = { item: null, org: null, work: null };
+const noActive: ActiveItems = { space: null, item: null, work: null };
+
+export function useSpacesOwner(): SpacesOwner | null {
+  const { me } = useSession();
+  return me ? { tenantId: me.tenant.id, userId: me.user.id } : null;
+}
 
 const ShellStateContext = createContext<ShellState | null>(null);
 
@@ -37,11 +47,15 @@ export function ShellStateProvider({ children }: { children: ReactNode }) {
   const origin = pathname.startsWith("/tasks/") ? fromReviews : linkOrigin;
   const linkOriginArea = origin ? areaOfOrigin[origin] : null;
   const active = viewer ? activeItemsOf(viewer, pathname, originArea, linkOriginArea) : noActive;
+  const memory = useSpacesMemory(useSpacesOwner());
+  const space = viewer ? shownSpaceOf(viewer, active.space, memory) : "work";
   const bootHint = viewer ? bootHintOf(viewer) : null;
   useEffect(() => {
     if (bootHint) writePreference(storageKeys.bootShell, bootHint);
   }, [bootHint]);
-  return <ShellStateContext value={{ viewer, active }}>{children}</ShellStateContext>;
+  return (
+    <ShellStateContext value={{ viewer, active, space, memory }}>{children}</ShellStateContext>
+  );
 }
 
 export function useShellState(): ShellState {

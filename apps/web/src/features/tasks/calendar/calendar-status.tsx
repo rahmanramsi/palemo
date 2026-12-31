@@ -7,7 +7,9 @@ export function CalendarStatus({
   loaded,
   emptyText,
 }: {
-  loaded: CalendarTasks;
+  loaded: Pick<CalendarTasks, "error" | "fetching" | "loadMore" | "retry"> & {
+    cut: readonly unknown[];
+  };
   emptyText: string | null;
 }) {
   const { t } = useLingui();

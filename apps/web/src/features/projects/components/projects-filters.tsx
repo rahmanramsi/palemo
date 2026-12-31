@@ -7,7 +7,9 @@ import { FilterCheckbox } from "@/shared/data-table/filter-checkbox";
 import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { ProjectLateHelp } from "@/shared/display/late-help";
+import { FilterLabels } from "@/shared/forms/filter-labels";
 import { SelectControl } from "@/shared/forms/select-field";
+import { DivisionSelectField } from "@/shared/pickers/division-select";
 
 export const projectFilterKeys = ["q", "status", "risk"] as const;
 
@@ -15,13 +17,24 @@ export function ProjectsFilters() {
   const { i18n } = useLingui();
   const { t } = useLinguiMacro();
   const list = useListSearch();
-  const { q, status, risk } = projectsRoute.useSearch();
+  const { division, q, status, risk } = projectsRoute.useSearch();
   return (
     <div
       role="search"
       aria-label={t`Filter projects`}
       className="flex flex-wrap items-center gap-x-4 gap-y-2"
     >
+      {division ? (
+        <FilterLabels hidden>
+          <DivisionSelectField
+            label={t`Division`}
+            value={division}
+            required
+            className="w-64 max-md:w-full"
+            onValueChange={(id) => list.setFilters({ division: id })}
+          />
+        </FilterLabels>
+      ) : null}
       <ListSearchBox q={q} placeholder={t`Project name`} className="w-64 max-md:w-full" />
       <SelectControl
         aria-label={t`Status`}

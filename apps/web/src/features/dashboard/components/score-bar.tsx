@@ -17,7 +17,7 @@ export function ScoreBar({
   row,
   className,
 }: {
-  row: DashboardDivisionSummary;
+  row: Pick<DashboardDivisionSummary, "score" | "objective_achievement" | "project_points">;
   className?: string;
 }) {
   const { t } = useLingui();
@@ -59,7 +59,7 @@ export function ScoreLegend() {
   return (
     <ul
       aria-hidden="true"
-      className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm text-muted-foreground"
+      className="flex flex-wrap gap-x-5 gap-y-1 text-[0.8125rem] text-muted-foreground"
     >
       <li className="flex items-center gap-2">
         <span className={cn("size-2.5 rounded-[3px]", kpiColor)} />

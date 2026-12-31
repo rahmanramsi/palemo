@@ -1,8 +1,9 @@
-import { CircleAlertIcon, EyeIcon, ListTreeIcon, OctagonPauseIcon } from "lucide-react";
+import { CircleAlertIcon, ListTreeIcon } from "lucide-react";
 
 import type { Task } from "@/api/generated/model/task";
 import { isLateOn } from "@/features/tasks/calendar/calendar-labels";
 import { orderedPics } from "@/shared/display/pic-avatars";
+import { taskStatusIcons } from "@/shared/display/task-status-icons";
 import { initialsOf } from "@/shared/lib/initials";
 
 const isMarked = (task: Task, today: string) =>
@@ -11,13 +12,13 @@ const isMarked = (task: Task, today: string) =>
   task.status === "blocked" ||
   task.parent_task_id !== null;
 
-function StatusIcon({ task, today }: { task: Task; today: string }) {
+const markedStatuses: readonly string[] = ["review", "blocked", "done", "rejected"];
+
+export function BarStatusIcon({ task, today }: { task: Task; today: string }) {
   if (isLateOn(task, today)) return <CircleAlertIcon className="cal-icon" aria-hidden="true" />;
-  if (task.status === "review") return <EyeIcon className="cal-icon" aria-hidden="true" />;
-  if (task.status === "blocked") {
-    return <OctagonPauseIcon className="cal-icon" aria-hidden="true" />;
-  }
-  return null;
+  if (!markedStatuses.includes(task.status)) return null;
+  const Icon = taskStatusIcons[task.status];
+  return <Icon className="cal-icon" aria-hidden="true" />;
 }
 
 export function BarPics({ task }: { task: Task }) {
@@ -47,7 +48,7 @@ export function BarMarks({
   const marked = isMarked(task, today);
   const icons = (
     <>
-      <StatusIcon task={task} today={today} />
+      <BarStatusIcon task={task} today={today} />
       {task.parent_task_id ? <ListTreeIcon className="cal-icon" aria-hidden="true" /> : null}
     </>
   );

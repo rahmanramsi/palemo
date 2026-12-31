@@ -4,6 +4,7 @@ import { createContext, Suspense, use, useEffect, useMemo, useState, type ReactN
 
 import { useBackCloses } from "@/app/shell/back-layers";
 import { captureTyping, takeTyped } from "@/app/shell/search/early-typing";
+import { railButtonClass } from "@/app/shell/rail-button";
 import { useShellState } from "@/app/shell/shell-state";
 import { Kbd } from "@/components/ui/kbd";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -84,6 +85,26 @@ function shortcutText(): string {
   return /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl+K";
 }
 
+export function RailSearchButton() {
+  const { t } = useLingui();
+  const { openSearch } = useSearchDialog();
+  const label = t`Search`;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Meta+K Control+K"
+      data-sidebar-tooltip={label}
+      onPointerEnter={() => void SearchDialog.preload()}
+      onClick={openSearch}
+      className={railButtonClass}
+    >
+      <SearchIcon aria-hidden="true" className="size-4.5" />
+    </button>
+  );
+}
+
 export function SearchButton() {
   const { t } = useLingui();
   const { openSearch } = useSearchDialog();
@@ -100,16 +121,11 @@ export function SearchButton() {
         if (isMobile) setOpenMobile(false);
         openSearch();
       }}
-      data-sidebar-tooltip={label}
-      className="press flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background/40 px-2 text-sm text-muted-foreground outline-none group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring pointer-coarse:h-11 pointer-coarse:group-data-[collapsible=icon]:w-11"
+      className="press flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background/40 px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring pointer-coarse:h-11"
     >
       <SearchIcon aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-start group-data-[collapsible=icon]:hidden">
-        {label}
-      </span>
-      <Kbd className="group-data-[collapsible=icon]:hidden pointer-coarse:hidden">
-        {shortcutText()}
-      </Kbd>
+      <span className="min-w-0 flex-1 truncate text-start">{label}</span>
+      <Kbd className="pointer-coarse:hidden">{shortcutText()}</Kbd>
     </button>
   );
 }

@@ -40,10 +40,11 @@ func (q *Queries) DeleteMyPin(ctx context.Context, arg DeleteMyPinParams) (int64
 const deleteStaleMyPins = `-- name: DeleteStaleMyPins :execrows
 DELETE FROM work_pins wp
 WHERE wp.tenant_id = $1 AND wp.user_id = $2 AND wp.division_id = $3
+  AND NOT (wp.item_type = 'knowledge' AND wp.item_id = ANY($4::uuid[]))
   AND NOT EXISTS (
     SELECT 1 FROM tasks t
     WHERE t.tenant_id = wp.tenant_id AND t.id = wp.item_id AND wp.item_type = 'task'
-      AND t.division_id = wp.division_id AND coalesce(t.deleted_at, 'infinity') > $4::timestamptz AND t.parent_task_id IS NULL)
+      AND t.division_id = wp.division_id AND coalesce(t.deleted_at, 'infinity') > $5::timestamptz AND t.parent_task_id IS NULL)
   AND NOT EXISTS (
     SELECT 1 FROM projects pr
     WHERE pr.tenant_id = wp.tenant_id AND pr.id = wp.item_id AND wp.item_type = 'project'
@@ -51,10 +52,11 @@ WHERE wp.tenant_id = $1 AND wp.user_id = $2 AND wp.division_id = $3
 `
 
 type DeleteStaleMyPinsParams struct {
-	TenantID     uuid.UUID
-	UserID       uuid.UUID
-	DivisionID   uuid.UUID
-	DeletedAfter pgtype.Timestamptz
+	TenantID          uuid.UUID
+	UserID            uuid.UUID
+	DivisionID        uuid.UUID
+	ReadableKnowledge []uuid.UUID
+	DeletedAfter      pgtype.Timestamptz
 }
 
 func (q *Queries) DeleteStaleMyPins(ctx context.Context, arg DeleteStaleMyPinsParams) (int64, error) {
@@ -62,6 +64,7 @@ func (q *Queries) DeleteStaleMyPins(ctx context.Context, arg DeleteStaleMyPinsPa
 		arg.TenantID,
 		arg.UserID,
 		arg.DivisionID,
+		arg.ReadableKnowledge,
 		arg.DeletedAfter,
 	)
 	if err != nil {
@@ -168,16 +171,53 @@ func (q *Queries) ListMyPinPositions(ctx context.Context, arg ListMyPinPositions
 	return items, nil
 }
 
+const listMyPinnedKnowledge = `-- name: ListMyPinnedKnowledge :many
+SELECT item_id
+FROM work_pins
+WHERE tenant_id = $1 AND user_id = $2 AND division_id = $3 AND item_type = 'knowledge'
+LIMIT 200
+`
+
+type ListMyPinnedKnowledgeParams struct {
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+}
+
+func (q *Queries) ListMyPinnedKnowledge(ctx context.Context, arg ListMyPinnedKnowledgeParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listMyPinnedKnowledge, arg.TenantID, arg.UserID, arg.DivisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var item_id uuid.UUID
+		if err := rows.Scan(&item_id); err != nil {
+			return nil, err
+		}
+		items = append(items, item_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMyPins = `-- name: ListMyPins :many
 SELECT wp.id, wp.item_type, wp.item_id, wp.position, wp.created_at,
        t.id AS task_id, d.task_prefix, t.number AS task_number, t.title AS task_title, t.status AS task_status,
-       pr.id AS project_id, pr.name AS project_name, pr.status AS project_status
+       pr.id AS project_id, pr.name AS project_name, pr.status AS project_status,
+       k.id AS knowledge_id, k.title AS knowledge_title, k.kind AS knowledge_kind, k.status AS knowledge_status,
+       k.division_id AS knowledge_division_id
 FROM work_pins wp
 JOIN divisions d ON d.tenant_id = wp.tenant_id AND d.id = wp.division_id
 LEFT JOIN tasks t ON t.tenant_id = wp.tenant_id AND t.id = wp.item_id AND wp.item_type = 'task'
     AND t.division_id = wp.division_id AND t.deleted_at IS NULL AND t.parent_task_id IS NULL
 LEFT JOIN projects pr ON pr.tenant_id = wp.tenant_id AND pr.id = wp.item_id AND wp.item_type = 'project'
     AND pr.division_id = wp.division_id AND pr.deleted_at IS NULL
+LEFT JOIN knowledge_items k ON k.tenant_id = wp.tenant_id AND k.id = wp.item_id AND wp.item_type = 'knowledge'
+    AND k.deleted_at IS NULL
 WHERE wp.tenant_id = $1 AND wp.user_id = $2 AND wp.division_id = $3
   AND wp.id = coalesce($4::uuid, wp.id)
 ORDER BY wp.position, wp.id
@@ -192,19 +232,24 @@ type ListMyPinsParams struct {
 }
 
 type ListMyPinsRow struct {
-	ID            uuid.UUID
-	ItemType      string
-	ItemID        uuid.UUID
-	Position      float64
-	CreatedAt     pgtype.Timestamptz
-	TaskID        *uuid.UUID
-	TaskPrefix    string
-	TaskNumber    pgtype.Int8
-	TaskTitle     pgtype.Text
-	TaskStatus    pgtype.Text
-	ProjectID     *uuid.UUID
-	ProjectName   pgtype.Text
-	ProjectStatus pgtype.Text
+	ID                  uuid.UUID
+	ItemType            string
+	ItemID              uuid.UUID
+	Position            float64
+	CreatedAt           pgtype.Timestamptz
+	TaskID              *uuid.UUID
+	TaskPrefix          string
+	TaskNumber          pgtype.Int8
+	TaskTitle           pgtype.Text
+	TaskStatus          pgtype.Text
+	ProjectID           *uuid.UUID
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	KnowledgeID         *uuid.UUID
+	KnowledgeTitle      pgtype.Text
+	KnowledgeKind       pgtype.Text
+	KnowledgeStatus     pgtype.Text
+	KnowledgeDivisionID *uuid.UUID
 }
 
 func (q *Queries) ListMyPins(ctx context.Context, arg ListMyPinsParams) ([]ListMyPinsRow, error) {
@@ -235,6 +280,11 @@ func (q *Queries) ListMyPins(ctx context.Context, arg ListMyPinsParams) ([]ListM
 			&i.ProjectID,
 			&i.ProjectName,
 			&i.ProjectStatus,
+			&i.KnowledgeID,
+			&i.KnowledgeTitle,
+			&i.KnowledgeKind,
+			&i.KnowledgeStatus,
+			&i.KnowledgeDivisionID,
 		); err != nil {
 			return nil, err
 		}

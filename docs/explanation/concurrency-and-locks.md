@@ -133,6 +133,19 @@ Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur
   urutan lokal. Perubahan pin satu user di satu divisi
   diurutkan advisory lock `work_pins:` (`db/queries/pins.sql`).
 
+- Pin task, project, dan dokumen memakai urutan yang sama. Tetangga di `after_id` dan `before_id` bisa berbeda jenis.
+
+## Kelompok pribadi
+
+- Pemindahan dan urungkan di `/me/assigned-tasks` ([0089](../decisions/0089-kelompok-pribadi-tugas.md)) diurutkan per
+  user dan divisi dengan advisory lock transaksi
+  `pg_advisory_xact_lock(hashtextextended('my_task_places:' || user_id || ':' || division_id, 0))`
+  (`db/queries/my_task_places.sql`), karena baris tempatnya belum tentu ada.
+- `If-Match` memakai versi tempat (`my_place.version`), bukan versi task. Mengubah task tidak membuat pemindahan
+  bentrok, dan sebaliknya.
+- Urutan memakai posisi pecahan. Bila tidak ada ruang di antara dua tetangga, seluruh kelompok dinomori ulang di
+  transaksi yang sama.
+
 ## User dan admin
 
 - Invarian: tenant selalu punya admin aktif. Setiap penurunan role atau penonaktifan admin lebih

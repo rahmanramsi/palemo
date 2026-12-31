@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { expectPanel } from "../lib/division";
 import { noteAndEvidence, openEntry, openKpi, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { cameraPhotoFile, chooseFiles, pdfFile } from "../lib/files";
 
@@ -46,12 +47,12 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
   });
 
   await j.step(6, "Buka KPI › riwayat periode › 3 evidence items: tautan, berkas, dan foto", async () => {
-    await openKpi(page, kpi);
-    const toggle = main.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
+    const panel = await openKpi(page, kpi);
+    const toggle = panel.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const list = main.locator('ul[data-slot="period-evidence-list"]').filter({ visible: true }).first();
+    const list = panel.locator('ul[data-slot="period-evidence-list"]').filter({ visible: true }).first();
     await expect(list.getByRole("listitem")).toHaveCount(3);
     await expect(list.getByRole("link", { name: /Laporan inspeksi/ })).toHaveAttribute("href", link);
     await expect(list.getByRole("link", { name: `Download ${file}` })).toBeVisible();
@@ -60,7 +61,7 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
 
   await j.step(7, "Muat ulang: bukti tetap ada", async () => {
     await j.reload();
-    const toggle = main.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
+    const toggle = (await expectPanel(page, kpi)).getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
     await expect(toggle).toBeVisible();
   });
 });

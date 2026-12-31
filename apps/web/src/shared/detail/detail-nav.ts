@@ -4,14 +4,9 @@ import { isApiError } from "@/api/client";
 import { pageScroller } from "@/app/shell/page-scroller";
 import { useDocumentEntityTitle } from "@/app/shell/use-page-title";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const statusesShownAsNotAvailableWithoutRevealingExistence = [400, 403, 404, 422];
 const gapAboveDetailBarPx = 12;
 const topBarClearancePx = 72;
-
-export function isRecordId(value: string | undefined): boolean {
-  return value !== undefined && UUID_RE.test(value);
-}
 
 export function isUnavailableError(error: unknown): boolean {
   return (

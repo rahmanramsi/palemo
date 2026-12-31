@@ -1,15 +1,17 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { ArrowUpIcon } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { isApiError } from "@/api/client";
 import { fieldErrorMessage } from "@/api/field-messages";
 import { problemMessage } from "@/api/problem-messages";
 import { listMentionCandidates } from "@/api/generated/endpoints/tasks/tasks";
 import { Button } from "@/components/ui/button";
+import type { FileHandler } from "@/shared/editor/files";
 import { isBlankMarkdown, markdownLength } from "@/shared/editor/markdown-content";
 import { MarkdownEditor, type MentionPerson } from "@/shared/editor/markdown-editor";
+import { useFileDrop } from "@/shared/editor/use-file-drop";
 import { isNearLimit } from "@/shared/forms/length-counter";
 import { cn } from "@/shared/lib/utils";
 
@@ -29,6 +31,8 @@ export function CommentComposer({
   autoFocus = false,
   inline = false,
   locked = false,
+  onFiles,
+  uploads,
 }: {
   taskId: string;
   label: string;
@@ -40,7 +44,10 @@ export function CommentComposer({
   autoFocus?: boolean;
   inline?: boolean;
   locked?: boolean;
+  onFiles?: FileHandler | undefined;
+  uploads?: ReactNode;
 }) {
+  const { over, dropProps } = useFileDrop(onFiles);
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const fieldId = useId();
@@ -89,11 +96,13 @@ export function CommentComposer({
   return (
     <form
       className="grid grid-cols-[minmax(0,1fr)] gap-2"
+      {...dropProps}
       onSubmit={(event) => {
         event.preventDefault();
         void submit(body);
       }}
     >
+      {uploads}
       <div className="relative">
         <MarkdownEditor
           variant="compact"
@@ -105,7 +114,7 @@ export function CommentComposer({
           readOnly={locked || (pending && !inline)}
           maxLength={MAX_COMMENT_LENGTH}
           placeholder={t`Add a comment`}
-          className={inline ? "bg-card" : undefined}
+          className={cn(inline && "bg-card", over && "outline-2 outline-ring")}
           textClassName={
             inline
               ? cn(
@@ -129,6 +138,7 @@ export function CommentComposer({
           }}
           onSubmit={(text) => void submit(text)}
           onEscape={onCancel}
+          onFiles={onFiles}
         />
         {inline ? (
           <Button

@@ -48,11 +48,15 @@ export function pinnedLink(section: Locator, text: string): Locator {
 }
 
 export function goalMap(page: Page): Locator {
-  return page.getByRole("main").getByRole("application", { name: "Map" });
+  return page.getByRole("main").getByRole("region", { name: /^Map of / });
 }
 
-export function mapNode(page: Page, name: string | RegExp): Locator {
-  return goalMap(page).getByRole("group", typeof name === "string" ? { name, exact: true } : { name });
+export function mapCard(page: Page, name: string | RegExp): Locator {
+  return goalMap(page).getByRole("article", typeof name === "string" ? { name, exact: true } : { name });
+}
+
+export function mapFold(page: Page, action: "Expand" | "Collapse", name: string): Locator {
+  return goalMap(page).getByRole("button", { name: new RegExp(`^${action} ${escapeRe(name)}.*, \\d+ (objectives?|KPIs?)$`) });
 }
 
 export async function pressMapControl(control: Locator): Promise<void> {

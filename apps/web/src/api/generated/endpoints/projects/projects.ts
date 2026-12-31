@@ -76,6 +76,10 @@ import type {
 } from '../../model/forbiddenResponse.ts';
 
 import type {
+  GetProjectTimelineParams
+} from '../../model/getProjectTimelineParams.ts';
+
+import type {
   InternalErrorResponse
 } from '../../model/internalErrorResponse.ts';
 
@@ -130,6 +134,10 @@ import type {
 import type {
   ProjectList
 } from '../../model/projectList.ts';
+
+import type {
+  ProjectTimeline
+} from '../../model/projectTimeline.ts';
 
 import type {
   ProjectUpdate
@@ -797,6 +805,142 @@ export function useListProjectActivity<TData = Awaited<ReturnType<typeof listPro
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListProjectActivityQueryOptions(projectId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetProjectTimelineUrl = (projectId: string,
+    params: GetProjectTimelineParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["status"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${projectId}/timeline?${stringifiedParams}` : `/api/v1/projects/${projectId}/timeline`
+}
+
+/**
+ * Tasks of the project with a due date whose days from `start_date` to `due_date` overlap `from` to `to` (inclusive, at most 400 days, otherwise 400 `invalid_parameter`); a task without a start date counts on its due date only. Every status, also in a completed or cancelled project; archived tasks and sub-tasks are left out. `groups` and `rows` describe the layout over all dated tasks with the same filters, whatever the range: `total` is the number of rows of a group and `row` the place of a task in its group in board order, so neither changes with the range or with a changed date. Cursor-paged by board order (`limit` 1 to 100 tasks): add `rows` and `tasks` of the next page. Same read rule as `getProject`. Read only; not audited.
+ * @summary Tasks of a project on a time axis
+ */
+export const getProjectTimeline = async (projectId: string,
+    params: GetProjectTimelineParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTimeline> => {
+
+  return apiFetch<ProjectTimeline>(getGetProjectTimelineUrl(projectId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectTimelineQueryKey = (projectId: string,
+    params?: GetProjectTimelineParams,) => {
+    return [
+    `/api/v1/projects/${projectId}/timeline`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetProjectTimelineQueryOptions = <TData = Awaited<ReturnType<typeof getProjectTimeline>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(projectId: string,
+    params: GetProjectTimelineParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeline>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectTimelineQueryKey(projectId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectTimeline>>> = ({ signal }) => getProjectTimeline(projectId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: projectId !== null && projectId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeline>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectTimelineQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectTimeline>>>
+export type GetProjectTimelineQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Tasks of the project with a due date whose days from `start_date` to `due_date` overlap `from` to `to` (inclusive, at most 400 days, otherwise 400 `invalid_parameter`); a task without a start date counts on its due date only. Every status, also in a completed or cancelled project; archived tasks and sub-tasks are left out. `groups` and `rows` describe the layout over all dated tasks with the same filters, whatever the range: `total` is the number of rows of a group and `row` the place of a task in its group in board order, so neither changes with the range or with a changed date. Cursor-paged by board order (`limit` 1 to 100 tasks): add `rows` and `tasks` of the next page. Same read rule as `getProject`. Read only; not audited.
+ * @summary Tasks of a project on a time axis
+ */
+export function useGetProjectTimeline<TData = Awaited<ReturnType<typeof getProjectTimeline>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string,
+    params: GetProjectTimelineParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeline>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectTimeline>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectTimeline>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Tasks of the project with a due date whose days from `start_date` to `due_date` overlap `from` to `to` (inclusive, at most 400 days, otherwise 400 `invalid_parameter`); a task without a start date counts on its due date only. Every status, also in a completed or cancelled project; archived tasks and sub-tasks are left out. `groups` and `rows` describe the layout over all dated tasks with the same filters, whatever the range: `total` is the number of rows of a group and `row` the place of a task in its group in board order, so neither changes with the range or with a changed date. Cursor-paged by board order (`limit` 1 to 100 tasks): add `rows` and `tasks` of the next page. Same read rule as `getProject`. Read only; not audited.
+ * @summary Tasks of a project on a time axis
+ */
+export function useGetProjectTimeline<TData = Awaited<ReturnType<typeof getProjectTimeline>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string,
+    params: GetProjectTimelineParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeline>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectTimeline>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectTimeline>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Tasks of the project with a due date whose days from `start_date` to `due_date` overlap `from` to `to` (inclusive, at most 400 days, otherwise 400 `invalid_parameter`); a task without a start date counts on its due date only. Every status, also in a completed or cancelled project; archived tasks and sub-tasks are left out. `groups` and `rows` describe the layout over all dated tasks with the same filters, whatever the range: `total` is the number of rows of a group and `row` the place of a task in its group in board order, so neither changes with the range or with a changed date. Cursor-paged by board order (`limit` 1 to 100 tasks): add `rows` and `tasks` of the next page. Same read rule as `getProject`. Read only; not audited.
+ * @summary Tasks of a project on a time axis
+ */
+export function useGetProjectTimeline<TData = Awaited<ReturnType<typeof getProjectTimeline>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string,
+    params: GetProjectTimelineParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeline>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Tasks of the project with a due date whose days from `start_date` to `due_date` overlap `from` to `to` (inclusive, at most 400 days, otherwise 400 `invalid_parameter`); a task without a start date counts on its due date only. Every status, also in a completed or cancelled project; archived tasks and sub-tasks are left out. `groups` and `rows` describe the layout over all dated tasks with the same filters, whatever the range: `total` is the number of rows of a group and `row` the place of a task in its group in board order, so neither changes with the range or with a changed date. Cursor-paged by board order (`limit` 1 to 100 tasks): add `rows` and `tasks` of the next page. Same read rule as `getProject`. Read only; not audited.
+ * @summary Tasks of a project on a time axis
+ */
+export function useGetProjectTimeline<TData = Awaited<ReturnType<typeof getProjectTimeline>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string,
+    params: GetProjectTimelineParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeline>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectTimelineQueryOptions(projectId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

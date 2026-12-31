@@ -12,7 +12,8 @@ test("J-A5 Mengarsipkan dan memulihkan divisi", async ({ j, page }) => {
     await expect(tab).toHaveAttribute("aria-selected", "true");
   };
 
-  await j.step(1, `Buat divisi "${division}"`, async () => {
+  await j.step(1, `Divisi › Buat divisi "${division}"`, async () => {
+    await j.nav("Divisi");
     await page.getByRole("button", { name: "Buat divisi" }).click();
     const dlg = page.getByRole("dialog", { name: "Buat divisi", exact: true });
     await dlg.getByRole("textbox", { name: /^Nama divisi/ }).fill(division);
@@ -44,7 +45,7 @@ test("J-A5 Mengarsipkan dan memulihkan divisi", async ({ j, page }) => {
     await expect(row().getByRole("button", { name: `Aksi untuk ${division}` })).toHaveCount(0);
     await row().getByRole("link", { name: division, exact: true }).click();
     const heading = page.getByRole("main").getByRole("heading", { level: 1, name: division });
-    await expect.soft(heading, "Baris terarsip membuka halaman divisi itu (web-screen-map: Organisasi › Divisi)").toBeVisible();
+    await expect.soft(heading, "Baris terarsip membuka halaman divisi itu (web-screen-map: Konsol admin › Divisi)").toBeVisible();
     if (await heading.isVisible()) {
       await expect(page.getByRole("main").getByText("Diarsipkan", { exact: true }).first()).toBeVisible();
       await expect(page.getByRole("main").getByRole("button", { name: /^(Ubah nama divisi|Tambah (objective|KPI|misi|visi|anggota)|Ubah (visi dan )?misi|Pilih supervisor|Buat tim)/ })).toHaveCount(0);

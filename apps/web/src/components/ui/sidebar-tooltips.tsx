@@ -17,6 +17,7 @@ export default function SidebarTooltips({ root }: { root: HTMLElement }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wanted: HTMLElement | null = null;
     let shown = false;
+    let hovered = false;
     let hiddenAt = Number.NEGATIVE_INFINITY;
     const show = () => {
       if (!wanted) return;
@@ -40,12 +41,16 @@ export default function SidebarTooltips({ root }: { root: HTMLElement }) {
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       const next = anchorOf(event.target);
+      if (next === wanted && hovered) return;
+      if (next?.dataset["sidebarTooltipOn"] === "focus") return hide();
       if (next === wanted) return;
+      hovered = true;
       if (next) want(next, SHOW_DELAY_MS);
       else hide();
     };
     const onFocusIn = (event: FocusEvent) => {
       const next = anchorOf(event.target);
+      hovered = false;
       if (next?.matches(":focus-visible")) want(next, 0);
       else hide();
     };

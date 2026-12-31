@@ -9,6 +9,7 @@ import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { useListTasks } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import { OverdueDate } from "@/features/dashboard/components/overdue-date";
+import { PanelBody } from "@/features/dashboard/panel/panel-body";
 import { EmptyState } from "@/shared/async/empty-state";
 import { PageFrame } from "@/shared/components/page-frame";
 import { DataTable } from "@/shared/data-table/data-table";
@@ -59,6 +60,7 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
   const assignee = (task: Task) => <PicCell people={task.assignees} />;
   return (
     <PageFrame
+      body="fill"
       title={title}
       documentTitle={name ? [name, title, t`Performance`].join(" – ") : undefined}
       crumbs={[
@@ -77,54 +79,57 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
         </span>
       }
     >
-      <DataTable<Task>
-        caption={t`Overdue tasks, oldest due date first`}
-        errorTitle={t`Overdue tasks couldn’t be loaded`}
-        query={query}
-        getRowKey={(task) => task.id}
-        paginationLabel={t`Overdue task pages`}
-        rowClassName="h-14"
-        cardSkeletonClassName="h-[7.5rem]"
-        columns={[
-          {
-            id: "title",
-            header: t`Task`,
-            rowHeader: true,
-            cell: (task) => (
-              <span className="grid gap-0.5">
-                {taskLink(task)}
-                <TaskParent context={task.context} compact />
-              </span>
-            ),
-          },
-          { id: "assignee", header: t`PIC`, width: "11rem", cell: assignee },
-          {
-            id: "due",
-            header: t`Due`,
-            width: "11rem",
-            cell: (task) => <OverdueDate dueDate={task.due_date} />,
-          },
-          {
-            id: "status",
-            header: t`Status`,
-            width: "9rem",
-            skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusMark status={task.status} showTodo />,
-          },
-        ]}
-        renderCard={(task) => (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3">
-            {taskLink(task)}
-            <TaskParent context={task.context} compact />
-            <span className="text-sm">{assignee(task)}</span>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-              <OverdueDate dueDate={task.due_date} inline />
-              <TaskStatusMark status={task.status} showTodo />
+      <PanelBody name="overdue-tasks">
+        <DataTable<Task>
+          caption={t`Overdue tasks, oldest due date first`}
+          errorTitle={t`Overdue tasks couldn’t be loaded`}
+          query={query}
+          getRowKey={(task) => task.id}
+          paginationLabel={t`Overdue task pages`}
+          rowClassName="h-14"
+          cardSkeletonClassName="h-[7.5rem]"
+          narrow="rows"
+          columns={[
+            {
+              id: "title",
+              header: t`Task`,
+              rowHeader: true,
+              cell: (task) => (
+                <span className="grid gap-0.5">
+                  {taskLink(task)}
+                  <TaskParent context={task.context} compact />
+                </span>
+              ),
+            },
+            { id: "assignee", header: t`PIC`, width: "11rem", cell: assignee },
+            {
+              id: "due",
+              header: t`Due`,
+              width: "11rem",
+              cell: (task) => <OverdueDate dueDate={task.due_date} />,
+            },
+            {
+              id: "status",
+              header: t`Status`,
+              width: "9rem",
+              skeletonWidth: "5rem",
+              cell: (task) => <TaskStatusMark status={task.status} showTodo />,
+            },
+          ]}
+          renderCard={(task) => (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 px-4 py-3">
+              {taskLink(task)}
+              <TaskParent context={task.context} compact />
+              <span className="text-sm">{assignee(task)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                <OverdueDate dueDate={task.due_date} inline />
+                <TaskStatusMark status={task.status} showTodo />
+              </div>
             </div>
-          </div>
-        )}
-        empty={<EmptyState kind="no-data" title={t`No open task is overdue`} />}
-      />
+          )}
+          empty={<EmptyState kind="no-data" title={t`No open task is overdue`} />}
+        />
+      </PanelBody>
     </PageFrame>
   );
 }

@@ -7,6 +7,7 @@ import { useListBoardColumns } from "@/api/generated/endpoints/projects/projects
 import type { Task } from "@/api/generated/model/task";
 import { TaskStatus } from "@/api/generated/model/taskStatus";
 import type { UserSummary } from "@/api/generated/model/userSummary";
+import type { ProjectDetail } from "@/api/generated/model/projectDetail";
 import {
   canAssignTask,
   isTaskClosed,
@@ -14,13 +15,19 @@ import {
   ProjectTaskPic,
 } from "@/features/projects/components/project-task-cells";
 import {
+  ProjectViewTabs,
+  type ProjectView,
+} from "@/features/projects/components/project-view-tabs";
+import {
   isProjectTasksPreview,
   PROJECT_TASKS_PREVIEW,
   useProjectTasks,
 } from "@/features/projects/queries";
+import { ProjectTimelineView } from "@/features/projects/timeline/timeline-view";
+import type { TimelineScale } from "@/features/projects/timeline/timeline-days";
 import { TaskBoardMenu } from "@/features/tasks/board/board-menu";
 import type { BoardBarDialog } from "@/features/tasks/board/board-model";
-import { TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
+import { TaskBoardView } from "@/features/tasks/board/board-view";
 import {
   LabelFilterField,
   PicFilterField,
@@ -47,37 +54,46 @@ import { StatusBadge } from "@/shared/display/status-badge";
 import { TaskNumber } from "@/shared/display/task-number";
 import { TaskStatusMark } from "@/shared/display/task-status";
 import type { PageSize } from "@/shared/lib/search";
+import { useIsMobile } from "@/shared/overlays/use-media-query";
 
 const noPeople: readonly UserSummary[] = [];
 const allTaskStatuses: readonly TaskStatus[] = Object.values(TaskStatus);
 const listFilterKeys = ["pic", "due", "label", "status"] as const;
+const wideViews: readonly ProjectView[] = ["list", "board", "timeline"];
+const phoneViews: readonly ProjectView[] = ["list", "board"];
 const boardFilterKeys = ["pic", "due", "label"] as const;
 
 export function ProjectTasksSection({
-  projectId,
-  divisionId,
+  project,
   search,
   assignable,
-  total,
+  canAddTask,
   people = noPeople,
 }: {
-  projectId: string;
-  divisionId: string;
-  total: number;
+  project: ProjectDetail;
   assignable: boolean;
+  canAddTask: boolean;
   people?: readonly UserSummary[] | undefined;
   search: TaskFilters & {
     cursor?: string | undefined;
     limit: PageSize;
     tasks?: "all" | undefined;
-    view?: "board" | undefined;
+    view?: "board" | "timeline" | undefined;
+    scale?: TimelineScale | undefined;
+    group?: "pic" | undefined;
+    date?: string | undefined;
     rejected?: "show" | undefined;
     status?: TaskStatus | undefined;
     sort?: TaskSort | undefined;
   };
 }) {
   const { t } = useLingui();
+  const { id: projectId, division_id: divisionId, tasks_total: total } = project;
+  const phone = useIsMobile();
   const board = search.view === "board";
+  const timeline = search.view === "timeline" && !phone;
+  const listed = !board && !timeline;
+  const view: ProjectView = board ? "board" : timeline ? "timeline" : "list";
   const [boardDialog, setBoardDialog] = useState<BoardBarDialog | null>(null);
   const labels = useDivisionLabels(board ? divisionId : undefined);
   const columns = useListBoardColumns(projectId, { query: { enabled: board } });
@@ -90,7 +106,7 @@ export function ProjectTasksSection({
     pic: search.pic,
     label: search.label,
   };
-  const query = useProjectTasks(divisionId, projectId, search, !board);
+  const query = useProjectTasks(divisionId, projectId, search, listed);
   const list = useListSearch();
   const preview = isProjectTasksPreview(search);
   const tableQuery = preview
@@ -130,7 +146,7 @@ export function ProjectTasksSection({
             onDialog={setBoardDialog}
           />
         ) : null}
-        <TaskViewSwitch view={board ? "board" : "list"} />
+        <ProjectViewTabs view={view} views={phone ? phoneViews : wideViews} />
         <ListSearchBox
           q={search.q}
           maxLength={200}
@@ -147,11 +163,9 @@ export function ProjectTasksSection({
                 <DueFilterField value={search.due} />
                 <LabelFilterField divisionIds={labelDivisions} value={search.label} />
                 {board ? null : (
-                  <>
-                    <StatusFilterField value={search.status} statuses={allTaskStatuses} />
-                    <SortField value={search.sort} defaultLabel={t`Project order`} />
-                  </>
+                  <StatusFilterField value={search.status} statuses={allTaskStatuses} />
                 )}
+                {listed ? <SortField value={search.sort} defaultLabel={t`Project order`} /> : null}
               </>
             }
           />
@@ -167,7 +181,19 @@ export function ProjectTasksSection({
             filters={filters}
           />
         ) : null}
-        {board ? null : (
+        {timeline ? (
+          <ProjectTimelineView
+            key={projectId}
+            project={project}
+            canAdd={canAddTask}
+            filters={filters}
+            status={search.status}
+            scale={search.scale ?? "month"}
+            groupBy={search.group === "pic" ? "assignee" : "status"}
+            date={search.date}
+          />
+        ) : null}
+        {listed ? (
           <DataTable<Task>
             cardsBelow="container"
             caption={t`Tasks of this project`}
@@ -253,9 +279,9 @@ export function ProjectTasksSection({
               )
             }
           />
-        )}
+        ) : null}
       </div>
-      {!board && preview && total > PROJECT_TASKS_PREVIEW ? (
+      {listed && preview && total > PROJECT_TASKS_PREVIEW ? (
         <Link
           from="/projects/$projectId"
           to="."

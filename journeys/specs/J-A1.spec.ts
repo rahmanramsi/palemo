@@ -1,7 +1,7 @@
 import { expect, test } from "../lib/journey";
-import { addUser, divisionTabs, memberRow, newUserIdentity, openMembers, openTeam, openTeams, openUsers, signOut } from "../lib/admin-users";
-import { aboutDivision, closeAboutDivision, openDivision, openMyDivision } from "../lib/division";
-import { cellUnder } from "../lib/facts";
+import { addUser, memberRow, newUserIdentity, openDivisionSetup, openMembers, openTeam, openTeams, openUsers, signOut } from "../lib/admin-users";
+import { expectShellDivision, openGoals } from "../lib/division";
+import { cellUnder, definitionOf } from "../lib/facts";
 import { boardCard, openTasks } from "../lib/tasks";
 
 test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", async ({ j, page }) => {
@@ -45,7 +45,7 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
   });
 
   await j.step(3, `Buka divisi › Lainnya › Ubah prefix nomor tugas: ${prefix}`, async () => {
-    await openDivision(j, division);
+    await openDivisionSetup(j, division);
     const field = await openPrefix();
     await expect(field).toHaveValue(/^[A-Z0-9]{1,10}$/);
     await field.fill(prefix);
@@ -53,8 +53,8 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
     await expect(prefixDialog()).toBeHidden();
   });
 
-  await j.step(4, "Anggota › Tambah anggota: calon supervisor sebagai Supervisor, calon staff sebagai Staff", async () => {
-    await openMembers(page);
+  await j.step(4, "Strategi › Anggota › Tambah anggota: calon supervisor sebagai Supervisor, calon staff sebagai Staff", async () => {
+    await openMembers(j, division);
     for (const [who, role] of [[sup.name, "Supervisor"], [staff.name, "Staff"]] as const) {
       await main.getByRole("button", { name: "Tambah anggota" }).first().click();
       const dlg = page.getByRole("dialog", { name: "Tambah anggota", exact: true });
@@ -70,11 +70,11 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
       await expect(dlg).toBeHidden();
       await expect(memberRow(page, who)).toContainText(role);
     }
-    await expect((await aboutDivision(page)).getByRole("definition").filter({ hasText: sup.name })).toBeVisible();
-    await closeAboutDivision(page);
   });
 
-  await j.step(5, `Tim › Buat tim "${team}", tambah calon staff, Simpan tim`, async () => {
+  await j.step(5, `Divisi › ${division} › Tim › Buat tim "${team}", tambah calon staff, Simpan tim`, async () => {
+    await openDivisionSetup(j, division);
+    await expect(definitionOf(main, "Supervisor")).toContainText(sup.name);
     const teams = await openTeams(page);
     await teams.getByRole("button", { name: "Buat tim" }).first().click();
     const create = page.getByRole("dialog", { name: "Buat tim", exact: true });
@@ -92,20 +92,19 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
   await j.step(6, "Muat ulang: supervisor, tim, serta anggota dengan peran dan timnya tetap", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
-    await expect((await aboutDivision(page)).getByRole("definition").filter({ hasText: sup.name })).toBeVisible();
-    await closeAboutDivision(page);
+    await expect(definitionOf(main, "Supervisor")).toContainText(sup.name);
     await expect(await cellUnder(teamTable(), teamRow(), "Anggota")).toHaveText("1");
-    await openMembers(page);
+    await openMembers(j, division);
     await expect(memberRow(page, sup.name)).toContainText("Supervisor");
     await expect(memberRow(page, staff.name)).toContainText("Staff");
-    await expect(memberRow(page, staff.name), "Anggota menampilkan tim anggota (web-screen-map: Divisi › Anggota)").toContainText(team);
+    await expect(memberRow(page, staff.name), "Anggota menampilkan tim anggota (web-screen-map: Strategi › Anggota)").toContainText(team);
   });
 
   await j.step(7, "Prefix tetap setelah muat ulang; daftar Divisi menampilkan supervisor", async () => {
+    await openDivisionSetup(j, division);
     await expect(await openPrefix()).toHaveValue(prefix);
     await prefixDialog().getByRole("button", { name: "Batal" }).click();
     await expect(prefixDialog()).toBeHidden();
-    await expect(divisionTabs(page)).toBeVisible();
     await j.nav("Divisi");
     await page.getByRole("search", { name: "Filter divisi" }).getByRole("searchbox", { name: "Cari" }).fill(division);
     await expect(divisionRow()).toContainText(sup.name);
@@ -117,9 +116,9 @@ test("J-A1 Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas", asy
 
   await j.login("supervisor", { as: "Supervisor JRN", email: sup.email });
 
-  await j.step(9, `Supervisor baru: My division = ${division}; Tasks › Create task bernomor ${prefix}-1`, async () => {
-    await openMyDivision(j);
-    await expect(main.getByRole("heading", { level: 1, name: division })).toBeVisible();
+  await j.step(9, `Supervisor baru: divisi aktif ${division}, Goals terbuka; Tasks › Create task bernomor ${prefix}-1`, async () => {
+    await expectShellDivision(j, division);
+    await openGoals(j);
     await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Create task" });

@@ -154,9 +154,8 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
         invalid={inputError !== null || problem !== null || taken}
         describedBy={describedBy.length > 0 ? describedBy.join(" ") : undefined}
         onValueChange={(next) => act({ type: "text", target, text: next })}
-        onBlur={(event) => {
-          if (text.trim() === "" || sheet.leavesForReader(key, event.relatedTarget)) return;
-          act({ type: "left", key });
+        onBlur={() => {
+          if (text.trim() !== "") act({ type: "left", key });
         }}
       />
       {!inputError && lacksEvidence ? (

@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { MyTaskPlace } from './myTaskPlace.ts';
 import type { TaskAssignee } from './taskAssignee.ts';
 import type { TaskContext } from './taskContext.ts';
 import type { TaskKey } from './taskKey.ts';
@@ -37,8 +38,10 @@ import type { TaskSubtaskProgress } from './taskSubtaskProgress.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface Task {
-  /** Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent. */
+  /** Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent. */
   parent?: TaskParentRef | null;
+  /** The caller's own personal place of the task. Sent only by `listMyAssignedTasks`. */
+  my_place?: MyTaskPlace;
   id: string;
   division_id: string;
   /** @nullable */

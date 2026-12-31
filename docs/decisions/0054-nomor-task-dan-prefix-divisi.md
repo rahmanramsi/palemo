@@ -49,7 +49,8 @@ berlaku per divisi.
 - Nomor tampil di kartu papan, header Detail task, sheet task, dan panel Work.
 - Route task menerima UUID atau nomor, misalnya `/tasks/KEU-123`. Nomor dicari di divisi aktif, dan
   pemirsa tetap harus boleh membaca task itu; bila tidak, jawabannya `404`. Nomor dengan prefix lama
-  tidak lagi cocok.
+  tidak lagi cocok. Setelah task ditemukan, nomor di alamat diganti UUID, sehingga halaman tetap terbuka saat divisi
+  aktif berganti. Tautan di dalam aplikasi memakai UUID.
 - **Cari** di Tugas mencocokkan nomor: teks berbentuk `PREFIX-n` yang cocok dengan prefix divisi aktif
   menemukan tepat task itu. Teks lain tetap dicocokkan dengan judul.
 

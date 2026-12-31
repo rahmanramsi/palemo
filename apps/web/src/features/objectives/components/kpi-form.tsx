@@ -1,6 +1,7 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
+import type { LinkOptions } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
@@ -69,15 +70,15 @@ export const kpiFormCardClass =
 
 export function KpiForm({
   kpi,
-  objectiveId,
   divisionId,
+  cancelLink,
   submitLabel,
   onSave,
   onLoadLatest,
 }: {
   kpi?: Kpi | undefined;
-  objectiveId: string;
   divisionId: string;
+  cancelLink: LinkOptions;
   submitLabel: string;
   onSave: (body: KpiCreate | KpiUpdate) => Promise<unknown>;
   onLoadLatest?: (() => void) | undefined;
@@ -444,9 +445,7 @@ export function KpiForm({
         {kpi ? null : <LabelValue label={t`Weight`} value={t`Evenly split`} />}
       </div>
       <div className="flex justify-end gap-2 border-t p-4 max-sm:*:flex-1">
-        <CancelLink to="/objectives/$objectiveId" params={{ objectiveId }}>
-          {t`Cancel`}
-        </CancelLink>
+        <CancelLink {...cancelLink}>{t`Cancel`}</CancelLink>
         <SubmitButton form={form} pendingLabel={t`Saving…`}>
           {submitLabel}
         </SubmitButton>

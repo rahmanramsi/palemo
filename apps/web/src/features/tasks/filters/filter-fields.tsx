@@ -10,7 +10,8 @@ import { PIC_NONE } from "@/features/tasks/filters/filter-model";
 import { LabelFilter } from "@/features/tasks/labels/label-filter";
 import { divisionLabelsQueryOptions } from "@/features/tasks/labels/queries";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { taskStatusLabels } from "@/shared/display/task-status";
+import { PersonInitials } from "@/shared/display/person-initials";
+import { TaskStatusIcon, taskStatusLabels } from "@/shared/display/task-status";
 import { SelectField } from "@/shared/forms/select-field";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 
@@ -90,9 +91,15 @@ export function PicFilterField({
       allLabel={t`Everyone`}
       searchable={others.length > 6}
       options={[
-        ...(meId ? [{ value: meId, label: t`Me` }] : []),
-        { value: PIC_NONE, label: t`No PIC` },
-        ...others.map((p) => ({ value: p.id, label: p.name })),
+        ...(meId
+          ? [{ value: meId, label: t`Me`, mark: <PersonInitials name={me?.user.name ?? ""} /> }]
+          : []),
+        { value: PIC_NONE, label: t`No PIC`, mark: <PersonInitials name={null} /> },
+        ...others.map((p) => ({
+          value: p.id,
+          label: p.name,
+          mark: <PersonInitials name={p.name} />,
+        })),
       ]}
       onChange={(pic) => list.setFilters({ pic }, { replace: true })}
     />
@@ -114,7 +121,11 @@ export function StatusFilterField({
       label={t`Status`}
       value={value}
       allLabel={t`All statuses`}
-      options={statuses.map((s) => ({ value: s, label: i18n._(taskStatusLabels[s]) }))}
+      options={statuses.map((s) => ({
+        value: s,
+        label: i18n._(taskStatusLabels[s]),
+        mark: <TaskStatusIcon status={s} />,
+      }))}
       onChange={(status) => list.setFilters({ status }, { replace: true })}
     />
   );

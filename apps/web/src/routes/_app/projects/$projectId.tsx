@@ -4,6 +4,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { TaskStatus } from "@/api/generated/model/taskStatus";
 import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { ProjectDetailPage } from "@/features/projects/components/project-detail-page";
+import { timelineDateParam, timelineScales } from "@/features/projects/timeline/timeline-days";
 import { picParam, taskDueValues, taskSortValues } from "@/features/tasks/filters/filter-model";
 import { safeMarkdownReady } from "@/shared/lib/lazy-safe-markdown";
 import {
@@ -21,7 +22,10 @@ const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
   q: searchQuery,
   tasks: optionalEnum(["all"]),
-  view: optionalEnum(["board"]),
+  view: optionalEnum(["board", "timeline"]),
+  scale: optionalEnum(timelineScales),
+  group: optionalEnum(["pic"]),
+  date: timelineDateParam,
   rejected: optionalEnum(["show"]),
   label: uuid,
   pic: picParam,

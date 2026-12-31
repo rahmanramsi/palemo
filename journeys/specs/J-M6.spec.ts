@@ -1,7 +1,8 @@
 import { expect, test } from "../lib/journey";
 import { definitionOf } from "../lib/facts";
 import { startInDivision } from "../lib/division";
-import { divisionsTable, expectHighestScoreFirst, readDivisionRows, type DivisionRow } from "../lib/overview";
+import { openMyKpis } from "../lib/my-kpis";
+import { divisionsTable, expectHighestScoreFirst, openDivisionPerformance, readDivisionRows, type DivisionRow } from "../lib/overview";
 
 test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
   await j.login("manager");
@@ -46,8 +47,7 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
 
   await j.step(4, `Buka divisi peringkat teratas ${nextYear}: Ringkasan tahun yang sama, angka sama dengan baris`, async () => {
     const top = ranking[0]!;
-    await divisionsTable(page, nextYear).getByRole("link", { name: top.name, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: `${top.name} performance` })).toBeVisible();
+    await openDivisionPerformance(page, top.name, nextYear);
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
     if (top.score !== null) await expect(definitionOf(main, "KPI achievement")).toContainText(top.achievement);
   });
@@ -60,8 +60,7 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
   });
 
   await j.step(6, `Buka My KPIs lewat menu: Year ${nextYear} terbawa`, async () => {
-    await j.nav("My KPIs");
-    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
+    await openMyKpis(j);
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
   });
 });

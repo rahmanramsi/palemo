@@ -24,7 +24,11 @@ import { cn } from "@/shared/lib/utils";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ComboboxDrawer } from "@/shared/pickers/combobox-drawer";
 
-export type SelectOption<T extends string = string> = { value: T; label: string };
+export type SelectOption<T extends string = string> = {
+  value: T;
+  label: string;
+  mark?: ReactNode;
+};
 
 export type SelectControlProps<T extends string> = Partial<FieldControlProps> & {
   "aria-label"?: string | undefined;
@@ -95,7 +99,10 @@ export function SelectControl<T extends string>({
                 {text}
               </span>
             ) : (
-              text
+              <>
+                {options.find((o) => o.value === v)?.mark}
+                {text}
+              </>
             );
           }}
         </SelectValue>
@@ -108,6 +115,7 @@ export function SelectControl<T extends string>({
             value={o.value}
             className={cn(numeric && "font-numeric tabular-nums")}
           >
+            {o.mark}
             {o.label}
           </SelectItem>
         ))}
@@ -152,6 +160,7 @@ export function SearchableSelectControl<T extends string>({
       <ComboboxList>
         {(o: SelectOption<T>) => (
           <ComboboxItem key={o.value} value={o}>
+            {o.mark}
             <span
               className={cn(
                 "min-w-0 [overflow-wrap:anywhere]",

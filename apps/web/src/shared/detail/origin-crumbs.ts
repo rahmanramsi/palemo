@@ -122,7 +122,7 @@ function crumbsFor(
     return [
       {
         label: division.name || areaLabel,
-        link: { to: "/division" },
+        link: { to: "/division", search: { division: division.id } },
       },
     ];
   }

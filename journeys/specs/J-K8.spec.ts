@@ -1,8 +1,6 @@
-import type { Locator, Page } from "@playwright/test";
-import { createObjective, expectObjectiveOpen, openMyDivision } from "../lib/division";
-import { cellUnder } from "../lib/facts";
+import { addKpi, createObjective, expectObjectiveOpen, expectPanel, openGoals } from "../lib/division";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
-import { kpiReader, kpiRow, openEntry, openKpi, openMyKpis, otherKpi, saveEntries } from "../lib/my-kpis";
+import { kpiPanel, kpiRow, openEntry, openKpi, openMyKpis, otherKpi, periodFact, saveEntries } from "../lib/my-kpis";
 import { pickPeople } from "../lib/people";
 
 test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) => {
@@ -16,11 +14,9 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   await j.login("supervisor");
 
   await j.step(1, "Supervisor membuat objective JRN dan KPI bulanan dengan PIC Dev Staff", async () => {
-    await openMyDivision(j);
-    await expect(page.getByRole("heading", { level: 2, name: "Objectives 2026" })).toBeVisible();
+    await openGoals(j);
     await createObjective(page, "Layanan andal", objective);
-    await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: "Add KPI" }).first().click();
-    await expect(page.getByRole("heading", { level: 1, name: "Add KPI" })).toBeVisible();
+    await addKpi(page, objective);
     await page.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
     await page.getByRole("textbox", { name: "Unit" }).fill("%");
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
@@ -46,11 +42,11 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
 
   await j.step(3, "Buka KPI itu dari daftar My KPIs", async () => {
     await openKpi(page, kpi);
-    await expect(await periodActual(page, j.isMobile, period)).toContainText(`${wrongValue}%`);
+    await expect(await periodFact(kpiPanel(page), period, "Actual")).toContainText(`${wrongValue}%`);
   });
 
   await j.step(4, `Periods: Edit actual periode itu, ganti menjadi ${correctValue}, simpan`, async () => {
-    await main.getByRole("button", { name: `Edit actual for ${period}` }).click();
+    await kpiPanel(page).getByRole("button", { name: `Edit actual for ${period}` }).click();
     const dialog = page.getByRole("dialog", { name: "Edit actual" });
     const value = dialog.getByRole("textbox", { name: /^Value/ });
     await expect(value).toHaveValue(wrongValue);
@@ -58,14 +54,14 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
     await dialog.getByRole("textbox", { name: "Note" }).fill("JRN koreksi salah ketik");
     await dialog.getByRole("button", { name: "Save actual" }).click();
     await expect(dialog).toBeHidden();
-    await expect(await periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
+    await expect(await periodFact(kpiPanel(page), period, "Actual")).toContainText(`${correctValue}%`);
   });
 
   await j.step(5, "Muat ulang: nilai terkoreksi tetap; Activity mencatat perubahan", async () => {
     await j.reload();
-    await expect(kpiReader(page).getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
-    await expect(await periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
-    const activity = await openActivity(page);
+    await expectPanel(page, kpi);
+    await expect(await periodFact(kpiPanel(page), period, "Actual")).toContainText(`${correctValue}%`);
+    const activity = await openActivity(page, kpiPanel(page));
     const change = activity.getByRole("listitem").filter({ hasText: "Actual changed" }).first();
     await expect(change).toBeVisible();
     await expect(change).toContainText("Dev Staff");
@@ -74,16 +70,3 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
     await closeActivity(page);
   });
 });
-
-async function periodActual(page: Page, isMobile: boolean, period: string): Promise<Locator> {
-  const periods = page.getByRole("main").getByRole("region", { name: "Periods" });
-  if (isMobile) {
-    const item = periods.getByRole("list", { name: "Periods" }).getByRole("listitem").filter({ hasText: new RegExp(`^${period}`) });
-    return item.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]");
-  }
-  const table = periods.getByRole("table", { name: "Periods" });
-  const row = table.getByRole("row").filter({
-    has: page.getByRole("rowheader", { name: new RegExp(`^${period}\\b`) }),
-  });
-  return cellUnder(table, row, "Actual");
-}

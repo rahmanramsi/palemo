@@ -298,7 +298,8 @@ describe("values from the form", () => {
 
 test("pasted Word text stays text while an image alone is a file", () => {
   const file = new File(["x"], "x.png", { type: "image/png" });
-  const data = (types: string[]) => ({ types, files: [file] }) as unknown as DataTransfer;
+  const data = (types: string[]) =>
+    ({ types, files: [file], getData: () => "Isi" }) as unknown as DataTransfer;
   expect(filesIn(data(["text/plain", "text/html", "Files"]))).toEqual([]);
   expect(filesIn(data(["text/html", "Files"]))).toEqual([file]);
   expect(filesIn(data(["Files"]))).toEqual([file]);

@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
-  type FocusEvent,
   type KeyboardEvent,
 } from "react";
 
@@ -36,9 +35,8 @@ import { useFormat } from "@/shared/lib/format";
 
 const ENTRY_INPUT = "input[data-entry-input]";
 const STAYS_IN_PLACE = "[data-entry-anchor]";
+const BEHIND_A_LAYER = "[inert], [aria-hidden=true], [data-base-ui-inert]";
 const LIST_SCROLLER = "[data-list-scroll]";
-const LIST_ROW_LINK = "[data-list-key]";
-const READER_PANE = "[data-list-reader-pane]";
 
 function entryInputs(root: Element | null): HTMLInputElement[] {
   return root ? [...root.querySelectorAll<HTMLInputElement>(ENTRY_INPUT)] : [];
@@ -58,24 +56,16 @@ function firstVisibleAnchor(root: Element | null, leaving: ReadonlySet<string>) 
   });
 }
 
-export function readerIsBesideList(root: Element | null): boolean {
-  const pane = root?.querySelector(READER_PANE);
-  if (!pane || pane.getClientRects().length === 0) return false;
-  return getComputedStyle(pane).position === "static";
-}
-
 export function useEntrySheet({
   due,
   others,
   onSaved,
   onNothingLeft,
-  onFollow,
 }: {
   due: readonly KpiWithObjective[];
   others: readonly KpiWithObjective[];
   onSaved: (saved: readonly SavedEntry[]) => void;
   onNothingLeft: () => void;
-  onFollow: (target: EntryTarget) => boolean;
 }) {
   const { locale } = useFormat();
   const queryClient = useQueryClient();
@@ -96,7 +86,6 @@ export function useEntrySheet({
   } | null>(null);
 
   const focusNext = useRef<string | null>(null);
-  const followed = useRef<string | null>(null);
   const [fillRequest, setFillRequest] = useState<{ key: string } | null>(null);
   const unmetFill = useRef<string | null>(null);
 
@@ -156,7 +145,7 @@ export function useEntrySheet({
   useEffect(() => {
     if (unmetFill.current === null) return;
     const input = inputOf(rootRef.current, unmetFill.current);
-    if (!input || input.closest("[inert]")) return;
+    if (!input || input.closest(BEHIND_A_LAYER)) return;
     unmetFill.current = null;
     input.closest(STAYS_IN_PLACE)?.scrollIntoView({ block: "nearest" });
     input.scrollIntoView({ block: "nearest" });
@@ -311,31 +300,20 @@ export function useEntrySheet({
     last.focus();
   };
 
-  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    const input = (event.target as Element).closest<HTMLInputElement>(ENTRY_INPUT);
-    const target = targets.find(({ key }) => key === input?.dataset["entryInput"]);
-    if (!target || !readerIsBesideList(rootRef.current)) return;
-    followed.current = onFollow(target) ? target.key : null;
-  };
-
-  const keepEntryFocus = () => {
-    const key = followed.current;
-    followed.current = null;
-    if (key === null || !document.activeElement?.closest(LIST_ROW_LINK)) return;
-    inputOf(rootRef.current, key)?.focus({ preventScroll: true });
-  };
-
   return {
     rootRef,
-    keepEntryFocus,
     fillRequest,
     fillIn: (key: string) => {
       unmetFill.current = key;
       setFillRequest({ key });
     },
-    findInput: (key: string) => inputOf(rootRef.current, key) ?? null,
-    leavesForReader: (key: string, next: Element | null) =>
-      followed.current === key && next?.closest(LIST_ROW_LINK) != null,
+    takeInputToFill: () => {
+      const input = unmetFill.current && inputOf(rootRef.current, unmetFill.current);
+      if (!input) return null;
+      unmetFill.current = null;
+      input.scrollIntoView({ block: "center" });
+      return input;
+    },
     rows,
     earlyOf: (kpiId: string) => earlyByKpi.get(kpiId),
     isOpen: (key: string) => opened.has(key),
@@ -368,7 +346,7 @@ export function useEntrySheet({
     dirty: Object.values(drafts).some((draft) => isHeld(draft) && draft.phase !== "saved"),
     saving,
     save: () => void save(),
-    containerProps: { ref: rootRef, onKeyDown, onPaste, onFocus },
+    containerProps: { ref: rootRef, onKeyDown, onPaste },
   };
 }
 

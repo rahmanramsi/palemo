@@ -5,15 +5,15 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin memperbarui visi dan misi divisi lalu membuat objective tahun
   depan di misi baru supaya rencana tahunan divisi siap.
-- **Titik awal:** Beranda (Tasks) › My division.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
-  1. Menu divisi "More" › "Edit vision and missions": tambahkan " JRN" ke visi, "Add mission"
+  1. Goals › "More" › "Edit vision and missions": tambahkan " JRN" ke visi, "Add mission"
      "JRN misi ‹waktu›", lalu "Save" sekali.
   2. Ganti Year di bar atas ke 2027.
-  3. Buka misi baru, "Add objective": nama "JRN objective ‹waktu›", "Add objective"; buka objective
+  3. Menu baris misi baru › "Add objective": nama "JRN objective ‹waktu›", "Add objective"; buka objective
      itu dari daftar.
-  4. Muat ulang, lalu buka My division lagi.
-- **Kriteria berhasil:** visi baru tampil di "About division"; misi baru tampil bernomor di daftar; dialog objective sudah berisi Year 2027 dan misi baru; setelah dibuat,
+  4. Muat ulang, lalu buka Goals lagi.
+- **Kriteria berhasil:** visi baru tampil di "About division"; misi baru tampil bernomor di daftar dan di panelnya; dialog objective sudah berisi Year 2027 dan misi baru; setelah dibuat,
   objective tampil di daftar dan di bawah misi itu pada tahun 2027; setelah muat ulang semuanya tetap.
 - **Data:** Operations (visi/misi diubah di DB salinan).
 - **Ponsel (360×780):** tidak
@@ -23,18 +23,18 @@
 - **Role:** Supervisor (`supervisor@palemo.test`) dan PIC KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin menambah KPI dengan target dan penanggung jawab ke objective
   supaya PIC tahu harus mengisi apa dan capaian objective bisa diukur.
-- **Titik awal:** Beranda (Tasks) › My division.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
-  1. "Add objective" "JRN objective V0 ‹waktu›" di misi "Layanan andal".
-  2. Di misi itu, "Add KPI" di baris objective: nama, definisi, satuan %, baseline 0, target 100, frekuensi
+  1. "Add objective" "JRN objective V0 ‹waktu›" di menu baris misi "Layanan andal".
+  2. Buka panel misi itu; menu baris objective › "Add KPI": nama, definisi, satuan %, baseline 0, target 100, frekuensi
      bulanan, PIC Dev Staff; simpan.
-  3. Buka objective, muat ulang, buka KPI baru, lalu kembali ke objective lewat breadcrumb.
-  4. Keluar; masuk sebagai staff. Buka My KPIs lewat navigasi; temukan KPI baru.
+  3. Buka objective, muat ulang, buka panel KPI baru, lalu kembali ke objective dengan "Back to ‹objective›".
+  4. Keluar; masuk sebagai staff. Buka Goals › My KPIs; temukan KPI baru.
   5. Isi periode berjalan dengan nilai 60 di lembar itu, simpan, muat ulang.
-  6. Keluar; masuk sebagai supervisor dan buka objective dari My division.
+  6. Keluar; masuk sebagai supervisor dan buka objective dari Goals.
 - **Kriteria berhasil:** setelah dibuat, objective tampil di daftar dan KPI di bawah objective-nya di
-  misi itu; setelah muat ulang KPI tampil di objective dengan target 100, objective
-  menampilkan "Measured 0 of 1 KPI", dan Detail KPI menampilkan PIC Dev Staff; KPI tampil di My KPIs staff dan
+  panel misi itu; setelah muat ulang KPI tampil di objective dengan target 100, objective
+  menampilkan "Measured 0 of 1 KPI", dan panel KPI menampilkan PIC Dev Staff; KPI tampil di My KPIs staff dan
   setelah diisi ada di "Other KPIs" dengan 60%; objective kemudian menampilkan
   capaian berupa persentase tanpa teks "Measured", karena semua KPI sudah terukur, dan nilai 60 di baris KPI.
 - **Data:** objective dan KPI JRN baru di Operations.
@@ -45,11 +45,12 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin memperbaiki nilai periode KPI dan melihat capaian objective
   ikut berubah supaya laporan divisi akurat.
-- **Titik awal:** Beranda (Tasks) › My division.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
-  1. Buka KPI "Skor kepuasan pelanggan" lewat Objectives atau KPIs.
+  1. Buka objective "Menjaga layanan operasional tepat waktu" › "Open page", lalu KPI "Skor kepuasan
+     pelanggan" › "Open page".
   2. Ubah nilai satu periode di tabel periode.
-  3. Kembali ke objective dan bandingkan capaian.
+  3. Kembali ke objective lewat breadcrumb dan bandingkan capaian.
 - **Kriteria berhasil:** nilai periode baru tampil di tabel dan grafik; capaian KPI/objective berubah
   sesuai; setelah muat ulang tetap.
 - **Data:** KPI seed Operations (penanggung jawab supervisor).
@@ -60,14 +61,14 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin menandai KPI sebagai hanya dipantau supaya KPI itu tidak ikut
   menghitung capaian objective.
-- **Titik awal:** Beranda (Tasks) › My division.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
   1. Buka objective JRN atau objective dengan ≥ 2 KPI bernilai (realisasi diisi lewat menu "Actions for
      ‹KPI›" › "Record actual"); catat capaian. Cakupan "Measured n
      of m" hanya tampil selama ada KPI yang belum terukur.
   2. Ubah satu KPI: centang "Monitoring only" (hanya dipantau), simpan.
   3. Kembali ke objective.
-- **Kriteria berhasil:** KPI tampil tanpa capaian; capaian objective berubah sesuai
+- **Kriteria berhasil:** KPI tampil dengan "Monitoring only" tanpa capaian; capaian objective berubah sesuai
   dan teks "Measured" tidak tampil, karena semua KPI yang dinilai sudah terukur; tetap setelah muat ulang.
 - **Data:** objective/KPI JRN (buat di journey bila perlu) supaya data seed tidak berubah.
 - **Ponsel (360×780):** tidak
@@ -77,16 +78,17 @@
 - **Role:** Penanggung jawab KPI — Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai penanggung jawab KPI saya ingin mengisi semua realisasi yang jatuh tempo di satu
   lembar supaya tidak ada KPI yang terlambat.
-- **Titik awal:** Beranda (Tasks) › My KPIs di bilah samping (badge angka; di ponsel lewat "Open navigation").
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals (dengan angka) › tab My KPIs (di ponsel lewat "Open navigation").
 - **Langkah:**
-  1. Siapkan data lewat navigasi › My KPIs: hapus realisasi Oct 2026 dan Nov 2026 KPI itu.
-  2. Buka Tasks. My KPIs di navigasi menampilkan angka. Klik item itu untuk membuka "To fill in".
+  1. Siapkan data di Goals › My KPIs: hapus realisasi Oct 2026 dan Nov 2026 KPI itu.
+  2. Buka Tasks, lalu ruang Strategy. Goals dan tab My KPIs menampilkan angka. Buka tab itu untuk melihat
+     "To fill in".
   3. Isi setiap baris, pindah dengan Enter, lalu "Save ‹n› actuals" sekali.
   4. Muat ulang, lalu kembali ke Tasks.
 - **Kriteria berhasil:** Tasks tidak memuat daftar KPI (KPI hanya tampil sebagai asal di kartu task) dan
-  bar papannya tidak punya tombol KPI; angka di My KPIs sama dengan jumlah baris "To fill in", dan
+  bar papannya tidak punya tombol KPI; angka di menu Goals dan di tab My KPIs sama dengan jumlah baris "To fill in", dan
   periode yang terlewat punya baris sendiri; setelah disimpan KPI pindah ke "Other KPIs" dan tidak ada
-  isian tersisa; tetap setelah muat ulang; angka di My KPIs hilang.
+  isian tersisa; tetap setelah muat ulang; angka di menu Goals hilang.
 - **Data:** "Laporan audit internal selesai" (terlambat, penanggung jawab supervisor).
 - **Ponsel (360×780):** ya
 
@@ -95,13 +97,13 @@
 - **Role:** Supervisor (`supervisor@palemo.test`) → Penanggung jawab KPI — Staff (`staff@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin mewajibkan bukti hasil untuk KPI dan mencatat umpan balik
   "bukti kurang" tanpa menolak realisasi, supaya PIC tahu apa yang perlu dilengkapi.
-- **Titik awal:** Beranda supervisor (Tasks) › My division, lalu beranda staff (Tasks).
+- **Titik awal:** Beranda supervisor (Tasks) › ruang Strategy › Goals, lalu beranda staff (Tasks).
 - **Langkah:**
   1. "Add objective" JRN di misi "Layanan andal", lalu buka objective itu.
   2. "Add KPI": target 100, Person in charge "Dev Staff", centang "Evidence required"; simpan.
   3. Menu "Actions for ‹KPI›" › "Record actual"; isi nilai 40; "Save actual" tanpa bukti.
   4. Evidence › "Add link"; isi tautan; "Save actual".
-  5. Buka KPI; di riwayat periode tekan "Feedback"; biarkan "Evidence missing", isi catatan; "Send
+  5. Buka panel KPI; di riwayat periode tekan "Feedback"; biarkan "Evidence missing", isi catatan; "Send
      feedback".
   6. Keluar.
   7. Staff: lonceng Notifications (di ponsel lewat "Open navigation") › "View all" › buka baris KPI.
@@ -119,7 +121,7 @@
 - **Role:** Reviewer — Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai reviewer saya ingin memutuskan dulu review yang paling lama menunggu supaya tidak
   ada pekerjaan staff yang tertahan.
-- **Titik awal:** Beranda › Review queue di bilah samping (badge angka; di ponsel lewat "Open navigation").
+- **Titik awal:** Beranda › Review queue di ruang Work (badge angka; di ponsel lewat "Open navigation").
 - **Langkah:**
   1. Buka Review queue, atur "Rows per page" ke 50.
   2. Buka baris teratas; Detail task terbuka ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). Baca PIC, Part of bila task
@@ -146,15 +148,15 @@
 - **Titik awal:** Beranda › Tasks.
 - **Langkah:**
   1. Siapkan data: "Create task" "JRN beban V3 ‹waktu›" untuk Dev Staff dengan tenggat 7 hari lagi.
-  2. Workload di bilah samping (di ponsel lewat "Open navigation") › divisi Operations ›
+  2. Ruang Strategy › Workload (di ponsel lewat "Open navigation") › divisi Operations ›
      "Next week"; catat angka "Due this week" Dev Staff, W2 Smoke Staff, dan total.
-  3. Di Workload klik baris Dev Staff; sheet "Open tasks · Dev Staff" (Operations) memuat task itu dengan
+  3. Di Workload klik baris Dev Staff; panel orang (di ponsel satu layar) memuat task itu dengan
      tenggatnya; buka task, klik PIC, dan pilih W2 Smoke Staff sebagai pengganti Dev Staff
      (langsung tersimpan).
   4. Muat ulang task dan baca Activity.
   5. Buka lagi Workload minggu depan, muat ulang.
   6. Keluar; masuk sebagai W2 Smoke Staff, Tasks › "Assigned to me", cari judul task.
-- **Kriteria berhasil:** bilah samping supervisor memuat Workload; Activity task (menu ⋯) mencatat perubahan
+- **Kriteria berhasil:** ruang Strategy supervisor memuat Workload; Activity task (menu ⋯) mencatat perubahan
   PIC dari Dev Staff ke W2 Smoke Staff oleh Dev Supervisor; setelah muat ulang angka Dev Staff berkurang 1,
   angka W2 Smoke Staff bertambah 1, dan total tetap; di "Assigned to me" kartu task tampil di papan
   Tasks penerima, tidak di kolom Done, dengan tenggat yang sama.
@@ -169,14 +171,14 @@
   menugaskan tindak lanjut ke PIC-nya supaya realisasinya lengkap sebelum periode ditutup.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Siapkan data: My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
+  1. Siapkan data: Goals › My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
      Nov 2026 lewat "Edit" › "Delete actual" bila sudah terisi.
-  2. My division (pilih Operations lewat "Switch division" bila perlu) › tab KPIs ›
+  2. Goals (pilih Operations lewat "Switch division" bila perlu) › "Group" › "No grouping" ›
      "Filter" › "Needs actual".
-  3. Buka "Laporan audit internal selesai"; baca PIC, tanda realisasi yang belum diisi, dan grafik tren.
-  4. Di bagian Tasks Detail KPI, "Create task" "JRN tindak lanjut V4 ‹waktu›" untuk PIC dengan tenggat
+  3. Buka "Laporan audit internal selesai" › "Open page"; baca PIC, tanda realisasi yang belum diisi, dan grafik tren.
+  4. Di bagian Tasks halaman KPI, "Create task" "JRN tindak lanjut V4 ‹waktu›" untuk PIC dengan tenggat
      2 hari lagi.
-  5. Muat ulang Detail KPI, lalu buka task itu dari bagian Tasks.
+  5. Muat ulang halaman KPI, lalu buka task itu dari bagian Tasks.
   6. PIC membuka Tasks › "Assigned to me" dan mencari judul task (keluar dan masuk sebagai PIC bila
      PIC bukan supervisor sendiri).
 - **Kriteria berhasil:** Oct 2026 dan Nov 2026 menampilkan "Record actual"; daftar hanya berisi KPI
@@ -200,7 +202,7 @@
   3. "Create task" di project untuk Dev Staff dengan "Requires review".
   4. Keluar; staff membuka Tasks › "Assigned to me", mencari task, membuka kartunya dan
      mengajukannya ("Submit for review") dengan catatan.
-  5. Keluar; W2 Smoke Sup membuka Review queue di bilah samping dan task itu.
+  5. Keluar; W2 Smoke Sup membuka Review queue di ruang Work dan task itu.
   6. Keluar; Dev Supervisor membuka Review queue-nya.
 - **Kriteria berhasil:** setelah muat ulang panel menampilkan Dev Staff di Members dan W2 Smoke Sup di
   Reviewers, tanpa "Division supervisors (default)"; setelah supervisor keluar, toast pembuatan task
@@ -235,7 +237,7 @@
   (`w2staff-coordsmoke-1796962515@palemo.test`)
 - **Tujuan:** Sebagai reviewer saya ingin menolak task yang tidak layak dengan alasan supaya staff tahu
   task itu ditutup dan mengapa.
-- **Titik awal:** Beranda staff (Tasks), lalu beranda supervisor › Review queue di bilah samping.
+- **Titik awal:** Beranda staff (Tasks), lalu beranda supervisor › Review queue di ruang Work.
 - **Langkah:**
   1. Staff membuat task "JRN tolak V7 ‹waktu›" bertenggat hari ini dengan "Requires review" dan mengajukannya dengan catatan.
   2. Keluar; supervisor membuka task itu dari Review queue dan membaca catatan pengajuan.
@@ -259,22 +261,23 @@
 - **Tujuan:** Sebagai supervisor saya ingin melihat Visi, Misi, Objective, dan KPI divisi dalam satu
   peta lalu menambah objective langsung di misi yang tepat supaya struktur kerja tahun ini mudah dibaca
   dan dilengkapi ([0057](../decisions/0057-peta-tujuan-divisi.md)).
-- **Titik awal:** Beranda (Tasks) › My division.
+- **Titik awal:** Beranda (Tasks) › ruang Strategy › Goals.
 - **Langkah:**
   1. Pilih tab "Map".
-  2. Pada simpul "Menjaga layanan operasional tepat waktu" tekan "Expand", "Collapse", lalu "Expand";
-     pada simpul "Mission 3" tekan "Collapse", lalu "Expand".
-  3. Pada simpul "Mission 3" tekan "Add objective"; isi nama "JRN objective peta ‹waktu›", lalu
+  2. Pada kartu "Menjaga layanan operasional tepat waktu" tekan "Expand", "Collapse", lalu "Expand";
+     pada kartu "Mission 3" tekan "Collapse", lalu "Expand".
+  3. Pada kartu "Mission 3" tekan "Add objective to mission 3"; isi nama "JRN objective peta ‹waktu›", lalu
      "Add objective".
-  4. Pilih tab "Objectives".
-  5. Muat ulang, lalu pilih tab "Map".
-- **Kriteria berhasil:** Year menampilkan tahun berjalan dan URL memuat `view=map`; peta menampilkan
-  simpul "Vision", "Mission 3 · Layanan andal…", objective "Menjaga layanan operasional tepat waktu"
-  dengan capaian, serta atribusi React Flow, dan KPI masih terlipat; "Expand" pada objective
+  4. Pilih tab "Division goals", lalu buka panel Mission 3.
+  5. Muat ulang, pilih tab "Map", lalu buka kartu objective baru.
+- **Kriteria berhasil:** Year menampilkan tahun berjalan dan alamat halaman `/division/map`; peta menampilkan
+  kartu "Vision", "Mission 3: Layanan andal…", objective "Menjaga layanan operasional tepat waktu"
+  dengan capaian, dan KPI masih terlipat; "Expand" pada objective
   menampilkan KPI "Tiket selesai tepat waktu" dan "Collapse" menyembunyikannya; "Collapse" pada misi
-  menyembunyikan objective-nya dan "Expand" menampilkannya lagi bersama KPI yang tadi dibuka; dialog "Add objective" dari simpul misi sudah berisi Mission "3 · Layanan
-  andal…" dan Year tahun berjalan; setelah disimpan Map tetap terbuka dengan toast "Objective added"; di tab "Objectives" objective baru
-  ada di daftar dan di Mission 3, juga setelah muat ulang, dan di Map tampil sebagai simpul.
+  menyembunyikan objective-nya dan "Expand" menampilkannya lagi bersama KPI yang tadi dibuka; dialog "Add objective" dari kartu misi sudah berisi Mission "3 · Layanan
+  andal…" dan Year tahun berjalan; setelah disimpan Map tetap terbuka dengan toast "Objective added"; di tab "Division goals" objective baru
+  ada di daftar dan di panel Mission 3, juga setelah muat ulang, dan di Map tampil sebagai kartu yang
+  membuka panel objective.
 - **Data:** misi 3 "Layanan andal" dan objective serta KPI seed Operations; objective JRN baru.
 - **Ponsel (360×780):** tidak
 
@@ -370,7 +373,7 @@
   3. Keluar; Dev Staff membuka Tasks › "Assigned to me" dan mencari judul task.
   4. Keluar; W2 Smoke Staff menemukan task yang sama di Tasks › "Assigned to me", membuka kartunya,
      dan "Submit for review" dengan catatan.
-  5. Keluar; W2 Smoke Sup membuka Review queue di bilah samping, membuka task itu, "Approve task".
+  5. Keluar; W2 Smoke Sup membuka Review queue di ruang Work, membuka task itu, "Approve task".
   6. Review queue lagi; tab "Decided" › buka task itu; muat ulang.
 - **Kriteria berhasil:** setelah muat ulang task menampilkan "PIC" dengan Dev Staff dan W2 Smoke Staff,
   Reviewer hanya W2 Smoke Sup (bukan reviewer bawaan "Dev Supervisor, W2 Smoke Sup") dengan sumber "Set on this task"; kedua PIC menemukan kartu task di kolom To do
@@ -399,7 +402,7 @@
   6. Muat ulang; keluar.
   7. Supervisor: Projects › project › tab "Board"; pindahkan kartu ke "Done" dengan cara yang sama.
   8. Muat ulang Board.
-  9. Supervisor membuka Review queue di bilah samping.
+  9. Supervisor membuka Review queue di ruang Work.
 - **Kriteria berhasil:** kartu mula-mula ada di kolom To do; setelah dipindah tampil toast "Moved to In progress" dan kartu hanya ada di In progress; pindah ke
   In review langsung mengajukan review tanpa dialog dan menampilkan toast "Submitted for review" dengan
   aksi "Add note"; setelah pengajuan kartu hanya ada di In review, juga setelah muat ulang; supervisor

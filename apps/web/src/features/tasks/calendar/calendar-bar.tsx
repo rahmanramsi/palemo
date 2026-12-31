@@ -1,10 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, EllipsisIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
 
 import type { Task } from "@/api/generated/model/task";
 import type { AddDraftStore } from "@/features/tasks/calendar/add-draft";
+import { BarCheck } from "@/features/tasks/calendar/bar-check";
 import { toneOf, type CalendarLabels } from "@/features/tasks/calendar/calendar-labels";
 import { columnSpan, type Segment } from "@/features/tasks/calendar/calendar-layout";
 import { BarMarks } from "@/features/tasks/calendar/calendar-marks";
@@ -13,7 +14,7 @@ import {
   canMoveDates,
   finishActionOf,
   type FinishAction,
-} from "@/features/tasks/calendar/use-calendar-changes";
+} from "@/features/tasks/calendar/use-bar-changes";
 import type { openedFromBoard } from "@/features/tasks/opened-from";
 import { isPlainClick } from "@/shared/lib/plain-click";
 
@@ -73,7 +74,6 @@ export function CalendarBar({
   const movable = canMoveDates(task) && !busy;
   const finish = finishActionOf(task, kit.viewerId);
   const title = task.title;
-  const finishLabel = finish === "submit" ? t`Submit for review` : t`Mark done`;
   const sizable = ends && movable && task.start_date !== null;
   const tab = current ? 0 : -1;
   return (
@@ -141,23 +141,13 @@ export function CalendarBar({
         <EllipsisIcon aria-hidden="true" />
       </button>
       {finish ? (
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={false}
-          aria-disabled={busy || undefined}
-          className="cal-check"
-          aria-label={`${finishLabel}: ${title}`}
-          title={finishLabel}
+        <BarCheck
+          title={title}
+          action={finish}
+          busy={busy}
           tabIndex={tab}
-          onClick={() => {
-            if (!busy) actions.finish(task, finish);
-          }}
-        >
-          <span>
-            <CheckIcon aria-hidden="true" />
-          </span>
-        </button>
+          onFinish={() => actions.finish(task, finish)}
+        />
       ) : null}
     </div>
   );

@@ -69,19 +69,23 @@ func tenantOut(t org.Tenant) gen.Tenant {
 		AuditRetentionDays: t.AuditRetentionDays, Version: t.Version}
 }
 
+func divisionPermsOut(p authz.Principal, id uuid.UUID, archived bool) gen.DivisionPermissions {
+	f := authz.DivisionFlags(p.WithDivisionArchived(id, archived), id)
+	return gen.DivisionPermissions{CanEdit: f.CanEdit, CanCreateObjective: f.CanCreateObjective,
+		CanManageMembers: f.CanManageMembers, CanManageSupervisors: f.CanManageSupervisors, CanCreateProject: f.CanCreateProject,
+		CanCreateTask: f.CanCreateTask, CanCreateKnowledge: f.CanCreateKnowledge, CanViewDashboard: f.CanViewDashboard,
+		CanManageTeams: f.CanManageTeams, CanArchive: f.CanArchive, CanChangeTaskPrefix: f.CanChangeTaskPrefix}
+}
+
 func divisionOut(ctx context.Context) func(org.Division) gen.Division {
 	p, _ := authz.PrincipalFrom(ctx)
 	return func(d org.Division) gen.Division {
-		f := authz.DivisionFlags(p.WithDivisionArchived(d.ID, d.ArchivedAt != nil), d.ID)
 		return gen.Division{
 			Id: d.ID, Name: d.Name, TaskPrefix: d.TaskPrefix, Vision: nullableStr(d.Vision), Mission: legacyMissionOut(d.Missions), Missions: missionsOut(d.Missions),
 			Supervisors: peopleOut(d.Supervisors, maxSupervisors), TeamCount: d.TeamCount, MemberCount: d.MemberCount, ObjectiveCount: d.ObjectiveCount, Version: d.Version,
-			Permissions: gen.DivisionPermissions{CanEdit: f.CanEdit, CanCreateObjective: f.CanCreateObjective,
-				CanManageMembers: f.CanManageMembers, CanManageSupervisors: f.CanManageSupervisors, CanCreateProject: f.CanCreateProject,
-				CanCreateTask: f.CanCreateTask, CanCreateKnowledge: f.CanCreateKnowledge, CanViewDashboard: f.CanViewDashboard,
-				CanManageTeams: f.CanManageTeams, CanArchive: f.CanArchive, CanChangeTaskPrefix: f.CanChangeTaskPrefix},
-			ArchivedAt: nullableTimeOut(d.ArchivedAt),
-			CreatedAt:  d.CreatedAt, UpdatedAt: d.UpdatedAt,
+			Permissions: divisionPermsOut(p, d.ID, d.ArchivedAt != nil),
+			ArchivedAt:  nullableTimeOut(d.ArchivedAt),
+			CreatedAt:   d.CreatedAt, UpdatedAt: d.UpdatedAt,
 		}
 	}
 }

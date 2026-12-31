@@ -5,7 +5,7 @@ import { dropPeople, pickPeople, picSummary } from "../lib/people";
 import { cellUnder } from "../lib/facts";
 import { openCreatedTask } from "../lib/new-work";
 import { choosePic } from "../lib/task-fields";
-import { shellRoot } from "../lib/shell";
+import { chooseDivision, expectPanel } from "../lib/division";
 import { expectTasksPage, findMyTask, laneCard, openTasks } from "../lib/tasks";
 
 const RECIPIENT = "W2 Smoke Staff";
@@ -55,15 +55,9 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
   });
 
   const openWorkloadNextWeek = async () => {
-    await expect((await shellRoot(j)).getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Workload", exact: true })).toHaveCount(1);
     await j.nav("Workload");
     await expect(page.getByRole("heading", { level: 1, name: "Workload" })).toBeVisible();
-    const division = main.getByRole("combobox", { name: "Division" }).first();
-    if ((await division.inputValue()) !== "Operations") {
-      await page.getByRole("button", { name: "Show divisions" }).click();
-      await page.getByRole("option", { name: "Operations", exact: true }).click();
-    }
-    await expect(division).toHaveValue("Operations");
+    await chooseDivision(page, "Operations");
     await week.getByRole("button", { name: "Next week" }).click();
     await expect(week.getByRole("button", { name: "This week" })).toBeEnabled();
     await j.settle();
@@ -93,14 +87,13 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
     expect(Number.isNaN(before.total)).toBe(false);
   });
 
-  await j.step(3, `Workload: baris Dev Staff › Open tasks › buka task, klik PIC dan pilih ${RECIPIENT}`, async () => {
+  await j.step(3, `Workload: baris Dev Staff › panel orang › buka task, klik PIC dan pilih ${RECIPIENT}`, async () => {
     await main.getByRole("link", { name: /^Dev Staff\b/ }).first().click();
-    const sheet = page.getByRole("dialog", { name: /^Open tasks · Dev Staff/ });
-    await expect(sheet).toBeVisible();
+    const sheet = await expectPanel(page, "Dev Staff");
     await expect(sheet).toContainText("Operations");
     const taskLink = sheet.getByRole("link", { name: title, exact: true });
     const loadMore = sheet.getByRole("button", { name: "Load more tasks" });
-    await expect(sheet.getByRole("list", { name: "Open tasks" })).toBeVisible();
+    await expect(sheet.getByRole("region", { name: "Tasks" }).getByRole("listitem").first()).toBeVisible();
     for (let more = 0; more < 20 && !(await taskLink.isVisible()); more++) {
       await expect(loadMore).toBeVisible();
       await loadMore.click();

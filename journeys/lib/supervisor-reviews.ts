@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, type Journey } from "./journey";
-import { closeNav, mainNav, shellRoot } from "./shell";
+import { expect, openSpacePanel, type Journey } from "./journey";
+import { closeNav } from "./shell";
 
 export function waitingReviews(page: Page): Locator {
   const main = page.getByRole("main");
@@ -108,8 +108,7 @@ export function decisionAnnouncement(page: Page, text: string): Locator {
 }
 
 export async function reviewBadge(j: Journey): Promise<number> {
-  const root = await shellRoot(j);
-  const link = mainNav(root).getByRole("link", { name: /Review queue/ }).first();
+  const link = (await openSpacePanel(j.page, "Work")).getByRole("link", { name: /Review queue/ }).first();
   const name = (await link.getAttribute("aria-label")) ?? (await link.ariaSnapshot());
   await closeNav(j.page);
   return Number(/(\d+) waiting\b/.exec(name)?.[1] ?? 0);

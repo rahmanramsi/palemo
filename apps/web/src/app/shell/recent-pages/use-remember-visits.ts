@@ -43,7 +43,7 @@ export function useRememberVisits(): void {
       lastPath = location.pathname;
       const formDone = pathChanged && takeFormDone();
       if (formDone && previous && isRecentFormRoute(previous.route)) {
-        forgetRecentPages(scope, [recentPageIdentity(previous, divisionId)]);
+        forgetRecentPages(scope, [recentPageIdentity(previous)]);
       }
       if (page && canOpen(page) && !isRecentRedirectRoute(page.route)) {
         rememberRecentPage(scope, page);

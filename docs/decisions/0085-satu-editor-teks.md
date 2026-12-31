@@ -1,6 +1,7 @@
 # 0085. Satu editor untuk teks panjang tugas dan proyek
 
-Status: Diterima (2026-12-31). Diterapkan di kode.
+Status: Diterima (2026-12-31). Diterapkan di kode. Diperluas oleh
+[0091](0091-berkas-tempel-jadi-lampiran.md).
 
 Memperluas:
 

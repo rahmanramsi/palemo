@@ -3,7 +3,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { createIdempotencyKey } from "@/api/client";
 import { moveTask } from "@/api/generated/endpoints/tasks/tasks";
@@ -68,7 +68,9 @@ export function useCardMoves({
   const queryClient = useQueryClient();
   const { offerMove } = useTaskUndo();
   const { approve } = useReviewApproval();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<readonly string[]>([]);
+  const saving = useRef(new Set<string>());
+  const changed = useRef<Task[]>([]);
   const [moved, setMoved] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<PendingDecision | null>(null);
 
@@ -78,8 +80,14 @@ export function useCardMoves({
   const show = ({ task, from, to, placement }: Move): Shown => {
     const fromKey = laneKey(scope, from, filters);
     const toKey = laneKey(scope, to, filters);
-    const fromBefore = queryClient.getQueryData<BoardPages>(fromKey);
-    const toBefore = queryClient.getQueryData<BoardPages>(toKey);
+    for (const queryKey of [fromKey, toKey]) {
+      if (queryClient.isFetching({ queryKey, exact: true }) > 0) changed.current.push(task);
+      void queryClient.cancelQueries({
+        queryKey,
+        exact: true,
+        predicate: ({ state }) => state.data !== undefined,
+      });
+    }
     const origin = originalPlacement(cachedIds(queryClient, fromKey), task.id);
     const placed: Task = {
       ...task,
@@ -95,8 +103,8 @@ export function useCardMoves({
     return {
       origin,
       putBack: () => {
-        queryClient.setQueryData(fromKey, fromBefore);
-        queryClient.setQueryData(toKey, toBefore);
+        queryClient.setQueryData<BoardPages>(toKey, (d) => withoutTask(d, task.id));
+        queryClient.setQueryData<BoardPages>(fromKey, (d) => withTaskAt(d, task, origin));
       },
     };
   };
@@ -130,15 +138,21 @@ export function useCardMoves({
   };
 
   const whileBusy = async (move: Move, run: () => Promise<void>, putBack: () => void) => {
-    setBusy(move.task.id);
+    saving.current.add(move.task.id);
+    setBusy([...saving.current]);
     try {
       await run();
     } catch (e) {
       putBack();
       showErrorToast(i18n, e);
     }
-    setBusy(null);
-    if (move.from.key !== move.to.key) void invalidateAfterTaskChange(queryClient, move.task);
+    saving.current.delete(move.task.id);
+    setBusy([...saving.current]);
+    if (move.from.key !== move.to.key) changed.current.push(move.task);
+    if (saving.current.size > 0) return;
+    for (const task of changed.current.splice(0)) {
+      void invalidateAfterTaskChange(queryClient, task);
+    }
   };
 
   const plainMove = (move: Move) => {
@@ -180,6 +194,7 @@ export function useCardMoves({
 
   const move = (next: Move) => {
     const { task, from, to } = next;
+    if (saving.current.has(task.id)) return;
     if (from.key === to.key) {
       if (!canReorder(task)) return void refuse("no_permission");
       const { origin, putBack } = show(next);

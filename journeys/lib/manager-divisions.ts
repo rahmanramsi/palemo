@@ -1,30 +1,22 @@
-import { aboutDivision, closeAboutDivision, openDivisionTab } from "./division";
+import { openDivisionSetup } from "./admin-users";
+import { definitionOf } from "./facts";
 import { expect, type Journey } from "./journey";
 
 export async function createDivisionWithSupervisor(j: Journey, division: string, supervisor: string): Promise<void> {
   const page = j.page;
   const main = page.getByRole("main");
+  await j.nav("Divisi");
   await page.getByRole("button", { name: "Buat divisi" }).click();
   const create = page.getByRole("dialog", { name: "Buat divisi", exact: true });
   await create.getByRole("textbox", { name: /^Nama divisi/ }).fill(division);
   await create.getByRole("button", { name: "Buat divisi" }).click();
   await expect(create).toBeHidden();
-  const heading = main.getByRole("heading", { level: 1, name: division });
-  if (!(await heading.isVisible())) {
-    await main.getByRole("searchbox", { name: "Cari" }).fill(division);
-    await main.getByRole("table", { name: "Divisi" }).getByRole("link", { name: division, exact: true }).click();
-  }
-  await expect(heading).toBeVisible();
-  await openDivisionTab(page, "Anggota");
-  await main.getByRole("button", { name: "Tambah anggota" }).first().click();
-  const add = page.getByRole("dialog", { name: "Tambah anggota", exact: true });
+  await openDivisionSetup(j, division);
+  await main.getByRole("button", { name: "Pilih supervisor" }).click();
+  const add = page.getByRole("dialog", { name: "Pilih supervisor", exact: true });
   await add.getByRole("combobox", { name: /^Orang/ }).fill(supervisor);
   await page.getByRole("option", { name: new RegExp(`^${supervisor}`) }).first().click();
-  await add.getByRole("combobox", { name: "Peran" }).click();
-  await page.getByRole("option", { name: "Supervisor", exact: true }).click();
-  await add.getByRole("button", { name: "Tambah anggota" }).click();
+  await add.getByRole("button", { name: "Pilih supervisor" }).click();
   await expect(add).toBeHidden();
-  await expect(main.getByRole("listitem").or(main.getByRole("row")).filter({ hasText: supervisor }).filter({ hasText: "Supervisor" }).first()).toBeVisible();
-  await expect((await aboutDivision(page)).getByRole("definition").filter({ hasText: supervisor })).toBeVisible();
-  await closeAboutDivision(page);
+  await expect(definitionOf(main, "Supervisor")).toContainText(supervisor);
 }

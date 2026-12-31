@@ -35,6 +35,7 @@ function menu(opts: { editable: boolean; editing: boolean; canDownload?: boolean
       editable: opts.editable,
       editing: opts.editing,
       canDownload: opts.canDownload ?? true,
+      pin: null,
       on: handlers,
     }),
   );
@@ -86,7 +87,7 @@ describe("document ⋯ menu", () => {
       Object.keys(handlers).map((key) => [key, () => calls.push(key)]),
     ) as DocumentMenuHandlers;
     const actions = collect(() =>
-      useDocumentMenuActions({ editable: true, editing: true, canDownload: true, on }),
+      useDocumentMenuActions({ editable: true, editing: true, canDownload: true, pin: null, on }),
     );
     for (const action of actions) action.onSelect();
     expect(calls).toEqual(["info", "comments", "history", "name", "activity", "docx", "remove"]);

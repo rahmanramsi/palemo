@@ -181,7 +181,7 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
                   <span>{unavailableReason}</span>
                   {missingToken ? (
                     <Link
-                      to="/platform/ecopa"
+                      to="/admin/ecopa"
                       hash="ecopa-token-heading"
                       className="justify-self-start font-medium text-foreground underline underline-offset-4"
                     >

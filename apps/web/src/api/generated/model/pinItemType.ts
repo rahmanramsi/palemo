@@ -31,4 +31,5 @@ export type PinItemType = typeof PinItemType[keyof typeof PinItemType];
 export const PinItemType = {
   task: 'task',
   project: 'project',
+  knowledge: 'knowledge',
 } as const;

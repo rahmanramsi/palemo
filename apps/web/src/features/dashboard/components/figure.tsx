@@ -16,7 +16,7 @@ export function Figure({
   return (
     <div className="flex min-h-8 items-center justify-between gap-4 text-sm pointer-coarse:min-h-11">
       <dt className="min-w-0 text-muted-foreground">{label}</dt>
-      <dd className="flex min-h-6 min-w-0 flex-wrap items-center justify-end gap-x-3 font-numeric font-medium tabular-nums pointer-coarse:min-h-11">
+      <dd className="flex min-h-6 min-w-10 flex-wrap items-center justify-end gap-x-3 font-numeric font-medium tabular-nums pointer-coarse:min-h-11">
         {children === undefined ? (
           <SkeletonText width="2.5rem" className="h-4" />
         ) : (

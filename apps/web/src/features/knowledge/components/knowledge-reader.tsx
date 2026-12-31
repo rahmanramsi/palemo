@@ -1,10 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, DownloadIcon, PencilIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { KnowledgeItem } from "@/api/generated/model/knowledgeItem";
+import { usePinDetailAction } from "@/app/shell/pins-section/pin-menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SharingStatus } from "@/features/knowledge/components/info-sheet";
 import { KindBadge } from "@/features/knowledge/components/knowledge-cells";
@@ -14,7 +15,10 @@ import { downloadKnowledgeDocument, hasDocument } from "@/features/knowledge/doc
 import { useKnowledgeItem } from "@/features/knowledge/queries";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
+import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
+import { isUnavailableError } from "@/shared/detail/detail-nav";
 import { PersonTime } from "@/shared/display/person-time";
+import { lazyWithRetry } from "@/shared/lib/lazy";
 import {
   ReaderBody,
   ReaderError,
@@ -25,8 +29,19 @@ import {
 
 const skeletonWidths = ["100%", "94%", "97%", "58%", "100%", "72%"];
 
-function ReaderActions({ id, canEdit }: { id: string; canEdit: boolean }) {
+const LeaveUnavailable = lazyWithRetry(() => import("@/app/shell/spaces/leave-unavailable"));
+
+function ReaderActions({
+  id,
+  divisionId,
+  canEdit,
+}: {
+  id: string;
+  divisionId: string;
+  canEdit: boolean;
+}) {
   const { t } = useLingui();
+  const pin = usePinDetailAction({ itemType: "knowledge", itemId: id, divisionId });
   return (
     <div className="flex items-center gap-2">
       <Link
@@ -49,6 +64,7 @@ function ReaderActions({ id, canEdit }: { id: string; canEdit: boolean }) {
           {t`Edit`}
         </Link>
       ) : null}
+      <DetailOverflowMenu actions={pin ? [pin] : []} variant="ghost" />
     </div>
   );
 }
@@ -121,7 +137,7 @@ export function KnowledgeReader({ id, listed }: { id: string; listed: KnowledgeI
     return (
       <>
         <ReaderHeader>
-          <ReaderActions id={id} canEdit={item.can_edit} />
+          <ReaderActions id={id} divisionId={item.division_id} canEdit={item.can_edit} />
         </ReaderHeader>
         <ReaderBody>
           <ReaderHeading
@@ -135,18 +151,25 @@ export function KnowledgeReader({ id, listed }: { id: string; listed: KnowledgeI
     );
   if (error)
     return (
-      <ReaderError
-        error={error}
-        errorTitle={t`Knowledge couldn’t be loaded`}
-        unavailableTitle={t`Knowledge not available`}
-        onRetry={() => void refetch()}
-      />
+      <>
+        <ReaderError
+          error={error}
+          errorTitle={t`Knowledge couldn’t be loaded`}
+          unavailableTitle={t`Knowledge not available`}
+          onRetry={() => void refetch()}
+        />
+        {isUnavailableError(error) ? (
+          <Suspense fallback={null}>
+            <LeaveUnavailable />
+          </Suspense>
+        ) : null}
+      </>
     );
   if (!listed) return <ReaderPending />;
   return (
     <>
       <ReaderHeader>
-        <ReaderActions id={id} canEdit={false} />
+        <ReaderActions id={id} divisionId={listed.division_id} canEdit={false} />
       </ReaderHeader>
       <ReaderBody>
         <ReaderHeading

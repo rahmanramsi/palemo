@@ -103,11 +103,15 @@ export function useCardDrag(
       }
       frame = requestAnimationFrame(paint);
     };
+    const forgetSwallowedClick = () => {
+      swallowClick.current = false;
+    };
     const lift = () => {
       const board = boardRef.current;
       if (!board) return;
       live = true;
       swallowClick.current = true;
+      window.addEventListener("pointerdown", forgetSwallowedClick, { capture: true, once: true });
       board.dataset["dragging"] = "";
       setDrag(grabbed);
       setSpot(from);

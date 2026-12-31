@@ -6,13 +6,15 @@ import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
 import { lazyWithRetry } from "@/shared/lib/lazy";
-import { useIsMobile } from "@/shared/overlays/use-media-query";
+import { useMediaQuery } from "@/shared/overlays/use-media-query";
 import { useLingui } from "@lingui/react/macro";
 import { PanelLeftIcon } from "lucide-react";
 
 const SidebarSheet = lazyWithRetry(() => import("@/components/ui/sidebar-sheet"));
 
 const SidebarTooltips = lazyWithRetry(() => import("@/components/ui/sidebar-tooltips"));
+
+const SIDEBAR_BESIDE_PAGE_QUERY = "(min-width: 64rem)";
 
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
@@ -59,7 +61,7 @@ function SidebarProvider({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const isMobile = useIsMobile();
+  const isMobile = !useMediaQuery(SIDEBAR_BESIDE_PAGE_QUERY);
   const [openMobile, setOpenMobile] = React.useState(false);
   const [_open, _setOpen] = React.useState(defaultOpen);
   const open = openProp ?? _open;
@@ -114,7 +116,7 @@ function SidebarProvider({
         data-slot="sidebar-wrapper"
         style={style}
         className={cn(
-          "group/sidebar-wrapper flex h-dvh w-full overflow-hidden [--sidebar-width-icon:3rem] [--sidebar-width:16rem] has-data-[variant=inset]:bg-sidebar pointer-coarse:[--sidebar-width-icon:3.75rem]",
+          "group/sidebar-wrapper flex h-dvh w-full overflow-hidden bg-sidebar [--sidebar-width-icon:3rem] [--sidebar-width:16rem]",
           className,
         )}
         {...props}
@@ -183,7 +185,7 @@ function Sidebar({
     <aside
       ref={setRoot}
       aria-label={label}
-      className="group peer hidden text-sidebar-foreground md:block"
+      className="group peer hidden text-sidebar-foreground lg:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-variant={variant}
@@ -194,10 +196,12 @@ function Sidebar({
         data-slot="sidebar-gap"
         className={cn(
           "relative w-(--sidebar-width) bg-transparent group-data-[side=left]:ms-[env(safe-area-inset-left,0px)]",
-          "group-data-[collapsible=offcanvas]:w-0",
+          variant === "inset"
+            ? "group-data-[collapsible=offcanvas]:w-2"
+            : "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
-            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(2)))]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
         )}
       />
@@ -205,9 +209,9 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-dvh w-(--sidebar-width) data-[side=left]:left-[env(safe-area-inset-left,0px)] data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "fixed inset-y-0 z-10 hidden h-dvh w-(--sidebar-width) data-[side=left]:left-[env(safe-area-inset-left,0px)] data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] lg:flex",
           variant === "floating" || variant === "inset"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+            ? "p-2 group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className,
         )}
@@ -221,7 +225,7 @@ function Sidebar({
           {children}
         </div>
       </div>
-      {root && state === "collapsed" ? (
+      {root ? (
         <React.Suspense fallback={null}>
           <SidebarTooltips root={root} />
         </React.Suspense>
@@ -260,7 +264,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-inset"
       className={cn(
-        "relative flex min-w-0 w-full flex-1 flex-col overflow-hidden bg-background max-md:pt-[env(safe-area-inset-top,0px)] md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-0 md:pr-[env(safe-area-inset-right,0px)]",
+        "relative flex min-w-0 w-full flex-1 flex-col overflow-hidden bg-background max-md:pt-[env(safe-area-inset-top,0px)] md:m-2 md:rounded-xl md:shadow-sm lg:ml-0 md:pr-[env(safe-area-inset-right,0px)]",
         className,
       )}
       {...props}

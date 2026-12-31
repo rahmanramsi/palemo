@@ -36,7 +36,7 @@ export function EcopaFrame({
                 value="configuration"
                 nativeButton={false}
                 className="px-3"
-                render={<Link to="/platform/ecopa" />}
+                render={<Link to="/admin/ecopa" />}
               >
                 {t`Configuration`}
               </TabsTrigger>
@@ -44,7 +44,7 @@ export function EcopaFrame({
                 value="sync"
                 nativeButton={false}
                 className="px-3"
-                render={<Link to="/platform/ecopa/sync" />}
+                render={<Link to="/admin/ecopa/sync" />}
               >
                 {t`Account sync`}
               </TabsTrigger>

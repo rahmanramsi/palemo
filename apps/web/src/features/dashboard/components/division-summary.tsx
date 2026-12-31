@@ -3,7 +3,6 @@ import { Link, type LinkOptions } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
-import { ActiveDivisionLink } from "@/app/active-division";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { Figure, figureListClass, LeadFigure } from "@/features/dashboard/components/figure";
 import { KpiMenu } from "@/features/dashboard/components/kpi-menu";
@@ -38,9 +37,9 @@ export function DivisionSummary({
     return t`${late} late`;
   };
   const figureLink = (link: LinkOptions, text: ReactNode) => (
-    <ActiveDivisionLink {...link} divisionId={divisionId} className={figureLinkClass}>
+    <Link {...link} className={figureLinkClass}>
       {text}
-    </ActiveDivisionLink>
+    </Link>
   );
   return (
     <div className="border-b p-4 @3xl/report:border-e @3xl/report:border-b-0">
@@ -66,12 +65,15 @@ export function DivisionSummary({
             ) : null
           }
         >
-          {data
-            ? figureLink(
-                { to: "/division", search: { from: "overview", year: chosenYear } },
-                percent(data.objective_achievement),
-              )
-            : undefined}
+          {data ? (
+            <Link
+              to="/division"
+              search={{ from: "overview", division: divisionId, year: chosenYear }}
+              className={figureLinkClass}
+            >
+              {percent(data.objective_achievement)}
+            </Link>
+          ) : undefined}
         </Figure>
         <Figure label={t`Project points`}>
           {data ? pointsText(data.project_points) : undefined}
@@ -91,12 +93,16 @@ export function DivisionSummary({
               note={
                 data && data.projects.late > 0 ? (
                   <LateLine
-                    divisionId={divisionId}
                     link={
                       projectsArea
                         ? {
                             to: "/projects",
-                            search: { from: "overview", status: "active", risk: "late" },
+                            search: {
+                              from: "overview",
+                              division: divisionId,
+                              status: "active",
+                              risk: "late",
+                            },
                           }
                         : undefined
                     }
@@ -109,7 +115,10 @@ export function DivisionSummary({
               {data
                 ? projectsArea
                   ? figureLink(
-                      { to: "/projects", search: { from: "overview", status: "active" } },
+                      {
+                        to: "/projects",
+                        search: { from: "overview", division: divisionId, status: "active" },
+                      },
                       format.number(data.projects.total),
                     )
                   : format.number(data.projects.total)

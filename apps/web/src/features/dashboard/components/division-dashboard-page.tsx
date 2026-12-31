@@ -57,7 +57,12 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   if (isPageForbidden(query.error, data !== undefined)) return <Forbidden embedded />;
   if (query.error && !data)
     return (
-      <OverviewFrame year={year} title={t`Division performance`} crumbs={crumbs}>
+      <OverviewFrame
+        year={year}
+        title={t`Division performance`}
+        crumbs={crumbs}
+        scrollName="division-performance"
+      >
         <DashboardError
           error={query.error}
           onRetry={() => void query.refetch()}
@@ -75,6 +80,7 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
       title={title}
       pending={heading === undefined}
       crumbs={crumbs}
+      scrollName="division-performance"
       guide={
         <ReadingGuide
           topics={[

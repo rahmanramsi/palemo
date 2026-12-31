@@ -24,10 +24,11 @@ function usePerson({ id, divisionId }: PersonRef) {
   const [first] = useQueries({ queries: [divisionMembersOptions(divisionId)] });
   const person = first.data?.members.find((member) => member.id === id);
   const shared = person?.division_ids ?? [];
-  const divisionIds = [
-    ...shared.filter((division) => division === activeId),
-    ...shared.filter((division) => division !== activeId),
-  ];
+  const divisionIds = shared.toSorted(
+    (a, b) =>
+      Number(b === divisionId) - Number(a === divisionId) ||
+      Number(b === activeId) - Number(a === activeId),
+  );
   const lists = useQueries({ queries: divisionIds.map(divisionMembersOptions) });
   return {
     person,
@@ -40,11 +41,12 @@ function usePerson({ id, divisionId }: PersonRef) {
       name: lookup.data?.byId.get(division)?.name,
       showsMedian: lookup.data?.byId.get(division)?.permissions?.can_view_dashboard === true,
       members: lists[index]?.data?.members,
+      membersPending: lists[index]?.isPending === true,
     })),
   };
 }
 
-function PersonContent({ target }: { target: PersonRef }) {
+export function PersonContent({ target }: { target: PersonRef }) {
   const { t } = useLingui();
   const { person, error, retry, isPending, names, divisions } = usePerson(target);
   if (isPending)
@@ -95,6 +97,7 @@ function PersonContent({ target }: { target: PersonRef }) {
           divisionId={division.id}
           divisionName={divisions.length > 1 ? division.name : undefined}
           members={division.members}
+          membersPending={division.membersPending}
           showsMedian={division.showsMedian}
         />
       ))}

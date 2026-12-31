@@ -45,7 +45,11 @@ function parseTimestamp(timestamp: string): Date | null {
 }
 
 export function formatNumber(locale: string, value: number, options?: Intl.NumberFormatOptions) {
-  return numberFormat(locale, { maximumFractionDigits: 2, ...options }).format(value);
+  return numberFormat(locale, {
+    maximumFractionDigits: 2,
+    signDisplay: "negative",
+    ...options,
+  }).format(value);
 }
 
 export function formatPercent(locale: string, value: number, exact = false) {

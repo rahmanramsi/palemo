@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { ObjectivePage } from "@/features/objectives/components/objective-page";
-import { type InferSearch, optionalEnum, searchObject, uuid } from "@/shared/lib/search";
+import { goalStackParam } from "@/features/objectives/goals/goal-ref";
+import { type InferSearch, isoDate, optionalEnum, searchObject, uuid } from "@/shared/lib/search";
 
 const title = msg`Objective`;
 
@@ -17,7 +18,10 @@ const searchSchema = searchObject({
   people: optionalEnum(["edit"]),
   kpis: optionalEnum(["all"]),
   kpi: uuid,
-  checkin: optionalEnum(["new"]),
+  checkin: optionalEnum(["new", "edit"]),
+  period: isoDate,
+  new: optionalEnum(["objective"]),
+  show: goalStackParam,
 });
 
 export const Route = createFileRoute("/_app/objectives/$objectiveId/")({

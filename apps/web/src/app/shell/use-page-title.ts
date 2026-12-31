@@ -68,9 +68,9 @@ export const useSetOwnedNavArea = (href: string | undefined) => usePublish("area
 
 const areaAliases: readonly [prefix: string, candidates: readonly string[]][] = [
   ["/projects", ["/projects", "/overview"]],
-  ["/objectives/", ["/division", "/org"]],
-  ["/kpis/", ["/division", "/org"]],
-  ["/division", ["/division", "/org"]],
+  ["/objectives/", ["/division"]],
+  ["/kpis/", ["/division"]],
+  ["/division", ["/division"]],
   ["/scores/", ["/overview", "/my-kpis"]],
 ];
 export function aliasAreasFor(pathname: string): readonly string[] {
@@ -144,6 +144,10 @@ export function useOwnerNavItem(): Area | undefined {
     if (href) previousArea = href;
   }, [href]);
   return item ?? fromPrevious;
+}
+
+export function forgetPreviousNavArea(): void {
+  previousArea = null;
 }
 
 export function usePreviousNavArea(): string | null {

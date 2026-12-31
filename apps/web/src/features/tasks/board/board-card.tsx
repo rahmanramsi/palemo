@@ -7,6 +7,13 @@ import { isArrowKey, nextCardLink } from "@/features/tasks/board/board-keys";
 import { canReorder, type BoardLane } from "@/features/tasks/board/board-model";
 import { BoardPriority } from "@/features/tasks/board/board-priority";
 import { CardMenu } from "@/features/tasks/board/card-menu";
+import {
+  cardTitleCellClass,
+  CardTick,
+  tickedTitleClass,
+  TickMark,
+} from "@/features/tasks/board/card-tick";
+import { finishActionOf, type FinishAction } from "@/features/tasks/calendar/use-bar-changes";
 import type { openedFromBoard } from "@/features/tasks/opened-from";
 import { PicAvatars } from "@/shared/display/pic-avatars";
 import { TaskNumber } from "@/shared/display/task-number";
@@ -21,6 +28,8 @@ export type CardActions = {
   onGrab: (event: PointerEvent, card: HTMLElement) => void;
   takeSwallowedClick: () => boolean;
   onPick: (task: Task, from: BoardLane, to: BoardLane) => void;
+  onFinish: (task: Task, from: BoardLane, action: FinishAction) => void;
+  viewerId: string | undefined;
 };
 
 const cardClass = "relative grid min-w-0 gap-1.5 rounded-lg bg-raised px-3 pt-2 pb-2.5 text-sm";
@@ -56,13 +65,26 @@ function CardFacts({ task, showProject }: { task: Task; showProject: boolean }) 
   );
 }
 
-const titleClass = "line-clamp-3 min-w-0 font-medium [overflow-wrap:anywhere]";
+const titleClass = cn(
+  cardTitleCellClass,
+  "line-clamp-3 min-w-0 font-medium [overflow-wrap:anywhere]",
+);
 
-export function CardGhost({ task, showProject }: { task: Task; showProject: boolean }) {
+export function CardGhost({
+  task,
+  showProject,
+  viewerId,
+}: {
+  task: Task;
+  showProject: boolean;
+  viewerId: string | undefined;
+}) {
+  const ticked = finishActionOf(task, viewerId) !== null;
   return (
     <div className={cn(cardClass, "shadow-lg ring-1 ring-foreground/10")}>
       <CardTop task={task} />
-      <p className={titleClass}>{task.title}</p>
+      <p className={cn(titleClass, ticked && tickedTitleClass)}>{task.title}</p>
+      {ticked ? <TickMark /> : null}
       <CardFacts task={task} showProject={showProject} />
     </div>
   );
@@ -90,6 +112,7 @@ export const BoardCard = memo(function BoardCard({
   const title = task.title;
   const Title = showProject ? "h3" : "h4";
   const movable = canReorder(task) || task.status === "review";
+  const finish = finishActionOf(task, actions.viewerId);
   return (
     <li
       className={cn(
@@ -104,7 +127,11 @@ export const BoardCard = memo(function BoardCard({
         data-board-lane={lane.key}
         onPointerDown={(e) => {
           if (busy || !movable) return;
-          if (!(e.target instanceof Element) || e.target.closest("[data-board-card-menu]")) return;
+          if (
+            !(e.target instanceof Element) ||
+            e.target.closest("[data-board-card-menu], [data-board-card-tick]")
+          )
+            return;
           if (!e.currentTarget.contains(e.target)) return;
           actions.onGrab(e.nativeEvent, e.currentTarget);
         }}
@@ -125,7 +152,7 @@ export const BoardCard = memo(function BoardCard({
         )}
       >
         <CardTop task={task} />
-        <Title className={titleClass} title={title}>
+        <Title className={cn(titleClass, finish && tickedTitleClass)} title={title}>
           <Link
             to="/tasks/$taskId"
             params={{ taskId: task.id }}
@@ -145,6 +172,14 @@ export const BoardCard = memo(function BoardCard({
             {title}
           </Link>
         </Title>
+        {finish ? (
+          <CardTick
+            task={task}
+            action={finish}
+            busy={busy}
+            onFinish={() => actions.onFinish(task, lane, finish)}
+          />
+        ) : null}
         <CardFacts task={task} showProject={showProject} />
         <CardMenu
           task={task}

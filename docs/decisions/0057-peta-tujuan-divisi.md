@@ -1,9 +1,13 @@
 # 0057. Peta tujuan divisi
 
-Status: Diterima, diganti sebagian oleh [0065](0065-halaman-divisi-berpusat-pada-misi.md)
+Status: Diterima, diganti sebagian oleh [0065](0065-halaman-divisi-berpusat-pada-misi.md) dan
+[0088](0088-ruang-strategi.md)
 
-Bagian yang diganti: grup misi di **Daftar** tidak lagi bisa dilipat, dan state lipatnya tidak lagi
-disimpan. Peta tidak berubah.
+Bagian yang diganti 0088: arah peta, letaknya di halaman Divisi, dan cara menggesernya. Peta kini tab di **Tujuan** dan
+tersusun dari atas ke bawah, tanpa React Flow.
+
+Bagian yang diganti 0065: grup misi di **Daftar** tidak lagi bisa dilipat, dan state lipatnya tidak lagi
+disimpan.
 
 ## Konteks
 

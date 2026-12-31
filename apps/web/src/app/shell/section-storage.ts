@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { readPreference, writePreference } from "@/app/preferences-storage";
 
-export type WorkSectionId = "pinned" | "projects";
+export type WorkSectionId = "tasks" | "pinned" | "documents" | "projects";
 
 export interface WorkSectionScope {
   userId: string;
@@ -31,11 +31,14 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function useWorkSectionCollapsed(scope: WorkSectionScope, section: WorkSectionId): boolean {
-  const key = workSectionKey(scope, section);
+export function useWorkSectionCollapsed(
+  scope: WorkSectionScope | null,
+  section: WorkSectionId,
+): boolean {
+  const key = scope ? workSectionKey(scope, section) : null;
   return useSyncExternalStore(
     subscribe,
-    () => readPreference(key) === "collapsed",
+    () => key !== null && readPreference(key) === "collapsed",
     () => false,
   );
 }

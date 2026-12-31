@@ -30,7 +30,8 @@ export const projectRoute = getRouteApi("/_app/projects/$projectId");
 
 export function useProjectsList() {
   const search = projectsRoute.useSearch();
-  const divisionId = useActiveDivisionId() ?? "";
+  const activeId = useActiveDivisionId();
+  const divisionId = search.division ?? activeId ?? "";
   const params: ListProjectsParams = {
     division_id: divisionId,
     limit: search.limit,
@@ -46,7 +47,7 @@ export function useProjectsList() {
       select: fullProjectList,
     },
   });
-  return { search, query };
+  return { search, query, divisionId };
 }
 
 function fullProjectList(data: ProjectList | ProjectCompactList): ProjectList {

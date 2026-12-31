@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { closeShellDrawer, createObjective, escapeRe, expectObjectiveOpen } from "../lib/division";
+import { addKpi, closeShellDrawer, createObjective, escapeRe, expectObjectiveOpen, openGoals, openObjectiveKpi, openPanelPage } from "../lib/division";
 import { expect, test, type Journey } from "../lib/journey";
 import { expectActiveNav, shellRoot } from "../lib/shell";
 import { decisionSection } from "../lib/supervisor-reviews";
@@ -24,19 +24,18 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeri
 
   await j.login("supervisor", { as: "Supervisor (W2 Smoke Sup)", email: SUPERVISOR_EMAIL });
 
-  await j.step(1, "Divisi saya: buat objective JRN dengan satu KPI, buka Detail KPI", async () => {
-    await j.nav("My division");
+  await j.step(1, "Goals: buat objective JRN dengan satu KPI, buka halaman KPI", async () => {
+    await openGoals(j);
     await createObjective(page, "Layanan andal", objective);
-    await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: "Add KPI" }).first().click();
+    await addKpi(page, objective);
     await page.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
     await page.getByRole("textbox", { name: "Target" }).fill("100");
     await main.getByRole("button", { name: "Add KPI", exact: true }).click();
     await expectObjectiveOpen(page, objective);
-    const kpis = page.getByRole("region", { name: "KPIs" });
-    await kpis.getByRole("link", { name: kpi, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    await expectActiveNav(j, "My division");
+    await openObjectiveKpi(page, kpi);
+    await openPanelPage(page, kpi);
+    await expectActiveNav(j, "Goals");
   });
 
   await j.step(2, "Buka Review queue dari navigasi dan buka task teratas untuk diperiksa", async () => {
@@ -50,12 +49,12 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeri
     await expect(decisionSection(page)).toBeVisible();
   });
 
-  await j.step(3, "Kembali ke KPI lewat menu akun › Recently opened: Detail KPI yang sama, nav My division aktif", async () => {
+  await j.step(3, "Kembali ke KPI lewat menu akun › Recently opened: Detail KPI yang sama, nav Goals aktif", async () => {
     const recent = await recentlyOpened(j);
     expect(await recent.getByRole("menuitem").count()).toBeLessThanOrEqual(6);
     await recent.getByRole("menuitem", { name: kpi, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    await expectActiveNav(j, "My division");
+    await expectActiveNav(j, "Goals");
   });
 
   await j.step(4, `Record actual: nilai ${value}, simpan`, async () => {

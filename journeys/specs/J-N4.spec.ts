@@ -1,6 +1,6 @@
 import { expect, test, type Journey } from "../lib/journey";
 import { closeShellDrawer, divisionPicker, expectActiveDivision, switchDivision } from "../lib/division";
-import { kpiRow } from "../lib/my-kpis";
+import { kpiRow, openMyKpis } from "../lib/my-kpis";
 import { openInbox } from "../lib/shell";
 import { chooseView, openTasks, tasksBoard } from "../lib/tasks";
 
@@ -11,7 +11,6 @@ const HOME_KPI = "Laporan audit internal selesai";
 
 test("J-N4 Berpindah divisi aktif lewat pemilih divisi di bilah samping", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("supervisor");
-  const main = page.getByRole("main");
 
   async function expectWork(inHome: boolean) {
     await openTasks(j);
@@ -19,8 +18,7 @@ test("J-N4 Berpindah divisi aktif lewat pemilih divisi di bilah samping", { tag:
     const homeCards = tasksBoard(page).getByRole("article").filter({ hasText: HOME_KEY });
     if (inHome) await expect(homeCards.first()).toBeVisible();
     else await expect(homeCards).toHaveCount(0);
-    await j.nav("My KPIs");
-    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
+    await openMyKpis(j);
     const kpi = kpiRow(page, HOME_KPI);
     if (inHome) await expect(kpi).toBeVisible();
     else await expect(kpi).toHaveCount(0);

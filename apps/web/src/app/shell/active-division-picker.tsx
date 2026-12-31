@@ -2,31 +2,44 @@ import { useLingui } from "@lingui/react/macro";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useSwitchActiveDivision } from "@/app/active-division";
+import { withoutInferredOrigin } from "@/app/navigation-origin";
 import { useSession } from "@/app/session";
 import { DivisionLabel, divisionRowClass } from "@/app/shell/division-label";
 import { useWaitingElsewhere } from "@/app/shell/inbox-unread";
-import { homeFor, menuItemStaysAfterSwitch } from "@/app/shell/shell-model";
+import { railButtonClass } from "@/app/shell/rail-button";
+import {
+  appHomeOf,
+  goalsTabPaths,
+  hasWork,
+  listAfterSwitch,
+  menuItemStaysAfterSwitch,
+} from "@/app/shell/shell-model";
 import { useShellState } from "@/app/shell/shell-state";
 import { whenSwitchAllowed } from "@/app/shell/switch-guard";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { PIC_NONE } from "@/features/tasks/filters/filter-model";
+import { DivisionTile } from "@/shared/display/division-tile";
 import { cn } from "@/shared/lib/utils";
-import { useDivisionLookup } from "@/shared/lookups/divisions";
+import { useDivisionLookup, type DivisionOption } from "@/shared/lookups/divisions";
 import { DivisionSelectControl } from "@/shared/pickers/division-select";
 
 const DIVISION_BOUND_SEARCH = new Set([
   "at",
+  "checkin",
   "cursor",
   "doc",
+  "editMission",
   "item",
   "kpi",
   "label",
   "member",
   "mission",
+  "open",
   "peek",
   "pic",
   "project",
+  "show",
   "team",
 ]);
 
@@ -47,9 +60,18 @@ function useWaitingLabels() {
   };
 }
 
-function DivisionOptionLabel({ name, waiting }: { name: string; waiting: string | undefined }) {
+function DivisionOptionLabel({
+  name,
+  prefix,
+  waiting,
+}: {
+  name: string;
+  prefix: string | undefined;
+  waiting: string | undefined;
+}) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
+      <DivisionTile prefix={prefix} />
       <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{name}</span>
       {waiting ? (
         <>
@@ -65,7 +87,7 @@ function DivisionOptionLabel({ name, waiting }: { name: string; waiting: string 
   );
 }
 
-export default function ActiveDivisionPicker() {
+export default function ActiveDivisionPicker({ compact = false }: { compact?: boolean }) {
   const { t } = useLingui();
   const { me } = useSession();
   const { viewer, active } = useShellState();
@@ -79,7 +101,12 @@ export default function ActiveDivisionPicker() {
   const options = lookup.data?.options ?? [];
   const activeName = lookup.data?.byId.get(activeId)?.name;
   const known = options.some((o) => o.id === activeId);
-  const items = known || !activeName ? options : [{ id: activeId, name: activeName }, ...options];
+  const items: DivisionOption[] =
+    known || !activeName ? options : [{ id: activeId, name: activeName }, ...options];
+
+  const rowClass = compact ? railButtonClass : cn(divisionRowClass, divisionTriggerClass);
+  const side = compact ? "right" : "bottom";
+  const align = compact ? "end" : "start";
 
   const elsewhere = waitingLabels.anywhere;
   const waiting = elsewhere !== undefined;
@@ -89,13 +116,24 @@ export default function ActiveDivisionPicker() {
   const switchNow = (divisionId: string) => {
     const role = me.memberships.find((m) => m.division_id === divisionId)?.role ?? null;
     const next = { activeDivisionId: divisionId, activeDivisionRole: role };
-    const stays = !viewer || menuItemStaysAfterSwitch(viewer, active.item, next);
+    const { pathname } = router.state.location;
+    const stays =
+      !viewer ||
+      (menuItemStaysAfterSwitch(viewer, active.item, next) &&
+        (pathname !== goalsTabPaths.mine || hasWork({ ...viewer, ...next })));
+    const list = viewer ? listAfterSwitch(viewer, pathname, next) : null;
     switcher.switchTo(divisionId);
-    if (!stays) {
-      void navigate({ to: homeFor(viewer.tenantRole ?? role).to });
+    if (list) {
+      const seesAll = viewer?.permissions?.view_all_divisions === true;
+      const search = list === "/division" && seesAll ? { division: divisionId } : {};
+      void withoutInferredOrigin(() => navigate({ to: list, search }));
       return;
     }
-    const listsOneDivision = router.state.location.pathname === "/overview/overdue-tasks";
+    if (!stays) {
+      void navigate({ to: appHomeOf({ ...viewer, ...next }).to });
+      return;
+    }
+    const listsOneDivision = pathname === "/overview/overdue-tasks";
     void navigate({
       to: ".",
       replace: true,
@@ -121,11 +159,17 @@ export default function ActiveDivisionPicker() {
           data-slot="division-switcher"
           aria-label={triggerName}
           title={activeName}
-          className={cn(divisionRowClass, divisionTriggerClass)}
+          className={rowClass}
         >
-          <DivisionLabel divisionId={activeId} name={activeName} waiting={waiting} switchable />
+          <DivisionLabel
+            divisionId={activeId}
+            name={activeName}
+            waiting={waiting}
+            switchable
+            compact={compact}
+          />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+        <PopoverContent side={side} align={align} className="w-72 max-w-[calc(100vw-2rem)]">
           <DivisionSelectControl
             value={activeId}
             knownLabel={activeName}
@@ -143,8 +187,16 @@ export default function ActiveDivisionPicker() {
 
   if (items.length < 2) {
     return (
-      <div className={divisionRowClass} title={activeName}>
-        <DivisionLabel divisionId={activeId} name={activeName} waiting={waiting} />
+      <div
+        className={compact ? cn(railButtonClass, "hover:bg-transparent") : divisionRowClass}
+        title={activeName}
+      >
+        <DivisionLabel
+          divisionId={activeId}
+          name={activeName}
+          waiting={waiting}
+          compact={compact}
+        />
       </div>
     );
   }
@@ -161,21 +213,30 @@ export default function ActiveDivisionPicker() {
         aria-label={triggerName}
         title={activeName}
         className={cn(
-          divisionRowClass,
-          divisionTriggerClass,
-          "justify-start border-0 bg-transparent py-0 text-sm data-[size=default]:h-9 dark:bg-transparent dark:hover:bg-sidebar-accent [&>svg:last-child]:hidden",
+          rowClass,
+          compact
+            ? "justify-center px-0 data-[size=default]:size-9 pointer-coarse:data-[size=default]:size-11"
+            : "justify-start data-[size=default]:h-9",
+          "border-0 bg-transparent py-0 text-sm dark:bg-transparent dark:hover:bg-sidebar-accent [&>svg:last-child]:hidden",
         )}
       >
-        <DivisionLabel divisionId={activeId} name={activeName} waiting={waiting} switchable />
+        <DivisionLabel
+          divisionId={activeId}
+          name={activeName}
+          waiting={waiting}
+          switchable
+          compact={compact}
+        />
       </SelectTrigger>
       <SelectContent
-        align="start"
+        side={side}
+        align={align}
         alignItemWithTrigger={false}
         className="max-w-[min(20rem,calc(100vw-2rem))] min-w-60"
       >
         {items.map((o) => (
           <SelectItem key={o.id} value={o.id}>
-            <DivisionOptionLabel name={o.name} waiting={waitingLabels.of(o.id)} />
+            <DivisionOptionLabel name={o.name} prefix={o.prefix} waiting={waitingLabels.of(o.id)} />
           </SelectItem>
         ))}
       </SelectContent>

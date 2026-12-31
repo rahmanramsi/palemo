@@ -21,6 +21,7 @@ import {
   useTaskPrimaryAvailability,
 } from "@/features/tasks/components/task-actions";
 import { TaskDetailMain, TaskInfo } from "@/features/tasks/components/task-detail-body";
+import { TaskUploadsProvider } from "@/features/tasks/attachments/task-uploads";
 import { showOnBoards } from "@/features/tasks/board/board-cache";
 import { TaskBottomBar, TaskFrame } from "@/features/tasks/detail/task-frame";
 import { useKeepTypingFocus } from "@/features/tasks/detail/use-keep-typing-focus";
@@ -34,6 +35,7 @@ import { TaskTitleEditor } from "@/features/tasks/inline/task-title-editor";
 import { findKnownTask } from "@/features/tasks/known-task";
 import { useOpenedFromBack } from "@/features/tasks/opened-from";
 import { isTaskId, taskKeyOf, useTask, useTaskIdFromKey } from "@/features/tasks/queries";
+import { useKeepTaskAddress } from "@/features/tasks/detail/use-keep-task-address";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
@@ -97,7 +99,7 @@ function useContextCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: s
       crumbs: [
         {
           label: c.division_name || t`Division`,
-          link: { to: "/division" },
+          link: { to: "/division", search: { division: task.division_id } },
         },
         {
           label: c.objective_name ?? t`Objective`,
@@ -134,7 +136,7 @@ function useContextCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: s
     crumbs: [
       {
         label: c.division_name || t`Division`,
-        link: { to: "/division" },
+        link: { to: "/division", search: { division: task.division_id } },
       },
     ],
   };
@@ -235,6 +237,7 @@ export function TaskPage() {
   const divisionId = useActiveDivisionId();
   const byKey = useTaskIdFromKey(param, divisionId);
   const taskId = isTaskId(param) ? param : (byKey.data ?? "");
+  useKeepTaskAddress(param, taskId);
   const query = useTask(taskId);
   const queryClient = useQueryClient();
   const known = findKnownTask(queryClient, param);
@@ -250,7 +253,9 @@ export function TaskPage() {
       <UnsavedTextGuard key={task.id}>
         <TaskDeletedContext value={gone !== null}>
           <TaskDecisionProvider task={task}>
-            <TaskLayout task={task} band={gone === "deleted"} />
+            <TaskUploadsProvider task={task}>
+              <TaskLayout task={task} band={gone === "deleted"} />
+            </TaskUploadsProvider>
           </TaskDecisionProvider>
         </TaskDeletedContext>
       </UnsavedTextGuard>

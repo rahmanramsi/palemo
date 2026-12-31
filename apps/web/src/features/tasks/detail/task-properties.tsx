@@ -1,5 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
-import { PlusIcon } from "lucide-react";
+import {
+  CalendarIcon,
+  FolderKanbanIcon,
+  PlusIcon,
+  TagIcon,
+  UserCheckIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
@@ -29,6 +36,7 @@ import { LabelChips } from "@/features/tasks/labels/label-chips";
 import { LabelPicker } from "@/features/tasks/labels/label-picker";
 import { TaskParentLink } from "@/features/tasks/subtasks/task-parent-link";
 import { DueDate } from "@/shared/display/due-date";
+import { taskPriorityIcons } from "@/shared/display/task-priority-icons";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -80,6 +88,14 @@ function useOptionalProperties(task: TaskDetail): Record<OptionalProperty, Prope
     part_of: { id: "part_of", label: t`Part of`, value: <PartOfControl task={task} /> },
   };
 }
+
+const propertyIcons: Record<OptionalProperty, LucideIcon> = {
+  labels: TagIcon,
+  start_date: CalendarIcon,
+  priority: taskPriorityIcons.high,
+  reviewers: UserCheckIcon,
+  part_of: FolderKanbanIcon,
+};
 
 const controlBox =
   "[&_[aria-haspopup]]:-my-1.5 [&_[aria-haspopup]]:min-h-8 [&_[aria-haspopup]]:max-w-[calc(100%+var(--spacing))] [&_[aria-haspopup]]:border-y-0 [&_[aria-haspopup]:not([data-task-date-control])]:py-0 [&_[aria-haspopup]]:text-[0.8125rem]/5 pointer-coarse:[&_[aria-haspopup]]:-my-3 pointer-coarse:[&_[aria-haspopup]]:min-h-11 [&>span]:max-w-[calc(100%+var(--spacing))]";
@@ -217,15 +233,19 @@ export function TaskProperties({ task, layout }: { task: TaskDetail; layout: Lay
             {t`Add property`}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-52">
-            {addable.map((property) => (
-              <DropdownMenuItem
-                key={property}
-                onClick={() => setAdded({ property, open: true })}
-                className="pointer-coarse:min-h-11"
-              >
-                {optional[property].label}
-              </DropdownMenuItem>
-            ))}
+            {addable.map((property) => {
+              const Icon = propertyIcons[property];
+              return (
+                <DropdownMenuItem
+                  key={property}
+                  onClick={() => setAdded({ property, open: true })}
+                  className="pointer-coarse:min-h-11"
+                >
+                  <Icon aria-hidden="true" className="text-muted-foreground" />
+                  {optional[property].label}
+                </DropdownMenuItem>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}

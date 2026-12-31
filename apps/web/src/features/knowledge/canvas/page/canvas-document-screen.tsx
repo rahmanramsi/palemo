@@ -6,6 +6,7 @@ import { Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from "
 
 import { isConflictError, isPreconditionRequiredError } from "@/api/client";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
+import { usePinDetailAction } from "@/app/shell/pins-section/pin-menu";
 import { CommentToolContext } from "@/features/knowledge/canvas/comments/comment-context";
 import {
   ContentMovedOnError,
@@ -286,10 +287,16 @@ export default function CanvasDocumentScreen({ item }: { item: KnowledgeDetail }
   const originalVersionId = viewed?.id ?? shownVersion?.version_id;
   const original = (viewed ?? shownVersion)?.conversion?.original;
 
+  const pin = usePinDetailAction({
+    itemType: "knowledge",
+    itemId: item.id,
+    divisionId: item.division_id,
+  });
   const actions = useDocumentMenuActions({
     editable,
     editing: editingNow,
     canDownload,
+    pin,
     on: {
       info: () => open("info"),
       comments: comments.showAll,

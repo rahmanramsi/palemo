@@ -272,7 +272,7 @@ diubah. Pesan keadaan dan error tetap berbentuk `Fakta · Aksi`
 - **Sumber**: [M3 word choice](https://m3.material.io/foundations/content-design/style-guide/word-choice).
 - **Status**: V
 
-Nama area "KPI saya" dan "Divisi saya" tampil di setiap layar, sedangkan banyak string `id`
+Nama "KPI saya" dan "Ditugaskan ke saya" tampil di setiap layar, sedangkan banyak string `id`
 memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 
 ### Tanpa pola tulisan mesin dan penjelasan berlebihan

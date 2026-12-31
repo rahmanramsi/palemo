@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { openDivisionTab } from "./division";
+import { chooseDivision } from "./division";
 import { expect, type Journey } from "./journey";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -77,8 +77,13 @@ export async function addUser(j: Journey, user: NewUser): Promise<Locator> {
   return searchUser(page, user.email);
 }
 
-export function divisionTabs(page: Page): Locator {
-  return page.getByRole("main").getByRole("tablist", { name: "Divisi" });
+export async function openDivisionSetup(j: Journey, name: string): Promise<void> {
+  const main = j.page.getByRole("main");
+  await j.nav("Divisi");
+  await expect(main.getByRole("heading", { level: 1, name: "Divisi", exact: true })).toBeVisible();
+  await main.getByRole("search", { name: "Filter divisi" }).getByRole("searchbox", { name: "Cari" }).fill(name);
+  await divisionsList(j.page).getByRole("link", { name, exact: true }).click();
+  await expect(main.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
 }
 
 export function divisionsList(page: Page): Locator {
@@ -90,12 +95,13 @@ export function memberRow(page: Page, name: string): Locator {
   return list.getByRole("row").or(list.getByRole("listitem")).filter({ has: page.getByRole("button", { name: `Aksi untuk ${name}`, exact: true }) });
 }
 
-export async function openMembers(page: Page): Promise<void> {
-  await openDivisionTab(page, "Anggota");
+export async function openMembers(j: Journey, division: string): Promise<void> {
+  await j.nav("Anggota");
+  await expect(j.page.getByRole("main").getByRole("heading", { level: 1, name: "Anggota" })).toBeVisible();
+  await chooseDivision(j.page, division);
 }
 
 export async function openTeams(page: Page): Promise<Locator> {
-  await openDivisionTab(page, "Tim");
   const teams = page.getByRole("main").getByRole("region", { name: "Tim" });
   await expect(teams).toBeVisible();
   return teams;

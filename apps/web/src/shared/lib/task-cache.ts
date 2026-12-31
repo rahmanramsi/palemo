@@ -5,6 +5,7 @@ import {
   getListObjectiveKpisQueryKey,
 } from "@/api/generated/endpoints/kpis/kpis";
 import {
+  getGetGoalTreeQueryKey,
   getGetObjectiveQueryKey,
   getListObjectivesQueryKey,
 } from "@/api/generated/endpoints/objectives/objectives";
@@ -29,7 +30,11 @@ export function invalidateAfterTaskChange(
 ): Promise<unknown> {
   const keys: (readonly unknown[])[] = [getListTasksQueryKey()];
   if (task?.kpi_id) {
-    keys.push(getGetKpiQueryKey(task.kpi_id), getListObjectivesQueryKey());
+    keys.push(
+      getGetKpiQueryKey(task.kpi_id),
+      getListObjectivesQueryKey(),
+      getGetGoalTreeQueryKey(),
+    );
     const objectiveId = task.context?.objective_id;
     if (objectiveId) {
       keys.push(getGetObjectiveQueryKey(objectiveId), getListObjectiveKpisQueryKey(objectiveId));

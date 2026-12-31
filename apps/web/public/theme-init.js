@@ -4,7 +4,7 @@
     themeMode: "palemo-theme-mode",
     locale: "palemo-locale",
     sidebar: "palemo-sidebar",
-    sidebarTablet: "palemo-tablet-panel",
+    sidebarConsole: "palemo-sidebar-console",
     bootShell: "palemo-boot-shell",
   };
   function readPreference(key) {
@@ -31,21 +31,22 @@
     var isRecordPage =
       /^\/(tasks|reviews|knowledge|projects|kpis|objectives)\/(?!new\/?$)[^/]+\/?$/.test(path);
     root.setAttribute("data-boot-shape", isRecordPage ? "detail" : "list");
-    var lastMenu = /^(\d{1,2}):(\d{1,2}):(\d)$/.exec(readPreference(storageKeys.bootShell) || "");
-    var menuRows = lastMenu ? Number(lastMenu[1]) : 5;
-    var orgRows = lastMenu ? Number(lastMenu[2]) : 0;
-    var taskRows = lastMenu ? Number(lastMenu[3]) : 3;
-    var isOrgPath =
-      /^\/(org|users|audit|overview|workload|division|objectives|kpis|platform)(\/|$)/.test(path);
-    var openRows = /^\/tasks(\/|$)/.test(path) ? taskRows : isOrgPath ? orgRows : 0;
-    root.style.setProperty("--boot-menu-rows", String(menuRows));
-    root.style.setProperty("--boot-rows", String(menuRows + openRows));
-    var isDesktop = window.matchMedia("(min-width: 64rem)").matches;
-    var savedSidebar = readPreference(isDesktop ? storageKeys.sidebar : storageKeys.sidebarTablet);
-    var sidebarOpen = savedSidebar === "open" || (savedSidebar !== "closed" && isDesktop);
-    root.setAttribute("data-boot-sidebar", sidebarOpen ? "open" : "closed");
+    var lastRows = /^(\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(
+      readPreference(storageKeys.bootShell) || "",
+    );
+    var isConsole = /^\/(admin|users|audit|org|platform)(\/|$)/.test(path);
+    var isStrategy =
+      /^\/(goals|my-kpis|divisions?|objectives|kpis|scores|overview|workload)(\/|$)/.test(path);
+    var isKnowledge = /^\/knowledge(\/|$)/.test(path);
+    var rows = lastRows || [null, 5, 4, 4];
+    var menuRows = isConsole ? rows[3] : isStrategy ? rows[2] : isKnowledge ? 4 : rows[1];
+    root.style.setProperty("--boot-rows", String(Number(menuRows)));
+    root.setAttribute("data-boot-space", isConsole ? "console" : "app");
+    var savedSidebar = readPreference(isConsole ? storageKeys.sidebarConsole : storageKeys.sidebar);
+    root.setAttribute("data-boot-sidebar", savedSidebar === "closed" ? "closed" : "open");
     var isDivisionPage =
-      /^\/org\/divisions\/[^/]+\/?$/.test(path) || /^\/division(\/(members|kpis))?\/?$/.test(path);
+      /^\/divisions\/[^/]+\/?$/.test(path) ||
+      /^\/(goals|my-kpis|division(\/(map|members|kpis))?)\/?$/.test(path);
     if (isDivisionPage) root.setAttribute("data-boot-page", "division");
   }
 

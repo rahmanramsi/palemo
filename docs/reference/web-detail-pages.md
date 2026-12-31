@@ -8,8 +8,7 @@ Pedoman: [Halaman detail](../design/detail-pages.md#halaman-detail),
 [Detail memakai kerangka bersama](../design/detail-pages-data-and-navigation.md#detail-memakai-kerangka-bersama).
 
 Semua halaman berdiri di atas `PageFrame` (`shared/components/page-frame.tsx`). Detail task menambah `TaskFrame`
-dan halaman divisi `DivisionFrame`. Objective dan KPI mengisi `PageFrame body="fill"` dengan `ListReader`
-([Daftar dan bidang baca](web-shared-patterns.md#daftar-dan-bidang-baca)). Sheet memakai `DetailSummary`. Tidak
+dan halaman Tujuan `GoalsFrame`. Isi objective dan KPI dipakai di halamannya sendiri dan di panel samping. Sheet memakai `DetailSummary`. Tidak
 ada fitur yang membangun header, skeleton, atau state tidak ditemukan sendiri.
 
 ```tsx
@@ -70,7 +69,7 @@ dari petunjuk `/me`.
   tentang satu record memakai "<name> – Edit – Projects – Palemo" (kinerja
   divisi: "<division> – Performance – Palemo"). Pedoman:
   [Judul dokumen](../design/detail-pages-data-and-navigation.md#judul-dokumen).
-- **Sorotan navigasi**: `useSetOwnedNavArea` menandai item bilah samping dengan href itu sebagai halaman saat
+- **Sorotan navigasi**: `useSetOwnedNavArea` menandai item panel ruang dengan href itu sebagai halaman saat
   ini selama detail terpasang. Pedoman:
   [Sidebar dua level dan breadcrumb di level ketiga](../design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga).
 
@@ -155,7 +154,7 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
 - **State**: `DetailSkeleton` punya bar, panel, dan ukuran yang sama dengan halaman yang dimuat.
 - **Tidak tersedia**: `DetailUnavailable` adalah satu halaman untuk 404/403/400/422/id rusak, tanpa
   status code, ID request, ikon merah, atau breadcrumb. Tautannya ke daftar yang diberikan hanya bila
-  Role punya daftar itu di navigasinya; selain itu ke beranda Role (admin: Organization). Path tak
+  Role punya daftar itu di navigasinya; selain itu ke beranda Role. Path tak
   dikenal di dalam aplikasi: `routes/_app/$.tsx` menampilkan "Page not available" di shell. Pedoman:
   [Tidak ditemukan dan tanpa akses tampil sama](../design/detail-pages-data-and-navigation.md#tidak-ditemukan-dan-tanpa-akses-tampil-sama).
 - **Sheet**: `<DetailSummary status facts>{sections}</DetailSummary>` di dalam `SideSheet` /
@@ -168,42 +167,39 @@ Pedoman: [Model edit sesuai ukuran](../design/detail-pages.md#model-edit-sesuai-
 
 Pedoman: [Halaman saudara satu objek](../design/navigation-pages-and-settings.md#halaman-saudara-satu-objek).
 
-Objectives (`/division`), Map (`/division?view=map`), KPIs (`/division/kpis`), Members (`/division/members`),
-dan Teams (`/org/divisions/$id`) merender `DivisionFrame`
-(`features/objectives/components/division-header.tsx`, [ADR 0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). Bingkai itu berisi:
+**Tujuan** (`GoalsFrame`, `features/objectives/goals/goals-frame.tsx`,
+[ADR 0088](../decisions/0088-ruang-strategi.md)) membungkus `/division/map`, `/division`, dan `/my-kpis`:
 
-- Bar atas: tautan ke level di atasnya (bila ada), `<h1>` nama divisi, "Year" (`?year=`, berlaku di
-  semua tab dan terbawa ke Performance dan My KPIs), dan `DetailOverflowMenu` dengan "About division",
-  "Edit vision and missions", "Open activity", "Change task number prefix", "Import from Excel", dan
-  "Export Excel" sesuai izin.
-- `DivisionSectionNav`: tab dengan jumlah, di dalam bar mulai 82rem dan di bawah bar pada layar yang lebih
-  sempit. Jumlah objective dan KPI adalah penjumlahan `objective_count`
-  dan `kpi_count` dari `GET /divisions/{id}/mission-summary?year=`; anggota dan tim dari
-  `Division.member_count` dan `Division.team_count`.
-- "About division" (`DivisionAbout`: visi dan supervisor) di `PanelSheet` (`?about=division`).
-- `DivisionStatementDialog` untuk `?about=vision|mission` dan `?editMission=`. Dialog dimiliki bingkai,
-  jadi simpan tetap di halaman. Nama divisi diubah dari daftar divisi di Organisasi.
-- `ArchivedRow` di atas konten untuk divisi terarsip: status dan "Restore" bila boleh.
-- `?division=` yang tidak dikenal atau terlarang menampilkan `DetailUnavailable` "Division not
-  available".
+- Bar atas: judul **Tujuan**, **Tahun** (`?year=`, terbawa ke Kinerja), bantuan membaca, dan menu ⋯ dengan **Tentang
+  divisi**, **Ubah visi dan misi**, aktivitas, laporan kinerja, impor, ekspor, dan daftar divisi, sesuai izin.
+- Tab `GoalsTabs` (`app/shell/strategy/goals-tabs.tsx`): tautan dengan `role="tab"`. Tab terakhir diingat per user.
+- `DivisionAbout` (visi dan supervisor) di `PanelSheet` (`?about=division`).
+- `DivisionStatementDialog` untuk `?about=vision|mission` dan `?editMission=`. Dialog dimiliki bingkai, jadi simpan tetap
+  di halaman.
+- `?division=` yang tidak dikenal atau terlarang menampilkan `DetailUnavailable`.
 
-Selama divisi dimuat, bingkai yang sama tampil dengan skeleton di tempat nama dan panel, sehingga daftar
-dimuat paralel dan tidak ada yang bergeser.
+### Panel samping
 
-`GoalList` (`goal-list.tsx`) menampilkan misi dan objective di `ListReader`: misi terpilih lewat `?mission=`,
-objective lewat `/objectives/$objectiveId` di bingkai yang sama.
+`GoalPanelHost` (halaman Tujuan, objective, dan KPI) dan `PanelHost` (`features/dashboard/panel`: Kinerja, Beban kerja, dan
+Anggota) memakai alamat yang sama:
 
-Membuat objective tidak pindah halaman; toast menawarkan membukanya. Setelah KPI dibuat di halaman formulirnya,
-`divisionListAdded` di state riwayat (`features/objectives/list-return.ts`) membawa ID-nya ke `/division`.
-`useAddedKpi` memilih misi KPI itu lalu menghapus state itu.
+- `?show=` berisi paling banyak enam item `jenis.id` yang dipisah `_`, mis. `objective.ID_kpi.ID`. Jenisnya `mission`,
+  `objective`, `kpi`, `division`, dan `person` (`person.ID.ID_DIVISI`).
+- Membuka panel menambah satu entri riwayat. Item berikutnya mengganti entri itu, sehingga Kembali browser menutup panel.
+- **Cari** membuka KPI dan orang di panel halaman lewat `setRecordOpener` (`app/shell/open-record.ts`). Di halaman tanpa
+  panel, `RecordSheet` membukanya sebagai sheet (`?peek=`, `?member=`).
+
+Membuat objective tidak pindah halaman; toast menawarkan membukanya. Setelah KPI dibuat di halaman formulirnya, pengguna
+kembali ke halaman asal dengan baris KPI itu terlihat (`goal-return.ts`).
 
 ## Route yang memakai bingkai
 
 - `PageFrame` dengan panel: `projects/$projectId`.
-- `PageFrame` dengan `ListReader`: `kpis/$kpiId` (KPI lain dari objective yang sama di kiri).
+- `PageFrame` dengan panel samping: `objectives/$objectiveId`, `kpis/$kpiId`, `division/members`, `overview`, dan
+  `workload`.
 - `TaskFrame`: `tasks/$taskId`.
-- `DivisionFrame`: `org/divisions/$divisionId`, halaman saudara divisi lainnya, dan
-  `objectives/$objectiveId`.
+- `GoalsFrame`: `division`, `division/map`, dan `my-kpis`.
+- Halaman tim: `admin/divisions/$divisionId` (konsol admin) dan `divisions/$divisionId` (hanya lihat).
 - `reviews/$reviewId` tidak punya halaman: `ReviewRedirect` memuat review lalu mengalihkan ke
   `tasks/$taskId` dengan `from` yang sama. `DetailFallback` tampil bila review tidak tersedia.
 - `DetailSummary`: sheet event audit dan sheet tim divisi (tampilan baca saja).

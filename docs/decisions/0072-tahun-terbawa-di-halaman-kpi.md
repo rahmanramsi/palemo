@@ -2,6 +2,8 @@
 
 Status: Diterima (2026-12-26). Sudah diterapkan di kode.
 
+Halaman **Divisi** kini **Tujuan divisi** dan **Peta** di **Tujuan** ([0088](0088-ruang-strategi.md)). Aturannya sama.
+
 ## Konteks
 
 Kinerja, Divisi, dan KPI saya punya pilihan tahun sendiri-sendiri. Tahun yang dipilih di satu halaman kembali

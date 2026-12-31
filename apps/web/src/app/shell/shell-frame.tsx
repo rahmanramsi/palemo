@@ -1,12 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { useRouterState } from "@tanstack/react-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { AppSidebar } from "@/app/shell/app-sidebar";
-import { NavTrigger } from "@/app/shell/nav-trigger";
+import { NavTrigger, useNavTriggerShown } from "@/app/shell/nav-trigger";
 import { PAGE_SCROLLER_ID } from "@/app/shell/page-scroller";
 import { SearchProvider } from "@/app/shell/search/search";
-import { ShellStateProvider } from "@/app/shell/shell-state";
+import { ShellStateProvider, useShellState } from "@/app/shell/shell-state";
 import { useSidebarOpen } from "@/app/shell/sidebar-open";
 import { useFocusHeadingOnNavigate } from "@/app/shell/use-focus-heading";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -15,16 +15,34 @@ import {
   PageHeaderLeadProvider,
   type PageHeaderLeadValue,
 } from "@/shared/components/page-header-lead";
-import { useIsMobile } from "@/shared/overlays/use-media-query";
+
+const appWidths = {
+  "--sidebar-width": "18.5rem",
+  "--sidebar-width-icon": "3.5rem",
+} as CSSProperties;
+const consoleWidths = { "--sidebar-width": "15.5rem" } as CSSProperties;
+
+function NavigationArea({ children }: { children: ReactNode }) {
+  const inConsole = useShellState().space === "console";
+  const [open, setOpen] = useSidebarOpen(inConsole ? "console" : "app");
+  return (
+    <SidebarProvider
+      open={open}
+      onOpenChange={setOpen}
+      style={inConsole ? consoleWidths : appWidths}
+    >
+      {children}
+    </SidebarProvider>
+  );
+}
 
 export function ShellFrame({ children }: { children: ReactNode }) {
   const { t } = useLingui();
-  const [open, setOpen] = useSidebarOpen();
   useFocusHeadingOnNavigate();
   return (
     <ShellStateProvider>
       <TooltipProvider>
-        <SidebarProvider open={open} onOpenChange={setOpen}>
+        <NavigationArea>
           <a
             href={`#${PAGE_SCROLLER_ID}`}
             className="fixed start-3 top-3 z-50 -translate-y-[200%] rounded-lg border bg-background px-4 py-3 text-sm font-semibold text-foreground shadow-lg focus-visible:translate-y-0 focus-visible:-outline-offset-4"
@@ -35,14 +53,14 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             <AppSidebar />
             <PageArea>{children}</PageArea>
           </SearchProvider>
-        </SidebarProvider>
+        </NavigationArea>
       </TooltipProvider>
     </ShellStateProvider>
   );
 }
 
 function PageArea({ children }: { children: ReactNode }) {
-  const isMobile = useIsMobile();
+  const triggerShown = useNavTriggerShown();
   const [leadCount, setLeadCount] = useState(0);
   const lead = useMemo<PageHeaderLeadValue>(
     () => ({
@@ -63,7 +81,7 @@ function PageArea({ children }: { children: ReactNode }) {
         data-scroll-restoration-id="page"
         className="relative min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain outline-none [&:not(:has([data-slot=page-frame]))]:px-4 [&:not(:has([data-slot=page-frame]))]:pt-6 [&:not(:has([data-slot=page-frame]))]:pb-16"
       >
-        {isMobile && leadCount === 0 ? (
+        {triggerShown && leadCount === 0 ? (
           <div data-slot="page-bar" className="-mt-6 flex h-12 items-center">
             <NavTrigger />
           </div>

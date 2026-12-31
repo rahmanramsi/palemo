@@ -5,7 +5,6 @@ import { PlusIcon } from "lucide-react";
 import { isForbiddenError } from "@/api/client";
 import type { Project } from "@/api/generated/model/project";
 import { Forbidden } from "@/app/access-pages";
-import { useActiveDivisionId } from "@/app/active-division";
 import { buttonVariants } from "@/components/ui/button";
 import { useProjectAccess } from "@/features/projects/access";
 import {
@@ -20,6 +19,7 @@ import {
   ProjectsFilters,
 } from "@/features/projects/components/projects-filters";
 import { useProjectsList } from "@/features/projects/queries";
+import { useProjectsFollowActiveDivision } from "@/features/projects/use-projects-division";
 import { EmptyState } from "@/shared/async/empty-state";
 import { BarActionLabel, barActionClass } from "@/shared/components/bar-action";
 import { PageFrame } from "@/shared/components/page-frame";
@@ -55,9 +55,9 @@ export function ProjectsPage() {
   const access = useProjectAccess();
   const list = useListSearch();
   useRememberListSearch();
-  const { search, query } = useProjectsList();
+  const { search, query, divisionId } = useProjectsList();
+  useProjectsFollowActiveDivision();
   const crumbs = useListOriginCrumbs("/projects");
-  const divisionId = useActiveDivisionId();
 
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;

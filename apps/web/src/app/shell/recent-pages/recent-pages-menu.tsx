@@ -8,6 +8,7 @@ import { withoutInferredOrigin } from "@/app/navigation-origin";
 import { useSession } from "@/app/session";
 import {
   canOpenRecentPage,
+  isConsoleRoute,
   isRecentRedirectRoute,
   recentPageIdentity,
   recentPageOfVisit,
@@ -20,6 +21,7 @@ import {
   useRecentPages,
   type RecentPagesScope,
 } from "@/app/shell/recent-pages/store";
+import { useShellState } from "@/app/shell/shell-state";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -51,16 +53,19 @@ function RecentPages({ me, scope }: { me: Me; scope: RecentPagesScope }) {
       const leaf = matches.at(-1);
       const autoSelected = location.state.palemoAutoSelected;
       const page = recentPageOfVisit({ ...leaf, autoSelected }, 0);
-      return page ? recentPageIdentity(page, divisionId) : null;
+      return page ? recentPageIdentity(page) : null;
     },
   });
-  const pages = shownRecentPages(useRecentPages(scope), current, divisionId, (page) =>
-    canOpenRecentPage(page, me),
+  const inConsole = useShellState().space === "console";
+  const pages = shownRecentPages(
+    useRecentPages(scope),
+    current,
+    (page) => isConsoleRoute(page.route) === inConsole && canOpenRecentPage(page, me),
   );
   const named = useNamedRecentPages(pages, divisionId);
   const gone = named
     .filter((item) => item.gone)
-    .map((item) => recentPageIdentity(item.page, divisionId))
+    .map((item) => recentPageIdentity(item.page))
     .join(" ");
   const { tenantId, userId } = scope;
   useEffect(() => {
@@ -84,13 +89,13 @@ function RecentPages({ me, scope }: { me: Me; scope: RecentPagesScope }) {
           );
           return (
             <DropdownMenuItem
-              key={recentPageIdentity(page, divisionId)}
+              key={recentPageIdentity(page)}
               render={<a href={href} />}
               onClick={(event) => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
                 event.preventDefault();
                 if (isRecentRedirectRoute(page.route)) {
-                  forgetRecentPages(scope, [recentPageIdentity(page, divisionId)]);
+                  forgetRecentPages(scope, [recentPageIdentity(page)]);
                 }
                 void withoutInferredOrigin(() => router.navigate({ href }));
               }}

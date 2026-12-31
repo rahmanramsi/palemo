@@ -265,6 +265,9 @@ export const listTasksResponseItemsItemParentOneKeyMax = 27;
 export const listTasksResponseItemsItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const listTasksResponseItemsItemParentOneTitleMax = 200;
 
+export const listTasksResponseItemsItemMyPlaceVersionMin = 1;
+export const listTasksResponseItemsItemMyPlaceVersionMax = 2147483647;
+
 export const listTasksResponseItemsItemTitleMax = 200;
 
 export const listTasksResponseItemsItemDescriptionMax = 10000;
@@ -354,7 +357,11 @@ export const ListTasksResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(listTasksResponseItemsItemParentOneKeyMin).max(listTasksResponseItemsItemParentOneKeyMax).regex(listTasksResponseItemsItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(listTasksResponseItemsItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(listTasksResponseItemsItemMyPlaceVersionMin).max(listTasksResponseItemsItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -670,6 +677,9 @@ export const createTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const createTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const createTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const createTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const createTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const createTaskResponseSubtasksItemTitleMax = 200;
 
 export const createTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -923,7 +933,11 @@ export const CreateTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(createTaskResponseSubtasksItemParentOneKeyMin).max(createTaskResponseSubtasksItemParentOneKeyMax).regex(createTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(createTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(createTaskResponseSubtasksItemMyPlaceVersionMin).max(createTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -1196,6 +1210,9 @@ export const getTaskByKeyResponseSubtasksItemParentOneKeyMax = 27;
 export const getTaskByKeyResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const getTaskByKeyResponseSubtasksItemParentOneTitleMax = 200;
 
+export const getTaskByKeyResponseSubtasksItemMyPlaceVersionMin = 1;
+export const getTaskByKeyResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const getTaskByKeyResponseSubtasksItemTitleMax = 200;
 
 export const getTaskByKeyResponseSubtasksItemDescriptionMax = 10000;
@@ -1449,7 +1466,11 @@ export const GetTaskByKeyResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(getTaskByKeyResponseSubtasksItemParentOneKeyMin).max(getTaskByKeyResponseSubtasksItemParentOneKeyMax).regex(getTaskByKeyResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(getTaskByKeyResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(getTaskByKeyResponseSubtasksItemMyPlaceVersionMin).max(getTaskByKeyResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -1716,6 +1737,9 @@ export const getTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const getTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const getTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const getTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const getTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const getTaskResponseSubtasksItemTitleMax = 200;
 
 export const getTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -1969,7 +1993,11 @@ export const GetTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(getTaskResponseSubtasksItemParentOneKeyMin).max(getTaskResponseSubtasksItemParentOneKeyMax).regex(getTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(getTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(getTaskResponseSubtasksItemMyPlaceVersionMin).max(getTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -2293,6 +2321,9 @@ export const updateTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const updateTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const updateTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const updateTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const updateTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const updateTaskResponseSubtasksItemTitleMax = 200;
 
 export const updateTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -2546,7 +2577,11 @@ export const UpdateTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(updateTaskResponseSubtasksItemParentOneKeyMin).max(updateTaskResponseSubtasksItemParentOneKeyMax).regex(updateTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(updateTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(updateTaskResponseSubtasksItemMyPlaceVersionMin).max(updateTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -2846,6 +2881,9 @@ export const restoreTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const restoreTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const restoreTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const restoreTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const restoreTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const restoreTaskResponseSubtasksItemTitleMax = 200;
 
 export const restoreTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -3099,7 +3137,11 @@ export const RestoreTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(restoreTaskResponseSubtasksItemParentOneKeyMin).max(restoreTaskResponseSubtasksItemParentOneKeyMax).regex(restoreTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(restoreTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(restoreTaskResponseSubtasksItemMyPlaceVersionMin).max(restoreTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -4579,6 +4621,9 @@ export const submitTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const submitTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const submitTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const submitTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const submitTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const submitTaskResponseSubtasksItemTitleMax = 200;
 
 export const submitTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -4832,7 +4877,11 @@ export const SubmitTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(submitTaskResponseSubtasksItemParentOneKeyMin).max(submitTaskResponseSubtasksItemParentOneKeyMax).regex(submitTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(submitTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(submitTaskResponseSubtasksItemMyPlaceVersionMin).max(submitTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -5129,6 +5178,9 @@ export const moveTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const moveTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const moveTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const moveTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const moveTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const moveTaskResponseSubtasksItemTitleMax = 200;
 
 export const moveTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -5382,7 +5434,11 @@ export const MoveTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(moveTaskResponseSubtasksItemParentOneKeyMin).max(moveTaskResponseSubtasksItemParentOneKeyMax).regex(moveTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(moveTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(moveTaskResponseSubtasksItemMyPlaceVersionMin).max(moveTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -5670,6 +5726,9 @@ export const setTaskLabelsResponseSubtasksItemParentOneKeyMax = 27;
 export const setTaskLabelsResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const setTaskLabelsResponseSubtasksItemParentOneTitleMax = 200;
 
+export const setTaskLabelsResponseSubtasksItemMyPlaceVersionMin = 1;
+export const setTaskLabelsResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const setTaskLabelsResponseSubtasksItemTitleMax = 200;
 
 export const setTaskLabelsResponseSubtasksItemDescriptionMax = 10000;
@@ -5923,7 +5982,11 @@ export const SetTaskLabelsResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(setTaskLabelsResponseSubtasksItemParentOneKeyMin).max(setTaskLabelsResponseSubtasksItemParentOneKeyMax).regex(setTaskLabelsResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(setTaskLabelsResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(setTaskLabelsResponseSubtasksItemMyPlaceVersionMin).max(setTaskLabelsResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -6201,6 +6264,9 @@ export const archiveTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const archiveTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const archiveTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const archiveTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const archiveTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const archiveTaskResponseSubtasksItemTitleMax = 200;
 
 export const archiveTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -6454,7 +6520,11 @@ export const ArchiveTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(archiveTaskResponseSubtasksItemParentOneKeyMin).max(archiveTaskResponseSubtasksItemParentOneKeyMax).regex(archiveTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(archiveTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(archiveTaskResponseSubtasksItemMyPlaceVersionMin).max(archiveTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),
@@ -6732,6 +6802,9 @@ export const unarchiveTaskResponseSubtasksItemParentOneKeyMax = 27;
 export const unarchiveTaskResponseSubtasksItemParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const unarchiveTaskResponseSubtasksItemParentOneTitleMax = 200;
 
+export const unarchiveTaskResponseSubtasksItemMyPlaceVersionMin = 1;
+export const unarchiveTaskResponseSubtasksItemMyPlaceVersionMax = 2147483647;
+
 export const unarchiveTaskResponseSubtasksItemTitleMax = 200;
 
 export const unarchiveTaskResponseSubtasksItemDescriptionMax = 10000;
@@ -6985,7 +7058,11 @@ export const UnarchiveTaskResponse = zod.object({
   "id": zod.uuid(),
   "key": zod.string().min(unarchiveTaskResponseSubtasksItemParentOneKeyMin).max(unarchiveTaskResponseSubtasksItemParentOneKeyMax).regex(unarchiveTaskResponseSubtasksItemParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "title": zod.string().max(unarchiveTaskResponseSubtasksItemParentOneTitleMax)
-}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent.'),
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).optional().describe('Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent.'),
+  "my_place": zod.object({
+  "group": zod.enum(['new', 'today', 'next_week', 'later']).describe('Personal group of a task in the caller\'s own list.'),
+  "version": zod.int().min(unarchiveTaskResponseSubtasksItemMyPlaceVersionMin).max(unarchiveTaskResponseSubtasksItemMyPlaceVersionMax).describe('Version of the place, not of the task; 1 without a saved place. The ETag is `"<version>"`.')
+}).optional().describe('The caller\'s own personal place of the task. Sent only by `listMyAssignedTasks`.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "kpi_id": zod.uuid().nullable(),

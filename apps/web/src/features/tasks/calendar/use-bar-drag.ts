@@ -2,12 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 
 import type { Task } from "@/api/generated/model/task";
 import { edgeScrollDelta } from "@/features/tasks/board/board-model";
+import {
+  contains,
+  reducedMotion,
+  useBarPress,
+  useStillWhileDragging,
+  type Point,
+} from "@/features/tasks/calendar/bar-press";
 import { dueOf, movedDates, startOfTask } from "@/features/tasks/calendar/calendar-layout";
 import { addDays, daysBetween } from "@/shared/lib/org-date";
 
-const HOLD_MS = 280;
-const MOUSE_SLOP = 5;
-const TOUCH_SLOP = 8;
 const FIRST_TURN_MS = 650;
 const NEXT_TURN_MS = 900;
 const EDGE_INSIDE = 12;
@@ -25,7 +29,6 @@ export type Lifted = {
   width: number;
   height: number;
 };
-type Point = { x: number; y: number };
 
 export type BarDragOptions = {
   rootRef: RefObject<HTMLElement | null>;
@@ -36,11 +39,8 @@ export type BarDragOptions = {
   openMenu: (task: Task) => void;
 };
 
-const contains = (box: DOMRect, at: Point) =>
-  at.x >= box.left && at.x < box.right && at.y >= box.top && at.y < box.bottom;
 const segmentIn = (root: HTMLElement | null, key: string) =>
   root?.querySelector<HTMLElement>(`[data-seg="${CSS.escape(key)}"]`) ?? null;
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function useBarDrag(options: BarDragOptions) {
   const latest = useRef(options);
@@ -49,30 +49,15 @@ export function useBarDrag(options: BarDragOptions) {
   });
   const [lifted, setLifted] = useState<Lifted | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
-  const activeRef = useRef<{ stop: () => void } | null>(null);
+  const { press, takeSwallowedClick, isPressing } = useBarPress();
   const settlingRef = useRef<Animation | null>(null);
-  const swallowRef = useRef(false);
   const paintRef = useRef<(() => void) | null>(null);
 
   useLayoutEffect(() => {
     if (lifted) paintRef.current?.();
   }, [lifted]);
-  useEffect(
-    () => () => {
-      activeRef.current?.stop();
-      settlingRef.current?.cancel();
-    },
-    [],
-  );
-  const { rootRef } = options;
-  useEffect(() => {
-    const root = rootRef.current;
-    const keepStill = (event: TouchEvent) => {
-      if (root?.dataset["dragging"] !== undefined) event.preventDefault();
-    };
-    root?.addEventListener("touchmove", keepStill, { passive: false });
-    return () => root?.removeEventListener("touchmove", keepStill);
-  }, [rootRef]);
+  useEffect(() => () => settlingRef.current?.cancel(), []);
+  useStillWhileDragging(options.rootRef);
 
   const [begin] = useState(() => {
     const settleBack = (key: string) => {
@@ -96,13 +81,15 @@ export function useBarDrag(options: BarDragOptions) {
       };
     };
 
-    return (event: PointerEvent, bar: HTMLElement, task: Task, movable: boolean) => {
-      if (!event.isPrimary) return;
-      swallowRef.current = false;
+    const stepsFor = (
+      source: HTMLElement,
+      start: Point,
+      bar: HTMLElement,
+      task: Task,
+      movable: boolean,
+    ) => {
       const key = bar.dataset["seg"];
-      const source = event.target;
-      if (event.button !== 0 || event.ctrlKey || !key || !(source instanceof HTMLElement)) return;
-      activeRef.current?.stop();
+      if (!key) return null;
       if (settlingRef.current) {
         settlingRef.current.cancel();
         settlingRef.current = null;
@@ -110,15 +97,11 @@ export function useBarDrag(options: BarDragOptions) {
       }
       const grab: Grab = source.closest("[data-grip]") ? "end" : "move";
       const box = bar.getBoundingClientRect();
-      const start: Point = { x: event.clientX, y: event.clientY };
       const goBack = latest.current.markPlace();
-      const touch = event.pointerType !== "mouse";
       let at = start;
-      let live = false;
-      let pressed = false;
-      let moved = false;
       let frame = 0;
       let over: string | null = null;
+      let landed: string | null = null;
       let side = 0;
       let armed = false;
       let turnAt = 0;
@@ -193,7 +176,7 @@ export function useBarDrag(options: BarDragOptions) {
 
       const watch = () => {
         const scroll = scroller();
-        if (!scroll) return stop();
+        if (!scroll) return;
         const whole = scroll.getBoundingClientRect();
         const head = scroll.querySelector("[data-weekdays]")?.getBoundingClientRect().height ?? 0;
         const area = new DOMRect(
@@ -221,111 +204,55 @@ export function useBarDrag(options: BarDragOptions) {
         }
         frame = requestAnimationFrame(watch);
       };
-      const lift = () => {
-        pressed = true;
-        const root = rootOf();
-        if (!movable || !root) return;
-        live = true;
-        root.dataset["dragging"] = "";
-        paintRef.current = follow;
-        const week = Number(key.split("/")[1]);
-        setLifted({ key, week, task, grab, width: box.width, height: box.height });
-        frame = requestAnimationFrame(watch);
-      };
-      const move = (x: number, y: number) => {
-        at = { x, y };
-        if (live) follow();
-        if (Math.hypot(x - start.x, y - start.y) > (touch ? TOUCH_SLOP : MOUSE_SLOP)) moved = true;
-        if (live || !moved) return;
-        if (touch) return stop();
-        if (pressed) return;
-        swallowRef.current = true;
-        lift();
-      };
-      const letGo = () => {
-        window.clearTimeout(hold);
-        cancelAnimationFrame(frame);
-        highlight(null);
-        showSide(0);
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", stop);
-        window.removeEventListener("keydown", onKey, true);
-        window.removeEventListener("blur", stop);
-        source.removeEventListener("touchmove", onTouchMove);
-        source.removeEventListener("touchcancel", stop);
-        const root = rootOf();
-        if (root) delete root.dataset["dragging"];
-        activeRef.current = null;
-      };
-      const stop = () => {
-        letGo();
-        if (!live) return;
-        goBack();
-        setLifted(null);
-      };
-      const release = () => {
-        const day = over;
-        letGo();
-        if (touch && pressed) swallowRef.current = true;
-        if (pressed && !moved) {
+      return {
+        lift: () => {
+          const root = rootOf();
+          if (!movable || !root) return false;
+          root.dataset["dragging"] = "";
+          paintRef.current = follow;
+          const week = Number(key.split("/")[1]);
+          setLifted({ key, week, task, grab, width: box.width, height: box.height });
+          frame = requestAnimationFrame(watch);
+          return true;
+        },
+        move: (next: Point) => {
+          at = next;
+          follow();
+        },
+        end: () => {
+          landed = over;
+          cancelAnimationFrame(frame);
+          highlight(null);
+          showSide(0);
+          const root = rootOf();
+          if (root) delete root.dataset["dragging"];
+        },
+        cancel: () => {
+          goBack();
           setLifted(null);
-          if (touch) latest.current.openMenu(task);
-          return;
-        }
-        if (!live) return;
-        const to = day ? aim(day) : null;
-        if (to && to.due !== task.due_date && latest.current.drop(task, to.start, to.due)) {
+        },
+        hold: () => {
           setLifted(null);
-          return;
-        }
-        goBack();
-        if (grab === "end") setLifted(null);
-        else settleBack(key);
+          latest.current.openMenu(task);
+        },
+        drop: () => {
+          const to = landed ? aim(landed) : null;
+          if (to && to.due !== task.due_date && latest.current.drop(task, to.start, to.due)) {
+            setLifted(null);
+            return;
+          }
+          goBack();
+          if (grab === "end") setLifted(null);
+          else settleBack(key);
+        },
       };
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId === event.pointerId) move(ev.clientX, ev.clientY);
-      };
-      const onUp = (ev: PointerEvent) => {
-        if (ev.pointerId === event.pointerId) release();
-      };
-      const onTouchMove = (ev: TouchEvent) => {
-        if (live) ev.preventDefault();
-        const finger = ev.touches[0];
-        if (finger) move(finger.clientX, finger.clientY);
-      };
-      const onTouchEnd = (ev: TouchEvent) => {
-        if (pressed) ev.preventDefault();
-        if (activeRef.current === own) release();
-      };
-      const onKey = (ev: KeyboardEvent) => {
-        if (!live) return;
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (ev.key === "Escape") stop();
-      };
-      const own = { stop };
-      const hold = touch ? window.setTimeout(lift, HOLD_MS) : 0;
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", stop);
-      window.addEventListener("keydown", onKey, true);
-      window.addEventListener("blur", stop);
-      if (touch) {
-        source.addEventListener("touchmove", onTouchMove, { passive: false });
-        source.addEventListener("touchend", onTouchEnd, { once: true, passive: false });
-        source.addEventListener("touchcancel", stop);
-      }
-      activeRef.current = own;
     };
-  });
 
-  const [takeSwallowedClick] = useState(() => (clicks: number) => {
-    const swallowed = swallowRef.current && clicks > 0;
-    swallowRef.current = false;
-    return swallowed;
+    return (event: PointerEvent, bar: HTMLElement, task: Task, movable: boolean) =>
+      press(event, (source) =>
+        stepsFor(source, { x: event.clientX, y: event.clientY }, bar, task, movable),
+      );
   });
-  const [isPressing] = useState(() => () => activeRef.current !== null);
 
   return { lifted, ghostRef, begin, takeSwallowedClick, isPressing };
 }

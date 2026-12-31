@@ -17,6 +17,7 @@ import { usePickerStart } from "@/features/tasks/detail/picker-start";
 import { taskFieldAccess } from "@/features/tasks/edit-model";
 import { InlineTrigger, LockedValue } from "@/features/tasks/inline/inline-trigger";
 import { useDirectSave, useFieldSaving } from "@/features/tasks/inline/use-direct-save";
+import { TaskPriorityIcon } from "@/shared/display/task-priority-icon";
 import { taskPriorityLabels, taskPriorityOptions } from "@/shared/display/task-priority";
 
 export function PriorityControl({ task }: { task: TaskDetail }) {
@@ -49,7 +50,10 @@ export function PriorityControl({ task }: { task: TaskDetail }) {
             className="-ms-1"
             data-task-priority-control=""
           >
-            {current}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <TaskPriorityIcon priority={task.priority} />
+              {current}
+            </span>
           </InlineTrigger>
         }
       />
@@ -64,6 +68,7 @@ export function PriorityControl({ task }: { task: TaskDetail }) {
           >
             {taskPriorityOptions.map((priority) => (
               <DropdownMenuRadioItem key={priority} value={priority} closeOnClick>
+                <TaskPriorityIcon priority={priority} />
                 {i18n._(taskPriorityLabels[priority])}
               </DropdownMenuRadioItem>
             ))}

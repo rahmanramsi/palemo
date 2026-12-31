@@ -15,16 +15,24 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
+import { Route as AppGoalsRouteImport } from './routes/_app/goals'
 import { Route as AppInboxRouteImport } from './routes/_app/inbox'
 import { Route as AppMyKpisRouteImport } from './routes/_app/my-kpis'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppWorkloadRouteImport } from './routes/_app/workload'
 import { Route as OnboardingWorkspaceRouteImport } from './routes/onboarding/workspace'
+import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
+import { Route as AppAdminAuditRouteImport } from './routes/_app/admin/audit'
+import { Route as AppAdminSettingsRouteImport } from './routes/_app/admin/settings'
+import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppDivisionIndexRouteImport } from './routes/_app/division/index'
 import { Route as AppDivisionImportRouteImport } from './routes/_app/division/import'
 import { Route as AppDivisionKpisRouteImport } from './routes/_app/division/kpis'
+import { Route as AppDivisionMapRouteImport } from './routes/_app/division/map'
 import { Route as AppDivisionMembersRouteImport } from './routes/_app/division/members'
+import { Route as AppDivisionsIndexRouteImport } from './routes/_app/divisions/index'
+import { Route as AppDivisionsDivisionIdRouteImport } from './routes/_app/divisions/$divisionId'
 import { Route as AppKnowledgeIndexRouteImport } from './routes/_app/knowledge/index'
 import { Route as AppKpisKpiIdRouteImport } from './routes/_app/kpis/$kpiId'
 import { Route as AppOrgIndexRouteImport } from './routes/_app/org/index'
@@ -39,6 +47,10 @@ import { Route as AppReviewsReviewIdRouteImport } from './routes/_app/reviews/$r
 import { Route as AppScoresUserIdRouteImport } from './routes/_app/scores/$userId'
 import { Route as AppTasksIndexRouteImport } from './routes/_app/tasks/index'
 import { Route as AppTasksTaskIdRouteImport } from './routes/_app/tasks/$taskId'
+import { Route as AppAdminDivisionsIndexRouteImport } from './routes/_app/admin/divisions/index'
+import { Route as AppAdminDivisionsDivisionIdRouteImport } from './routes/_app/admin/divisions/$divisionId'
+import { Route as AppAdminEcopaIndexRouteImport } from './routes/_app/admin/ecopa/index'
+import { Route as AppAdminEcopaSyncRouteImport } from './routes/_app/admin/ecopa/sync'
 import { Route as AppObjectivesObjectiveIdIndexRouteImport } from './routes/_app/objectives/$objectiveId/index'
 import { Route as AppPlatformEcopaIndexRouteImport } from './routes/_app/platform/ecopa/index'
 import { Route as AppPlatformEcopaSyncRouteImport } from './routes/_app/platform/ecopa/sync'
@@ -76,6 +88,11 @@ const AppAuditRoute = AppAuditRouteImport.update({
   path: '/audit',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGoalsRoute = AppGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppInboxRoute = AppInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
@@ -106,6 +123,26 @@ const OnboardingWorkspaceRoute = OnboardingWorkspaceRouteImport.update({
   path: '/onboarding/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminAuditRoute = AppAdminAuditRouteImport.update({
+  id: '/admin/audit',
+  path: '/admin/audit',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminSettingsRoute = AppAdminSettingsRouteImport.update({
+  id: '/admin/settings',
+  path: '/admin/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
+  id: '/admin/users',
+  path: '/admin/users',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDivisionIndexRoute = AppDivisionIndexRouteImport.update({
   id: '/division/',
   path: '/division/',
@@ -121,9 +158,24 @@ const AppDivisionKpisRoute = AppDivisionKpisRouteImport.update({
   path: '/division/kpis',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDivisionMapRoute = AppDivisionMapRouteImport.update({
+  id: '/division/map',
+  path: '/division/map',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDivisionMembersRoute = AppDivisionMembersRouteImport.update({
   id: '/division/members',
   path: '/division/members',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDivisionsIndexRoute = AppDivisionsIndexRouteImport.update({
+  id: '/divisions/',
+  path: '/divisions/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDivisionsDivisionIdRoute = AppDivisionsDivisionIdRouteImport.update({
+  id: '/divisions/$divisionId',
+  path: '/divisions/$divisionId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppKnowledgeIndexRoute = AppKnowledgeIndexRouteImport.update({
@@ -196,6 +248,27 @@ const AppTasksTaskIdRoute = AppTasksTaskIdRouteImport.update({
   path: '/tasks/$taskId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAdminDivisionsIndexRoute = AppAdminDivisionsIndexRouteImport.update({
+  id: '/admin/divisions/',
+  path: '/admin/divisions/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminDivisionsDivisionIdRoute =
+  AppAdminDivisionsDivisionIdRouteImport.update({
+    id: '/admin/divisions/$divisionId',
+    path: '/admin/divisions/$divisionId',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppAdminEcopaIndexRoute = AppAdminEcopaIndexRouteImport.update({
+  id: '/admin/ecopa/',
+  path: '/admin/ecopa/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminEcopaSyncRoute = AppAdminEcopaSyncRouteImport.update({
+  id: '/admin/ecopa/sync',
+  path: '/admin/ecopa/sync',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppObjectivesObjectiveIdIndexRoute =
   AppObjectivesObjectiveIdIndexRouteImport.update({
     id: '/objectives/$objectiveId/',
@@ -247,15 +320,21 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/$': typeof AppSplatRoute
   '/audit': typeof AppAuditRoute
+  '/goals': typeof AppGoalsRoute
   '/inbox': typeof AppInboxRoute
   '/my-kpis': typeof AppMyKpisRoute
   '/settings': typeof AppSettingsRoute
   '/users': typeof AppUsersRoute
   '/workload': typeof AppWorkloadRoute
   '/onboarding/workspace': typeof OnboardingWorkspaceRoute
+  '/admin/audit': typeof AppAdminAuditRoute
+  '/admin/settings': typeof AppAdminSettingsRoute
+  '/admin/users': typeof AppAdminUsersRoute
   '/division/import': typeof AppDivisionImportRoute
   '/division/kpis': typeof AppDivisionKpisRoute
+  '/division/map': typeof AppDivisionMapRoute
   '/division/members': typeof AppDivisionMembersRoute
+  '/divisions/$divisionId': typeof AppDivisionsDivisionIdRoute
   '/kpis/$kpiId': typeof AppKpisKpiIdRoute
   '/org/settings': typeof AppOrgSettingsRoute
   '/overview/overdue-tasks': typeof AppOverviewOverdueTasksRoute
@@ -264,15 +343,21 @@ export interface FileRoutesByFullPath {
   '/reviews/$reviewId': typeof AppReviewsReviewIdRoute
   '/scores/$userId': typeof AppScoresUserIdRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
+  '/admin/': typeof AppAdminIndexRoute
   '/division/': typeof AppDivisionIndexRoute
+  '/divisions/': typeof AppDivisionsIndexRoute
   '/knowledge/': typeof AppKnowledgeIndexRoute
   '/org/': typeof AppOrgIndexRoute
   '/overview/': typeof AppOverviewIndexRoute
   '/projects/': typeof AppProjectsIndexRoute
   '/reviews/': typeof AppReviewsIndexRoute
   '/tasks/': typeof AppTasksIndexRoute
+  '/admin/divisions/$divisionId': typeof AppAdminDivisionsDivisionIdRoute
+  '/admin/ecopa/sync': typeof AppAdminEcopaSyncRoute
   '/platform/ecopa/sync': typeof AppPlatformEcopaSyncRoute
   '/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
+  '/admin/divisions/': typeof AppAdminDivisionsIndexRoute
+  '/admin/ecopa/': typeof AppAdminEcopaIndexRoute
   '/objectives/$objectiveId/': typeof AppObjectivesObjectiveIdIndexRoute
   '/platform/ecopa/': typeof AppPlatformEcopaIndexRoute
   '/knowledge/$id/': typeof EditorKnowledgeIdIndexRoute
@@ -285,15 +370,21 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/$': typeof AppSplatRoute
   '/audit': typeof AppAuditRoute
+  '/goals': typeof AppGoalsRoute
   '/inbox': typeof AppInboxRoute
   '/my-kpis': typeof AppMyKpisRoute
   '/settings': typeof AppSettingsRoute
   '/users': typeof AppUsersRoute
   '/workload': typeof AppWorkloadRoute
   '/onboarding/workspace': typeof OnboardingWorkspaceRoute
+  '/admin/audit': typeof AppAdminAuditRoute
+  '/admin/settings': typeof AppAdminSettingsRoute
+  '/admin/users': typeof AppAdminUsersRoute
   '/division/import': typeof AppDivisionImportRoute
   '/division/kpis': typeof AppDivisionKpisRoute
+  '/division/map': typeof AppDivisionMapRoute
   '/division/members': typeof AppDivisionMembersRoute
+  '/divisions/$divisionId': typeof AppDivisionsDivisionIdRoute
   '/kpis/$kpiId': typeof AppKpisKpiIdRoute
   '/org/settings': typeof AppOrgSettingsRoute
   '/overview/overdue-tasks': typeof AppOverviewOverdueTasksRoute
@@ -302,15 +393,21 @@ export interface FileRoutesByTo {
   '/reviews/$reviewId': typeof AppReviewsReviewIdRoute
   '/scores/$userId': typeof AppScoresUserIdRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
+  '/admin': typeof AppAdminIndexRoute
   '/division': typeof AppDivisionIndexRoute
+  '/divisions': typeof AppDivisionsIndexRoute
   '/knowledge': typeof AppKnowledgeIndexRoute
   '/org': typeof AppOrgIndexRoute
   '/overview': typeof AppOverviewIndexRoute
   '/projects': typeof AppProjectsIndexRoute
   '/reviews': typeof AppReviewsIndexRoute
   '/tasks': typeof AppTasksIndexRoute
+  '/admin/divisions/$divisionId': typeof AppAdminDivisionsDivisionIdRoute
+  '/admin/ecopa/sync': typeof AppAdminEcopaSyncRoute
   '/platform/ecopa/sync': typeof AppPlatformEcopaSyncRoute
   '/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
+  '/admin/divisions': typeof AppAdminDivisionsIndexRoute
+  '/admin/ecopa': typeof AppAdminEcopaIndexRoute
   '/objectives/$objectiveId': typeof AppObjectivesObjectiveIdIndexRoute
   '/platform/ecopa': typeof AppPlatformEcopaIndexRoute
   '/knowledge/$id': typeof EditorKnowledgeIdIndexRoute
@@ -325,6 +422,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/audit': typeof AppAuditRoute
+  '/_app/goals': typeof AppGoalsRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/my-kpis': typeof AppMyKpisRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -332,9 +430,14 @@ export interface FileRoutesById {
   '/_app/workload': typeof AppWorkloadRoute
   '/onboarding/workspace': typeof OnboardingWorkspaceRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/admin/audit': typeof AppAdminAuditRoute
+  '/_app/admin/settings': typeof AppAdminSettingsRoute
+  '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/division/import': typeof AppDivisionImportRoute
   '/_app/division/kpis': typeof AppDivisionKpisRoute
+  '/_app/division/map': typeof AppDivisionMapRoute
   '/_app/division/members': typeof AppDivisionMembersRoute
+  '/_app/divisions/$divisionId': typeof AppDivisionsDivisionIdRoute
   '/_app/kpis/$kpiId': typeof AppKpisKpiIdRoute
   '/_app/org/settings': typeof AppOrgSettingsRoute
   '/_app/overview/overdue-tasks': typeof AppOverviewOverdueTasksRoute
@@ -343,15 +446,21 @@ export interface FileRoutesById {
   '/_app/reviews/$reviewId': typeof AppReviewsReviewIdRoute
   '/_app/scores/$userId': typeof AppScoresUserIdRoute
   '/_app/tasks/$taskId': typeof AppTasksTaskIdRoute
+  '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/division/': typeof AppDivisionIndexRoute
+  '/_app/divisions/': typeof AppDivisionsIndexRoute
   '/_app/knowledge/': typeof AppKnowledgeIndexRoute
   '/_app/org/': typeof AppOrgIndexRoute
   '/_app/overview/': typeof AppOverviewIndexRoute
   '/_app/projects/': typeof AppProjectsIndexRoute
   '/_app/reviews/': typeof AppReviewsIndexRoute
   '/_app/tasks/': typeof AppTasksIndexRoute
+  '/_app/admin/divisions/$divisionId': typeof AppAdminDivisionsDivisionIdRoute
+  '/_app/admin/ecopa/sync': typeof AppAdminEcopaSyncRoute
   '/_app/platform/ecopa/sync': typeof AppPlatformEcopaSyncRoute
   '/_app/projects/$projectId_/edit': typeof AppProjectsProjectIdEditRoute
+  '/_app/admin/divisions/': typeof AppAdminDivisionsIndexRoute
+  '/_app/admin/ecopa/': typeof AppAdminEcopaIndexRoute
   '/_app/objectives/$objectiveId/': typeof AppObjectivesObjectiveIdIndexRoute
   '/_app/platform/ecopa/': typeof AppPlatformEcopaIndexRoute
   '/_editor/knowledge/$id/': typeof EditorKnowledgeIdIndexRoute
@@ -366,15 +475,21 @@ export interface FileRouteTypes {
     | '/login'
     | '/$'
     | '/audit'
+    | '/goals'
     | '/inbox'
     | '/my-kpis'
     | '/settings'
     | '/users'
     | '/workload'
     | '/onboarding/workspace'
+    | '/admin/audit'
+    | '/admin/settings'
+    | '/admin/users'
     | '/division/import'
     | '/division/kpis'
+    | '/division/map'
     | '/division/members'
+    | '/divisions/$divisionId'
     | '/kpis/$kpiId'
     | '/org/settings'
     | '/overview/overdue-tasks'
@@ -383,15 +498,21 @@ export interface FileRouteTypes {
     | '/reviews/$reviewId'
     | '/scores/$userId'
     | '/tasks/$taskId'
+    | '/admin/'
     | '/division/'
+    | '/divisions/'
     | '/knowledge/'
     | '/org/'
     | '/overview/'
     | '/projects/'
     | '/reviews/'
     | '/tasks/'
+    | '/admin/divisions/$divisionId'
+    | '/admin/ecopa/sync'
     | '/platform/ecopa/sync'
     | '/projects/$projectId/edit'
+    | '/admin/divisions/'
+    | '/admin/ecopa/'
     | '/objectives/$objectiveId/'
     | '/platform/ecopa/'
     | '/knowledge/$id/'
@@ -404,15 +525,21 @@ export interface FileRouteTypes {
     | '/login'
     | '/$'
     | '/audit'
+    | '/goals'
     | '/inbox'
     | '/my-kpis'
     | '/settings'
     | '/users'
     | '/workload'
     | '/onboarding/workspace'
+    | '/admin/audit'
+    | '/admin/settings'
+    | '/admin/users'
     | '/division/import'
     | '/division/kpis'
+    | '/division/map'
     | '/division/members'
+    | '/divisions/$divisionId'
     | '/kpis/$kpiId'
     | '/org/settings'
     | '/overview/overdue-tasks'
@@ -421,15 +548,21 @@ export interface FileRouteTypes {
     | '/reviews/$reviewId'
     | '/scores/$userId'
     | '/tasks/$taskId'
+    | '/admin'
     | '/division'
+    | '/divisions'
     | '/knowledge'
     | '/org'
     | '/overview'
     | '/projects'
     | '/reviews'
     | '/tasks'
+    | '/admin/divisions/$divisionId'
+    | '/admin/ecopa/sync'
     | '/platform/ecopa/sync'
     | '/projects/$projectId/edit'
+    | '/admin/divisions'
+    | '/admin/ecopa'
     | '/objectives/$objectiveId'
     | '/platform/ecopa'
     | '/knowledge/$id'
@@ -443,6 +576,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/$'
     | '/_app/audit'
+    | '/_app/goals'
     | '/_app/inbox'
     | '/_app/my-kpis'
     | '/_app/settings'
@@ -450,9 +584,14 @@ export interface FileRouteTypes {
     | '/_app/workload'
     | '/onboarding/workspace'
     | '/_app/'
+    | '/_app/admin/audit'
+    | '/_app/admin/settings'
+    | '/_app/admin/users'
     | '/_app/division/import'
     | '/_app/division/kpis'
+    | '/_app/division/map'
     | '/_app/division/members'
+    | '/_app/divisions/$divisionId'
     | '/_app/kpis/$kpiId'
     | '/_app/org/settings'
     | '/_app/overview/overdue-tasks'
@@ -461,15 +600,21 @@ export interface FileRouteTypes {
     | '/_app/reviews/$reviewId'
     | '/_app/scores/$userId'
     | '/_app/tasks/$taskId'
+    | '/_app/admin/'
     | '/_app/division/'
+    | '/_app/divisions/'
     | '/_app/knowledge/'
     | '/_app/org/'
     | '/_app/overview/'
     | '/_app/projects/'
     | '/_app/reviews/'
     | '/_app/tasks/'
+    | '/_app/admin/divisions/$divisionId'
+    | '/_app/admin/ecopa/sync'
     | '/_app/platform/ecopa/sync'
     | '/_app/projects/$projectId_/edit'
+    | '/_app/admin/divisions/'
+    | '/_app/admin/ecopa/'
     | '/_app/objectives/$objectiveId/'
     | '/_app/platform/ecopa/'
     | '/_editor/knowledge/$id/'
@@ -529,6 +674,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuditRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/goals': {
+      id: '/_app/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof AppGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/inbox': {
       id: '/_app/inbox'
       path: '/inbox'
@@ -571,6 +723,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/admin/': {
+      id: '/_app/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AppAdminIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/audit': {
+      id: '/_app/admin/audit'
+      path: '/admin/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AppAdminAuditRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/settings': {
+      id: '/_app/admin/settings'
+      path: '/admin/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AppAdminSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/users': {
+      id: '/_app/admin/users'
+      path: '/admin/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AppAdminUsersRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/division/': {
       id: '/_app/division/'
       path: '/division'
@@ -592,11 +772,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDivisionKpisRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/division/map': {
+      id: '/_app/division/map'
+      path: '/division/map'
+      fullPath: '/division/map'
+      preLoaderRoute: typeof AppDivisionMapRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/division/members': {
       id: '/_app/division/members'
       path: '/division/members'
       fullPath: '/division/members'
       preLoaderRoute: typeof AppDivisionMembersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/divisions/': {
+      id: '/_app/divisions/'
+      path: '/divisions'
+      fullPath: '/divisions/'
+      preLoaderRoute: typeof AppDivisionsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/divisions/$divisionId': {
+      id: '/_app/divisions/$divisionId'
+      path: '/divisions/$divisionId'
+      fullPath: '/divisions/$divisionId'
+      preLoaderRoute: typeof AppDivisionsDivisionIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/knowledge/': {
@@ -697,6 +898,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTasksTaskIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/admin/divisions/': {
+      id: '/_app/admin/divisions/'
+      path: '/admin/divisions'
+      fullPath: '/admin/divisions/'
+      preLoaderRoute: typeof AppAdminDivisionsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/divisions/$divisionId': {
+      id: '/_app/admin/divisions/$divisionId'
+      path: '/admin/divisions/$divisionId'
+      fullPath: '/admin/divisions/$divisionId'
+      preLoaderRoute: typeof AppAdminDivisionsDivisionIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/ecopa/': {
+      id: '/_app/admin/ecopa/'
+      path: '/admin/ecopa'
+      fullPath: '/admin/ecopa/'
+      preLoaderRoute: typeof AppAdminEcopaIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/ecopa/sync': {
+      id: '/_app/admin/ecopa/sync'
+      path: '/admin/ecopa/sync'
+      fullPath: '/admin/ecopa/sync'
+      preLoaderRoute: typeof AppAdminEcopaSyncRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/objectives/$objectiveId/': {
       id: '/_app/objectives/$objectiveId/'
       path: '/objectives/$objectiveId'
@@ -759,15 +988,21 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppAuditRoute: typeof AppAuditRoute
+  AppGoalsRoute: typeof AppGoalsRoute
   AppInboxRoute: typeof AppInboxRoute
   AppMyKpisRoute: typeof AppMyKpisRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppUsersRoute: typeof AppUsersRoute
   AppWorkloadRoute: typeof AppWorkloadRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAdminAuditRoute: typeof AppAdminAuditRoute
+  AppAdminSettingsRoute: typeof AppAdminSettingsRoute
+  AppAdminUsersRoute: typeof AppAdminUsersRoute
   AppDivisionImportRoute: typeof AppDivisionImportRoute
   AppDivisionKpisRoute: typeof AppDivisionKpisRoute
+  AppDivisionMapRoute: typeof AppDivisionMapRoute
   AppDivisionMembersRoute: typeof AppDivisionMembersRoute
+  AppDivisionsDivisionIdRoute: typeof AppDivisionsDivisionIdRoute
   AppKpisKpiIdRoute: typeof AppKpisKpiIdRoute
   AppOrgSettingsRoute: typeof AppOrgSettingsRoute
   AppOverviewOverdueTasksRoute: typeof AppOverviewOverdueTasksRoute
@@ -776,15 +1011,21 @@ interface AppRouteChildren {
   AppReviewsReviewIdRoute: typeof AppReviewsReviewIdRoute
   AppScoresUserIdRoute: typeof AppScoresUserIdRoute
   AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute
+  AppAdminIndexRoute: typeof AppAdminIndexRoute
   AppDivisionIndexRoute: typeof AppDivisionIndexRoute
+  AppDivisionsIndexRoute: typeof AppDivisionsIndexRoute
   AppKnowledgeIndexRoute: typeof AppKnowledgeIndexRoute
   AppOrgIndexRoute: typeof AppOrgIndexRoute
   AppOverviewIndexRoute: typeof AppOverviewIndexRoute
   AppProjectsIndexRoute: typeof AppProjectsIndexRoute
   AppReviewsIndexRoute: typeof AppReviewsIndexRoute
   AppTasksIndexRoute: typeof AppTasksIndexRoute
+  AppAdminDivisionsDivisionIdRoute: typeof AppAdminDivisionsDivisionIdRoute
+  AppAdminEcopaSyncRoute: typeof AppAdminEcopaSyncRoute
   AppPlatformEcopaSyncRoute: typeof AppPlatformEcopaSyncRoute
   AppProjectsProjectIdEditRoute: typeof AppProjectsProjectIdEditRoute
+  AppAdminDivisionsIndexRoute: typeof AppAdminDivisionsIndexRoute
+  AppAdminEcopaIndexRoute: typeof AppAdminEcopaIndexRoute
   AppObjectivesObjectiveIdIndexRoute: typeof AppObjectivesObjectiveIdIndexRoute
   AppPlatformEcopaIndexRoute: typeof AppPlatformEcopaIndexRoute
   AppObjectivesObjectiveIdKpisNewRoute: typeof AppObjectivesObjectiveIdKpisNewRoute
@@ -795,15 +1036,21 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppAuditRoute: AppAuditRoute,
+  AppGoalsRoute: AppGoalsRoute,
   AppInboxRoute: AppInboxRoute,
   AppMyKpisRoute: AppMyKpisRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppUsersRoute: AppUsersRoute,
   AppWorkloadRoute: AppWorkloadRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAdminAuditRoute: AppAdminAuditRoute,
+  AppAdminSettingsRoute: AppAdminSettingsRoute,
+  AppAdminUsersRoute: AppAdminUsersRoute,
   AppDivisionImportRoute: AppDivisionImportRoute,
   AppDivisionKpisRoute: AppDivisionKpisRoute,
+  AppDivisionMapRoute: AppDivisionMapRoute,
   AppDivisionMembersRoute: AppDivisionMembersRoute,
+  AppDivisionsDivisionIdRoute: AppDivisionsDivisionIdRoute,
   AppKpisKpiIdRoute: AppKpisKpiIdRoute,
   AppOrgSettingsRoute: AppOrgSettingsRoute,
   AppOverviewOverdueTasksRoute: AppOverviewOverdueTasksRoute,
@@ -812,15 +1059,21 @@ const AppRouteChildren: AppRouteChildren = {
   AppReviewsReviewIdRoute: AppReviewsReviewIdRoute,
   AppScoresUserIdRoute: AppScoresUserIdRoute,
   AppTasksTaskIdRoute: AppTasksTaskIdRoute,
+  AppAdminIndexRoute: AppAdminIndexRoute,
   AppDivisionIndexRoute: AppDivisionIndexRoute,
+  AppDivisionsIndexRoute: AppDivisionsIndexRoute,
   AppKnowledgeIndexRoute: AppKnowledgeIndexRoute,
   AppOrgIndexRoute: AppOrgIndexRoute,
   AppOverviewIndexRoute: AppOverviewIndexRoute,
   AppProjectsIndexRoute: AppProjectsIndexRoute,
   AppReviewsIndexRoute: AppReviewsIndexRoute,
   AppTasksIndexRoute: AppTasksIndexRoute,
+  AppAdminDivisionsDivisionIdRoute: AppAdminDivisionsDivisionIdRoute,
+  AppAdminEcopaSyncRoute: AppAdminEcopaSyncRoute,
   AppPlatformEcopaSyncRoute: AppPlatformEcopaSyncRoute,
   AppProjectsProjectIdEditRoute: AppProjectsProjectIdEditRoute,
+  AppAdminDivisionsIndexRoute: AppAdminDivisionsIndexRoute,
+  AppAdminEcopaIndexRoute: AppAdminEcopaIndexRoute,
   AppObjectivesObjectiveIdIndexRoute: AppObjectivesObjectiveIdIndexRoute,
   AppPlatformEcopaIndexRoute: AppPlatformEcopaIndexRoute,
   AppObjectivesObjectiveIdKpisNewRoute: AppObjectivesObjectiveIdKpisNewRoute,

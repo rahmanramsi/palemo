@@ -9,34 +9,27 @@ import {
 import { describe, expect, test } from "bun:test";
 import type { ComponentType } from "react";
 
+import { getListObjectiveKpisQueryKey } from "../src/api/generated/endpoints/kpis/kpis";
 import {
-  getListKpisQueryKey,
-  getListObjectiveKpisQueryKey,
-} from "../src/api/generated/endpoints/kpis/kpis";
-import {
+  getGetGoalTreeQueryKey,
   getGetObjectiveQueryKey,
-  getListObjectivesQueryKey,
 } from "../src/api/generated/endpoints/objectives/objectives";
-import {
-  getGetDivisionMissionSummaryQueryKey,
-  getGetDivisionQueryKey,
-} from "../src/api/generated/endpoints/organization/organization";
+import { getGetDivisionQueryKey } from "../src/api/generated/endpoints/organization/organization";
 import type { Division } from "../src/api/generated/model/division";
 import type { Me } from "../src/api/generated/model/me";
-import type { Objective } from "../src/api/generated/model/objective";
 import type { ObjectiveDetail } from "../src/api/generated/model/objectiveDetail";
 import { meQueryOptions, SessionProvider } from "../src/app/session";
-import { DivisionKpisPage } from "../src/features/objectives/components/division-kpis-page";
-import { DivisionPage } from "../src/features/objectives/components/division-page";
 import { ObjectivePage } from "../src/features/objectives/components/objective-page";
+import { GoalsPage } from "../src/features/objectives/goals/goals-page";
 import { currentYear } from "../src/features/objectives/year";
 import { renderHtml } from "./components/render";
 import { ShellOutlet } from "./components/shell-outlet";
 
+const DIVISION_ID = "01900000-0000-7000-8000-0000000000d1";
 const thisYear = currentYear();
 const mission = { id: "m1", number: 1, text: "Grow", archived_at: null };
 const division = {
-  id: "d1",
+  id: DIVISION_ID,
   name: "Operations",
   archived_at: null,
   member_count: 2,
@@ -54,8 +47,8 @@ const me = {
   user: { id: "u1", name: "Ana" },
   tenant: { id: "t1", name: "Acme", timezone: "Asia/Jakarta" },
   tenant_role: null,
-  active_division_id: "d1",
-  memberships: [{ division_id: "d1", role: "staff" }],
+  active_division_id: DIVISION_ID,
+  memberships: [{ division_id: DIVISION_ID, role: "staff" }],
   permissions: {},
 } as unknown as Me;
 
@@ -90,7 +83,7 @@ async function renderPage(
 function objective(over: Partial<ObjectiveDetail> = {}): ObjectiveDetail {
   return {
     id: "o1",
-    division_id: "d1",
+    division_id: DIVISION_ID,
     division_name: "Operations",
     activity_version: 1,
     year: thisYear,
@@ -101,8 +94,24 @@ function objective(over: Partial<ObjectiveDetail> = {}): ObjectiveDetail {
     risk: "on_track",
     risk_status: "on_track",
     kpis: [
-      { id: "k1", name: "Sales", unit: "%", actual: 40, target_value: 80, monitoring: false },
-      { id: "k2", name: "Visits", unit: "", actual: null, target_value: null, monitoring: true },
+      {
+        id: "k1",
+        name: "Sales",
+        unit: "%",
+        actual: 40,
+        target_value: 80,
+        monitoring: false,
+        pics: [],
+      },
+      {
+        id: "k2",
+        name: "Visits",
+        unit: "",
+        actual: null,
+        target_value: null,
+        monitoring: true,
+        pics: [{ id: "u1", name: "Ana" }],
+      },
     ],
     version: 1,
     created_by: "u1",
@@ -162,100 +171,56 @@ describe("objective detail", () => {
   test("O-02: the KPI count is not a fact", async () => {
     const html = await objectiveHtml();
     expect(html).toContain('aria-label="Achievement"');
-    expect(html).toContain("Mission 1");
+    expect(html).toContain("1 · Grow");
     expect(html).not.toContain(">KPIs</dt>");
     expect(html).not.toContain("1 monitoring");
   });
 });
 
-function divisionHtml(risk: { late: number }, search = "") {
-  const filters = new URLSearchParams(search);
-  const riskFilter = filters.get("risk");
-  const query = {
-    division_id: "d1",
+function goalsHtml(search = "") {
+  const tree = {
     year: thisYear,
-    limit: 100,
-    ...(riskFilter ? { risk: riskFilter as "late" } : {}),
-  };
-  const page = { items: [objective() as unknown as Objective], next_cursor: null };
-  return renderPage(
-    "/division/",
-    `/division?mission=m1${search ? `&${search}` : ""}`,
-    DivisionPage,
-    [
-      [getGetDivisionQueryKey("d1"), division],
-      [
-        [...getListObjectivesQueryKey(query), "infinite"],
-        { pages: [page], pageParams: [undefined] },
-      ],
-      [
-        getGetDivisionMissionSummaryQueryKey("d1", { year: thisYear }),
-        {
-          items: [
-            {
-              mission,
-              objective_count: 25,
-              achievement: 80,
-              objective_risk: {
-                ...risk,
-                on_track: 25 - risk.late,
-                not_measured: 0,
-                total: 25,
-                monitoring: 0,
-              },
-              measured_kpi_count: 1,
-              scored_kpi_count: 1,
-              kpi_count: 1,
-            },
-          ],
-        },
-      ],
+    truncated: false,
+    divisions: [
+      {
+        id: DIVISION_ID,
+        name: "Operations",
+        vision: null,
+        achievement: 80,
+        permissions: {},
+        loaded: true,
+        truncated: false,
+        objective_count: 1,
+        kpi_count: 2,
+        missions: [{ mission, objective_count: 1, kpi_count: 2, achievement: 80 }],
+        objectives: [objective()],
+      },
     ],
-  );
+  };
+  return renderPage("/division/", `/division${search}`, GoalsPage, [
+    [getGetDivisionQueryKey(DIVISION_ID), division],
+    [getGetGoalTreeQueryKey({ year: thisYear, division_id: DIVISION_ID }), tree],
+  ]);
 }
 
-const objectiveCount = (text: string) => `Objectives <span>${text}</span>`;
-
-describe("division objectives", () => {
-  test("a mission shows its late number as a filter link", async () => {
-    const html = await divisionHtml({ late: 2 });
-    expect(html).toContain("2 late");
-    expect(html).toContain("risk=late");
-    expect(await divisionHtml({ late: 0 })).not.toContain("risk=late");
+describe("division goals", () => {
+  test("the table links every mission, objective and KPI", async () => {
+    const html = await goalsHtml();
+    expect(html).toContain('aria-label="Division goals"');
+    for (const key of ["mission.m1", "objective.o1", "kpi.k1", "kpi.k2"])
+      expect(html).toContain(`data-goal-title="${key}"`);
   });
 
-  test("a partly loaded mission says so", async () => {
-    expect(await divisionHtml({ late: 0 })).toContain(objectiveCount("1 of 25"));
+  test("a filter keeps the path to the matching KPIs", async () => {
+    const html = await goalsHtml("?without_pic=true");
+    expect(html).toContain('data-goal-title="mission.m1"');
+    expect(html).toContain('data-goal-title="kpi.k1"');
+    expect(html).not.toContain('data-goal-title="kpi.k2"');
   });
 
-  test("with the late filter the matching part replaces the late link", async () => {
-    const html = await divisionHtml({ late: 3 }, "risk=late");
-    expect(html).toContain(objectiveCount("3 of 25"));
-    expect(html).not.toContain("3 late");
-  });
-
-  test("the KPIs are open, and the button names the objective and the count", async () => {
-    const html = await divisionHtml({ late: 0 });
-    expect(html).toMatch(/aria-expanded="true"[^>]*aria-label="KPIs of [^"]*, 2"/);
-    expect(html).toContain("data-kpi-row");
-  });
-
-  test("the list links every mission and objective", async () => {
-    const html = await divisionHtml({ late: 0 });
-    expect(html).toContain('data-list-key="mission:m1"');
-    expect(html).toContain('data-list-key="objective:o1"');
-    expect(html).toMatch(/href="\/objectives\/o1/);
-  });
-});
-
-describe("division KPIs", () => {
-  test("D-03: the heading is for screen readers only", async () => {
-    const html = await renderPage("/division/kpis", "/division/kpis?limit=25", DivisionKpisPage, [
-      [
-        getListKpisQueryKey({ division_id: "d1", year: thisYear, limit: 25 }),
-        { items: [], next_cursor: null, prev_cursor: null },
-      ],
-    ]);
-    expect(html).toContain(`<h2 id="kpis-heading" class="sr-only">KPIs ${thisYear}</h2>`);
+  test("grouped without missions only KPIs are listed", async () => {
+    const html = await goalsHtml("?group=kpi");
+    expect(html).toContain('data-goal-title="kpi.k1"');
+    expect(html).not.toContain('data-goal-title="objective.o1"');
   });
 });

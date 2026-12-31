@@ -99,11 +99,12 @@ pemakaian ada di [README `src/shared`](../../apps/web/src/shared/README.md).
 
 | Layar | Kolom desktop (urutan prioritas untuk ponsel) | Filter di URL | Ponsel |
 |---|---|---|---|
-| KPI saya, Pengetahuan, Notifikasi | Tanpa `DataTable`: [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca) | `year`; `q`, `kind`, `status`, `comments`, `source`; `tab`, `filter` | Daftar, lalu isi item di layar yang sama |
+| KPI saya | Tanpa `DataTable`: lembar isian ([KPI saya](screen-patterns.md#kpi-saya)) | `year`, `kpi` | Baris bertumpuk; KPI terbuka di panel layar penuh |
+| Pengetahuan, Notifikasi | Tanpa `DataTable`: [daftar dan bidang baca](navigation.md#daftar-dan-bidang-baca) | `q`, `kind`, `status`, `comments`, `source`; `tab`, `filter` | Daftar, lalu isi item di layar yang sama |
 | Antrean review | Task (judul membuka Detail task), KPI atau project, PIC utama, **Menunggu** | `status` | Kartu: task, PIC utama, **Menunggu** |
 | Project | Nama (tautan, dengan **Terlambat** di sampingnya), PIC, status, progres (bar dan jumlah selesai; kolom tidak ada saat filter status Selesai atau Dibatalkan), tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, **Terlambat** atau status, progres, tanggal selesai |
-| Objective (di misi terpilih) | Tabel per misi, tanpa `DataTable`: objective (tautan, dengan **Terlambat** di sampingnya) dengan panah untuk membuka KPI-nya sebagai baris, capaian, aksi | `year`, `mission`, `risk`, `view` | Tetap tabel; capaian turun ke bawah nama |
-| KPI (di objective dan divisi) | KPI (dengan **Terlambat** di sampingnya), target, realisasi, capaian %, bobot %, penanggung jawab, sumber | `year`, `risk`, `view` | Kartu: nama dan **Terlambat**, realisasi dan target, capaian. Bobot hanya di editor bobot. |
+| Tujuan divisi | Tabel pohon (`role="treegrid"`), tanpa `DataTable`: nama, capaian, bobot, realisasi dan target, PIC, aksi ([Tujuan](screen-patterns.md#tujuan)) | `year`, `division`, `group`, `sort`, `risk`, `needs_checkin`, `without_pic`, `show` | Daftar dengan lipatan yang sama |
+| KPI di halaman objective | KPI (dengan **Terlambat** di sampingnya), target, realisasi s.d. saat ini, bobot, capaian, aksi | `show` | Kartu: nama dan **Terlambat**, realisasi dan target, capaian. Bobot hanya di editor bobot. |
 | User | Nama, email (`truncate`), role, divisi, status (terlihat bila bukan Aktif), aksi | `role`, `division_id`, `q` | Kartu: nama, role, divisi |
 | Log audit | Waktu (absolut, sampai detik), aktor, aksi, entitas, request ID (monospace, tombol salin) | `entity_type`, `entity_id`, `actor_id`, `from`, `to` | Kartu. Detail sebelum dan sesudah di `Sheet` (desktop) atau route (ponsel). Rentang tanggal wajib dibatasi. |
 | Kinerja | Divisi, nilai akhir, bar, capaian KPI, proyek, terlambat | `year`, `division` | Kartu, nilai akhir tertinggi di atas |

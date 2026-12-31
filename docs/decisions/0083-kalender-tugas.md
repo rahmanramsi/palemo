@@ -5,6 +5,9 @@ Status: Diterima (2026-12-31). Diterapkan di kode.
 Mengganti sebagian [0081](0081-bilah-samping-daftar-dan-pembaca.md): Tugas punya dua tampilan. Tugas kini punya
 tampilan **Papan**, **Daftar**, dan **Kalender**. **Papan** tetap bawaannya.
 
+Alternatif **panel tanpa tenggat** yang ditolak di sini hanya berlaku untuk Kalender. Timeline proyek memilikinya
+([0090](0090-timeline-proyek.md)).
+
 Mengganti sebagian [0055](0055-sub-task-menggantikan-checklist.md): sub-tugas hanya tampil di induknya. Sub-tugas
 milik pemirsa kini juga tampil di **Kalender** pada **Ditugaskan ke saya**.
 

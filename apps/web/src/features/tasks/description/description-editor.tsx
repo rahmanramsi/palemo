@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { blockSetFor } from "@/shared/editor/block-set";
+import { useTaskUploads } from "@/features/tasks/attachments/task-uploads";
 import { PlainEditor } from "@/features/tasks/description/plain-editor";
 import { RichEditor, type EditorActions } from "@/shared/editor/rich-editor";
 import { SaveProblem, SaveStatus } from "@/features/tasks/description/save-status";
@@ -50,6 +51,8 @@ export default function DescriptionEditor({
   const actions = useRef<EditorActions>(null);
   const menuOpen = useRef(false);
   const deleted = useTaskDeleted();
+  const uploads = useTaskUploads();
+  const attach = uploads ? (files: File[]) => uploads.add(files, "task") : undefined;
   const stuck =
     state.status === "error" || state.status === "conflict" || state.status === "too_long";
   useReportUnsavedText(stuck || (deleted && state.status === "pending"));
@@ -125,6 +128,7 @@ export default function DescriptionEditor({
       openToggles={openToggles}
       slot={slot}
       onChange={autosave.change}
+      onFiles={attach}
       onMenuOpenChange={(open) => {
         menuOpen.current = open;
       }}
@@ -136,6 +140,7 @@ export default function DescriptionEditor({
       source={source}
       readTyped={readTyped}
       onChange={autosave.change}
+      onFiles={attach}
     />
   );
   return (

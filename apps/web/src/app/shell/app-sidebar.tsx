@@ -1,66 +1,82 @@
 import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
-import { Suspense, useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 
 import { useSession } from "@/app/session";
-import { Account } from "@/app/shell/account";
 import { leaveLayersByLink, useBackCloses } from "@/app/shell/back-layers";
-import { NavMenu } from "@/app/shell/nav-menu";
-import { NotificationsBell } from "@/app/shell/notifications/bell";
-import { SearchButton } from "@/app/shell/search/search";
-import { hasInbox, hasWork } from "@/app/shell/shell-model";
+import { ConsolePanel } from "@/app/shell/console-panel";
+import { FOLD_BUTTON } from "@/app/shell/fold-button";
+import { Rail } from "@/app/shell/rail";
 import { useShellState } from "@/app/shell/shell-state";
-import { SidebarTop } from "@/app/shell/sidebar-top";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  useSidebar,
-} from "@/components/ui/sidebar";
-import { SidebarTimer } from "@/features/time-tracking/shell";
+import { SpacePanel } from "@/app/shell/space-panel";
+import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
-import { lazyWithRetry } from "@/shared/lib/lazy";
 import { isPlainClick } from "@/shared/lib/plain-click";
 
-const WorkGroups = lazyWithRetry(() => import("@/app/shell/work-groups"));
+const appSidebarClass = "p-0 data-[side=left]:data-[mobile=true]:w-[min(21rem,calc(100vw-2.5rem))]";
+
+function useKeepFocusWhenFolding(open: boolean, isMobile: boolean): void {
+  const last = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      last.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+  useLayoutEffect(() => {
+    if (isMobile || document.activeElement !== document.body) return;
+    if (!last.current || last.current.isConnected) return;
+    document.querySelector<HTMLElement>(FOLD_BUTTON)?.focus({ preventScroll: true });
+  }, [open, isMobile]);
+}
 
 export function AppSidebar() {
   const { t } = useLingui();
   const { me } = useSession();
-  const { viewer } = useShellState();
-  const { isMobile, openMobile, setOpenMobile } = useSidebar();
+  const { viewer, space } = useShellState();
+  const { open, isMobile, openMobile, setOpenMobile } = useSidebar();
   const router = useRouter();
   const leftForPage = useRef(false);
+  const changingSpace = useRef(false);
   useBackCloses(isMobile && openMobile, () => setOpenMobile(false));
+  useKeepFocusWhenFolding(open, isMobile);
 
   useEffect(() => {
     if (!openMobile) return;
     leftForPage.current = false;
     return router.subscribe("onBeforeLoad", (event) => {
-      if (!event.pathChanged) return;
+      if (!event.pathChanged || changingSpace.current) return;
       leftForPage.current = true;
       setOpenMobile(false);
     });
   }, [openMobile, router, setOpenMobile]);
 
+  const onClickCapture = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    changingSpace.current = target?.closest("[data-rail] nav a[href]") !== null && target !== null;
+  };
+
   const closeAfterLink = (event: MouseEvent) => {
     if (!openMobile || !isPlainClick(event) || !(event.target instanceof Element)) return;
-    if (!event.target.closest("a[href]")) return;
+    if (changingSpace.current || !event.target.closest("a[href]")) return;
     leftForPage.current = true;
     leaveLayersByLink();
     setOpenMobile(false);
   };
 
   if (!me || !viewer) return null;
-  const divisionId = viewer.activeDivisionId;
+  const inConsole = space === "console";
+  const shown = open || isMobile;
   return (
     <Sidebar
       variant="inset"
-      collapsible="icon"
+      collapsible={inConsole ? "offcanvas" : "icon"}
       label={t`Sidebar`}
       data-sidebar-surface=""
+      onClickCapture={onClickCapture}
       onClick={closeAfterLink}
+      className={inConsole ? "" : appSidebarClass}
       mobileFinalFocus={() => {
         if (document.activeElement?.closest("[data-search-dialog]")) return false;
         return leftForPage.current
@@ -68,29 +84,16 @@ export function AppSidebar() {
           : true;
       }}
     >
-      <SidebarHeader>
-        <SidebarTop viewer={viewer} />
-        <SearchButton />
-      </SidebarHeader>
-      <SidebarContent>
-        <NavMenu viewer={viewer} />
-        {hasWork(viewer) && divisionId ? (
-          <Suspense fallback={null}>
-            <WorkGroups key={divisionId} scope={{ userId: me.user.id, divisionId }} />
-          </Suspense>
-        ) : null}
-      </SidebarContent>
-      <SidebarFooter className="pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
-        {SidebarTimer ? (
-          <Suspense fallback={null}>
-            <SidebarTimer />
-          </Suspense>
-        ) : null}
-        <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
-          <Account />
-          {hasInbox(viewer) ? <NotificationsBell /> : null}
+      {inConsole ? (
+        shown ? (
+          <ConsolePanel viewer={viewer} />
+        ) : null
+      ) : (
+        <div className="flex min-h-0 w-full flex-1">
+          <Rail viewer={viewer} />
+          {shown ? <SpacePanel space={space} viewer={viewer} /> : null}
         </div>
-      </SidebarFooter>
+      )}
     </Sidebar>
   );
 }

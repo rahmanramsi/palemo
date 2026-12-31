@@ -23,10 +23,9 @@ import {
 import { isTaskId, taskIdFromKeyOptions, taskKeyOf } from "@/features/tasks/queries";
 
 const sectionLabels: Record<string, MessageDescriptor> = {
-  "/_app/org/": msg`Organization`,
-  "/_app/org/settings": msg`Organization`,
-  "/_app/platform/ecopa/": msg`Ecopa integration`,
-  "/_app/platform/ecopa/sync": msg`Ecopa integration`,
+  "/_app/division/": msg`Division goals`,
+  "/_app/admin/ecopa/": msg`Ecopa integration`,
+  "/_app/admin/ecopa/sync": msg`Ecopa integration`,
 };
 
 function nameQueryOptions({ kind, id }: RecordRef) {
@@ -68,7 +67,7 @@ export function useNamedRecentPages(
   const { me } = useSession();
   const allDivisions = me?.permissions.view_all_divisions === true;
 
-  const refs = pages.map((page) => recordOfRecentPage(page, activeDivisionId));
+  const refs = pages.map((page) => recordOfRecentPage(page));
   const taskKeyOfRef = (ref: RecordRef | null) =>
     ref?.kind === "task" && !isTaskId(ref.id) ? taskKeyOf(ref.id) : null;
   const taskKeys = activeDivisionId

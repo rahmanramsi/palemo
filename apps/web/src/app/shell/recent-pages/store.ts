@@ -46,15 +46,12 @@ function update(scope: RecentPagesScope, change: (pages: RecentPage[]) => Recent
 }
 
 export function rememberRecentPage(scope: RecentPagesScope, page: RecentPage): void {
-  update(scope, (pages) => withRecentPage(pages, page, scope.divisionId));
+  update(scope, (pages) => withRecentPage(pages, page));
 }
 
 export function forgetRecentPages(scope: RecentPagesScope, identities: readonly string[]): void {
   update(scope, (pages) =>
-    identities.reduce(
-      (rest, identity) => withoutRecentPage(rest, identity, scope.divisionId),
-      pages,
-    ),
+    identities.reduce((rest, identity) => withoutRecentPage(rest, identity), pages),
   );
 }
 

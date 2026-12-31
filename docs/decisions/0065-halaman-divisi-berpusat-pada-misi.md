@@ -1,11 +1,14 @@
 # 0065. Halaman Divisi berpusat pada misi
 
 Status: Diterima (2026-12-24), diganti sebagian oleh
-[0070](0070-satu-susunan-untuk-semua-halaman.md), [0071](0071-tanpa-tanda-berisiko.md), dan
-[0081](0081-bilah-samping-daftar-dan-pembaca.md). Diterapkan di kode 2026-12-24.
+[0070](0070-satu-susunan-untuk-semua-halaman.md), [0071](0071-tanpa-tanda-berisiko.md),
+[0081](0081-bilah-samping-daftar-dan-pembaca.md), dan [0088](0088-ruang-strategi.md). Diterapkan di kode 2026-12-24.
 
 Bagian yang diganti 0081: misi dan objective memakai daftar dan pembaca, dan **Tentang divisi** dibuka dari ⋯ di
 semua lebar layar.
+
+Bagian yang diganti 0088: halaman **Divisi**, daftar misinya, dan tab **Objective**, **KPI**, dan **Anggota**.
+**Tujuan divisi** dan menu **Anggota** menggantikannya.
 
 Mengganti sebagian [0058](0058-dua-belas-pemangkasan-fitur.md): C11 (dialog gabungan visi dan misi) dan
 urutan misi. Peta di [0057](0057-peta-tujuan-divisi.md) tidak berubah.

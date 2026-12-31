@@ -1,3 +1,4 @@
+import { expectPanel, openPanelPage } from "./division";
 import { expect } from "./journey";
 import type { Journey } from "./journey";
 import type { Locator, Page } from "@playwright/test";
@@ -12,6 +13,12 @@ export function divisionsTable(page: Page, year?: number): Locator {
   const main = page.getByRole("main");
   const name = year === undefined ? /^Divisions \d{4}$/ : `Divisions ${year}`;
   return main.getByRole("table", { name }).or(main.getByRole("list", { name })).filter({ visible: true });
+}
+
+export async function openDivisionPerformance(page: Page, division: string, year?: number): Promise<void> {
+  await divisionsTable(page, year).getByRole("link", { name: division, exact: true }).click();
+  await expectPanel(page, division);
+  await openPanelPage(page, division, `${division} performance`);
 }
 
 export async function readDivisionRows(j: Journey, page: Page, year: number): Promise<DivisionRow[]> {

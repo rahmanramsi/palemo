@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { moveCandidates } from "@/features/dashboard/workload-load";
+import { PersonInitials } from "@/shared/display/person-initials";
 import { useFormat } from "@/shared/lib/format";
 
 export function MoveTaskMenu({
@@ -59,6 +60,7 @@ export function MoveTaskMenu({
           </DropdownMenuLabel>
           {people.map((person) => (
             <DropdownMenuItem key={person.id} label={person.name} onClick={() => onMove(person)}>
+              <PersonInitials name={person.name} />
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{person.name}</span>
               <span className="shrink-0 font-numeric text-muted-foreground tabular-nums">
                 {format.number(person.open_task_count ?? 0)}

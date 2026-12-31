@@ -1,43 +1,4 @@
 import { useLingui } from "@lingui/react/macro";
-import { keepPreviousData } from "@tanstack/react-query";
-
-import { useListKpis } from "@/api/generated/endpoints/kpis/kpis";
-import type { ListKpisParams } from "@/api/generated/model/listKpisParams";
-import type { RiskStatus } from "@/api/generated/model/riskStatus";
-
-export type DivisionKpiFilters = {
-  risk?: RiskStatus | undefined;
-  needsCheckin?: boolean | undefined;
-  withoutPic?: boolean | undefined;
-  cursor?: string | undefined;
-  limit: number;
-};
-
-export function divisionKpiParams(
-  divisionId: string,
-  year: number,
-  filters: DivisionKpiFilters,
-): ListKpisParams {
-  return {
-    division_id: divisionId,
-    year,
-    limit: filters.limit,
-    ...(filters.risk ? { risk: filters.risk } : {}),
-    ...(filters.needsCheckin ? { needs_checkin: true } : {}),
-    ...(filters.withoutPic ? { without_pic: true } : {}),
-    ...(filters.cursor ? { cursor: filters.cursor } : {}),
-  };
-}
-
-export function useDivisionKpiList(
-  divisionId: string | undefined,
-  year: number,
-  filters: DivisionKpiFilters,
-) {
-  return useListKpis(divisionKpiParams(divisionId ?? "", year, filters), {
-    query: { placeholderData: keepPreviousData, enabled: Boolean(divisionId) },
-  });
-}
 
 const monthFormats = new Map<string, Intl.DateTimeFormat>();
 function monthFormat(locale: string, withYear: boolean) {
@@ -72,14 +33,6 @@ export function formatPeriodLabel(
     return options.quarter(Number(quarter[2]), options.withYear ? quarter[1] : undefined);
   }
   return label;
-}
-
-export function periodLabelOf(start: string, frequency: "monthly" | "quarterly" | "yearly") {
-  const year = start.slice(0, 4);
-  const monthNo = Number(start.slice(5, 7));
-  if (frequency === "yearly") return year;
-  if (frequency === "quarterly") return `${year}-Q${Math.ceil(monthNo / 3)}`;
-  return start.slice(0, 7);
 }
 
 export function usePeriodText() {

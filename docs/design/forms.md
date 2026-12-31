@@ -69,24 +69,24 @@ Penempatan form Palemo:
 
 | Form | Tempat | Catatan |
 |---|---|---|
-| Buat atau ubah objective (misi, nama, deskripsi, tahun) | Responsive dialog (`?new=objective`, `?edit=objective`) | Misi dipilih dengan `Combobox` dan wajib. Dari **Tambah objective** di sebuah misi, misi dan tahun sudah terisi; setelah dibuat, kembali ke daftar dengan baris barunya terlihat. Dari Peta, halaman objective terbuka. |
-| Buat atau ubah KPI | Route `/objectives/$objectiveId/kpis/new` dan `/objectives/$objectiveId/kpis/$kpiId/edit` | Berisi definisi, nilai awal dan target opsional, opsi **hanya dipantau**, frekuensi dan agregasi, serta bobot. Pilihan 2–3 opsi memakai `RadioGroup`; penanggung jawab memakai `Combobox`. Dibuka dari daftar objective divisi atau Peta: setelah dibuat, kembali ke sana. |
-| Editor bobot KPI | Di tempat, di halaman objective | Lihat [Divisi, objective, KPI, dan editor bobot](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot). |
+| Buat atau ubah objective (misi, nama, deskripsi, tahun) | Responsive dialog (`?new=objective`, `?edit=objective`) | Misi dipilih dengan `Combobox` dan wajib. Dari **Tambah objective** di sebuah misi, misi dan tahun sudah terisi. Setelah dibuat, halaman tetap dan toast menawarkan membukanya. |
+| Buat atau ubah KPI | Route `/objectives/$objectiveId/kpis/new` dan `/objectives/$objectiveId/kpis/$kpiId/edit` | Berisi definisi, nilai awal dan target opsional, opsi **hanya dipantau**, frekuensi dan agregasi, serta bobot. Pilihan 2–3 opsi memakai `RadioGroup`; penanggung jawab memakai `Combobox`. Dibuka dari Tujuan divisi, Peta, atau halaman objective: setelah dibuat, kembali ke sana. |
+| Editor bobot KPI | Di tempat, di halaman objective | Lihat [Tujuan, objective, KPI, dan editor bobot](screen-patterns.md#tujuan-objective-kpi-dan-editor-bobot). |
 | Isi realisasi KPI milik sendiri | Di tempat, di [KPI saya](screen-patterns.md#kpi-saya) | Pengecualian aturan form di halaman daftar: halaman ini adalah lembar isian ([0066](../decisions/0066-kpi-saya-sebagai-lembar-isian.md)). |
-| Isi atau ubah realisasi satu KPI | Responsive dialog (`?kpi=ID&checkin=new`) di Detail objective dan Detail KPI | Angka, catatan, dan bukti. Periode kosong dikirim dengan `create_only`; periode terisi dengan `If-Match` versi yang dilihat, jadi angka orang lain yang lebih baru tampil sebagai konflik. |
+| Isi atau ubah realisasi satu KPI | Responsive dialog (`?kpi=ID&checkin=new`) di panel dan halaman objective dan KPI | Angka, catatan, dan bukti. Periode kosong dikirim dengan `create_only`; periode terisi dengan `If-Match` versi yang dilihat, jadi angka orang lain yang lebih baru tampil sebagai konflik. |
 | Impor objective dari Excel | Route `/division/import` | Proses dengan beberapa langkah dan pratinjau. |
 | Buat project | Route `/projects/new` | Divisi, nama, deskripsi ([editor teks](fields-and-pickers.md#teks-panjang-memakai-satu-editor)), tanggal mulai dan selesai. |
-| Buat task lepas | Responsive dialog (`?new=task`), atau di tempat lewat **+** di kolom papan dan hari kalender | Judul, deskripsi, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
+| Buat task lepas | Responsive dialog (`?new=task`), atau di tempat lewat **+** di kolom papan dan hari kalender, atau klik tempat kosong di Timeline | Judul, deskripsi, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
 | Ubah task | Di tempat, di Detail task dan panel task | Pilihan dan tanggal tersimpan saat dipilih; judul dengan Enter; deskripsi tersimpan otomatis. Tidak ada dialog edit ([Detail task](screen-patterns.md#detail-task)). |
 | Sub-tugas | Di tempat, di bagian **Sub-tugas** Detail task induk: tombol **Tambah sub-tugas** membuka isian judul; Enter menyimpan dan mengosongkan isian, Esc menutup. | PIC terisi dari PIC induk ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)). |
 | Keputusan review | Di bagian **Keputusan** Detail task, dengan bar keputusan sticky di bawah | Lihat [Antrean review dan keputusan](screen-patterns.md#antrean-review-dan-keputusan). Bukan modal, karena reviewer perlu melihat hasil kerja. |
 | Anggota dan reviewer objective atau project | `Sheet` samping (`?people=edit`), lebar penuh di ponsel | `Combobox` multi-pilih dengan pencarian (debounce 300 ms). |
 | Buat user (nama, email, role, divisi) | Responsive dialog | 4 field. |
 | Ubah role user | `Select` + `AlertDialog` konfirmasi | Role memengaruhi akses. |
-| Nama divisi | Responsive dialog dari menu baris **Organisasi › Divisi** | Satu field. |
+| Nama divisi dan awalan nomor tugas | Responsive dialog di konsol admin › **Divisi** | Satu field. |
 | Visi dan semua misi divisi | Satu responsive dialog **Ubah visi dan misi**: `?about=vision`, `?about=mission` (dengan baris misi baru), atau `?editMission=ID` (kursor di misi itu) | Pengecualian batas 4 field, karena semua isiannya sejenis ([0065](../decisions/0065-halaman-divisi-berpusat-pada-misi.md)). Disimpan sekali lewat `PATCH /divisions/{id}` dengan `If-Match` (412 tampil sebagai konflik). `missions` berisi seluruh daftar: urutannya menjadi urutan misi, dan misi tersimpan yang tidak dikirim diarsipkan. Misi lama yang dikosongkan adalah error di barisnya; paling banyak 20 misi. |
-| Tambah anggota divisi | Responsive dialog dari **Tambah anggota** di Divisi › Anggota; role anggota yang sudah ada diubah lewat menu barisnya | User dan role. Role Supervisor hanya ada bila `can_manage_supervisors`. |
-| Tim dan anggota tim | Dialog `?new=team` dan `Sheet` `?team=ID` di halaman **Divisi › Tim** | — |
+| Tambah anggota divisi | Responsive dialog dari **Tambah anggota** di halaman **Anggota**; role anggota yang sudah ada diubah lewat menu barisnya | User dan role. Role Supervisor hanya ada bila `can_manage_supervisors`. |
+| Tim dan anggota tim | Dialog `?new=team` dan `Sheet` `?team=ID` di halaman divisi konsol admin | — |
 | Arsipkan divisi | `AlertDialog`, lalu toast **Urungkan** | — |
 | Editor knowledge | Route, editor dimuat secara lazy | Penjaga perubahan belum tersimpan berlaku (lihat [Perubahan belum tersimpan](#perubahan-belum-tersimpan)). |
 | Profil, bahasa, tema | Route `/settings` | Bahasa dan tema langsung berlaku tanpa Simpan. Bahasa dikirim lewat `PATCH /me`. |

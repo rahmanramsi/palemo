@@ -25,6 +25,7 @@ import { QuickAdd } from "@/features/tasks/board/quick-add";
 import { useFlip } from "@/features/tasks/board/use-flip";
 import type { TaskFilters } from "@/features/tasks/filters/filter-model";
 import { ErrorState } from "@/shared/async/error-state";
+import { TaskStatusIcon } from "@/shared/display/task-status";
 import { cn } from "@/shared/lib/utils";
 
 const noTasks: Task[] = [];
@@ -69,7 +70,7 @@ export const BoardColumn = memo(function BoardColumn({
   liftedId: string | null;
   dropIndex: number | null;
   dropHeight: number;
-  busy: string | null;
+  busy: readonly string[];
   moved: string | null;
   actions: CardActions;
   onCreate: (lane: BoardLane, title: string) => Promise<boolean>;
@@ -103,6 +104,7 @@ export const BoardColumn = memo(function BoardColumn({
     >
       <div className="flex h-10 shrink-0 items-center gap-2 ps-3 pe-1.5 pointer-coarse:h-11 pointer-coarse:pe-0">
         <Heading id={headingId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <TaskStatusIcon status={lane.status} />
           <span className="min-w-0 truncate" title={name}>
             {name}
           </span>
@@ -154,7 +156,7 @@ export const BoardColumn = memo(function BoardColumn({
                   lane={lane}
                   targets={targets}
                   showProject={showProject}
-                  busy={busy === task.id}
+                  busy={busy.includes(task.id)}
                   moved={moved === task.id}
                   lifted={liftedId === task.id}
                   actions={actions}

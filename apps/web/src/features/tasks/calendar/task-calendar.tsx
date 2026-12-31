@@ -72,6 +72,7 @@ import { PhoneMonth } from "@/features/tasks/calendar/phone-month";
 import { useBarDrag } from "@/features/tasks/calendar/use-bar-drag";
 import { useCalendarChanges } from "@/features/tasks/calendar/use-calendar-changes";
 import { useCalendarTasks } from "@/features/tasks/calendar/use-calendar-tasks";
+import { useCreatedToast } from "@/features/tasks/calendar/use-created-toast";
 import { hasTaskFilters, type TaskFilters } from "@/features/tasks/filters/filter-model";
 import { openedFromBoard } from "@/features/tasks/opened-from";
 import { taskQueryKey } from "@/features/tasks/queries";
@@ -132,6 +133,13 @@ export default function TaskCalendar({
   const [asked, setAsked] = useState<Asked | null>(null);
   const [focusedWeek, setFocusedWeek] = useState<number | null>(null);
   const changes = useCalendarChanges(scope);
+  const announceCreated = useCreatedToast();
+  const { due: _due, ...calendarFilters } = filters;
+  const narrowed = hasTaskFilters(
+    view === "all"
+      ? calendarFilters
+      : { ...calendarFilters, followed: undefined, ...(own ? { pic: undefined } : {}) },
+  );
   if (shownView !== view) {
     setShownView(view);
     setExpanded([]);
@@ -436,8 +444,10 @@ export default function TaskCalendar({
       },
       create: async (title, date) => {
         const task = await changes.create(title, date);
-        if (task) setPinned(task.id);
-        return task !== null;
+        if (!task) return false;
+        setPinned(task.id);
+        if (narrowed) announceCreated(task);
+        return true;
       },
       closeAdd: (date, back) => {
         setAdding(null);
@@ -488,12 +498,6 @@ export default function TaskCalendar({
     !waiting &&
     !loaded.error &&
     !tasks.some((task) => overlaps(task, phoneDays[0]!, phoneDays.at(-1)!));
-  const { due: _due, ...calendarFilters } = filters;
-  const narrowed = hasTaskFilters(
-    view === "all"
-      ? calendarFilters
-      : { ...calendarFilters, followed: undefined, ...(own ? { pic: undefined } : {}) },
-  );
   const emptyText = narrowed ? t`No tasks match these filters` : t`No tasks`;
 
   const askedTask = asked ? tasks.find((task) => task.id === asked.taskId) : undefined;

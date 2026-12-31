@@ -1,5 +1,5 @@
 import { expect, test, type Role } from "../lib/journey";
-import { openDivisionTab, switchDivision } from "../lib/division";
+import { goalItems, goalKpiRow, groupGoals, openGoals, openPanelPage, switchDivision } from "../lib/division";
 import { openKpi, openMyKpis } from "../lib/my-kpis";
 import { dropPeople, pickPeople } from "../lib/people";
 import { findMyTask, laneCard, openTasks } from "../lib/tasks";
@@ -44,35 +44,30 @@ test("J-V4 Menindaklanjuti KPI yang belum diisi dengan task untuk PIC-nya", asyn
     }
   });
 
-  await j.step(2, "My division (Switch division › Operations bila perlu) › KPIs › Filter: \"Needs actual\"", async () => {
-    await j.nav("My division");
-    const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
-    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
-    if (!(await operations.isVisible())) await switchDivision(j, "Operations");
-    await expect(operations).toBeVisible();
-    await openDivisionTab(page, "KPIs");
-    await expect(operations).toBeVisible();
-    await expect(page.getByRole("table", { name: "KPIs 2026" })).toBeVisible();
+  await j.step(2, "Goals (Switch division › Operations bila perlu) › Group by: No grouping › Filter: \"Needs actual\"", async () => {
+    await switchDivision(j, "Operations");
+    await openGoals(j);
+    await groupGoals(page, "No grouping");
     await main.getByRole("button", { name: "Filter", exact: true }).click();
     const filters = page.getByRole("dialog", { name: "Filter KPIs" });
     await filters.getByRole("checkbox", { name: "Needs actual" }).check();
     await page.keyboard.press("Escape");
     await expect(filters).toBeHidden();
     await expect(main.getByRole("button", { name: "Filter, 1 active", exact: true })).toBeVisible();
-    const rows = page.getByRole("table", { name: "KPIs 2026" }).getByRole("rowgroup").nth(1).getByRole("row");
+    const rows = goalItems(page).filter({ has: page.getByRole("link", { name: /^KPI: / }) });
     await expect(rows.first()).toBeVisible();
     await expect(async () => {
       for (const row of await rows.all()) {
-        expect(await row.getByRole("rowheader").innerText()).toMatch(/Actual (overdue|due)/);
+        expect(await row.innerText()).toMatch(/Actual (overdue|due)/);
       }
     }).toPass({ timeout: 15_000 });
-    await expect(rows.getByRole("rowheader").getByRole("link", { name: PREPARED_KPI, exact: true })).toBeVisible();
+    await expect(goalKpiRow(page, PREPARED_KPI)).toBeVisible();
     kpiName = PREPARED_KPI;
   });
 
-  await j.step(3, `Buka "${PREPARED_KPI}": PIC, realisasi yang belum diisi, dan tren`, async () => {
-    await page.getByRole("table", { name: "KPIs 2026" }).getByRole("link", { name: kpiName, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: kpiName })).toBeVisible();
+  await j.step(3, `Buka "${PREPARED_KPI}" › Open page: PIC, realisasi yang belum diisi, dan tren`, async () => {
+    await goalKpiRow(page, kpiName).click();
+    await openPanelPage(page, kpiName);
     await expect(main.getByText(/^Actual (overdue|due)$/).first()).toBeVisible();
     const picValue = main.getByRole("term").filter({ hasText: /^Person in charge$/ }).locator("xpath=following-sibling::*[1]");
     pic = ((await picValue.textContent()) ?? "").trim();

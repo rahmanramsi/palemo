@@ -1,11 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
+import { expectPanel, goalTab, sidePanel } from "./division";
+import { cellUnder } from "./facts";
 import { expect, type Journey } from "./journey";
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export async function openMyKpis(j: Journey) {
   await j.nav("My KPIs");
-  await expect(j.page.getByRole("main").getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
+  await expectMyKpis(j.page);
+}
+
+export async function expectMyKpis(page: Page) {
+  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
+  await expect(goalTab(page, "My KPIs")).toHaveAttribute("aria-selected", "true");
 }
 
 function kpiRowName(kpi: string): RegExp {
@@ -13,18 +20,33 @@ function kpiRowName(kpi: string): RegExp {
 }
 
 export function kpiRow(page: Page, kpi: string): Locator {
-  return page.getByRole("main").getByRole("region", { name: "My KPIs", exact: true }).getByRole("link", { name: kpiRowName(kpi) }).first();
+  return page.getByRole("main").locator("[data-row-link]").and(page.getByRole("link", { name: kpiRowName(kpi) })).first();
 }
 
-export function kpiReader(page: Page): Locator {
-  return page.getByRole("main").getByRole("region", { name: "KPI", exact: true });
+export function kpiPanel(page: Page): Locator {
+  return sidePanel(page);
 }
 
 export async function openKpi(page: Page, kpi: string): Promise<Locator> {
   await kpiRow(page, kpi).click();
-  const reader = kpiReader(page);
-  await expect(reader.getByRole("heading", { level: 2, name: kpi, exact: true })).toBeVisible();
-  return reader;
+  return expectPanel(page, kpi);
+}
+
+export async function periodFact(scope: Locator, period: string, label: string): Promise<Locator> {
+  const periods = scope.getByRole("region", { name: "Periods" });
+  const table = periods.getByRole("table", { name: "Periods" });
+  const list = periods.getByRole("list", { name: "Periods" });
+  await expect(table.or(list).first()).toBeVisible();
+  if (await table.isVisible()) {
+    const row = table.getByRole("row").filter({ has: scope.page().getByRole("rowheader", { name: new RegExp(`^${escaped(period)}\\b`) }) });
+    return cellUnder(table, row, label);
+  }
+  return list
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(`^${escaped(period)}`) })
+    .getByRole("term")
+    .filter({ hasText: new RegExp(`^${escaped(label)}$`) })
+    .locator("xpath=following-sibling::*[1]");
 }
 
 export function toFillIn(page: Page): Locator {

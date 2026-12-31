@@ -128,6 +128,10 @@ func (Unimplemented) UnarchiveDivision(context.Context, gen.UnarchiveDivisionReq
 	return nil, notImplemented("UnarchiveDivision")
 }
 
+func (Unimplemented) GetGoalTree(context.Context, gen.GetGoalTreeRequestObject) (gen.GetGoalTreeResponseObject, error) {
+	return nil, notImplemented("GetGoalTree")
+}
+
 func (Unimplemented) ListKnowledge(context.Context, gen.ListKnowledgeRequestObject) (gen.ListKnowledgeResponseObject, error) {
 	return nil, notImplemented("ListKnowledge")
 }
@@ -326,6 +330,18 @@ func (Unimplemented) GetMe(context.Context, gen.GetMeRequestObject) (gen.GetMeRe
 
 func (Unimplemented) UpdateMe(context.Context, gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
 	return nil, notImplemented("UpdateMe")
+}
+
+func (Unimplemented) ListMyAssignedTasks(context.Context, gen.ListMyAssignedTasksRequestObject) (gen.ListMyAssignedTasksResponseObject, error) {
+	return nil, notImplemented("ListMyAssignedTasks")
+}
+
+func (Unimplemented) MoveMyAssignedTask(context.Context, gen.MoveMyAssignedTaskRequestObject) (gen.MoveMyAssignedTaskResponseObject, error) {
+	return nil, notImplemented("MoveMyAssignedTask")
+}
+
+func (Unimplemented) UndoMyAssignedTaskMove(context.Context, gen.UndoMyAssignedTaskMoveRequestObject) (gen.UndoMyAssignedTaskMoveResponseObject, error) {
+	return nil, notImplemented("UndoMyAssignedTaskMove")
 }
 
 func (Unimplemented) GetMyActualsToFillCount(context.Context, gen.GetMyActualsToFillCountRequestObject) (gen.GetMyActualsToFillCountResponseObject, error) {
@@ -542,6 +558,10 @@ func (Unimplemented) ReplaceBoardColumns(context.Context, gen.ReplaceBoardColumn
 
 func (Unimplemented) SetProjectPeople(context.Context, gen.SetProjectPeopleRequestObject) (gen.SetProjectPeopleResponseObject, error) {
 	return nil, notImplemented("SetProjectPeople")
+}
+
+func (Unimplemented) GetProjectTimeline(context.Context, gen.GetProjectTimelineRequestObject) (gen.GetProjectTimelineResponseObject, error) {
+	return nil, notImplemented("GetProjectTimeline")
 }
 
 func (Unimplemented) ListRecurringSeries(context.Context, gen.ListRecurringSeriesRequestObject) (gen.ListRecurringSeriesResponseObject, error) {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { YearSelect } from "@/features/dashboard/components/dashboard-controls";
+import { PanelBody } from "@/features/dashboard/panel/panel-body";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { PageFrame } from "@/shared/components/page-frame";
 import type { DetailCrumb } from "@/shared/detail/crumb";
@@ -12,6 +13,8 @@ export function OverviewFrame({
   crumbs = [],
   guide,
   lead,
+  toolbar,
+  scrollName,
   children,
 }: {
   year: number;
@@ -20,6 +23,8 @@ export function OverviewFrame({
   crumbs?: readonly DetailCrumb[];
   guide?: ReactNode;
   lead?: ReactNode;
+  toolbar?: ReactNode;
+  scrollName: string;
   children: ReactNode;
 }) {
   const list = useListSearch();
@@ -29,15 +34,18 @@ export function OverviewFrame({
       title={title}
       pending={pending}
       crumbs={crumbs}
-      help={guide ? <span className="contents max-sm:*:-mx-1">{guide}</span> : undefined}
+      body="fill"
+      help={guide ? <span className="contents max-sm:*:-me-1">{guide}</span> : undefined}
       controls={
         <>
           {lead}
-          <YearSelect year={year} onChange={setYear} className="w-20 shrink-0 sm:w-24" />
+          <YearSelect year={year} onChange={setYear} className="w-22 shrink-0 sm:w-24" />
         </>
       }
     >
-      {children}
+      <PanelBody name={scrollName} toolbar={toolbar}>
+        {children}
+      </PanelBody>
     </PageFrame>
   );
 }

@@ -98,6 +98,6 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
     await expect(signInHeading).toBeVisible();
     await expect(devSignIn.getByText(/^(Masukkan email pengguna yang aktif|Enter the email of an active user)$/)).toBeVisible();
     await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByRole("navigation", { name: /^(Main|Utama)$/ })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: /^(Spaces|Ruang)$/ })).toHaveCount(0);
   });
 });

@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 
-import { ActiveDivisionLink } from "@/app/active-division";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { Division } from "@/api/generated/model/division";
 import type { UserSummary } from "@/api/generated/model/userSummary";
@@ -23,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { divisionRowActions, opensDivisionRecord } from "@/features/org/division-row-actions";
+import type { DivisionListPlace } from "@/features/org/components/org-page";
 import { useRestoreDivision } from "@/features/org/use-restore-division";
 import { EmptyState } from "@/shared/async/empty-state";
 import { BarActionLabel, barActionSizeClass } from "@/shared/components/bar-action";
@@ -69,11 +69,11 @@ function ArchivedDate({ division }: { division: Division }) {
   );
 }
 
-function DivisionLink({ division }: { division: Division }) {
-  if (opensDivisionRecord(division)) {
+function DivisionLink({ division, place }: { division: Division; place: DivisionListPlace }) {
+  if (place === "console" || opensDivisionRecord(division)) {
     return (
       <Link
-        to="/org/divisions/$divisionId"
+        to={place === "console" ? "/admin/divisions/$divisionId" : "/divisions/$divisionId"}
         params={{ divisionId: division.id }}
         className={divisionLinkClass}
       >
@@ -82,14 +82,9 @@ function DivisionLink({ division }: { division: Division }) {
     );
   }
   return (
-    <ActiveDivisionLink
-      divisionId={division.id}
-      to="/division"
-      search={{}}
-      className={divisionLinkClass}
-    >
+    <Link to="/division" search={{ division: division.id }} className={divisionLinkClass}>
       {division.name}
-    </ActiveDivisionLink>
+    </Link>
   );
 }
 
@@ -243,12 +238,16 @@ export function DivisionsSection({
   query,
   q,
   archived,
+  seesArchived,
   canManage,
+  place,
 }: {
   query: ListQueryState<Division>;
   q: string | undefined;
   archived: boolean;
+  seesArchived: boolean;
   canManage: boolean;
+  place: DivisionListPlace;
 }) {
   const { t } = useLingui();
   const list = useListSearch();
@@ -294,15 +293,16 @@ export function DivisionsSection({
       );
   };
 
-  const actions = (d: Division) => (
-    <DivisionRowActions
-      division={d}
-      onRename={onRename}
-      onArchive={onArchive}
-      onRestore={onRestore}
-      restoring={restoringIds.has(d.id)}
-    />
-  );
+  const actions = (d: Division) =>
+    canManage ? (
+      <DivisionRowActions
+        division={d}
+        onRename={onRename}
+        onArchive={onArchive}
+        onRestore={onRestore}
+        restoring={restoringIds.has(d.id)}
+      />
+    ) : null;
 
   const status: StatusFilter = archived ? "archived" : "active";
 
@@ -314,7 +314,7 @@ export function DivisionsSection({
       minWidth: "12rem",
       cell: (d) => (
         <span className="grid min-w-0">
-          <DivisionLink division={d} />
+          <DivisionLink division={d} place={place} />
           <ArchivedDate division={d} />
         </span>
       ),
@@ -359,22 +359,24 @@ export function DivisionsSection({
           placeholder={t`Division name`}
           className="min-w-0 flex-1 basis-48 sm:max-w-64"
         />
-        <Tabs
-          value={status}
-          onValueChange={(value) =>
-            list.setFilters({ archived: value === "archived" ? true : undefined })
-          }
-          className="max-sm:w-full"
-        >
-          <TabsList aria-label={t`Status`} className="max-sm:w-full">
-            <TabsTrigger value="active" className="px-3">
-              {t`Active`}
-            </TabsTrigger>
-            <TabsTrigger value="archived" className="px-3">
-              {t`Archived`}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {seesArchived ? (
+          <Tabs
+            value={status}
+            onValueChange={(value) =>
+              list.setFilters({ archived: value === "archived" ? true : undefined })
+            }
+            className="max-sm:w-full"
+          >
+            <TabsList aria-label={t`Status`} className="max-sm:w-full">
+              <TabsTrigger value="active" className="px-3">
+                {t`Active`}
+              </TabsTrigger>
+              <TabsTrigger value="archived" className="px-3">
+                {t`Archived`}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
       </div>
       <div ref={listRef} tabIndex={-1} className="outline-none">
         <DataTable
@@ -390,7 +392,7 @@ export function DivisionsSection({
           renderCard={(d) => (
             <div className="relative flex items-start justify-between gap-2 py-2 ps-4 pe-2">
               <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 py-1">
-                <DivisionLink division={d} />
+                <DivisionLink division={d} place={place} />
                 <p className="text-[0.8125rem] text-muted-foreground">
                   <SupervisorNames people={d.supervisors} />
                 </p>

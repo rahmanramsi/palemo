@@ -2076,3 +2076,371 @@ export const SetObjectivePeopleResponse = zod.object({
   "measured_weight": zod.int().min(setObjectivePeopleResponseMeasuredWeightMin).max(setObjectivePeopleResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
 })
 
+/**
+ * The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`.
+ * @summary Missions, objectives and KPIs of one or all divisions
+ */
+export const getGoalTreeQueryYearMin = 2000;
+export const getGoalTreeQueryYearMax = 2100;
+
+export const getGoalTreeQueryDivisionIdMax = 36;
+
+
+
+export const GetGoalTreeQueryParams = zod.object({
+  "year": zod.int().min(getGoalTreeQueryYearMin).max(getGoalTreeQueryYearMax).optional().describe('Objective year (default the current year in the organization time zone).'),
+  "division_id": zod.uuid().max(getGoalTreeQueryDivisionIdMax).optional().describe('Only this division.')
+})
+
+export const getGoalTreeResponseYearMin = 2000;
+export const getGoalTreeResponseYearMax = 2100;
+
+export const getGoalTreeResponseDivisionsItemNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemTaskPrefixMin = 1;
+export const getGoalTreeResponseDivisionsItemTaskPrefixMax = 10;
+
+
+export const getGoalTreeResponseDivisionsItemTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
+export const getGoalTreeResponseDivisionsItemVisionMax = 2000;
+
+export const getGoalTreeResponseDivisionsItemArchivedAtMax = 35;
+
+export const getGoalTreeResponseDivisionsItemObjectiveCountMin = 0;
+export const getGoalTreeResponseDivisionsItemObjectiveCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemKpiCountMin = 0;
+export const getGoalTreeResponseDivisionsItemKpiCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemAchievementMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemAchievementMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemMissionNumberMin = 1;
+export const getGoalTreeResponseDivisionsItemMissionsItemMissionNumberMax = 20;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemMissionTextMax = 1000;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemMissionArchivedAtMax = 35;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveCountMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemAchievementMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemMissionsItemAchievementMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskOnTrackMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskOnTrackMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskLateMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskLateMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskNotMeasuredMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskNotMeasuredMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskTotalMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskTotalMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskMonitoringMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskMonitoringMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemKpiCountMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemKpiCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemMeasuredKpiCountMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemMeasuredKpiCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsItemScoredKpiCountMin = 0;
+export const getGoalTreeResponseDivisionsItemMissionsItemScoredKpiCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemMissionsMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemYearMin = 2000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemYearMax = 2100;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemDescriptionMax = 4000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemAchievementMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemAchievementMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemMissionNumberMin = 1;
+export const getGoalTreeResponseDivisionsItemObjectivesItemMissionNumberMax = 20;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemMissionTextMax = 1000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemMissionArchivedAtMax = 35;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemUnitMax = 32;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemActualMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemActualMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemWeightMin = 1;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemWeightMax = 100;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemAchievementMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemAchievementMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicsItemNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicsMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneDivisionIdsMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneTeamsItemNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneTeamsMax = 20;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneOpenTaskCountMin = 0;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneOpenTaskCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetValueMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetValueMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineValueMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineValueMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinAtMax = 35;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneStartMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneEndMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneIndexMin = 1;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneIndexMax = 12;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneLabelMax = 16;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodStartMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodEndMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodIndexMin = 1;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodIndexMax = 12;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodLabelMax = 16;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastValueMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastValueMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneStartMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneEndMax = 10;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneIndexMin = 1;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneIndexMax = 12;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneLabelMax = 16;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousValueMin = -1000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousValueMax = 1000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneDeltaMin = -2000000000000;
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneDeltaMax = 2000000000000;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemKpisMax = 50;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemVersionMin = 1;
+export const getGoalTreeResponseDivisionsItemObjectivesItemVersionMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedAtMax = 35;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemUpdatedAtMax = 35;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneDivisionIdsMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneTeamsItemNameMax = 200;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneTeamsMax = 20;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneOpenTaskCountMin = 0;
+export const getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneOpenTaskCountMax = 2147483647;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemMeasuredKpiCountMin = 0;
+export const getGoalTreeResponseDivisionsItemObjectivesItemMeasuredKpiCountMax = 50;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemScoredKpiCountMin = 0;
+export const getGoalTreeResponseDivisionsItemObjectivesItemScoredKpiCountMax = 50;
+
+export const getGoalTreeResponseDivisionsItemObjectivesItemMeasuredWeightMin = 0;
+export const getGoalTreeResponseDivisionsItemObjectivesItemMeasuredWeightMax = 100;
+
+export const getGoalTreeResponseDivisionsItemObjectivesMax = 500;
+
+export const getGoalTreeResponseDivisionsMax = 500;
+
+
+
+export const GetGoalTreeResponse = zod.object({
+  "year": zod.int().min(getGoalTreeResponseYearMin).max(getGoalTreeResponseYearMax),
+  "truncated": zod.boolean().describe('True when the organization has more than 500 active divisions; the rest is not listed.'),
+  "divisions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemNameMax),
+  "task_prefix": zod.string().min(getGoalTreeResponseDivisionsItemTaskPrefixMin).max(getGoalTreeResponseDivisionsItemTaskPrefixMax).regex(getGoalTreeResponseDivisionsItemTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
+  "vision": zod.string().max(getGoalTreeResponseDivisionsItemVisionMax).nullable(),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getGoalTreeResponseDivisionsItemArchivedAtMax).nullable(),
+  "permissions": zod.object({
+  "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
+  "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
+  "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
+  "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
+  "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
+  "can_manage_teams": zod.boolean().describe('`POST /teams` in this division, and `PATCH /teams/{id}` and `PUT /teams/{id}/members` for its teams (admin). Same authorization decisions as those endpoints (true only when all three are allowed).'),
+  "can_archive": zod.boolean().describe('`POST /divisions/{id}/archive` and `POST /divisions/{id}/unarchive` (admin). One flag for both: use `archived_at` to pick the action.')
+}).describe('Display-only hints for this division, computed with the same authorization rules as the mutations (the server re-checks every request; these flags grant nothing).'),
+  "loaded": zod.boolean().describe('False when the division did not fit in this answer: `missions` and `objectives` are empty; read it with `division_id`.'),
+  "truncated": zod.boolean().describe('True when `objectives` holds only the first objectives by name.'),
+  "objective_count": zod.int().min(getGoalTreeResponseDivisionsItemObjectiveCountMin).max(getGoalTreeResponseDivisionsItemObjectiveCountMax).describe('Objectives of the year, also when not loaded.'),
+  "kpi_count": zod.int().min(getGoalTreeResponseDivisionsItemKpiCountMin).max(getGoalTreeResponseDivisionsItemKpiCountMax).describe('KPIs of those objectives, monitoring KPIs included, also when not loaded.'),
+  "achievement": zod.number().min(getGoalTreeResponseDivisionsItemAchievementMin).max(getGoalTreeResponseDivisionsItemAchievementMax).nullable().describe('Average achievement (percent, 1 decimal) of the objectives of the year that have one. Null when none does, and when `loaded` is false or `truncated` is true. Not the final score of the division.'),
+  "missions": zod.array(zod.object({
+  "mission": zod.object({
+  "id": zod.uuid(),
+  "number": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemMissionNumberMin).max(getGoalTreeResponseDivisionsItemMissionsItemMissionNumberMax).nullable().describe('1-based position in the division\'s active list; null when archived.'),
+  "text": zod.string().max(getGoalTreeResponseDivisionsItemMissionsItemMissionTextMax),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getGoalTreeResponseDivisionsItemMissionsItemMissionArchivedAtMax).nullable().describe('Null while active.')
+}).describe('One item of a division\'s numbered mission list (PLAN §2b). Missions are archived, never deleted.'),
+  "objective_count": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemObjectiveCountMin).max(getGoalTreeResponseDivisionsItemMissionsItemObjectiveCountMax).describe('Objectives of the year pointing at this mission.'),
+  "achievement": zod.number().min(getGoalTreeResponseDivisionsItemMissionsItemAchievementMin).max(getGoalTreeResponseDivisionsItemMissionsItemAchievementMax).nullable().describe('Average achievement (percent, 1 decimal) of those objectives that have one; null when none does. Uses the capped objective achievement (each KPI contributes at most 120, see `Objective.achievement`).'),
+  "objective_risk": zod.object({
+  "on_track": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskOnTrackMin).max(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskOnTrackMax),
+  "late": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskLateMin).max(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskLateMax),
+  "not_measured": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskNotMeasuredMin).max(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskNotMeasuredMax).describe('Items whose risk is `not_measured` (objective/KPI without an achievement that is not `late`). Always 0 for projects.'),
+  "total": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskTotalMin).max(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskTotalMax).describe('All counted items: on_track + late + not_measured.'),
+  "monitoring": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskMonitoringMin).max(getGoalTreeResponseDivisionsItemMissionsItemObjectiveRiskMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
+}).describe('Counts per `RiskStatus` value; `total` = on_track + late + not_measured (every counted item). `not_measured` is always 0 for projects.'),
+  "kpi_count": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemKpiCountMin).max(getGoalTreeResponseDivisionsItemMissionsItemKpiCountMax).describe('All non-deleted KPIs of the objectives counted in `objective_count`, monitoring KPIs included. Summed over the items it equals the number of KPIs `GET /kpis?division_id=&year=` lists without other filters.'),
+  "measured_kpi_count": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemMeasuredKpiCountMin).max(getGoalTreeResponseDivisionsItemMissionsItemMeasuredKpiCountMax).describe('Measured scored KPIs over the objectives counted in `objective_count`.'),
+  "scored_kpi_count": zod.int().min(getGoalTreeResponseDivisionsItemMissionsItemScoredKpiCountMin).max(getGoalTreeResponseDivisionsItemMissionsItemScoredKpiCountMax).describe('Scored (non-monitoring) KPIs over those objectives.')
+})).max(getGoalTreeResponseDivisionsItemMissionsMax).describe('Active missions in order, then archived missions that have objectives in the year.'),
+  "objectives": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "year": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemYearMin).max(getGoalTreeResponseDivisionsItemObjectivesItemYearMax),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemNameMax),
+  "description": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemDescriptionMax).nullable(),
+  "achievement": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemAchievementMin).max(getGoalTreeResponseDivisionsItemObjectivesItemAchievementMax).nullable().describe('Weighted average of the achievement (percent) of the measured scored KPIs only (R2): monitoring KPIs and scored KPIs without an achievement are left out and the weights of the rest are renormalised (Σ weight × capped achievement ÷ Σ weight of measured scored KPIs); see `measured_kpi_count`/`scored_kpi_count`/`measured_weight` for the coverage. Each KPI contributes at most 120 (min(KPI achievement, 120); no lower bound), so one over-achieving KPI cannot hide others; `Kpi.achievement` itself stays uncapped. Risk is computed from this capped value. Null when no scored KPI has an achievement. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
+  "mission": zod.object({
+  "id": zod.uuid(),
+  "number": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemMissionNumberMin).max(getGoalTreeResponseDivisionsItemObjectivesItemMissionNumberMax).nullable().describe('1-based position in the division\'s active list; null when archived.'),
+  "text": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemMissionTextMax),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getGoalTreeResponseDivisionsItemObjectivesItemMissionArchivedAtMax).nullable().describe('Null while active.')
+}).describe('The division mission this objective supports (may be archived: `number` null, `archived_at` set).'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "kpis": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemNameMax),
+  "unit": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemUnitMax),
+  "baseline": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineMax).describe('Legacy: the baseline, or 0 when none is set (`baseline_value` null). Use `baseline_value`.'),
+  "target": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetMax).describe('Legacy: the target, or 0 when the KPI has no target (then `target_value` is null and `monitoring` true). Use `target_value`.'),
+  "actual": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemActualMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemActualMax).nullable(),
+  "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
+  "weight": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemWeightMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemWeightMax),
+  "actual_source": zod.enum(['checkins', 'tasks_done', 'tasks_done_percent']).describe('Where a KPI\'s `actual` comes from; always computed on read and never written directly. `checkins`: the KPI\'s period actuals (`GET/POST /kpis/{kpi_id}/checkins`) with `aggregation` over the check-ins of the objective\'s year (null without check-ins). `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (null when there are none, also when every task is `rejected`). Any other value → 422 field `actual_source` code `not_allowed`.'),
+  "achievement": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemAchievementMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
+  "risk": zod.enum(['on_track', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
+  "risk_status": zod.enum(['on_track', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicsItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may check in.'),
+  "pic_id": zod.uuid().nullable(),
+  "permissions": zod.object({
+  "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` (division supervisor, manager, admin; past year: admin only).'),
+  "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins, and their evidence: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only, except that the last period of the year stays open through January 6 in the organization time zone; then true, and `KpiPeriodValue.can_checkin` tells which periods); always false unless `actual_source` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source` is `checkins`.'),
+  "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
+}).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
+  "pic": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneTeamsItemNameMax)
+})).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneOpenTaskCountMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemPicOneOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
+  "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source` = `checkins`) and the period table; other KPIs keep the value for display.'),
+  "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
+  "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
+  "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
+  "target_value": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetValueMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
+  "baseline_value": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineValueMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
+  "last_checkin_at": zod.iso.datetime({"offset":true}).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
+  "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (task-based KPIs need no check-in).'),
+  "last_checkin_period": zod.union([zod.object({
+  "start": zod.iso.date().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneIndexMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemLastCheckinPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Check-in KPIs only (`actual_source` = `checkins`, monitoring KPIs included): the period of the latest check-in (the period the value is for, unlike `last_checkin_at`, which is when a value was entered). Null without check-ins and for KPIs whose actual is not from check-ins. Same as `trend.last_period`.'),
+  "trend": zod.union([zod.object({
+  "last_period": zod.object({
+  "start": zod.iso.date().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodIndexMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastPeriodLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('Period of the latest check-in.'),
+  "last_value": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastValueMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneLastValueMax).describe('Value of the latest check-in.'),
+  "previous_period": zod.union([zod.object({
+  "start": zod.iso.date().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneIndexMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousPeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('Period of the latest check-in before `last_period`. Not necessarily the adjacent period: periods without a check-in are skipped (compare `index`). Null when the KPI has only one check-in.'),
+  "previous_value": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousValueMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOnePreviousValueMax).nullable().describe('Value of the previous check-in; null when `previous_period` is null.'),
+  "delta": zod.number().min(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneDeltaMin).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisItemTrendOneDeltaMax).nullable().describe('`last_value` − `previous_value`, rounded to 4 decimals; null when `previous_period` is null.'),
+  "improving": zod.boolean().nullable().describe('Direction-aware: `higher_is_better` → true when `delta` > 0; `lower_is_better` → true when `delta` < 0 (a drop is an improvement); false when it moved the other way. Null when `delta` is null or 0 (unchanged). Also set for monitoring KPIs (their `direction` still applies); clients may present those neutrally.')
+}).describe('Change between a check-in KPI\'s latest check-in and the check-in before it. Values are the per-period check-in values in the KPI unit (for `aggregation` `sum` the value of that period, not the running total).'),zod.null()]).describe('Check-in KPIs only (monitoring KPIs included): the latest check-in compared with the check-in before it, direction-aware. Null without check-ins and for KPIs whose actual is not from check-ins (`tasks_done`, `tasks_done_percent`). Computed from the check-ins every KPI read already loads (no extra request).')
+})).max(getGoalTreeResponseDivisionsItemObjectivesItemKpisMax).describe('All KPIs of the objective, ordered by position; each item carries `permissions` (computed from the loaded rows, no extra query).'),
+  "permissions": zod.object({
+  "can_edit": zod.boolean().describe('`PATCH /objectives/{id}` (division supervisor, manager, admin; past year: admin only).'),
+  "can_delete": zod.boolean().describe('`DELETE /objectives/{id}` (same rule as edit).')
+}).optional().describe('Display hints for the caller (same rules as the mutations; past-year objectives are read-only except for admins). Always present in `GET /objectives` responses.'),
+  "version": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemVersionMin).max(getGoalTreeResponseDivisionsItemObjectivesItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(getGoalTreeResponseDivisionsItemObjectivesItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(getGoalTreeResponseDivisionsItemObjectivesItemUpdatedAtMax),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneTeamsItemNameMax)
+})).max(getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.'),
+  "open_task_count": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneOpenTaskCountMin).max(getGoalTreeResponseDivisionsItemObjectivesItemCreatedByUserOneOpenTaskCountMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: open tasks (not `done` or `rejected`, no sub-tasks, no tasks of a project that is not active) in that division of which the person is a PIC.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
+  "measured_kpi_count": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemMeasuredKpiCountMin).max(getGoalTreeResponseDivisionsItemObjectivesItemMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
+  "scored_kpi_count": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemScoredKpiCountMin).max(getGoalTreeResponseDivisionsItemObjectivesItemScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
+  "measured_weight": zod.int().min(getGoalTreeResponseDivisionsItemObjectivesItemMeasuredWeightMin).max(getGoalTreeResponseDivisionsItemObjectivesItemMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
+})).max(getGoalTreeResponseDivisionsItemObjectivesMax).describe('Objectives of the year with their KPIs, by name; `mission.id` is the mission. `description` is always null here, also when the objective has one; read `GET /objectives/{objective_id}` for it.')
+})).max(getGoalTreeResponseDivisionsMax)
+})
+

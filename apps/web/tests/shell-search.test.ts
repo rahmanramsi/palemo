@@ -20,13 +20,15 @@ describe("pages in search", () => {
     const pages = keys({});
     expect(pages).toEqual([
       "tasks",
-      "my-kpis",
+      "goals",
+      "members",
       "knowledge",
-      "division",
       "tasks-assigned",
       "tasks-followed",
       "projects",
-      "division-members",
+      "my-kpis",
+      "division-goals",
+      "goal-map",
       "division-kpis",
       "inbox",
       "settings",
@@ -40,6 +42,7 @@ describe("pages in search", () => {
     expect(pages).toContain("overdue-tasks");
     expect(pages).not.toContain("users");
     expect(pages).not.toContain("account-sync");
+    expect(keys({ permissions })).not.toContain("overdue-tasks");
   });
 
   test("without a division only Knowledge and settings remain", () => {
@@ -47,6 +50,12 @@ describe("pages in search", () => {
       "knowledge",
       "settings",
     ]);
+  });
+
+  test("admins without a division find Projects", () => {
+    const pages = keys({ tenantRole: "admin", activeDivisionRole: null });
+    expect(pages).toContain("projects");
+    expect(pages).not.toContain("tasks-assigned");
   });
 
   test("no page appears twice", () => {

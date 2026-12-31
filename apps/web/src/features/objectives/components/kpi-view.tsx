@@ -1,6 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
   CalendarCheckIcon,
   ClipboardCheckIcon,
@@ -23,9 +23,13 @@ import {
   KpiLastCheckinTrend,
   KpiWeight,
 } from "@/features/objectives/components/kpi-cells";
+import { percentValueText } from "@/features/objectives/percent-value";
+import { countsUpToTarget } from "@/features/objectives/counts-up";
 import { KpiPeriodsTable } from "@/features/objectives/components/kpi-periods-table";
 import { kpiHasTasks, TaskList } from "@/features/objectives/components/kpi-tasks";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
+import { GoalLink } from "@/features/objectives/goals/goal-link";
+import { useGoalReturnState } from "@/features/objectives/goals/goal-return";
 import type { ActualMode, KpiPanels } from "@/features/objectives/kpi-panels";
 import {
   actualSourceLabels,
@@ -89,19 +93,11 @@ export function kpiActualFacts(kpi: Kpi): { achievement: boolean; actual: boolea
   };
 }
 
-export function countsUpToTarget(kpi: Kpi): boolean {
-  if (kpi.direction !== "higher_is_better" || (kpi.baseline_value ?? 0) !== 0) return false;
-  return (
-    kpi.actual_source === "tasks_done" ||
-    (kpi.actual_source === "checkins" && kpi.aggregation === "sum")
-  );
-}
-
 function useAmountText(kpi: Kpi) {
   const format = useFormat();
   const unit = kpi.unit.trim();
   return (value: number, withUnit: boolean) => {
-    if (unit === "%") return format.percentExact(value);
+    if (unit === "%") return percentValueText(format, value);
     return withUnit && unit ? `${format.number(value)} ${unit}` : format.number(value);
   };
 }
@@ -118,7 +114,7 @@ function ActualAgainstTarget({ kpi }: { kpi: Kpi }) {
       <span className="sr-only">{label}: </span>
       {target === null ? (
         actual
-      ) : kpi.actual >= 0 && countsUpToTarget(kpi) ? (
+      ) : countsUpToTarget(kpi) ? (
         <Trans>
           {actual} of {target}
         </Trans>
@@ -247,7 +243,14 @@ function Details({
   const format = useFormat();
   const division = objective?.division_name;
   const rows: { label: string; value: ReactNode }[] = [
-    { label: t`Starting value`, value: <KpiBaselineValue kpi={kpi} /> },
+    {
+      label: t`Starting value`,
+      value: (
+        <span className="*:justify-items-start">
+          <KpiBaselineValue kpi={kpi} />
+        </span>
+      ),
+    },
     { label: t`Direction`, value: i18n._(directionLabels[kpi.direction]) },
     { label: t`Actual source`, value: i18n._(actualSourceLabels[kpi.actual_source]) },
     ...(kpi.actual_source === "checkins"
@@ -368,16 +371,19 @@ export function KpiView({
   knownObjective,
   panels,
   recordIsPrimary = true,
+  titled = true,
   onDeleted,
 }: {
   kpi: Kpi;
   knownObjective?: KpiObjective | undefined;
   panels: KpiPanels;
   recordIsPrimary?: boolean;
+  titled?: boolean;
   onDeleted?: (() => Promise<unknown>) | undefined;
 }) {
   const { t } = useLingui();
   const navigate = useNavigate();
+  const goalReturn = useGoalReturnState();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { objective, settled } = useKpiObjective(kpi.objective_id, knownObjective);
   const toObjective = {
@@ -407,6 +413,7 @@ export function KpiView({
               void navigate({
                 to: "/objectives/$objectiveId/kpis/$kpiId/edit",
                 params: { objectiveId: kpi.objective_id, kpiId: kpi.id },
+                state: goalReturn,
               }),
           } satisfies DetailAction,
         ]
@@ -435,17 +442,17 @@ export function KpiView({
     <div className="grid min-w-0 grid-cols-1 gap-6">
       <header className="grid min-w-0 grid-cols-1 gap-1">
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 pt-1 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+          <p className="mt-1 line-clamp-2 min-w-0 flex-1 text-sm [overflow-wrap:anywhere] text-muted-foreground">
             {t`KPI`}
             {objective ? (
               <>
                 {" · "}
-                <Link
-                  {...toObjective}
-                  className="relative text-foreground underline decoration-muted-foreground/60 underline-offset-4 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3 pointer-fine:hover:decoration-foreground"
+                <GoalLink
+                  target={{ kind: "objective", id: objective.id }}
+                  className="text-foreground underline decoration-muted-foreground/60 pointer-fine:hover:decoration-foreground"
                 >
                   {objective.name}
-                </Link>
+                </GoalLink>
               </>
             ) : null}
           </p>
@@ -453,7 +460,11 @@ export function KpiView({
             <DetailOverflowMenu actions={actions} variant="ghost" />
           </span>
         </div>
-        <ReaderTitle>{kpi.name}</ReaderTitle>
+        {titled ? (
+          <ClampedText lines={3}>
+            <ReaderTitle dir="auto">{kpi.name}</ReaderTitle>
+          </ClampedText>
+        ) : null}
         {due || late || closed ? (
           <div className="flex flex-wrap gap-2 pt-1">
             <KpiCheckinState kpi={kpi} />

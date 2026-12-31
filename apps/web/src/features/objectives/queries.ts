@@ -20,6 +20,7 @@ import {
 import {
   getGetObjectiveQueryKey,
   getGetObjectiveQueryOptions,
+  getGetGoalTreeQueryKey,
   getListObjectivesQueryKey,
   getObjective,
   listObjectives,
@@ -72,32 +73,8 @@ export function useDivisionObjectivesByMission(params: {
   });
 }
 
-export function useListedObjective(objectiveId: string): Objective | undefined {
-  const queryClient = useQueryClient();
-  const lists = queryClient.getQueriesData<InfiniteData<ListPage<Objective>>>({
-    queryKey: getListObjectivesQueryKey(),
-    predicate: (query) => query.queryKey.at(-1) === "infinite",
-  });
-  for (const [, list] of lists) {
-    const objective = flattenPages(list).find((item) => item.id === objectiveId);
-    if (objective) return objective;
-  }
-  return undefined;
-}
-
-export function prefetchObjective(queryClient: QueryClient, objectiveId: string) {
-  return Promise.all([
-    queryClient.prefetchQuery(getGetObjectiveQueryOptions(objectiveId)),
-    queryClient.prefetchQuery(getListObjectiveKpisQueryOptions(objectiveId, { limit: KPI_PAGE })),
-  ]);
-}
-
 export function useObjective(objectiveId: string) {
   return useGetObjective(objectiveId);
-}
-
-export function useAddedObjective(objectiveId: string | undefined) {
-  return useGetObjective(objectiveId ?? "", { query: { enabled: objectiveId !== undefined } });
 }
 
 export function useObjectiveKpis(objectiveId: string) {
@@ -127,8 +104,13 @@ export function useKpiTasks(divisionId: string, kpiId: string, enabled: boolean)
   });
 }
 
+export function invalidateGoalTree(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: getGetGoalTreeQueryKey() });
+}
+
 export function invalidateObjectiveLists(queryClient: QueryClient) {
   return Promise.all([
+    invalidateGoalTree(queryClient),
     queryClient.invalidateQueries({ queryKey: getListObjectivesQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListKpisQueryKey() }),
     invalidateMissionSummaries(queryClient),
@@ -144,6 +126,7 @@ export function invalidateMissionDependents(queryClient: QueryClient) {
       },
     }),
     invalidateMissionSummaries(queryClient),
+    invalidateGoalTree(queryClient),
   ]);
 }
 

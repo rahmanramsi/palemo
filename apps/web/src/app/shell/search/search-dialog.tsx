@@ -119,10 +119,9 @@ function useDataGroups(results: SearchResults | undefined, viewer: ShellViewer):
       heading: t`Tasks`,
       hits: results.tasks.map((task) => {
         const Icon = taskStatusIcons[task.status];
-        const taskId = task.division.id === viewer.activeDivisionId ? task.key : task.id;
         return {
           key: `task:${task.id}`,
-          link: { to: "/tasks/$taskId", params: { taskId }, search: { from: "tasks" } },
+          link: { to: "/tasks/$taskId", params: { taskId: task.id }, search: { from: "tasks" } },
           body: (
             <>
               <Icon aria-hidden="true" />

@@ -3,8 +3,10 @@ import { BotIcon, ClockIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
+import type { KpiSummary } from "@/api/generated/model/kpiSummary";
 import { KpiTrendIndicator } from "@/features/objectives/components/kpi-trend";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
+import { percentValueText } from "@/features/objectives/percent-value";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { LateBadge, nameWithBadgeClass, StatusBadge } from "@/shared/display/status-badge";
@@ -27,22 +29,16 @@ function LongNumber({ children }: { children: string }) {
   ));
 }
 
-export function KpiValue({ kpi, value }: { kpi: Kpi; value: number | null }) {
+export function KpiValue({ kpi, value }: { kpi: KpiSummary; value: number | null }) {
   const format = useFormat();
   if (value === null) return <span className="text-muted-foreground">–</span>;
   const unit = kpi.unit;
-  if (unit?.trim() === "%") {
-    const exact = `${format.number(value)}%`;
-    const rounded = format.percent(value);
+  if (unit?.trim() === "%")
     return (
-      <span
-        className="font-numeric whitespace-nowrap tabular-nums"
-        {...(exact !== rounded ? { title: exact } : {})}
-      >
-        {rounded}
+      <span className="font-numeric break-words tabular-nums">
+        <LongNumber>{percentValueText(format, value)}</LongNumber>
       </span>
     );
-  }
   if (!unit || unit.length <= INLINE_UNIT_MAX) {
     return (
       <span className="font-numeric break-words tabular-nums">
@@ -63,7 +59,13 @@ export function KpiValue({ kpi, value }: { kpi: Kpi; value: number | null }) {
   );
 }
 
-export function KpiCheckinState({ kpi, className }: { kpi: Kpi; className?: string }) {
+export function KpiCheckinState({
+  kpi,
+  className,
+}: {
+  kpi: Pick<Kpi, "checkin_overdue" | "needs_checkin">;
+  className?: string;
+}) {
   const { t } = useLingui();
   if (kpi.checkin_overdue)
     return (
@@ -80,7 +82,7 @@ export function KpiCheckinState({ kpi, className }: { kpi: Kpi; className?: stri
   return null;
 }
 
-export function KpiAchievement({ kpi }: { kpi: Kpi }) {
+export function KpiAchievement({ kpi }: { kpi: KpiSummary }) {
   const { t } = useLingui();
   const name = kpi.name;
   return (
@@ -93,21 +95,12 @@ export function KpiNotScored() {
   return <span className="sr-only">{t`Not scored`}</span>;
 }
 
-export function KpiScore({ kpi }: { kpi: Kpi }) {
+export function KpiScore({ kpi }: { kpi: KpiSummary }) {
   return kpi.monitoring ? <KpiNotScored /> : <KpiAchievement kpi={kpi} />;
 }
 
 export function isKpiLate(kpi: Pick<Kpi, "monitoring" | "risk_status">): boolean {
   return !kpi.monitoring && kpi.risk_status === "late";
-}
-
-export function KpiActualCompact({ kpi }: { kpi: Kpi }) {
-  return (
-    <span className="grid justify-items-end gap-1">
-      <KpiValue kpi={kpi} value={kpi.actual} />
-      <KpiCheckinState kpi={kpi} />
-    </span>
-  );
 }
 
 export function KpiName({ kpi, link = true }: { kpi: Kpi; link?: boolean }) {
@@ -125,7 +118,7 @@ export function KpiName({ kpi, link = true }: { kpi: Kpi; link?: boolean }) {
   );
 }
 
-export function KpiTargetValue({ kpi }: { kpi: Kpi }) {
+export function KpiTargetValue({ kpi }: { kpi: KpiSummary }) {
   const { t } = useLingui();
   return kpi.target_value === null ? (
     <span className="text-muted-foreground">{t`None`}</span>
@@ -143,16 +136,7 @@ export function KpiBaselineValue({ kpi }: { kpi: Kpi }) {
   );
 }
 
-export function KpiPic({ kpi }: { kpi: Kpi }) {
-  const { t } = useLingui();
-  return kpi.pics.length > 0 ? (
-    <PicAvatars people={kpi.pics} withName={kpi.pics.length === 1} />
-  ) : (
-    <span className="text-muted-foreground">{t`None`}</span>
-  );
-}
-
-export function KpiWeight({ kpi }: { kpi: Kpi }) {
+export function KpiWeight({ kpi }: { kpi: KpiSummary }) {
   const format = useFormat();
   return <span className="font-numeric tabular-nums">{format.percent(kpi.weight)}</span>;
 }
@@ -196,44 +180,5 @@ export function KpiLastCheckinTrend({
       <KpiLastCheckin kpi={kpi} empty={empty} />
       <KpiTrendIndicator kpi={kpi} />
     </span>
-  );
-}
-
-export function KpiCard({
-  kpi,
-  actions,
-  weightSlot,
-  editingWeights = false,
-  checkinAction,
-}: {
-  kpi: Kpi;
-  actions?: ReactNode;
-  weightSlot?: ReactNode;
-  editingWeights?: boolean;
-  checkinAction?: ReactNode;
-}) {
-  const { t } = useLingui();
-  const checkins = kpi.actual_source === "checkins";
-  return (
-    <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
-      <div className="flex items-start justify-between gap-2">
-        <KpiName kpi={kpi} />
-        {weightSlot ?? <div className={cn(editingWeights && "invisible")}>{actions}</div>}
-      </div>
-      <KpiScore kpi={kpi} />
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">{checkins ? t`Actual to date` : t`Actual`}</dt>
-        <dd className="min-w-0 text-right">
-          <KpiActualCompact kpi={kpi} />
-        </dd>
-        <dt className="text-muted-foreground">{t`Target`}</dt>
-        <dd className="min-w-0 text-right">
-          <KpiTargetValue kpi={kpi} />
-        </dd>
-      </dl>
-      {checkinAction ? (
-        <div className={cn("flex justify-end", editingWeights && "invisible")}>{checkinAction}</div>
-      ) : null}
-    </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   streamEvents,
   type Signal,
 } from "@/app/realtime/signals";
+import { refetchForTasks } from "@/shared/lib/changed-tasks";
 import { markScoresStale } from "@/shared/lib/score-cache";
 
 const STREAM_URL = "/api/v1/stream";
@@ -82,9 +83,12 @@ function flush() {
     if (showsPins(query.queryKey)) pinMemory.remember(query.state.data, batch.tasks, flushedAt);
   }
   const pinsChanged = pinMemory.recalls(batch.tasks, flushedAt);
-  void client.invalidateQueries({
-    predicate: (query) => matches(query.queryKey) || (pinsChanged && showsPins(query.queryKey)),
-  });
+  const refetch = () =>
+    void client?.invalidateQueries({
+      predicate: (query) => matches(query.queryKey) || (pinsChanged && showsPins(query.queryKey)),
+    });
+  if (batch.live) refetch();
+  else refetchForTasks(batch.tasks, refetch);
 }
 
 function scheduleFlush() {

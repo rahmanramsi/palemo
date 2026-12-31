@@ -2295,6 +2295,47 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /goals/tree:
+    get:
+      operationId: getGoalTree
+      tags:
+        - Objectives
+      summary: Missions, objectives and KPIs of one or all divisions
+      description: "The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`."
+      parameters:
+        - $ref: "#/components/parameters/DashboardYear"
+        - name: division_id
+          in: query
+          required: false
+          description: "Only this division."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoalTree"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /kpis:
     get:
       operationId: listKpis
@@ -3284,6 +3325,119 @@ paths:
           $ref: "#/components/responses/InvalidCursor"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /projects/{project_id}/timeline:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: getProjectTimeline
+      tags:
+        - Projects
+      summary: Tasks of a project on a time axis
+      description: "Tasks of the project with a due date whose days from `start_date` to `due_date` overlap `from` to `to` (inclusive, at most 400 days, otherwise 400 `invalid_parameter`); a task without a start date counts on its due date only. Every status, also in a completed or cancelled project; archived tasks and sub-tasks are left out. `groups` and `rows` describe the layout over all dated tasks with the same filters, whatever the range: `total` is the number of rows of a group and `row` the place of a task in its group in board order, so neither changes with the range or with a changed date. Cursor-paged by board order (`limit` 1 to 100 tasks): add `rows` and `tasks` of the next page. Same read rule as `getProject`. Read only; not audited."
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: "First day of the range."
+          schema:
+            type: string
+            format: date
+            maxLength: 10
+        - name: to
+          in: query
+          required: true
+          description: "Last day of the range."
+          schema:
+            type: string
+            format: date
+            maxLength: 10
+        - name: group_by
+          in: query
+          required: false
+          description: "Group by status (default) or by PIC; a task with several PICs has a row in the group of each. Part of the cursor filter set."
+          schema:
+            type: string
+            enum:
+              - status
+              - assignee
+            default: status
+        - $ref: "#/components/parameters/TaskStatusFilter"
+        - name: assignee_id
+          in: query
+          required: false
+          description: "Only tasks assigned to this user. Part of the cursor filter set."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: unassigned
+          in: query
+          required: false
+          description: "When true, only tasks without any PIC. Combining with `assignee_id` → 400 `invalid_parameter` (field `unassigned`). Part of the cursor filter set."
+          schema:
+            type: boolean
+        - name: label_id
+          in: query
+          required: false
+          description: "Only tasks with this label. Part of the cursor filter set."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: due
+          in: query
+          required: false
+          description: "Due window in the organization time zone, as in `listTasks`. Part of the cursor filter set."
+          schema:
+            type: string
+            enum:
+              - today
+              - overdue
+              - week
+              - none
+        - name: q
+          in: query
+          required: false
+          description: "Task number or title search, as in `listTasks`. Part of the cursor filter set."
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - $ref: "#/components/parameters/Cursor"
+        - name: limit
+          in: query
+          required: false
+          description: Page size in tasks.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectTimeline"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "429":
@@ -4901,7 +5055,7 @@ paths:
       operationId: listMyPins
       tags:
         - Me
-      summary: Pinned tasks and projects of the active division
+      summary: Pinned tasks, projects and documents of the active division
       description: "Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
@@ -4933,8 +5087,8 @@ paths:
       operationId: createMyPin
       tags:
         - Me
-      summary: Pin a task or project
-      description: "Requires `Idempotency-Key`. Pins a task or project of the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live, readable by the caller and in that division, otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited."
+      summary: Pin a task, project or document
+      description: "Requires `Idempotency-Key`. Pins a task, project or Knowledge document in the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live and readable by the caller; a task or project must be in that division, a document may belong to another division; otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited."
       parameters:
         - $ref: "#/components/parameters/ScopeDivisionId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -5058,6 +5212,187 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/assigned-tasks:
+    get:
+      operationId: listMyAssignedTasks
+      tags:
+        - Me
+      summary: My open tasks in my personal groups
+      description: "Open tasks (status `backlog`, `todo`, `in_progress`, `review` or `blocked`) of the required `division_id` (see the parameter for 404/400) that the caller is a PIC of, sub-tasks included, in the caller's personal groups. Archived tasks and tasks of a completed or cancelled project are left out. Without `group` the answer holds the first page of all four groups in the order `new`, `today`, `next_week`, `later`, also when a group is empty; with `group` only that group. A task without a saved place is in `new`; those tasks are ordered newest first. Each task carries `my_place` and `parent`. The groups are private: no other person, whatever their role, can read them. Not audited."
+      parameters:
+        - $ref: "#/components/parameters/ScopeDivisionId"
+        - name: group
+          in: query
+          required: false
+          description: "Only this group; required with `cursor`."
+          schema:
+            $ref: "#/components/schemas/MyTaskGroupName"
+        - name: q
+          in: query
+          required: false
+          description: "Task number or title search, as in `listTasks`. Part of the cursor filter set."
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: due
+          in: query
+          required: false
+          description: "Due window in the organization time zone, as in `listTasks`. Part of the cursor filter set."
+          schema:
+            type: string
+            enum:
+              - today
+              - overdue
+              - week
+              - none
+        - name: label_id
+          in: query
+          required: false
+          description: "Only tasks with this label. Part of the cursor filter set."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: project_id
+          in: query
+          required: false
+          description: "Only tasks of this project. Part of the cursor filter set."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTaskGroupList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/assigned-tasks/{task_id}/place:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    put:
+      operationId: moveMyAssignedTask
+      tags:
+        - Me
+      summary: Move a task in my personal groups
+      description: "Requires `Idempotency-Key` and `If-Match` with `my_place.version`. Puts the task in a group and a position of the caller's own list (see `MyTaskMove`). The task must be listed by `listMyAssignedTasks` in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`: a task the caller is not a PIC of, a finished, archived or deleted task, a task of a closed project, of another division or tenant. Status, dates, version and board order of the task do not change. A move that changes nothing returns the same version. Private state: not audited, no realtime signal and no notification. The place is deleted when the caller stops being a PIC of the task."
+      parameters:
+        - $ref: "#/components/parameters/ScopeDivisionId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The group and the new neighbours."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyTaskMove"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTaskPlace"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/assigned-tasks/{task_id}/place/undo:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      operationId: undoMyAssignedTaskMove
+      tags:
+        - Me
+      summary: Undo my last move of a task
+      description: "Requires `Idempotency-Key` and `If-Match` with the version the move returned; no body. Puts the task back in the group and position it had before the caller's last move, one step only. Nothing to undo → 422 `undo_expired`. Same 404 rule and privacy as `moveMyAssignedTask`."
+      parameters:
+        - $ref: "#/components/parameters/ScopeDivisionId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyTaskPlace"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -12606,7 +12941,10 @@ components:
           oneOf:
             - $ref: "#/components/schemas/TaskParentRef"
             - type: "null"
-          description: "Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks`; null there for tasks without a parent."
+          description: "Parent of a sub-task the caller can read. Sent only by `listTasks` with `include_subtasks` and by `listMyAssignedTasks`; null there for tasks without a parent."
+        my_place:
+          $ref: "#/components/schemas/MyTaskPlace"
+          description: "The caller's own personal place of the task. Sent only by `listMyAssignedTasks`."
         id:
           type: string
           format: uuid
@@ -16244,6 +16582,7 @@ components:
       enum:
         - task
         - project
+        - knowledge
     PinCreate:
       type: object
       additionalProperties: false
@@ -16280,6 +16619,308 @@ components:
             - "null"
           format: uuid
           maxLength: 36
+    MyTaskGroupName:
+      type: string
+      description: "Personal group of a task in the caller's own list."
+      enum:
+        - new
+        - today
+        - next_week
+        - later
+    MyTaskPlace:
+      type: object
+      description: "Place of a task in the caller's own personal groups; never about another person."
+      required:
+        - group
+        - version
+      properties:
+        group:
+          $ref: "#/components/schemas/MyTaskGroupName"
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: "Version of the place, not of the task; 1 without a saved place. The ETag is `\"<version>\"`."
+    MyTaskMove:
+      type: object
+      additionalProperties: false
+      description: "`after_id`: directly below that task. `before_id`: directly above that task. Both: directly below `after_id`, with `before_id` lower in the group. Neither: the bottom of the group. A neighbour that is not in `group` of the caller's list → 422 `not_found` on its field."
+      required:
+        - group
+      properties:
+        group:
+          $ref: "#/components/schemas/MyTaskGroupName"
+        after_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        before_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+    MyTaskGroup:
+      type: object
+      required:
+        - group
+        - total
+        - items
+        - next_cursor
+      properties:
+        group:
+          $ref: "#/components/schemas/MyTaskGroupName"
+        total:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Tasks of the group with the same filters, loaded or not."
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Task"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: "Opaque cursor for the next page of this group (send it with `group`); null on the last page."
+    MyTaskGroupList:
+      type: object
+      required:
+        - groups
+      properties:
+        groups:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/MyTaskGroup"
+    ProjectTimelineGroup:
+      type: object
+      required:
+        - key
+        - status
+        - assignee
+        - total
+      properties:
+        key:
+          type: string
+          maxLength: 36
+          description: "The status, the user id of the PIC, or `none` for tasks without a PIC."
+        status:
+          oneOf:
+            - $ref: "#/components/schemas/TaskStatus"
+            - type: "null"
+          description: "Set with `group_by=status`."
+        assignee:
+          oneOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+          description: "Set with `group_by=assignee`, except in the group `none`."
+        total:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: "Rows of the group over all dated tasks with the same filters."
+    ProjectTimelineRow:
+      type: object
+      required:
+        - group
+        - row
+        - task_id
+      properties:
+        group:
+          type: string
+          maxLength: 36
+          description: "`key` of the group."
+        row:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "0-based place in the group, in board order."
+        task_id:
+          type: string
+          format: uuid
+    ProjectTimeline:
+      type: object
+      required:
+        - groups
+        - rows
+        - tasks
+        - undated_total
+        - first_date
+        - last_date
+        - next_cursor
+      properties:
+        groups:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/ProjectTimelineGroup"
+          description: "Groups with at least one dated task: status order, or PIC by name and then `none`."
+        rows:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/ProjectTimelineRow"
+          description: "Rows of the tasks of this page."
+        tasks:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Task"
+        undated_total:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Tasks without a due date with the same filters (list: `listTasks` with `project_id`, `due=none`, `sort=board` and `archived=false`); 0 when `due` is another window."
+        first_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+          description: "First day of all dated tasks with the same filters; null without any."
+        last_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+          description: "Last due date of all dated tasks with the same filters; null without any."
+        next_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: "Opaque cursor for the next page; null on the last page."
+    GoalTreeDivision:
+      type: object
+      required:
+        - id
+        - name
+        - task_prefix
+        - vision
+        - archived_at
+        - permissions
+        - loaded
+        - truncated
+        - objective_count
+        - kpi_count
+        - achievement
+        - missions
+        - objectives
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        task_prefix:
+          $ref: "#/components/schemas/TaskPrefix"
+        vision:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        archived_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+        permissions:
+          $ref: "#/components/schemas/DivisionPermissions"
+        loaded:
+          type: boolean
+          description: "False when the division did not fit in this answer: `missions` and `objectives` are empty; read it with `division_id`."
+        truncated:
+          type: boolean
+          description: "True when `objectives` holds only the first objectives by name."
+        objective_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Objectives of the year, also when not loaded."
+        kpi_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "KPIs of those objectives, monitoring KPIs included, also when not loaded."
+        achievement:
+          type:
+            - number
+            - "null"
+          format: double
+          minimum: -1000000000000
+          maximum: 1000000000000
+          description: "Average achievement (percent, 1 decimal) of the objectives of the year that have one. Null when none does, and when `loaded` is false or `truncated` is true. Not the final score of the division."
+        missions:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/MissionSummaryItem"
+          description: "Active missions in order, then archived missions that have objectives in the year."
+        objectives:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/Objective"
+          description: "Objectives of the year with their KPIs, by name; `mission.id` is the mission. `description` is always null here, also when the objective has one; read `GET /objectives/{objective_id}` for it."
+    GoalTree:
+      type: object
+      required:
+        - year
+        - truncated
+        - divisions
+      properties:
+        year:
+          type: integer
+          format: int32
+          minimum: 2000
+          maximum: 2100
+        truncated:
+          type: boolean
+          description: "True when the organization has more than 500 active divisions; the rest is not listed."
+        divisions:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/GoalTreeDivision"
+    PinKnowledge:
+      type: object
+      required:
+        - id
+        - title
+        - kind
+        - status
+        - division_id
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        kind:
+          $ref: "#/components/schemas/KnowledgeKind"
+        status:
+          $ref: "#/components/schemas/KnowledgeStatus"
+        division_id:
+          type: string
+          format: uuid
+          description: "Division that owns the document; may differ from the division of the pin."
     PinTask:
       type: object
       required:
@@ -16323,6 +16964,7 @@ components:
         - position
         - task
         - project
+        - knowledge
         - created_at
       properties:
         id:
@@ -16347,6 +16989,11 @@ components:
             - $ref: "#/components/schemas/PinProject"
             - type: "null"
           description: Set when `item_type` is `project`.
+        knowledge:
+          oneOf:
+            - $ref: "#/components/schemas/PinKnowledge"
+            - type: "null"
+          description: Set when `item_type` is `knowledge`.
         created_at:
           type: string
           format: date-time

@@ -6,7 +6,7 @@ konfirmasi, urungkan, seret, tooltip, dan gerak.
 ## Target sentuh
 
 - Batas wajib semua target: 24×24 CSS px (WCAG 2.5.8, AA).
-- Target utama di ponsel berukuran **44×44 px**: item bilah samping dan tombol aksi. Ukuran ini setara WCAG 2.5.5 (AAA) dan default Apple;
+- Target utama di ponsel berukuran **44×44 px**: item navigasi dan tombol aksi. Ukuran ini setara WCAG 2.5.5 (AAA) dan default Apple;
   bukan kewajiban WCAG AA.
 - Rujukan platform: Apple default 44×44 pt, minimum 28×28 pt, dengan padding ±12 pt di sekitar
   elemen berbingkai; Android minimal 48×48 dp.

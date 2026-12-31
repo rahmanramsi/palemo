@@ -216,27 +216,33 @@ func (s *Service) MissionSummary(ctx context.Context, divisionID uuid.UUID, year
 		if _, err := qq.GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: divisionID}); err != nil {
 			return notFoundIfNoRows(err)
 		}
-		rows, err := qq.DivisionMissionSummary(ctx, q.DivisionMissionSummaryParams{
-			TenantID: p.TenantID, DivisionID: divisionID, Year: int16(year), //nolint:gosec
-			Today: pgtype.Date{Time: today, Valid: true}, RowLimit: maxSummaryMission, AchievementCap: progress.AchievementCapPercent,
-		})
-		if err != nil {
-			return err
-		}
-		out = make([]MissionSummaryItem, 0, len(rows))
-		for _, r := range rows {
-			it := MissionSummaryItem{
-				Mission:        MissionFrom(r.ID, divisionID, r.Position, r.Text, r.ArchivedAt),
-				ObjectiveCount: r.ObjectiveCount, OnTrack: r.OnTrack, Late: r.Late,
-				NotMeasured: r.NotMeasured, KPIs: r.KpiCount, ScoredKPIs: r.ScoredKpiCount, MeasuredKPIs: r.MeasuredKpiCount,
-			}
-			if r.Achievement.Valid {
-				a := r.Achievement.Float64
-				it.Achievement = &a
-			}
-			out = append(out, it)
-		}
-		return nil
+		var err error
+		out, err = MissionSummaryOf(ctx, qq, p.TenantID, divisionID, int16(year), today) //nolint:gosec
+		return err
 	})
 	return out, err
+}
+
+func MissionSummaryOf(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, year int16, today time.Time) ([]MissionSummaryItem, error) {
+	rows, err := qq.DivisionMissionSummary(ctx, q.DivisionMissionSummaryParams{
+		TenantID: tenantID, DivisionID: divisionID, Year: year,
+		Today: pgtype.Date{Time: today, Valid: true}, RowLimit: maxSummaryMission, AchievementCap: progress.AchievementCapPercent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MissionSummaryItem, 0, len(rows))
+	for _, r := range rows {
+		it := MissionSummaryItem{
+			Mission:        MissionFrom(r.ID, divisionID, r.Position, r.Text, r.ArchivedAt),
+			ObjectiveCount: r.ObjectiveCount, OnTrack: r.OnTrack, Late: r.Late,
+			NotMeasured: r.NotMeasured, KPIs: r.KpiCount, ScoredKPIs: r.ScoredKpiCount, MeasuredKPIs: r.MeasuredKpiCount,
+		}
+		if r.Achievement.Valid {
+			a := r.Achievement.Float64
+			it.Achievement = &a
+		}
+		out = append(out, it)
+	}
+	return out, nil
 }

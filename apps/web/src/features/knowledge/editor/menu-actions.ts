@@ -29,11 +29,13 @@ export function useDocumentMenuActions({
   editable,
   editing,
   canDownload,
+  pin,
   on,
 }: {
   editable: boolean;
   editing: boolean;
   canDownload: boolean;
+  pin: DetailAction | null;
   on: DocumentMenuHandlers;
 }): DetailAction[] {
   const { t } = useLingui();
@@ -76,6 +78,7 @@ export function useDocumentMenuActions({
       onSelect: on.original,
     });
   }
+  if (pin) actions.push(pin);
   if (editable) {
     actions.push({
       id: "delete",

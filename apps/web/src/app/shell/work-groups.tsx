@@ -1,15 +1,28 @@
 import PinsGroup from "@/app/shell/pins-section/pins-group";
 import ProjectsGroup from "@/app/shell/projects-section/projects-group";
 import type { WorkSectionScope } from "@/app/shell/section-storage";
-import { useWorkGroupsReady } from "@/app/shell/work-groups-ready";
+import type { AppSpace } from "@/app/shell/shell-model";
+import { useSpaceGroupsReady } from "@/app/shell/work-groups-ready";
 import { cn } from "@/shared/lib/utils";
 
-export default function WorkGroups({ scope }: { scope: WorkSectionScope }) {
-  const shown = useWorkGroupsReady(scope.divisionId);
+export default function SpaceGroups({
+  scope,
+  space,
+}: {
+  scope: WorkSectionScope;
+  space: AppSpace;
+}) {
+  const shown = useSpaceGroupsReady(scope, space);
   return (
     <div aria-busy={!shown || undefined} className={cn(!shown && "invisible")}>
-      <PinsGroup scope={scope} />
-      <ProjectsGroup scope={scope} />
+      {space === "knowledge" ? (
+        <PinsGroup scope={scope} kind="documents" />
+      ) : (
+        <>
+          <PinsGroup scope={scope} />
+          <ProjectsGroup scope={scope} />
+        </>
+      )}
     </div>
   );
 }

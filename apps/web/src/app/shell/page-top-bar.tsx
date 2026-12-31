@@ -5,8 +5,9 @@ import { ArrowLeftIcon, HouseIcon, MinusIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { ShellLink, type ShellLinkTarget } from "@/app/shell/shell-link";
-import { homeFor } from "@/app/shell/shell-model";
+import { appHomeOf, spaceHomeOf } from "@/app/shell/shell-model";
 import { useShellState } from "@/app/shell/shell-state";
+import { GoalsTabsRow } from "@/app/shell/strategy/goals-tabs";
 import { useCurrentNavItem } from "@/app/shell/use-page-title";
 import {
   Breadcrumb,
@@ -49,12 +50,9 @@ export function trailOf(steps: readonly TrailStep[], title: string): TrailStep[]
 
 function useTrail(crumbs: readonly DetailCrumb[], title: string): TrailStep[] {
   const { i18n } = useLinguiRuntime();
-  const { t } = useLingui();
-  const { active } = useShellState();
   const area = useCurrentNavItem();
   const pathname = useLocation({ select: (location) => location.pathname });
   const steps: TrailStep[] = [];
-  if (active.item === "org-space") steps.push({ label: t`Organization`, link: null });
   if (crumbs.length > 0) {
     steps.push(
       ...crumbs.map((crumb) => ({
@@ -72,13 +70,15 @@ function useTrail(crumbs: readonly DetailCrumb[], title: string): TrailStep[] {
 
 function HomeCrumb() {
   const { t } = useLingui();
-  const { viewer } = useShellState();
-  const home = homeFor(viewer?.tenantRole ?? viewer?.activeDivisionRole ?? null).to;
+  const { viewer, space } = useShellState();
+  const home = viewer
+    ? (space === "console" ? spaceHomeOf(viewer, space) : appHomeOf(viewer))?.to
+    : undefined;
   return (
     <BreadcrumbItem className="shrink-0">
       <BreadcrumbLink
         aria-label={t`Home`}
-        render={<ShellLink link={{ to: home }} />}
+        render={<ShellLink link={{ to: home ?? "/" }} />}
         className="-mx-1.5 grid size-7 place-items-center rounded-md pointer-coarse:size-11"
       >
         <HouseIcon aria-hidden="true" className="size-4" />
@@ -112,7 +112,7 @@ function StepCrumb({ step }: { step: TrailStep }) {
     <BreadcrumbItem className="min-w-8 shrink-[9999]">
       {step.link ? (
         <BreadcrumbLink
-          render={<ShellLink link={step.link} onClick={step.onClick} />}
+          render={<ShellLink fromPage link={step.link} onClick={step.onClick} />}
           className="inline-flex h-7 min-w-0 items-center rounded-sm pointer-coarse:h-11"
         >
           {label}
@@ -222,6 +222,7 @@ export function PageTopBar({
           {back}
           {isMobile && parent ? (
             <ShellLink
+              fromPage
               link={targetOf(parent.link)}
               onClick={parent.onClick}
               aria-label={parent.label}
@@ -270,6 +271,7 @@ export function PageTopBar({
           </div>
         ) : null}
       </div>
+      <GoalsTabsRow />
     </header>
   );
 }

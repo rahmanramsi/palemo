@@ -1,11 +1,9 @@
-import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { OrgSettingsPage } from "@/features/org/components/org-settings-page";
-
-const title = msg`Settings`;
+import { movedPage } from "@/app/moved-page";
 
 export const Route = createFileRoute("/_app/org/settings")({
-  staticData: { title },
-  component: OrgSettingsPage,
+  beforeLoad: ({ location }) => {
+    throw movedPage(location, { to: "/admin/settings" });
+  },
 });

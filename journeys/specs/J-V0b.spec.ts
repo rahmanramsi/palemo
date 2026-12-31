@@ -1,4 +1,4 @@
-import { expectObjectiveOpen, goalReader, openMyDivision, openObjective } from "../lib/division";
+import { openGoals, openObjective, openPanelPage } from "../lib/division";
 import { cellUnder } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 
@@ -6,7 +6,7 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
   await j.login("supervisor");
   const objectiveName = "Menjaga layanan operasional tepat waktu";
   const kpiName = "Skor kepuasan pelanggan";
-  const objectiveBar = goalReader(page).getByRole("progressbar", { name: "Achievement", exact: true });
+  const objectiveBar = page.getByRole("main").getByRole("complementary", { name: "Details" }).getByRole("progressbar", { name: "Achievement", exact: true });
   const kpiBar = page.getByRole("progressbar", { name: `Achievement of ${kpiName}` });
   const periods = page.getByRole("table", { name: "Periods" });
   const q3 = periods.getByRole("row", { name: /^Q3 2026/ });
@@ -15,13 +15,18 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
   let actualBefore = "";
   let newValue = "";
 
-  await j.step(1, "Objectives › objective › buka KPI Skor kepuasan pelanggan", async () => {
-    await openMyDivision(j);
+  async function openKpiPage() {
+    await page.getByRole("main").getByRole("region", { name: /^KPIs/ }).getByRole("link", { name: kpiName, exact: true }).click();
+    await openPanelPage(page, kpiName);
+  }
+
+  await j.step(1, "Goals › objective › Open page › KPI Skor kepuasan pelanggan › Open page", async () => {
+    await openGoals(j);
     await openObjective(page, objectiveName);
+    await openPanelPage(page, objectiveName);
     await expect(objectiveBar).toHaveAttribute("aria-valuetext", /%/);
     objectiveBefore = (await objectiveBar.getAttribute("aria-valuetext")) ?? "";
-    await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: kpiName }).click();
-    await expect(page.getByRole("heading", { level: 1, name: kpiName })).toBeVisible();
+    await openKpiPage();
     await expect(kpiBar).toHaveAttribute("aria-valuetext", /%/);
     kpiBefore = (await kpiBar.getAttribute("aria-valuetext")) ?? "";
     actualBefore = ((await (await cellUnder(periods, q3, "Actual to date")).textContent()) ?? "").trim();
@@ -43,7 +48,7 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
 
   await j.step(3, "Kembali ke objective lewat breadcrumb: capaian objective berubah", async () => {
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: objectiveName }).click();
-    await expectObjectiveOpen(page, objectiveName);
+    await expect(page.getByRole("heading", { level: 1, name: objectiveName })).toBeVisible();
     await expect(objectiveBar).not.toHaveAttribute("aria-valuetext", objectiveBefore);
   });
 
@@ -51,7 +56,7 @@ test("J-V0b Memperbarui nilai periode KPI dan melihat capaian", async ({ j, page
     await j.reload();
     await expect(objectiveBar).not.toHaveAttribute("aria-valuetext", objectiveBefore);
     const objectiveAfter = await objectiveBar.getAttribute("aria-valuetext");
-    await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: kpiName }).click();
+    await openKpiPage();
     await expect(await cellUnder(periods, q3, "Actual")).toContainText(`${newValue} skor`);
     await expect(kpiBar).not.toHaveAttribute("aria-valuetext", kpiBefore);
     expect(objectiveAfter).not.toBe(objectiveBefore);

@@ -204,9 +204,9 @@ describe("performance", () => {
     const html = await overviewPage([
       summary("d1", { kpis: counts({ late: 2 }), projects: counts({ late: 3 }) }),
     ]);
-    expect(html).toMatch(/href="\/division\/kpis\?[^"]*risk=late/);
+    expect(html).toMatch(/href="\/division\?[^"]*group=kpi[^"]*risk=late/);
     expect(html).toContain("2 KPIs late");
-    expect(html).toMatch(/href="\/projects\?[^"]*risk=late/);
+    expect(html).toMatch(/href="\/projects\?[^"]*division=d1[^"]*risk=late/);
     expect(html).toContain("3 projects late");
   });
 });

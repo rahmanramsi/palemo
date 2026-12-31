@@ -2,25 +2,29 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import {
   BellIcon,
+  Building2Icon,
   ClockAlertIcon,
   EyeIcon,
   FolderIcon,
   FolderPlusIcon,
   GaugeIcon,
+  GoalIcon,
+  NetworkIcon,
   RefreshCwIcon,
   SettingsIcon,
   UserCheckIcon,
-  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 
 import type { ShellLinkTarget } from "@/app/shell/shell-link";
 import {
+  appSpaceIds,
   hasInbox,
   hasMenuItem,
+  hasOrgSpace,
+  hasSpace,
   hasWork,
-  menuGroupsOf,
-  orgMenuOf,
+  itemsIn,
   type ShellItem,
   type ShellViewer,
 } from "@/app/shell/shell-model";
@@ -63,17 +67,11 @@ const createProject: SearchPage = {
   icon: FolderPlusIcon,
   link: { to: "/projects/new" },
 };
-const members: SearchPage = {
-  key: "division-members",
-  label: msg`Members`,
-  icon: UsersIcon,
-  link: { to: "/division/members" },
-};
 const kpis: SearchPage = {
   key: "division-kpis",
   label: msg`KPIs`,
   icon: GaugeIcon,
-  link: { to: "/division/kpis" },
+  link: { to: "/division", search: { group: "kpi" } },
 };
 const overdue: SearchPage = {
   key: "overdue-tasks",
@@ -91,7 +89,7 @@ const accountSync: SearchPage = {
   key: "account-sync",
   label: msg`Account sync`,
   icon: RefreshCwIcon,
-  link: { to: "/platform/ecopa/sync" },
+  link: { to: "/admin/ecopa/sync" },
 };
 const settings: SearchPage = {
   key: "settings",
@@ -100,18 +98,43 @@ const settings: SearchPage = {
   link: { to: "/settings" },
 };
 
+const myKpis: SearchPage = {
+  key: "my-kpis",
+  label: msg`My KPIs`,
+  icon: GaugeIcon,
+  link: { to: "/my-kpis" },
+};
+const divisionGoals: SearchPage = {
+  key: "division-goals",
+  label: msg`Division goals`,
+  icon: GoalIcon,
+  link: { to: "/division" },
+};
+const goalMap: SearchPage = {
+  key: "goal-map",
+  label: msg`Map`,
+  icon: NetworkIcon,
+  link: { to: "/division/map" },
+};
+const divisionList: SearchPage = {
+  key: "division-list",
+  label: msg`Division list`,
+  icon: Building2Icon,
+  link: { to: "/divisions" },
+};
+
 export function searchPagesOf(viewer: ShellViewer): SearchPage[] {
-  const { main, more, installation } = menuGroupsOf(viewer);
-  const org = orgMenuOf(viewer).flatMap((group) => group.items);
-  const menu = [...main, ...more, ...installation].filter((item) => item.id !== "org-space");
-  const permissions = viewer.permissions;
+  const { permissions } = viewer;
+  const work = hasWork(viewer);
   const pages = [
-    ...menu.map(pageOfItem),
-    ...(hasWork(viewer) ? [assigned, followed, projects] : []),
-    ...(hasWork(viewer) && permissions?.create_projects ? [createProject] : []),
-    ...(hasMenuItem(viewer, "division") ? [members, kpis] : []),
-    ...org.map(pageOfItem),
-    ...(permissions?.view_dashboard ? [overdue] : []),
+    ...appSpaceIds.flatMap((space) => itemsIn(viewer, space)).map(pageOfItem),
+    ...(work ? [assigned, followed, projects] : []),
+    ...(work && permissions?.create_projects ? [createProject] : []),
+    ...(work ? [myKpis] : []),
+    ...(hasSpace(viewer, "strategy") ? [divisionGoals, goalMap, kpis] : []),
+    ...(hasOrgSpace(viewer) ? [divisionList] : []),
+    ...(hasMenuItem(viewer, "overview") ? [overdue] : []),
+    ...itemsIn(viewer, "console").map(pageOfItem),
     ...(permissions?.manage_platform ? [accountSync] : []),
     ...(hasInbox(viewer) ? [inbox] : []),
     settings,

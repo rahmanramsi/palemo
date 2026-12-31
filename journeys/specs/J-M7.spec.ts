@@ -1,9 +1,9 @@
 import { expect, test } from "../lib/journey";
-import { createObjective, expectObjectiveOpen, openMyDivision, startInDivision, toast } from "../lib/division";
+import { addKpi, createObjective, expectObjectiveOpen, openGoals, startInDivision, toast } from "../lib/division";
 import { pickPeople } from "../lib/people";
 import { openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
 import { personRow, readScore, readSetPreview, scoreKpiRow, type ScoreNumbers } from "../lib/scores";
-import { divisionsTable } from "../lib/overview";
+import { openDivisionPerformance as openPerformanceOf } from "../lib/overview";
 
 const DIVISION = "Operations";
 const PERSON = "Dev Staff";
@@ -24,10 +24,9 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
   await j.login("supervisor");
 
   await j.step(1, `Supervisor membuat objective JRN dan KPI bulanan dengan PIC ${PERSON}`, async () => {
-    await openMyDivision(j);
+    await openGoals(j);
     await createObjective(page, "Layanan andal", objective);
-    await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: "Add KPI" }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: "Add KPI" })).toBeVisible();
+    await addKpi(page, objective);
     await main.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
     await main.getByRole("textbox", { name: "Unit" }).fill("%");
     await main.getByRole("textbox", { name: "Starting value" }).fill("0");
@@ -149,7 +148,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     if (await divisionHeading.isVisible()) return;
     const listHeading = main.getByRole("heading", { level: 1, name: "Performance", exact: true });
     if (!(await listHeading.isVisible())) await j.nav("Performance");
-    await divisionsTable(page).getByRole("link", { name: DIVISION, exact: true }).click();
+    await openPerformanceOf(page, DIVISION);
     await expect(divisionHeading).toBeVisible();
   }
 

@@ -7,7 +7,7 @@ import {
 } from "@/api/generated/endpoints/platform/platform";
 import { usePermissions } from "@/shared/lib/permissions";
 
-const syncRoute = getRouteApi("/_app/platform/ecopa/sync");
+const syncRoute = getRouteApi("/_app/admin/ecopa/sync");
 
 export function useCanManagePlatform(): boolean {
   return usePermissions()?.manage_platform === true;

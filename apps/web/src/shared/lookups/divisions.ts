@@ -14,6 +14,7 @@ const DIVISION_NAMES_STALE_MS = 5 * 60_000;
 export type DivisionOption = {
   id: string;
   name: string;
+  prefix?: string;
   permissions?: DivisionPermissions;
 };
 
@@ -30,7 +31,12 @@ export type DivisionLookup = {
 };
 
 function selectLookup(page: DivisionList): DivisionLookup {
-  const options = page.items.map((d) => ({ id: d.id, name: d.name, permissions: d.permissions }));
+  const options = page.items.map((d) => ({
+    id: d.id,
+    name: d.name,
+    prefix: d.task_prefix,
+    permissions: d.permissions,
+  }));
   return {
     options,
     byId: new Map(options.map((o) => [o.id, o])),
@@ -56,6 +62,7 @@ export function useRecordDivisionLookup(divisionId: string) {
           byId: new Map(lookup.data.byId).set(record.id, {
             id: record.id,
             name: record.name,
+            prefix: record.task_prefix,
             permissions: record.permissions,
           }),
         }

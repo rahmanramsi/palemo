@@ -76,7 +76,7 @@ describe("what is stored", () => {
     expect(recentPageOf("/_app/overview/", {}, division, 1)?.division).toBe(division);
     expect(recentPageOf("/_app/overview/", {}, "free text", 1)?.division).toBeUndefined();
     expect(recentPageOf("/_app/overview/overdue-tasks", {}, division, 1)?.division).toBe(division);
-    expect(recentPageOf("/_app/audit", {}, division, 1)?.division).toBeUndefined();
+    expect(recentPageOf("/_app/admin/audit", {}, division, 1)?.division).toBeUndefined();
   });
 
   test("a path value that is no id is refused; a task number is an id", () => {
@@ -96,8 +96,10 @@ describe("what is stored", () => {
     for (const raw of [null, "{", "{}", '[1,{"route":"/x","at":1}]']) {
       expect(parseRecentPages(raw)).toEqual([]);
     }
-    const raw = JSON.stringify([{ route: "/_app/users", params: {}, at: 1, title: "Secret" }]);
-    expect(parseRecentPages(raw)).toEqual([{ route: "/_app/users", params: {}, at: 1 }]);
+    const raw = JSON.stringify([
+      { route: "/_app/admin/users", params: {}, at: 1, title: "Secret" },
+    ]);
+    expect(parseRecentPages(raw)).toEqual([{ route: "/_app/admin/users", params: {}, at: 1 }]);
   });
 });
 
@@ -105,48 +107,45 @@ describe("list", () => {
   test("a page visited again moves to the top once", () => {
     let pages: RecentPage[] = [];
     for (const page of [projectPage(1, 1), projectPage(2, 2), projectPage(1, 3)]) {
-      pages = withRecentPage(pages, page, division);
+      pages = withRecentPage(pages, page);
     }
     expect(pages.map((page) => page.at)).toEqual([3, 2]);
   });
 
   test("holds six pages plus the current one", () => {
     let pages: RecentPage[] = [];
-    for (let n = 1; n <= 12; n++) pages = withRecentPage(pages, projectPage(n), division);
+    for (let n = 1; n <= 12; n++) pages = withRecentPage(pages, projectPage(n));
     expect(pages).toHaveLength(RECENT_PAGES_STORED);
-    const current = recentPageIdentity(projectPage(12), division);
-    const shown = shownRecentPages(pages, current, division, () => true);
+    const current = recentPageIdentity(projectPage(12));
+    const shown = shownRecentPages(pages, current, () => true);
     expect(shown).toHaveLength(RECENT_PAGES_SHOWN);
     expect(shown.map((page) => page.at)).toEqual([11, 10, 9, 8, 7, 6]);
-    expect(shownRecentPages(pages, null, division, () => true)).toHaveLength(RECENT_PAGES_SHOWN);
+    expect(shownRecentPages(pages, null, () => true)).toHaveLength(RECENT_PAGES_SHOWN);
   });
 
-  test("pages of one division count as one page", () => {
-    const own = recentPageIdentity(visit("/_app/division/"), division);
-    expect(recentPageIdentity(visit("/_app/division/kpis"), division)).toBe(own);
-    const org = (divisionId: string) =>
-      recentPageIdentity(visit("/_app/org/divisions/$divisionId/", { divisionId }), division);
-    expect(org(division)).toBe(own);
-    expect(org(other)).not.toBe(own);
+  test("the pages of Goals and Members are separate entries", () => {
+    const routes = ["/_app/division/", "/_app/division/map", "/_app/division/members"];
+    let pages: RecentPage[] = [];
+    for (const route of routes) pages = withRecentPage(pages, visit(route));
+    expect(pages.map((page) => page.route)).toEqual(routes.toReversed());
   });
 
   test("the record that names a page", () => {
-    expect(recordOfRecentPage(visit("/_app/division/kpis"), division)).toEqual({
-      kind: "division",
-      id: division,
-    });
-    expect(recordOfRecentPage(visit("/_app/overview/", {}, 1, other), division)).toEqual({
+    expect(recordOfRecentPage(visit("/_app/division/map"))).toBeNull();
+    expect(recordOfRecentPage(visit("/_app/divisions/$divisionId", { divisionId: other }))).toEqual(
+      { kind: "division", id: other },
+    );
+    expect(recordOfRecentPage(visit("/_app/overview/", {}, 1, other))).toEqual({
       kind: "division",
       id: other,
     });
-    expect(recordOfRecentPage(visit("/_app/overview/"), division)).toBeNull();
+    expect(recordOfRecentPage(visit("/_app/overview/"))).toBeNull();
     expect(
       recordOfRecentPage(
         visit("/_app/objectives/$objectiveId/kpis/$kpiId/edit", {
           objectiveId: id(1),
           kpiId: id(2),
         }),
-        division,
       ),
     ).toEqual({ kind: "kpi", id: id(2) });
   });
@@ -203,12 +202,12 @@ describe("pages the viewer may open", () => {
     "/_app/projects/",
     "/_app/projects/new",
     "/_app/reviews/",
-    "/_app/org/",
-    "/_app/org/settings",
-    "/_app/users",
-    "/_app/audit",
-    "/_app/platform/ecopa/",
-    "/_app/platform/ecopa/sync",
+    "/_app/admin/divisions/",
+    "/_app/admin/settings",
+    "/_app/admin/users",
+    "/_app/admin/audit",
+    "/_app/admin/ecopa/",
+    "/_app/admin/ecopa/sync",
   ];
   const refused = (me: Me) => routes.filter((route) => !canOpenRecentPage({ route }, me));
 
@@ -218,23 +217,23 @@ describe("pages the viewer may open", () => {
       "/_app/overview/",
       "/_app/overview/overdue-tasks",
       "/_app/reviews/",
-      "/_app/org/",
-      "/_app/org/settings",
-      "/_app/users",
-      "/_app/audit",
-      "/_app/platform/ecopa/",
-      "/_app/platform/ecopa/sync",
+      "/_app/admin/divisions/",
+      "/_app/admin/settings",
+      "/_app/admin/users",
+      "/_app/admin/audit",
+      "/_app/admin/ecopa/",
+      "/_app/admin/ecopa/sync",
     ]);
   });
 
   test("supervisor", () => {
     expect(refused(supervisor)).toEqual([
-      "/_app/org/",
-      "/_app/org/settings",
-      "/_app/users",
-      "/_app/audit",
-      "/_app/platform/ecopa/",
-      "/_app/platform/ecopa/sync",
+      "/_app/admin/divisions/",
+      "/_app/admin/settings",
+      "/_app/admin/users",
+      "/_app/admin/audit",
+      "/_app/admin/ecopa/",
+      "/_app/admin/ecopa/sync",
     ]);
   });
 
@@ -243,15 +242,15 @@ describe("pages the viewer may open", () => {
       "/_app/tasks/",
       "/_app/my-kpis",
       "/_app/projects/new",
-      "/_app/platform/ecopa/",
-      "/_app/platform/ecopa/sync",
+      "/_app/admin/ecopa/",
+      "/_app/admin/ecopa/sync",
     ]);
   });
 
   test("refused pages take none of the six places", () => {
-    const pages = [visit("/_app/audit", {}, 9), visit("/_app/users", {}, 8)];
+    const pages = [visit("/_app/admin/audit", {}, 9), visit("/_app/admin/users", {}, 8)];
     for (let n = 6; n >= 1; n--) pages.push(projectPage(n));
-    const shown = shownRecentPages(pages, null, division, (page) => canOpenRecentPage(page, staff));
+    const shown = shownRecentPages(pages, null, (page) => canOpenRecentPage(page, staff));
     expect(shown.map((page) => page.at)).toEqual([6, 5, 4, 3, 2, 1]);
   });
 });
@@ -323,7 +322,7 @@ describe("storage", () => {
   test("a page whose record is gone is removed", () => {
     rememberRecentPage(mine, projectPage(1));
     rememberRecentPage(mine, projectPage(2));
-    forgetRecentPages(mine, [recentPageIdentity(projectPage(1), division)]);
+    forgetRecentPages(mine, [recentPageIdentity(projectPage(1))]);
     expect(pagesOf(mine)).toEqual([projectPage(2)]);
   });
 

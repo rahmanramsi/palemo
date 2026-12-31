@@ -1,13 +1,7 @@
-import type { Page } from "@playwright/test";
-import { createObjective, expectObjectiveOpen, openMyDivision } from "../lib/division";
+import { addKpi, createObjective, expectObjectiveOpen, objectiveKpi as kpiItem, openGoals, openObjectiveKpi } from "../lib/division";
 import { expect, test } from "../lib/journey";
 import { pickPeople } from "../lib/people";
 import { openInbox } from "../lib/shell";
-
-const kpiItem = (page: Page, name: string) => {
-  const kpis = page.getByRole("region", { name: "KPIs" });
-  return kpis.getByRole("row").or(kpis.getByRole("listitem")).filter({ hasText: name });
-};
 
 test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisasi ke PIC", async ({ j, page }) => {
   const objective = j.uid("objective K11");
@@ -22,13 +16,12 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
   await j.login("supervisor");
 
   await j.step(1, "Buat objective JRN di misi Layanan andal", async () => {
-    await openMyDivision(j);
+    await openGoals(j);
     await createObjective(page, "Layanan andal", objective);
   });
 
   await j.step(2, "Add KPI: target 100, PIC Dev Staff, centang \"Evidence required\"", async () => {
-    await page.getByRole("region", { name: "KPIs" }).getByRole("link", { name: "Add KPI" }).first().click();
-    await expect(page.getByRole("heading", { level: 1, name: "Add KPI" })).toBeVisible();
+    await addKpi(page, objective);
     await page.getByRole("textbox", { name: /^KPI name/ }).fill(kpi);
     await page.getByRole("textbox", { name: "Starting value" }).fill("0");
     await page.getByRole("textbox", { name: "Target" }).fill("100");
@@ -62,9 +55,8 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
   });
 
   await j.step(5, `Buka KPI › periode ${period || "berjalan"} › Feedback: "Evidence missing" dengan catatan`, async () => {
-    await kpiItem(page, kpi).getByRole("link", { name: kpi, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    const give = main.getByRole("button", { name: `Give feedback for ${period}` }).filter({ visible: true }).first();
+    const panel = await openObjectiveKpi(page, kpi);
+    const give = panel.getByRole("button", { name: `Give feedback for ${period}` }).filter({ visible: true }).first();
     await give.scrollIntoViewIfNeeded();
     await give.click();
     const dialog = page.getByRole("dialog", { name: "Give feedback" });
@@ -72,7 +64,7 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
     await dialog.getByRole("textbox", { name: /^Note/ }).fill(note);
     await dialog.getByRole("button", { name: "Send feedback" }).click();
     await expect(dialog).toBeHidden();
-    await expect(main.getByRole("button", { name: "1 feedback note" }).filter({ visible: true }).first()).toBeVisible();
+    await expect(panel.getByRole("button", { name: "1 feedback note" }).filter({ visible: true }).first()).toBeVisible();
   });
 
   await j.step(6, "Supervisor keluar", async () => {

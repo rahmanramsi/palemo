@@ -1,41 +1,27 @@
 import { useLingui } from "@lingui/react/macro";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { CircleAlertIcon, PaperclipIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import {
   deleteTaskAttachment,
   getGetTaskAttachmentFileUrl,
-  getListTaskAttachmentsQueryKey,
-  getListTaskAttachmentsUrl,
   useListTaskAttachments,
 } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskAttachment } from "@/api/generated/model/taskAttachment";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
-import { taskQueryKey } from "@/features/tasks/queries";
 import { useTaskDeleted } from "@/features/tasks/detail/task-gone";
 import { expectsAttachmentUpload } from "@/features/tasks/attachments/attachment-space";
+import { useRefreshAttachments, useTaskUploads } from "@/features/tasks/attachments/task-uploads";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 import { PersonTime } from "@/shared/display/person-time";
-import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { StoredFileRow } from "@/shared/uploads/stored-file-row";
 import { UploadButton, UploadEntryList } from "@/shared/uploads/upload-parts";
-import { useUploadQueue } from "@/shared/uploads/use-upload-queue";
-
-function useRefreshAttachments(task: TaskDetail) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: getListTaskAttachmentsQueryKey(task.id) }),
-      queryClient.invalidateQueries({ queryKey: taskQueryKey(task.id) }),
-      invalidateAfterTaskChange(queryClient, task),
-    ]);
-}
 
 const rowHeightClass = "min-h-14 pointer-coarse:min-h-15";
 
@@ -141,7 +127,8 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
   const query = useListTaskAttachments(task.id);
   const refresh = useRefreshAttachments(task);
   const showError = useActionErrorToast();
-  const queue = useUploadQueue(refresh);
+  const uploads = useTaskUploads();
+  const queue = uploads?.queues.task;
   const [deleting, setDeleting] = useState<TaskAttachment | null>(null);
   const remove = useMutation({
     mutationFn: (attachment: TaskAttachment) => deleteTaskAttachment(task.id, attachment.id),
@@ -162,17 +149,14 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
       label={t`Add attachment`}
       icon={<PaperclipIcon aria-hidden="true" />}
       iconOnly
-      onFiles={(files) => {
-        queue.add(files, data.limits, data.limits.max_files - items.length);
-        void queue.run(getListTaskAttachmentsUrl(task.id));
-      }}
+      onFiles={(files) => uploads?.add(files, "task")}
     />
   ) : query.error && !data && reserved === 0 ? (
     <EmptyAttachmentsFailed onRetry={retry} />
   ) : reservesUpload ? (
     <span aria-hidden="true" className="h-7 pointer-coarse:h-11" />
   ) : null;
-  const listed = items.length > 0 || queue.entries.length > 0 || (!data && reserved > 0);
+  const listed = items.length > 0 || (queue?.entries.length ?? 0) > 0 || (!data && reserved > 0);
   if (!uploadControl && !status && !listed && !query.error) return null;
 
   return (
@@ -198,12 +182,14 @@ export function TaskAttachments({ task, status }: { task: TaskDetail; status?: R
       {query.error && data && !deletedTask ? (
         <ErrorState title={t`Attachments couldn’t be loaded`} error={query.error} onRetry={retry} />
       ) : null}
-      <UploadEntryList
-        entries={queue.entries}
-        rules={rules}
-        onRetry={queue.retry}
-        onRemove={queue.remove}
-      />
+      {queue ? (
+        <UploadEntryList
+          entries={queue.entries}
+          rules={rules}
+          onRetry={queue.retry}
+          onRemove={queue.remove}
+        />
+      ) : null}
       {items.length > 0 ? (
         <ul className="grid divide-y" data-slot="task-attachment-list">
           {items.map((attachment) => (

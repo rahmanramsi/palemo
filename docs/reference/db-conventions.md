@@ -69,6 +69,8 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000094_undo_review_decision` | `reviews_guard_update` mengizinkan keputusan kembali ke `pending` dalam 2 menit, dengan `decided_by`, `decided_at`, dan `notes` dikosongkan dan kolom pengajuan tetap. API membatasi 60 detik ([0081](../decisions/0081-bilah-samping-daftar-dan-pembaca.md)). |
 | `000095_signal_inbox_of_deleted_task` | Trigger `tasks_signal_inbox`: menghapus atau memulihkan task mengirim sinyal notifikasi ke setiap penerima notifikasi task itu ([0041](../decisions/0041-pembaruan-langsung-lewat-sse.md)). |
 | `000096_signal_parent_task_and_lost_access` | `palemo_signal_task` juga mengirim sinyal task induk, dan `tasks_signal_former_parent` mengirim sinyal induk lama saat sub-task dipindah. Trigger `division_members_signal_lost_access` mengirim sinyal `access` ke user yang dikeluarkan dari divisi ([0041](../decisions/0041-pembaruan-langsung-lewat-sse.md)). |
+| `000097_my_task_places` | Kelompok pribadi di Ditugaskan ke saya: `my_task_places` (RLS) dengan kelompok, posisi, tempat sebelumnya, dan versi. Constraint trigger `task_assignees_end_my_place` menghapus baris di akhir transaksi bila orang itu bukan PIC lagi. Rollback menghapus semua tempat ([0089](../decisions/0089-kelompok-pribadi-tugas.md)). |
+| `000098_pin_knowledge` | `work_pins.item_type` menerima `knowledge` ([0086](../decisions/0086-rel-dan-ruang.md)). |
 
 Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai `000077` belum dicatat di tabel ini; isinya ada di file migrasinya.
 

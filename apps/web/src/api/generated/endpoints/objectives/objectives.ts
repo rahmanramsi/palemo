@@ -80,6 +80,14 @@ import type {
 } from '../../model/forbiddenResponse.ts';
 
 import type {
+  GetGoalTreeParams
+} from '../../model/getGoalTreeParams.ts';
+
+import type {
+  GoalTree
+} from '../../model/goalTree.ts';
+
+import type {
   InternalErrorResponse
 } from '../../model/internalErrorResponse.ts';
 
@@ -1293,3 +1301,123 @@ export const useSetObjectivePeople = <TError = ErrorType<BadRequestResponse | Un
       > => {
       return useMutation(getSetObjectivePeopleMutationOptions(options), queryClient);
     }
+    export const getGetGoalTreeUrl = (params?: GetGoalTreeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/goals/tree?${stringifiedParams}` : `/api/v1/goals/tree`
+}
+
+/**
+ * The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`.
+ * @summary Missions, objectives and KPIs of one or all divisions
+ */
+export const getGoalTree = async (params?: GetGoalTreeParams, options?: Parameters<typeof apiFetch>[1]): Promise<GoalTree> => {
+
+  return apiFetch<GoalTree>(getGetGoalTreeUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetGoalTreeQueryKey = (params?: GetGoalTreeParams,) => {
+    return [
+    `/api/v1/goals/tree`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetGoalTreeQueryOptions = <TData = Awaited<ReturnType<typeof getGoalTree>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: GetGoalTreeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoalTree>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetGoalTreeQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getGoalTree>>> = ({ signal }) => getGoalTree(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getGoalTree>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetGoalTreeQueryResult = NonNullable<Awaited<ReturnType<typeof getGoalTree>>>
+export type GetGoalTreeQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`.
+ * @summary Missions, objectives and KPIs of one or all divisions
+ */
+export function useGetGoalTree<TData = Awaited<ReturnType<typeof getGoalTree>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: undefined |  GetGoalTreeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoalTree>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGoalTree>>,
+          TError,
+          Awaited<ReturnType<typeof getGoalTree>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`.
+ * @summary Missions, objectives and KPIs of one or all divisions
+ */
+export function useGetGoalTree<TData = Awaited<ReturnType<typeof getGoalTree>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: GetGoalTreeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoalTree>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getGoalTree>>,
+          TError,
+          Awaited<ReturnType<typeof getGoalTree>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`.
+ * @summary Missions, objectives and KPIs of one or all divisions
+ */
+export function useGetGoalTree<TData = Awaited<ReturnType<typeof getGoalTree>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: GetGoalTreeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoalTree>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The goal tree of a year in one read, divisions in name order. With `division_id`: that division, for everyone who can read it (otherwise 404 `not_found`; an archived division stays readable). Without it: every active division, for managers and admins only (403 `forbidden` for everyone else). One answer holds at most 500 objectives and 1000 KPIs: a division that does not fit has `loaded` false, its counts and empty lists, and is read with `division_id`. A single division over the limit has `truncated` true: its missions are complete and its objectives are the first ones by name (the rest: `listObjectives` with `mission_id`). Achievement and risk are computed as in `listObjectives` and `getDivisionMissionSummary`. Rate limited in the `expensive` class without `division_id`.
+ * @summary Missions, objectives and KPIs of one or all divisions
+ */
+export function useGetGoalTree<TData = Awaited<ReturnType<typeof getGoalTree>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: GetGoalTreeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getGoalTree>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetGoalTreeQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+

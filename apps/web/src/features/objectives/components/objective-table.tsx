@@ -1,15 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, ClockIcon, PlusIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import type { KpiSummary } from "@/api/generated/model/kpiSummary";
 import type { Objective } from "@/api/generated/model/objective";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { canAddKpi } from "@/features/objectives/can-add-kpi";
 import { isKpiLate } from "@/features/objectives/components/kpi-cells";
-import { ObjectiveLink } from "@/features/objectives/components/objective-cells";
-import { KpiLink } from "@/shared/display/kpi-link";
+import { GoalLink } from "@/features/objectives/goals/goal-link";
+import { ObjectiveMenu, useKpiFormLink } from "@/features/objectives/goals/goal-menus";
+import { useActualText } from "@/features/objectives/goals/use-actual-text";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { LateBadge, nameWithBadgeClass, StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
@@ -38,23 +38,6 @@ function BarCell({ value, label }: { value: number | null; label: string }) {
   );
 }
 
-function useActualText() {
-  const { t } = useLingui();
-  const format = useFormat();
-  return ({ actual, target_value: target, unit: rawUnit, direction }: KpiSummary) => {
-    const unit = rawUnit.trim();
-    const value = (n: number) => (unit === "%" ? format.percent(n) : format.number(n));
-    const withUnit = (text: string) => (unit && unit !== "%" ? `${text} ${unit}` : text);
-    if (actual === null) return "–";
-    const partText = value(actual);
-    if (target === null) return withUnit(partText);
-    const wholeText = withUnit(value(target));
-    return direction === "lower_is_better"
-      ? t`${partText}, target ${wholeText}`
-      : t`${partText} of ${wholeText}`;
-  };
-}
-
 function KpiState({ kpi }: { kpi: KpiSummary }) {
   const { t } = useLingui();
   return (
@@ -73,7 +56,7 @@ function KpiState({ kpi }: { kpi: KpiSummary }) {
   );
 }
 
-function KpiRow({ kpi, showActions }: { kpi: KpiSummary; showActions: boolean }) {
+function KpiRow({ kpi }: { kpi: KpiSummary }) {
   const { t } = useLingui();
   const format = useFormat();
   const actualText = useActualText()(kpi);
@@ -83,9 +66,9 @@ function KpiRow({ kpi, showActions }: { kpi: KpiSummary; showActions: boolean })
       <th scope="row" className="ps-7 text-start align-middle font-normal pointer-coarse:ps-11">
         <div className={cn("grid gap-0.5 py-1.5", touchName)}>
           <span className={nameWithBadgeClass}>
-            <KpiLink kpiId={kpi.id} className="line-clamp-2">
+            <GoalLink target={{ kind: "kpi", id: kpi.id }} className="line-clamp-2">
               {name}
-            </KpiLink>
+            </GoalLink>
             <KpiState kpi={kpi} />
           </span>
           <span className="text-[0.8125rem] [overflow-wrap:anywhere] text-muted-foreground tabular-nums @xl/goals:hidden">
@@ -111,7 +94,7 @@ function KpiRow({ kpi, showActions }: { kpi: KpiSummary; showActions: boolean })
       </td>
       <BarCell value={kpi.monitoring ? null : kpi.achievement} label={t`Achievement of ${name}`} />
       <PercentCell value={kpi.monitoring ? null : kpi.achievement} />
-      {showActions ? <td /> : null}
+      <td />
     </tr>
   );
 }
@@ -136,18 +119,13 @@ function ObjectiveRows({
   objective,
   open,
   onToggle,
-  showActions,
-  actions,
-  onAddKpi,
 }: {
   objective: Objective;
   open: boolean;
   onToggle: () => void;
-  showActions: boolean;
-  actions: ReactNode;
-  onAddKpi: () => void;
 }) {
   const { t } = useLingui();
+  const addKpi = useKpiFormLink(objective.id);
   const { name, kpis } = objective;
   const count = kpis.length;
   const addable = canAddKpi(objective);
@@ -183,7 +161,12 @@ function ObjectiveRows({
               )}
               <span className={cn("grid min-w-0 flex-1 gap-0.5 ps-1 py-1.5", touchName)}>
                 <span className={nameWithBadgeClass}>
-                  <ObjectiveLink objective={objective} />
+                  <GoalLink
+                    target={{ kind: "objective", id: objective.id }}
+                    className="line-clamp-2 font-medium"
+                  >
+                    {name}
+                  </GoalLink>
                   {objective.risk_status === "late" ? <LateBadge /> : null}
                 </span>
                 <Coverage objective={objective} />
@@ -194,34 +177,37 @@ function ObjectiveRows({
           <td className={actualCell} />
           <BarCell value={objective.achievement} label={t`Achievement of ${name}`} />
           <PercentCell value={objective.achievement} strong />
-          {showActions ? <td className="text-end align-middle">{actions}</td> : null}
+          <td className="text-end align-middle">
+            <ObjectiveMenu objective={objective} without={["add-kpi"]} />
+          </td>
         </tr>
       </tbody>
       <tbody id={kpisId} hidden={!open}>
         {open ? (
           <>
             {kpis.map((kpi) => (
-              <KpiRow key={kpi.id} kpi={kpi} showActions={showActions} />
+              <KpiRow key={kpi.id} kpi={kpi} />
             ))}
             {addable ? (
               <tr>
                 <td className="pb-2 ps-4 pointer-coarse:ps-8">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="text-muted-foreground"
+                  <Link
+                    {...addKpi}
                     aria-label={t`Add KPI to ${name}`}
-                    onClick={onAddKpi}
+                    className={buttonVariants({
+                      variant: "ghost",
+                      className: "text-muted-foreground",
+                    })}
                   >
                     <PlusIcon aria-hidden="true" data-icon="inline-start" />
                     {t`Add KPI`}
-                  </Button>
+                  </Link>
                 </td>
                 <td className={actualCell} />
                 <td className={actualCell} />
                 <td className={barCell} />
                 <td />
-                {showActions ? <td /> : null}
+                <td />
               </tr>
             ) : null}
           </>
@@ -234,20 +220,15 @@ function ObjectiveRows({
 export function ObjectiveTable({
   caption,
   objectives,
-  year,
   isOpen,
   onToggle,
-  actions,
 }: {
   caption: string;
   objectives: readonly Objective[];
-  year: number;
   isOpen: (objectiveId: string) => boolean;
   onToggle: (objectiveId: string) => void;
-  actions: ((objective: Objective) => ReactNode) | undefined;
 }) {
   const { t } = useLingui();
-  const navigate = useNavigate();
   return (
     <div className="@container/goals min-w-0">
       <table className="w-full table-fixed text-sm">
@@ -269,11 +250,9 @@ export function ObjectiveTable({
             <th scope="col" className={cn(headClass, "w-19 ps-3 text-end")}>
               {t`Achievement`}
             </th>
-            {actions ? (
-              <th scope="col" className={cn(headClass, "w-10 pointer-coarse:w-11")}>
-                <span className="sr-only">{t`Actions`}</span>
-              </th>
-            ) : null}
+            <th scope="col" className={cn(headClass, "w-10 pointer-coarse:w-11")}>
+              <span className="sr-only">{t`Actions`}</span>
+            </th>
           </tr>
         </thead>
         {objectives.map((objective) => (
@@ -282,15 +261,6 @@ export function ObjectiveTable({
             objective={objective}
             open={isOpen(objective.id)}
             onToggle={() => onToggle(objective.id)}
-            showActions={actions !== undefined}
-            actions={actions?.(objective)}
-            onAddKpi={() =>
-              void navigate({
-                to: "/objectives/$objectiveId/kpis/new",
-                params: { objectiveId: objective.id },
-                state: { divisionListYear: year },
-              })
-            }
           />
         ))}
       </table>

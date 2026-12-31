@@ -9,6 +9,7 @@ import { InboxAnnouncer } from "@/app/shell/inbox-unread";
 import { useRememberVisits } from "@/app/shell/recent-pages/use-remember-visits";
 import { RecordSheet } from "@/app/shell/record-sheet";
 import { ShellFrame } from "@/app/shell/shell-frame";
+import { useRememberSpaces } from "@/app/shell/spaces/use-remember-spaces";
 import {
   useAreaLabel,
   useEntityTitle,
@@ -24,6 +25,7 @@ export function AppShell() {
   useRealtimeConnection();
   usePublishDisplayedArea();
   useRememberVisits();
+  useRememberSpaces();
   return (
     <>
       <ShellFrame>

@@ -224,6 +224,24 @@ Token yang dipakai (dari `src/styles/tokens.css` dan `src/styles/theme.css`):
   [Base UI Drawer](https://base-ui.com/react/components/drawer).
 - **Status**: V
 
+## Penanda di pilihan
+
+- **Lakukan**: beri penanda di depan pilihan yang punya identitas tetap:
+
+| Pilihan | Penanda (`src/shared/display`) |
+|---|---|
+| Orang | `PersonInitials` |
+| Divisi | `DivisionTile`, tiga huruf |
+| Prioritas | `TaskPriorityIcon` |
+| Status tugas | `TaskStatusIcon` ([Ikon status tugas](foundations.md#ikon-status-tugas)) |
+
+- **Lakukan**: isi `mark` pada pilihan `SelectField`, `SelectControl`, dan `RemoteSelectControl`. Dalam satu kelompok,
+  semua pilihan punya penanda atau tidak sama sekali.
+- **Jangan**: penanda pada tahun, periode, tenggat, waktu tunda, dan pengaturan dokumen; ikon hiasan yang tidak
+  membedakan pilihan.
+- **Cek**: buka pemilih PIC, prioritas, dan status. Teks semua pilihan mulai di garis yang sama.
+- **Status**: Aturan proyek
+
 ## Kalender dimuat lazy tanpa layout shift
 
 - **Lakukan**: input dan trigger tanggal dimuat langsung. Isi popup Calendar dimuat lewat `lazy()` di

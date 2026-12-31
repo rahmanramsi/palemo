@@ -1,6 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { problemMessage } from "@/api/problem-messages";
 import {
@@ -22,7 +22,12 @@ import { OptionLabel } from "@/shared/pickers/option-label";
 export const REMOTE_Q_MAX = 100;
 export const REMOTE_LIMIT = 20;
 
-export type RemoteOption = { value: string; label: string; detail?: string | undefined };
+export type RemoteOption = {
+  value: string;
+  label: string;
+  mark?: ReactNode;
+  detail?: string | undefined;
+};
 
 export type RemoteSearch = {
   q: string;
@@ -148,6 +153,7 @@ export function RemoteSelectControl({
       <ComboboxList aria-busy={isFetching || undefined}>
         {(o: RemoteOption) => (
           <ComboboxItem key={o.value} value={o}>
+            {o.mark}
             <OptionLabel label={o.label} detail={o.detail} />
           </ComboboxItem>
         )}

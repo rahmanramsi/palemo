@@ -1,15 +1,13 @@
 import { UserAvatar, type UserSummary } from "@/app/shell/user-summary";
 
 export const accountButtonClass =
-  "h-10 min-w-0 flex-1 gap-2 px-1.5 group-data-[collapsible=icon]:justify-center data-popup-open:bg-sidebar-accent";
+  "h-10 min-w-0 flex-1 gap-2 px-1.5 data-popup-open:bg-sidebar-accent";
 
-export function AccountLabel({ user }: { user: UserSummary }) {
+export function AccountLabel({ user, compact = false }: { user: UserSummary; compact?: boolean }) {
   return (
     <>
       <UserAvatar text={user.initials} />
-      <span className="min-w-0 truncate font-medium group-data-[collapsible=icon]:hidden">
-        {user.name}
-      </span>
+      {compact ? null : <span className="min-w-0 truncate font-medium">{user.name}</span>}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useLocation } from "@tanstack/react-router";
 import { cn } from "cn";
-import { FolderIcon } from "lucide-react";
+import { FileTextIcon, FolderIcon } from "lucide-react";
 import { useState, type DragEvent } from "react";
 
 import type { Pin } from "@/api/generated/model/pin";
@@ -45,7 +45,7 @@ function PinnedTask({ task, current }: { task: NonNullable<Pin["task"]>; current
       title={task.title}
       render={
         <ShellLink
-          link={{ to: "/tasks/$taskId", params: { taskId: task.key } }}
+          link={{ to: "/tasks/$taskId", params: { taskId: task.id } }}
           current={current ? "page" : null}
           draggable={false}
         />
@@ -87,19 +87,61 @@ function PinnedProject({
   );
 }
 
-export default function PinsGroup({ scope }: { scope: WorkSectionScope }) {
+function PinnedDocument({
+  document,
+  current,
+}: {
+  document: NonNullable<Pin["knowledge"]>;
+  current: boolean;
+}) {
+  return (
+    <SidebarMenuButton
+      isActive={current}
+      title={document.title}
+      render={
+        <ShellLink
+          link={{ to: "/knowledge/$id", params: { id: document.id } }}
+          current={current ? "page" : null}
+          draggable={false}
+        />
+      }
+    >
+      <FileTextIcon aria-hidden="true" />
+      <span dir="auto">{document.title}</span>
+    </SidebarMenuButton>
+  );
+}
+
+const sectionOfKind = { work: "pinned", documents: "documents" } as const;
+
+export default function PinsGroup({
+  scope,
+  kind = "work",
+}: {
+  scope: WorkSectionScope;
+  kind?: keyof typeof sectionOfKind;
+}) {
   const { t } = useLingui();
   const title = t`Pinned`;
   const pins = usePins(scope.divisionId);
   const actions = usePinActions(scope.divisionId);
-  const collapsed = useWorkSectionCollapsed(scope, "pinned");
+  const collapsed = useWorkSectionCollapsed(scope, sectionOfKind[kind]);
   const [expanded, setExpanded] = useState(false);
   const [drag, setDrag] = useState<{ id: string; over: number; order: string[] } | null>(null);
-  const all = orderByIds(pins.data ?? [], drag?.order ?? null);
+  const ofKind = (pins.data ?? []).filter(
+    (pin) => (pin.item_type === "knowledge") === (kind === "documents"),
+  );
+  const all = orderByIds(ofKind, drag?.order ?? null);
   const { shown, hidden } = visiblePins(all, expanded);
   const openTaskId = useOpenTaskId(scope.divisionId);
   const openProjectId = useLocation({ select: (location) => openProjectIdOf(location.pathname) });
-  usePublishOpenPin(collapsed ? null : openPinOf(shown, openTaskId, openProjectId));
+  const openDocumentId = useLocation({
+    select: ({ pathname, search }) => {
+      const doc = pathname === "/knowledge" ? (search as { doc?: unknown }).doc : null;
+      return typeof doc === "string" ? doc.toLowerCase() : null;
+    },
+  });
+  usePublishOpenPin(collapsed ? null : openPinOf(shown, openTaskId, openProjectId, openDocumentId));
   const activePinId = useActivePinId();
 
   if (all.length === 0) return null;
@@ -112,14 +154,8 @@ export default function PinsGroup({ scope }: { scope: WorkSectionScope }) {
   return (
     <Collapsible
       open={!collapsed}
-      onOpenChange={(open) => setWorkSectionCollapsed(scope, "pinned", !open)}
-      render={
-        <SidebarGroup
-          role="group"
-          aria-label={title}
-          className="group-data-[collapsible=icon]:hidden"
-        />
-      }
+      onOpenChange={(open) => setWorkSectionCollapsed(scope, sectionOfKind[kind], !open)}
+      render={<SidebarGroup role="group" aria-label={title} />}
     >
       <GroupHeading title={title} open={!collapsed} />
       <CollapsibleContent>
@@ -167,6 +203,14 @@ export default function PinsGroup({ scope }: { scope: WorkSectionScope }) {
                     divisionId={scope.divisionId}
                   >
                     <PinnedProject project={pin.project} current={active} />
+                  </PinContextMenu>
+                ) : pin.knowledge ? (
+                  <PinContextMenu
+                    itemType="knowledge"
+                    itemId={pin.knowledge.id}
+                    divisionId={pin.knowledge.division_id}
+                  >
+                    <PinnedDocument document={pin.knowledge} current={active} />
                   </PinContextMenu>
                 ) : null}
               </SidebarMenuItem>

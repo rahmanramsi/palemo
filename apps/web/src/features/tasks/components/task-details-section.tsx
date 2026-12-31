@@ -9,9 +9,12 @@ import { focusFirst } from "@/features/tasks/inline/focus-first";
 import { LockedValue } from "@/features/tasks/inline/inline-trigger";
 import { onPlainTextClick } from "@/features/tasks/inline/text-click";
 import { TaskAttachments } from "@/features/tasks/attachments/task-attachments";
+import { useTaskUploads } from "@/features/tasks/attachments/task-uploads";
 import type { EditorStart } from "@/shared/editor/start-editing";
+import { useFileDrop } from "@/shared/editor/use-file-drop";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
+import { cn } from "@/shared/lib/utils";
 
 const DescriptionEditor = lazyWithRetry(
   () => import("@/features/tasks/description/description-editor"),
@@ -47,6 +50,10 @@ export function TaskDetailsSection({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const access = taskFieldAccess(task);
   const canEdit = access.fields;
+  const uploads = useTaskUploads();
+  const { over, dropProps } = useFileDrop(
+    uploads ? (files) => uploads.add(files, "task") : undefined,
+  );
   const buttonRef = useRef<HTMLButtonElement>(null);
   const readerRef = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -144,7 +151,14 @@ export function TaskDetailsSection({ task }: { task: TaskDetail }) {
   ) : null;
 
   return (
-    <section aria-labelledby={HEADING_ID} className="grid min-w-0 grid-cols-1 gap-2">
+    <section
+      aria-labelledby={HEADING_ID}
+      className={cn(
+        "grid min-w-0 grid-cols-1 gap-2",
+        over && "rounded-lg outline-2 outline-offset-4 outline-ring",
+      )}
+      {...dropProps}
+    >
       <h2 id={HEADING_ID} tabIndex={-1} className="sr-only">
         {t`Description`}
       </h2>

@@ -1,25 +1,22 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { toast } from "@/components/ui/toast-manager";
 import type { KpiCreate } from "@/api/generated/model/kpiCreate";
 import { KpiForm, kpiFormCardClass } from "@/features/objectives/components/kpi-form";
-import { goalMapYearFrom } from "@/features/objectives/goal-map/kpi-return";
-import { divisionListYearFrom } from "@/features/objectives/list-return";
+import { useGoalReturnLink } from "@/features/objectives/goals/goal-return";
 import { useCreateKpi, useUpdateKpi } from "@/features/objectives/mutations";
 import { fetchLatestKpi, useKpi, useObjective } from "@/features/objectives/queries";
-import { useActiveDivisionId } from "@/app/active-division";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { PageFrame } from "@/shared/components/page-frame";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
-import { isRecordId, isUnavailableError } from "@/shared/detail/detail-nav";
+import { isUnavailableError } from "@/shared/detail/detail-nav";
+import { isRecordId } from "@/shared/detail/record-id";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
-import { useDivisionArea } from "@/features/objectives/division-area";
 
 const newRoute = getRouteApi("/_app/objectives/$objectiveId/kpis/new");
 const editRoute = getRouteApi("/_app/objectives/$objectiveId/kpis/$kpiId/edit");
@@ -78,13 +75,10 @@ function NotAllowed() {
 
 function Unavailable({ kpi = false }: { kpi?: boolean }) {
   const { t } = useLingui();
-  const { i18n } = useLinguiRuntime();
-  const area = useDivisionArea();
-  const areaName = i18n._(area.label);
   return (
     <DetailUnavailable
       title={kpi ? t`KPI not available` : t`Objective not available`}
-      list={{ label: t`Go to ${areaName}`, link: { to: area.to } }}
+      list={{ label: t`Go to Goals`, link: { to: "/division" } }}
     />
   );
 }
@@ -93,8 +87,7 @@ export function KpiCreatePage() {
   const { t } = useLingui();
   const { objectiveId } = newRoute.useParams();
   const navigate = useNavigate();
-  const router = useRouter();
-  const activeDivisionId = useActiveDivisionId();
+  const returnLink = useGoalReturnLink(objectiveId);
   const objective = useObjective(objectiveId);
   const create = useCreateKpi(objectiveId);
 
@@ -114,35 +107,15 @@ export function KpiCreatePage() {
         <NotAllowed />
       ) : (
         <KpiForm
-          objectiveId={objectiveId}
           divisionId={o.division_id}
+          cancelLink={returnLink()}
           submitLabel={t`Add KPI`}
           onSave={async (body) => {
             const kpi = await create(body as KpiCreate);
             const name = kpi.name;
             toast.add({ type: "success", title: t`KPI ${name} added` });
             skipNextDiscardGuard();
-            const mapYear = goalMapYearFrom(router.state.location.state);
-            if (mapYear !== null && o.division_id === activeDivisionId) {
-              void navigate({
-                to: "/division",
-                search: { view: "map", year: mapYear },
-                state: { goalMapAddedKpi: { objectiveId, kpiId: kpi.id } },
-                replace: true,
-              });
-              return;
-            }
-            const listYear = divisionListYearFrom(router.state.location.state);
-            if (listYear !== null && o.division_id === activeDivisionId) {
-              void navigate({
-                to: "/division",
-                search: { year: listYear },
-                state: { divisionListAdded: { objectiveId, kpiId: kpi.id } },
-                replace: true,
-              });
-              return;
-            }
-            void navigate({ to: "/objectives/$objectiveId", params: { objectiveId } });
+            void navigate({ ...returnLink(kpi.id), replace: true });
           }}
         />
       )}
@@ -154,6 +127,7 @@ export function KpiEditPage() {
   const { t } = useLingui();
   const { objectiveId, kpiId } = editRoute.useParams();
   const navigate = useNavigate();
+  const returnLink = useGoalReturnLink(objectiveId);
   const queryClient = useQueryClient();
   const query = useKpi(kpiId);
   const objective = useObjective(objectiveId);
@@ -184,8 +158,8 @@ export function KpiEditPage() {
       ) : (
         <KpiForm
           kpi={kpi}
-          objectiveId={objectiveId}
           divisionId={kpi.division_id}
+          cancelLink={returnLink()}
           submitLabel={t`Save KPI`}
           onLoadLatest={() => void fetchLatestKpi(queryClient, kpiId)}
           onSave={async (body) => {
@@ -194,7 +168,7 @@ export function KpiEditPage() {
               toast.add({ type: "success", title: t`KPI saved` });
             }
             skipNextDiscardGuard();
-            void navigate({ to: "/objectives/$objectiveId", params: { objectiveId } });
+            void navigate({ ...returnLink(kpi.id), replace: true });
           }}
         />
       )}

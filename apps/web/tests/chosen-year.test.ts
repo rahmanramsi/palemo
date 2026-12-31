@@ -30,9 +30,9 @@ function openApp(at: string) {
       ...[
         "/overview",
         "/division",
-        "/division/kpis",
+        "/division/map",
         "/my-kpis",
-        "/org/divisions/$divisionId",
+        "/divisions/$divisionId",
         "/scores/$userId",
       ].map(yearRoute),
       ...["/tasks", "/objectives/$objectiveId", "/login"].map(plainRoute),
@@ -72,10 +72,10 @@ test("a year chosen on one page opens on the other year pages", () => {
   const { go, linkTo } = openApp("/overview");
   go("/overview", { year: lastYear });
   expect(go("/division")).toBe(`/division?year=${lastYear}`);
-  expect(go("/division/kpis")).toBe(`/division/kpis?year=${lastYear}`);
+  expect(go("/division/map")).toBe(`/division/map?year=${lastYear}`);
   expect(go("/my-kpis")).toBe(`/my-kpis?year=${lastYear}`);
-  expect(linkTo("/org/divisions/$divisionId", { divisionId })).toBe(
-    `/org/divisions/${divisionId}?year=${lastYear}`,
+  expect(linkTo("/divisions/$divisionId", { divisionId })).toBe(
+    `/divisions/${divisionId}?year=${lastYear}`,
   );
   expect(linkTo("/scores/$userId", { userId: divisionId })).toBe(
     `/scores/${divisionId}?year=${lastYear}`,

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Textarea } from "@/components/ui/textarea";
+import { takeFiles, type FileHandler } from "@/shared/editor/files";
 import type { EditorActions } from "@/shared/editor/rich-editor";
 
 export function PlainEditor({
@@ -18,12 +19,14 @@ export function PlainEditor({
   source,
   readTyped,
   onChange,
+  onFiles,
 }: {
   ref: Ref<EditorActions>;
   locked: boolean;
   source: string;
   readTyped: () => string;
   onChange: (read: () => string) => void;
+  onFiles: FileHandler | undefined;
 }) {
   const { t } = useLingui();
   const [text, setText] = useState(source);
@@ -55,6 +58,8 @@ export function PlainEditor({
         setText(next);
         onChange(() => next);
       }}
+      onPaste={(event) => takeFiles(event, event.clipboardData, "paste", onFiles)}
+      onDrop={(event) => takeFiles(event, event.dataTransfer, "drop", onFiles)}
       className="font-mono text-sm/6"
       data-description-plain=""
     />

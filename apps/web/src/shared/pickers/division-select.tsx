@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import type { DivisionPermissions } from "@/api/generated/model/divisionPermissions";
 import { Label } from "@/components/ui/label";
+import { DivisionTile } from "@/shared/display/division-tile";
 import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import type { FieldControlProps } from "@/shared/forms/form-field";
 import { cn } from "@/shared/lib/utils";
@@ -60,6 +61,7 @@ export function DivisionSelectControl({
   const options: RemoteOption[] | undefined = found?.map((d) => ({
     value: d.id,
     label: d.name,
+    mark: <DivisionTile prefix={d.prefix} />,
     detail: detailOf?.(d.id),
   }));
   return (

@@ -1,5 +1,5 @@
 import { Plural, useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { PlusIcon, UsersIcon } from "lucide-react";
 import { Suspense } from "react";
 
@@ -7,6 +7,7 @@ import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { Team } from "@/api/generated/model/team";
 import { Button } from "@/components/ui/button";
 import { useDivisionTeams } from "@/features/org/queries";
+import type { DivisionTeamsSearch } from "@/features/org/search";
 import { EmptyState } from "@/shared/async/empty-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { DataTable } from "@/shared/data-table/data-table";
@@ -20,8 +21,6 @@ const CreateTeamDialog = lazyWithRetry(
 );
 const TeamSheet = lazyWithRetry(() => import("@/features/org/components/team-sheet"));
 
-const routeApi = getRouteApi("/_app/org/divisions/$divisionId/");
-
 function MemberCount({ count }: { count: number }) {
   return (
     <span className="font-numeric tabular-nums">
@@ -32,15 +31,16 @@ function MemberCount({ count }: { count: number }) {
 
 export function TeamsSection({
   divisionId,
+  search,
   canManage,
   reserveActions = false,
 }: {
   divisionId: string;
+  search: DivisionTeamsSearch;
   canManage: boolean;
   reserveActions?: boolean;
 }) {
   const { t } = useLingui();
-  const search = routeApi.useSearch();
   const query = useDivisionTeams(divisionId, search);
   const list = useListSearch();
 
@@ -61,9 +61,8 @@ export function TeamsSection({
 
   const teamButton = (team: Team) => (
     <Link
-      from="/org/divisions/$divisionId/"
       to="."
-      search={(prev) => ({ ...prev, team: team.id })}
+      search={(prev: Record<string, unknown>) => ({ ...prev, team: team.id }) as never}
       state={(prev) => ({ ...prev, palemoOverlay: "team" })}
       resetScroll={false}
       className="min-w-0 text-left font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline"
