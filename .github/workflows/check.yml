@@ -98,6 +98,7 @@ jobs:
       - name: Start the object store
         if: matrix.target == 'test'
         run: scripts/checks/ci-object-store.sh
+      - run: scripts/checks/go-cache.sh modules
       - run: make -C apps/api "$TARGET"
         env:
           TARGET: ${{ matrix.target }}

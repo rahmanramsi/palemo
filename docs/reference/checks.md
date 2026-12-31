@@ -23,8 +23,8 @@ dipakai ada di [Panduan kontribusi](../../CONTRIBUTING.md#pagar-otomatis). Alasa
 
 - Pemeriksaan berjalan bersamaan, empat sekaligus. `CHECK_JOBS` mengubah jumlahnya.
 - Semua pemeriksaan diselesaikan, lalu hanya log yang gagal ditampilkan.
-- Anggarannya 120 detik dengan cache hangat. Melewatinya hanya menghasilkan peringatan. Run pertama di mesin baru lebih lama
-  karena perkakas Go dikompilasi.
+- Anggarannya 120 detik dengan cache hangat. Melewatinya hanya menghasilkan peringatan. `make install`
+  mengunduh dan mengompilasi dependensi serta perkakas Go lebih dulu, jadi run pertamanya beberapa menit.
 - Pemeriksaan yang tidak bisa berjalan ditandai `DILEWATI` beserta alasannya. Bila `CI=true`, itu dihitung gagal.
 - `api:migrations-unchanged` membandingkan migrasi dengan `origin/v2`. `MIGRATION_BASE` menggantinya.
 - `api:test-unit` memilih paket yang tidak bergantung pada `internal/platform/testdb`. Paket lain hanya menjalankan

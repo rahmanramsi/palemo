@@ -13,9 +13,10 @@ tools:
 	@scripts/install-tools.sh
 
 .PHONY: install
-install: tools ## Pasang dependensi web dan journey serta perkakas yang dipin
+install: tools ## Pasang dependensi web, journey, dan Go serta perkakas yang dipin
 	cd apps/web && $(BUN) install --frozen-lockfile
 	cd journeys && $(BUN) install --frozen-lockfile
+	scripts/checks/go-cache.sh
 
 .PHONY: check-fast
 check-fast: tools ## Sebelum commit: semua pemeriksaan tanpa Docker dan database (ONLY="nama ..." untuk sebagian)

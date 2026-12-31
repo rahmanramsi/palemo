@@ -14,7 +14,7 @@ import (
 	"uuid"
 )
 
-const maxElapsedWithRaceDetectorSlowdown = 60 * time.Second
+const maxElapsedWithoutRaceDetector = 20 * time.Second
 
 func rawXLSX(t *testing.T, sst string, rows func(w io.Writer)) []byte {
 	t.Helper()
@@ -141,7 +141,7 @@ func TestReadWorkbookBoundedMemory(t *testing.T) {
 			if total > 2<<30 {
 				t.Errorf("allocated %d MiB (> 2 GiB)", total>>20)
 			}
-			if elapsed > maxElapsedWithRaceDetectorSlowdown {
+			if !raceDetector && elapsed > maxElapsedWithoutRaceDetector {
 				t.Errorf("took %v", elapsed)
 			}
 		})
