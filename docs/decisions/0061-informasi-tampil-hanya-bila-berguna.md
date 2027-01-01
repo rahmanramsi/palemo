@@ -51,5 +51,5 @@ Butir berikut sudah ada di kode, di Detail task.
 | Deskripsi kosong | Bagian disembunyikan bagi yang tidak bisa mengubah. Yang bisa mengubah melihat **Tambah deskripsi**. |
 | Pengajuan yang sedang berjalan di **Riwayat review** | Hanya catatan pengaju, antrean bersama manager atau admin, dan alasan tidak bisa memutuskan. Putaran yang sudah diputuskan tetap lengkap. |
 
-Tanggal mulai dan **Bagian dari** yang kosong juga disembunyikan bagi yang tidak bisa mengubahnya.
+Tanggal mulai dan **Bagian dari** (sejak [0111](0111-form-buat-tugas-menyebut-kpi.md): **KPI atau proyek**) yang kosong juga disembunyikan bagi yang tidak bisa mengubahnya.
 **Tanpa PIC** dan tenggat selalu tampil, juga bila kosong.

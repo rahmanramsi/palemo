@@ -115,6 +115,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0108](0108-satu-permintaan-untuk-papan.md) | Satu permintaan untuk semua kolom papan | Diterima |
 | [0109](0109-supervisor-membaca-nilai-semua-anggota-divisinya.md) | Supervisor membaca nilai akhir semua anggota divisinya | Diterima |
 | [0110](0110-pagar-dijalankan-lokal-tanpa-ci.md) | Pagar dijalankan lokal, tanpa CI | Diterima |
+| [0111](0111-form-buat-tugas-menyebut-kpi.md) | Form buat tugas menyebut KPI | Diterima |
 
 ## Tambah keputusan
 

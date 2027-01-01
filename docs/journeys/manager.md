@@ -112,10 +112,10 @@
   3. Muat ulang.
   4. Manager keluar; PIC masuk, memastikan divisi aktif Operations ("Switch
      division"), buka Tasks › "Assigned to me", dan cari task itu.
-  5. Buka task, lalu ikuti tautan "Part of" ke KPI, lalu "Open page".
+  5. Buka task, lalu ikuti tautan "KPI or project" ke KPI, lalu "Open page".
 - **Kriteria berhasil:** halaman KPI menampilkan tanda realisasi yang belum diisi dan PIC yang sama dengan daftar; task
   tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat kartu task di
-  papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI itu.
+  papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "KPI or project" membuka KPI itu.
 - **Data:** KPI Operations yang belum diisi (bukan record JRN); task JRN baru per run. Dilewati di bulan Januari, karena
   belum ada bulan yang selesai di tahun berjalan.
 - **Ponsel (360×780):** tidak

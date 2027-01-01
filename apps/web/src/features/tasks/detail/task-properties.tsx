@@ -85,7 +85,7 @@ function useOptionalProperties(task: TaskDetail): Record<OptionalProperty, Prope
       label: reviewerLabel,
       value: <TaskReviewerValue task={task} />,
     },
-    part_of: { id: "part_of", label: t`Part of`, value: <PartOfControl task={task} /> },
+    part_of: { id: "part_of", label: t`KPI or project`, value: <PartOfControl task={task} /> },
   };
 }
 

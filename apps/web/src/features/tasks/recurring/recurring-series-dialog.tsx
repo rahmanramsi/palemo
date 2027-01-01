@@ -119,7 +119,7 @@ function SeriesFacts({ series }: { series: RecurringSeries }) {
       ),
     },
     { label: t`Priority`, value: i18n._(taskPriorityLabels[series.priority]) },
-    series.parent_name ? { label: t`Part of`, value: series.parent_name } : null,
+    series.parent_name ? { label: t`KPI or project`, value: series.parent_name } : null,
   ];
   return <DetailFacts facts={facts} />;
 }

@@ -8,7 +8,7 @@ komponen field.
 | Aturan | Penerapan | Sumber | Status |
 |---|---|---|---|
 | Label terlihat di atas field. Placeholder tidak menggantikan label, dan teksnya juga wajib 4.5:1 (WCAG 1.4.3). | shadcn `Field` + `FieldLabel`. Petunjuk dan aturan format memakai `FieldDescription` di bawah kontrol, lalu error, untuk semua jenis field (teks, pilihan, tanggal, orang). Dengan satu posisi ini, kontrol dalam satu baris tetap sejajar dan petunjuk format tanggal menempel pada field-nya. | [NN/g placeholders](https://www.nngroup.com/articles/form-design-placeholders/), [NN/g web forms](https://www.nngroup.com/articles/web-form-design/) | V |
-| Satu kolom. Pengecualian: field pendek yang saling terkait (tanggal mulai dan selesai). | Semua form. | NN/g web forms | V |
+| Satu kolom. Pengecualian: field pendek yang saling terkait (tanggal mulai dan selesai), dan [form buat tugas](screen-patterns.md#form-buat-tugas). | Semua form. | NN/g web forms | V |
 | Tandai field wajib. | Lihat [Satu konvensi wajib dan opsional](fields-and-pickers.md#satu-konvensi-wajib-dan-opsional). | [NN/g required fields](https://www.nngroup.com/articles/required-fields/) | V |
 | Jelaskan aturan format sejak awal. | Batas panjang teks mengikuti [Hapus teks yang tidak dibutuhkan](ui-writing.md#hapus-teks-yang-tidak-dibutuhkan). | NN/g web forms | V |
 | Jangan memakai tombol Reset atau Clear. Batal tampil lebih lemah dari tombol kirim: variant `outline` di semua dialog. | — | idem | V |
@@ -76,7 +76,7 @@ Penempatan form Palemo:
 | Isi atau ubah realisasi satu KPI | Responsive dialog (`?kpi=ID&checkin=new`) di panel dan halaman objective dan KPI | Angka, catatan, dan bukti. Periode kosong dikirim dengan `create_only`; periode terisi dengan `If-Match` versi yang dilihat, jadi angka orang lain yang lebih baru tampil sebagai konflik. |
 | Impor objective dari Excel | Route `/division/import` | Proses dengan beberapa langkah dan pratinjau. |
 | Buat project | Route `/projects/new` | Divisi, nama, deskripsi ([editor teks](fields-and-pickers.md#teks-panjang-memakai-satu-editor)), tanggal mulai dan selesai. |
-| Buat task lepas | Responsive dialog (`?new=task`), atau di tempat lewat **+** di kolom papan dan hari kalender, atau klik tempat kosong di Timeline | Judul, deskripsi, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
+| Buat task lepas | Responsive dialog (`?new=task`), atau di tempat lewat **+** di kolom papan dan hari kalender, atau klik tempat kosong di Timeline | Pengecualian batas 4 field: hanya judul yang harus diketik ([Form buat tugas](screen-patterns.md#form-buat-tugas)). Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
 | Ubah task | Di tempat, di Detail task dan panel task | Pilihan dan tanggal tersimpan saat dipilih; judul dengan Enter; deskripsi tersimpan otomatis. Tidak ada dialog edit ([Detail task](screen-patterns.md#detail-task)). |
 | Sub-tugas | Di tempat, di bagian **Sub-tugas** Detail task induk: tombol **Tambah sub-tugas** membuka isian judul; Enter menyimpan dan mengosongkan isian, Esc menutup. | PIC terisi dari PIC induk ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)). |
 | Keputusan review | Di bagian **Keputusan** Detail task, dengan bar keputusan sticky di bawah | Lihat [Antrean review dan keputusan](screen-patterns.md#antrean-review-dan-keputusan). Bukan modal, karena reviewer perlu melihat hasil kerja. |

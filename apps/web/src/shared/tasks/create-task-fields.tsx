@@ -5,6 +5,8 @@ import { Suspense, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldTitle } from "@/components/ui/field";
+import { FieldErrorMessage } from "@/shared/forms/field-error-message";
 import { FormField } from "@/shared/forms/form-field";
 import type { DivisionOption } from "@/shared/lookups/divisions";
 import { DivisionSelectControl } from "@/shared/pickers/division-select";
@@ -14,7 +16,7 @@ import type { LinkedTaskParent } from "@/shared/tasks/task-parent-options";
 
 const TaskParentPopup = lazyWithRetry(() => import("@/shared/tasks/task-parent-popup"));
 
-export function ParentSummary({
+export function LinkedParentField({
   target,
   divisionName,
 }: {
@@ -23,16 +25,20 @@ export function ParentSummary({
 }) {
   const { t } = useLingui();
   const Icon = target.kind === "kpi" ? GaugeIcon : FolderKanbanIcon;
-  const label = target.kind === "kpi" ? t`KPI` : t`Project`;
+  const kind = target.kind === "kpi" ? t`KPI` : t`Project`;
   return (
-    <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
-      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
-        <span className="text-muted-foreground">{label} </span>
-        {target.name}
-        {divisionName ? <span className="text-muted-foreground"> · {divisionName}</span> : null}
-      </span>
-    </p>
+    <Field>
+      <FieldTitle>{t`KPI or project`}</FieldTitle>
+      <p className="flex min-h-9 items-start gap-2 rounded-lg bg-muted px-2.5 py-2 text-sm pointer-coarse:min-h-11 pointer-coarse:items-center">
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
+          <span className="sr-only">{kind} </span>
+          {target.name}
+          {divisionName ? <span className="text-muted-foreground"> · {divisionName}</span> : null}
+        </span>
+      </p>
+      <FieldErrorMessage messages={[]} reserve />
+    </Field>
   );
 }
 
@@ -53,15 +59,6 @@ export function DivisionField({
       </Alert>
     );
   }
-  if (options.length === 1) {
-    const name = options[0]?.name ?? "";
-    return (
-      <p className="flex flex-wrap gap-x-1.5 text-sm">
-        <span className="text-muted-foreground">{t`Division`}</span>
-        <span className="[overflow-wrap:anywhere]">{name}</span>
-      </p>
-    );
-  }
   return (
     <FormField choice field={field} label={t`Division`} required>
       {(control) => (
@@ -78,13 +75,19 @@ export function DivisionField({
   );
 }
 
-export function PartOfField({ field, divisionId }: { field: AnyFieldApi; divisionId: string }) {
+export function KpiOrProjectField({
+  field,
+  divisionId,
+}: {
+  field: AnyFieldApi;
+  divisionId: string;
+}) {
   const { t } = useLingui();
   const value = useStore(field.store, (s) => s.value as TaskParent);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const label = t`Part of`;
+  const label = t`KPI or project`;
   const Icon = value.kind === "kpi" ? GaugeIcon : FolderKanbanIcon;
   return (
     <FormField choice field={field} label={label}>
@@ -98,7 +101,7 @@ export function PartOfField({ field, divisionId }: { field: AnyFieldApi; divisio
             disabled={!divisionId}
             aria-haspopup="dialog"
             aria-expanded={open}
-            className="w-full justify-start bg-transparent px-2.5 font-normal max-md:text-base dark:bg-input/30 pointer-coarse:h-11"
+            className="w-full justify-start bg-transparent px-2.5 font-normal max-md:text-base dark:bg-input/30 pointer-coarse:h-11 pointer-coarse:px-2.5"
             onPointerEnter={() => void TaskParentPopup.preload()}
             onFocus={() => void TaskParentPopup.preload()}
             onClick={() => {
@@ -110,9 +113,14 @@ export function PartOfField({ field, divisionId }: { field: AnyFieldApi; divisio
             {value.kind === "standalone" ? null : (
               <Icon aria-hidden="true" className="text-muted-foreground" />
             )}
-            <span className="min-w-0 flex-1 truncate text-start">
-              {value.kind === "standalone" ? t`None` : value.name}
-            </span>
+            {value.kind === "standalone" ? (
+              <span className="min-w-0 flex-1 truncate text-start text-muted-foreground">{t`None`}</span>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-start" dir="auto" title={value.name}>
+                <span className="sr-only">{value.kind === "kpi" ? t`KPI` : t`Project`} </span>
+                {value.name}
+              </span>
+            )}
             <ChevronDownIcon aria-hidden="true" className="text-muted-foreground" />
           </Button>
           {mounted ? (

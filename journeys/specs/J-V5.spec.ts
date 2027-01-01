@@ -104,14 +104,14 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
 
   await j.login("supervisor", { as: `Reviewer project (${REVIEWER})`, email: REVIEWER_EMAIL });
 
-  await j.step(8, "Reviewer yang ditunjuk: Review queue berisi task itu dengan \"Part of\" project", async () => {
+  await j.step(8, "Reviewer yang ditunjuk: Review queue berisi task itu dengan \"KPI or project\" project", async () => {
     await openReviewQueue(j);
     const link = await findInQueue(page, task);
     const row = page.getByRole("table", { name: "Waiting reviews" }).getByRole("row").filter({ has: page.getByRole("link", { name: task, exact: true }) });
     await expect(row.getByRole("cell").first()).toContainText(project);
     await link.click();
     await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
-    await expect(definitionOf(main, "Part of").getByRole("link", { name: project, exact: true })).toBeVisible();
+    await expect(definitionOf(main, "KPI or project").getByRole("link", { name: project, exact: true })).toBeVisible();
     await expect(decisionSection(page).getByText(submitNote)).toBeVisible();
     await expect(main.getByRole("button", { name: "Approve task" })).toBeVisible();
   });

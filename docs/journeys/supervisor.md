@@ -125,7 +125,7 @@
 - **Titik awal:** Beranda › Review queue di ruang Work (badge angka; di ponsel lewat "Open navigation").
 - **Langkah:**
   1. Buka Review queue, atur "Rows per page" ke 50.
-  2. Buka baris teratas; Detail task terbuka ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). Baca PIC, Part of bila task
+  2. Buka baris teratas; Detail task terbuka ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). Baca PIC, KPI or project bila task
      punya induk, Description bila ada, dan bagian "Decision" dengan "Submitted
      by" dan catatan pengajuan bila ada.
   3. "Approve task".
@@ -209,7 +209,7 @@
 - **Kriteria berhasil:** setelah muat ulang panel menampilkan Dev Staff di Members dan W2 Smoke Sup di
   Reviewers, tanpa "Division supervisors (default)"; setelah supervisor keluar, toast pembuatan task
   miliknya tidak lagi tampil di halaman masuk; review muncul di antrean W2 Smoke Sup dengan kolom
-  "Part of" berisi nama project; Detail task menautkan project di "Part of" dan menampilkan catatan
+  "KPI or project" berisi nama project; Detail task menautkan project di "KPI or project" dan menampilkan catatan
   pengajuan di "Decision";
   review tidak muncul di antrean Dev Supervisor (reviewer bawaan divisi) di halaman mana pun.
 - **Data:** project dan task JRN baru di Operations. Supervisor hanya bisa memilih orang di divisinya

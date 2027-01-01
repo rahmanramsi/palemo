@@ -23,7 +23,9 @@ import type { TaskParent } from "@/shared/tasks/task-parent";
 import {
   linkableKpis,
   optionMatches,
+  isSameParent,
   withCurrentFirst,
+  withoutListed,
   type TaskParentOption,
 } from "@/shared/tasks/task-parent-options";
 
@@ -90,32 +92,49 @@ function TaskParentList({
     { division_id: divisionId, limit: SUGGESTION_LIMIT, ...(q ? { q } : {}) },
     { query: { placeholderData: keepPreviousData, staleTime: SEARCH_STALE_MS } },
   );
-  const error = projects.error ?? kpis.error;
-  const pending = !error && (projects.isPending || kpis.isPending);
+  const ownKpis = useListKpis(
+    { division_id: divisionId, pic_id: "me", limit: SUGGESTION_LIMIT, ...(q ? { q } : {}) },
+    { query: { placeholderData: keepPreviousData, staleTime: SEARCH_STALE_MS } },
+  );
+  const sources = [projects, kpis, ownKpis];
+  const error = projects.error ?? kpis.error ?? ownKpis.error;
+  const pending = !error && sources.some((source) => source.isPending);
   const ready = !pending && !error;
-  const settling = typed !== q || projects.isPlaceholderData || kpis.isPlaceholderData;
+  const settling = typed !== q || sources.some((source) => source.isPlaceholderData);
   const fromYear = tenantRole === "admin" ? ANY_YEAR : Number(todayInZone(timeZone).slice(0, 4));
   const searching = typed !== "";
   const foundProjects: TaskParentOption[] = (projects.data?.items ?? []).map((p) => ({
     parent: { kind: "project", id: p.id, name: p.name, divisionId: p.division_id },
   }));
+  const foundOwnKpis = linkableKpis(ownKpis.data?.items ?? [], fromYear);
   const foundKpis = linkableKpis(kpis.data?.items ?? [], fromYear);
   const shown = (found: TaskParentOption[]) => {
     if (!ready) return [];
     return settling ? found.filter((option) => optionMatches(option, typed)) : found;
   };
+  const ownOptions = shown(foundOwnKpis);
+  const currentIsOwn = ownOptions.some((option) => isSameParent(option.parent, value));
+  const otherOptions = shown(withoutListed(foundKpis, foundOwnKpis));
   const groups = [
     {
-      kind: "project" as const,
+      id: "own-kpis",
+      label: t`My KPIs`,
+      Icon: GaugeIcon,
+      options: currentIsOwn ? withCurrentFirst(value, "kpi", ownOptions, searching) : ownOptions,
+    },
+    {
+      id: "kpis",
+      label: ownOptions.length > 0 ? t`Other KPIs` : t`KPIs`,
+      Icon: GaugeIcon,
+      options: currentIsOwn
+        ? otherOptions
+        : withCurrentFirst(value, "kpi", otherOptions, searching),
+    },
+    {
+      id: "projects",
       label: t`Projects`,
       Icon: FolderKanbanIcon,
       options: withCurrentFirst(value, "project", shown(foundProjects), searching),
-    },
-    {
-      kind: "kpi" as const,
-      label: t`KPIs`,
-      Icon: GaugeIcon,
-      options: withCurrentFirst(value, "kpi", shown(foundKpis), searching),
     },
   ].filter((group) => group.options.length > 0);
   const loading = pending || (settling && !error && groups.length === 0);
@@ -165,7 +184,7 @@ function TaskParentList({
         />
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <ComboboxList
-            aria-busy={projects.isFetching || kpis.isFetching || undefined}
+            aria-busy={sources.some((source) => source.isFetching) || undefined}
             className="max-h-none overflow-visible p-0"
           >
             {searching ? null : (
@@ -173,8 +192,8 @@ function TaskParentList({
                 <OptionLabel label={noneText} />
               </ComboboxItem>
             )}
-            {groups.map(({ kind, label, Icon, options: listed }) => (
-              <ComboboxGroup key={kind}>
+            {groups.map(({ id, label, Icon, options: listed }) => (
+              <ComboboxGroup key={id}>
                 <ComboboxLabel>{label}</ComboboxLabel>
                 {listed.map(({ parent, detail }) => (
                   <ComboboxItem
@@ -194,10 +213,11 @@ function TaskParentList({
             loading={loading}
             error={error}
             onRetry={() => {
-              void projects.refetch();
-              void kpis.refetch();
+              for (const source of sources) void source.refetch();
             }}
-            emptyText={searching && groups.length === 0 ? t`No matches` : null}
+            emptyText={
+              groups.length > 0 ? null : searching ? t`No matches` : t`No KPIs or projects yet`
+            }
           />
         </div>
       </Combobox>
@@ -227,6 +247,7 @@ export default function TaskParentPopup({
       triggerRef={triggerRef}
       inputRef={inputRef}
       contentRef={contentRef}
+      className="w-96"
     >
       <TaskParentList
         title={title}

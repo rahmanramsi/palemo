@@ -271,6 +271,7 @@ Token yang dipakai (dari `src/styles/tokens.css` dan `src/styles/theme.css`):
 - **Lakukan**: field wajib memakai `FormField required` (atau `RequiredMark` di label field tunggal):
   `*` ditambah teks tersembunyi "required"/"wajib" untuk pembaca layar, dan atribut `required`.
   Form yang punya minimal satu field wajib memulai isinya dengan satu `RequiredNote` ("* Wajib").
+  Pengecualian: form buat tugas, karena hanya judul yang harus diketik.
   Field opsional tidak diberi tanda apa pun. `RequiredMark` menggambar `*` sebagai `content` CSS
   dengan teks alternatif kosong (`content: '*' / ''`), sehingga pembaca layar hanya membacakan teks
   tersembunyi, bukan "bintang". Error field selalu tampil di bawah petunjuk

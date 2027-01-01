@@ -22,7 +22,7 @@ sehingga reviewer berpindah-pindah di antara keduanya.
   menambah ganti reviewer ke daftar di [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md).
 - Deskripsi disimpan dengan **Simpan** atau dibatalkan dengan **Batal**, tidak otomatis.
 - Judul diubah dengan mengekliknya: Enter menyimpan, Escape membatalkan.
-- Proyek atau KPI ("Bagian dari") juga diubah langsung dan langsung tersimpan dengan **Urungkan**.
+- Proyek atau KPI ("Bagian dari", sejak [0111](0111-form-buat-tugas-menyebut-kpi.md) **KPI atau proyek**) juga diubah langsung dan langsung tersimpan dengan **Urungkan**.
 - **Perlu review** diatur dari menu ⋯, dan dialog **Ubah** dihapus.
 - Saat PIC pendukung dijadikan PIC utama, PIC utama lama menjadi PIC pendukung. Memilih orang yang
   belum menjadi PIC mengganti PIC utama; PIC pendukung tetap. Daftar PIC punya pilihan **Tanpa PIC**.

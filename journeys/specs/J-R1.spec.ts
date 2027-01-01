@@ -55,7 +55,7 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: /^Title/ }).fill(title);
     const divisionChoice = dialog.getByRole("combobox", { name: /^Division/ });
-    await expect(divisionChoice.or(dialog.getByText("Division", { exact: true })).first()).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "KPI or project", exact: true })).toBeVisible();
     if ((await divisionChoice.count()) > 0) {
       if ((await divisionChoice.inputValue()) !== "Operations") {
         await divisionChoice.click();
@@ -63,10 +63,7 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
         await page.getByRole("option", { name: "Operations", exact: true }).click();
       }
       await expect(divisionChoice).toHaveValue("Operations");
-    } else {
-      await expect(dialog).toContainText(/Division\s*Operations/);
     }
-    await expect(dialog.getByText("Members of Operations only")).toBeVisible();
     const due = dialog.getByRole("textbox", { name: "Due date" });
     await due.fill(typed(pastDue));
     await due.press("Tab");

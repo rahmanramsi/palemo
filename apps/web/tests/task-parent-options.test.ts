@@ -7,6 +7,7 @@ import {
   linkableKpis,
   optionMatches,
   withCurrentFirst,
+  withoutListed,
   type LinkedTaskParent,
 } from "@/shared/tasks/task-parent-options";
 
@@ -72,5 +73,19 @@ describe("isSameParent", () => {
       true,
     );
     expect(isSameParent({ kind: "standalone" }, project("a"))).toBe(false);
+  });
+});
+
+describe("withoutListed", () => {
+  const all = linkableKpis([kpi("a", "A", "O", 2027), kpi("b", "B", "O", 2027)], 0);
+
+  test("a KPI already listed as the user's own is not repeated", () => {
+    const own = linkableKpis([kpi("b", "B", "O", 2027)], 0);
+    expect(withoutListed(all, own).map((o) => o.parent.id)).toEqual(["a"]);
+    expect(withoutListed(all, [])).toEqual(all);
+  });
+
+  test("a project with the same id is not the same option", () => {
+    expect(withoutListed(all, [{ parent: project("a") }])).toEqual(all);
   });
 });

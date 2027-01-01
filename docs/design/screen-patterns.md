@@ -24,7 +24,7 @@ di [0040](../decisions/0040-halaman-tugas-papan-tim.md), [0081](../decisions/008
 - **Ponsel**: filter ada di menu **⋯** (**Filter tugas**), yang mendapat titik bila ada filter aktif.
 - **Daftar** dikelompokkan menurut status. Di **Ditugaskan ke saya**, kelompoknya
   [pribadi](#kelompok-pribadi).
-- **Buat tugas** membuka dialog `?new=task`. Setelah tersimpan, halaman, filter, dan posisi gulir tetap, dan
+- **Buat tugas** membuka dialog `?new=task` ([Form buat tugas](#form-buat-tugas)). Setelah tersimpan, halaman, filter, dan posisi gulir tetap, dan
   toast menawarkan **Buka tugas**.
 - **Memuat lanjutan**: kartu dan baris berikutnya dimuat saat digulir mendekati akhir. Bila gagal, tempatnya
   menampilkan **Coba lagi**.
@@ -114,18 +114,18 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md) dan
   tanpa waktu diperbarui.
 - **Properti**: **Status**, **PIC**, dan **Tenggat** selalu tampil. **Review** tampil dengan nilai
   **Wajib** hanya bila wajib. **Reviewer** tampil bila review wajib, sedang berjalan, atau reviewer dipilih
-  di task itu. **Prioritas** (selain Normal), **Tanggal mulai**, **Label**, **Bagian dari**, **Induk**, dan
+  di task itu. **Prioritas** (selain Normal), **Tanggal mulai**, **Label**, **KPI atau proyek**, **Induk**, dan
   **Berulang** (mis. "Bulanan, tanggal 5 · Hari kerja") tampil bila ada isinya.
 - **Tambah properti** memuat properti yang belum tampil dan boleh diubah user. Memilihnya langsung membuka
   pilihannya. Bila dibatalkan, properti hilang lagi dan fokus kembali ke tombol.
 - **Mengedit** ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)): setiap isian
   diubah di tempatnya, tanpa dialog edit.
-  - PIC, reviewer, prioritas, tanggal, dan **Bagian dari** membuka daftar atau kalender (popover di
+  - PIC, reviewer, prioritas, tanggal, dan **KPI atau proyek** membuka daftar atau kalender (popover di
     desktop, drawer di ponsel). Pilihan langsung tersimpan.
   - Daftar PIC diawali **Tanpa PIC**; **PIC pendukung** membuka daftar multi-pilih. Daftar reviewer
     diawali **Bawaan**; **Beberapa reviewer** membuka daftar multi-pilih. Orang dimuat 20 per
     pencarian. Daftar reviewer tidak memuat PIC dan diri sendiri, kecuali sudah terpilih; form buat task
-    dan seri berulang memakai daftar yang sama. Di form buat task, reviewer hanya disembunyikan untuk task
+    dan seri berulang memakai daftar yang sama. Di form buat task, reviewer terkunci pada **Bawaan** untuk task
     berulang yang PIC-nya diri sendiri. Selama kotak pencarian berisi teks, pilihan pertama itu
     disembunyikan, sehingga Enter hanya memilih hasil pencarian.
   - Judul: klik, Enter menyimpan, Escape membatalkan. **Batal** dan **Simpan** muncul di bawah isian
@@ -150,7 +150,7 @@ Keputusan: [0063](../decisions/0063-susunan-detail-task.md) dan
   - bila pemulihan ditolak, toast **Tugas tidak dipulihkan** menyebut alasannya, mis. **Proyek dihapus**. **Coba lagi**
     hanya tampil bila percobaan berikutnya bisa berhasil.
 - **Terkunci**: saat review, Selesai, Ditolak, atau project tertutup, isian menjadi teks biasa. Alasannya
-  tampil sebagai teks di banner halaman dan panel; **Bagian dari** yang terkunci karena sub-tugas atau
+  tampil sebagai teks di banner halaman dan panel; **KPI atau proyek** yang terkunci karena sub-tugas atau
   tahun yang ditutup menampilkan alasannya di bawah nilai. Tooltip hanya tambahan. Saat review, reviewer
   tetap bisa diubah.
 - **Kosong**: **Tanpa PIC** dan tenggat **Tidak ada** tampil bagi semua orang. **Tambah deskripsi** hanya
@@ -490,12 +490,27 @@ Tampilan ketiga di Detail project (`?view=timeline`, `src/features/projects/time
 - **Cek**: di skala **Kuartal**, gulir enam bulan ke samping. Baris tidak berpindah. Geser satu batang lalu
   **Urungkan**: kedua tanggalnya kembali. Di tab Network satu seret adalah satu `PATCH`.
 
+## Form buat tugas
+
+Alasannya ada di [0111](../decisions/0111-form-buat-tugas-menyebut-kpi.md).
+
+- **Urutan**: **Judul**; **KPI atau proyek**; **PIC** dan **Tanggal tenggat**; **Deskripsi**; **Reviewer** dan **Perlu review**;
+  **Prioritas** dan **Ulangi**. Dua isian per baris mulai 640 px, satu di bawahnya kecuali Prioritas dan Ulangi.
+- **Divisi** hanya tampil bila ada lebih dari satu pilihan, di samping **KPI atau proyek**. Bila satu-satunya divisi bukan
+  divisi aktif, namanya tampil di bawah judul dialog.
+- **KPI atau proyek** membuka daftar dengan pencarian: **Tidak ada**, **KPI saya**, **KPI lainnya**, lalu **Proyek**, 20 per
+  kelompok. Ikonnya sama dengan di Detail task. Nama dipotong di isian dan tampil penuh di daftar.
+- **Dibuka dari KPI atau project**: isian yang sama sudah terisi dan tidak bisa diubah.
+- **Jangan**: kalimat penjelas di bawah isian; menyembunyikan **KPI atau proyek** di balik tombol.
+- **Cek**: di 1440 × 900 semua isian dan tombol terlihat tanpa menggulir.
+
 ## Tugas berulang
 
 Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
 
 - **Buat**: dialog buat task punya pilihan **Ulangi** (**Tidak berulang**, **Harian**, **Mingguan**,
-  **Bulanan**). Pilihan selain Tidak berulang mengganti field tanggal tenggat dengan field aturan:
+  **Bulanan**), di baris terakhir. Selain Tidak berulang, **Tenggat** di tempat yang sama menjadi pilihan jarak
+  hari, dan isian aturan muncul di bawah **Ulangi** lalu tergulir ke layar. Isian lain tidak berpindah urutan:
   - Mingguan: **Hari**, tombol tekan per hari, minimal satu;
   - Bulanan: **Tanggal** 1–31 (`Select`); aturan tanggal 29–31 ada di popover bantuan;
   - **Lewati Sabtu dan Minggu** (checkbox, bantuan "Pindah ke Senin berikutnya"), **Mulai** dan

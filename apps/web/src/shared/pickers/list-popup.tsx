@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
+import { cn } from "@/shared/lib/utils";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 
 export const typedReasons: readonly string[] = ["input-change", "input-clear", "input-paste"];
@@ -69,6 +70,7 @@ export function ListPopup({
   triggerRef,
   inputRef,
   contentRef,
+  className,
   children,
 }: {
   open: boolean;
@@ -78,6 +80,7 @@ export function ListPopup({
   triggerRef: RefObject<HTMLElement | null>;
   inputRef: RefObject<HTMLInputElement | null>;
   contentRef: RefObject<HTMLDivElement | null>;
+  className?: string | undefined;
   children: ReactNode;
 }) {
   const mobile = useIsMobile();
@@ -128,7 +131,7 @@ export function ListPopup({
         align="start"
         initialFocus={inputRef}
         finalFocus={triggerRef}
-        className="h-96 max-h-(--available-height) w-72 gap-2 p-2"
+        className={cn("h-96 max-h-(--available-height) w-72 gap-2 p-2", className)}
       >
         <div className="flex shrink-0 items-baseline justify-between gap-2 px-1 pt-0.5">
           <PopoverTitle className="min-w-0 truncate" title={title}>

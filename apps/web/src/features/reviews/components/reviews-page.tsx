@@ -68,7 +68,7 @@ export function ReviewsPage() {
     },
     {
       id: "parent",
-      header: t`Part of`,
+      header: t`KPI or project`,
       width: showScope ? "8rem" : "11rem",
       grow: showScope ? 18 : 28,
       skeletonWidth: "8rem",

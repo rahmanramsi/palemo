@@ -174,18 +174,21 @@ export function RuleDateField({
   required = false,
   min,
   minError,
+  className,
 }: {
   field: AnyFieldApi;
   label: string;
   required?: boolean;
   min?: string | undefined;
   minError?: MessageDescriptor | undefined;
+  className?: string | undefined;
 }) {
   return (
     <FormField choice field={field} label={label} required={required}>
       {(control) => (
         <DateField
           {...control}
+          className={className}
           enterKeyHint="done"
           {...(min ? { min, minError } : {})}
           value={field.state.value as string}

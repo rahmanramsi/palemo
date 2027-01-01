@@ -60,6 +60,7 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
   await j.step(2, `Tasks › Create task "${title}" untuk PIC, tenggat ${shown(due)}`, async () => {
     await tasksRegion().getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
+    await expect(dialog).toContainText(`KPI or project`);
     await expect(dialog).toContainText(`KPI ${kpi}`);
     await dialog.getByRole("textbox", { name: /^Title/ }).fill(title);
     await pickPeople(j, dialog, "PIC", [pic]);
@@ -97,9 +98,9 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
     await expect(card.getByRole("time").first()).toHaveAttribute("datetime", new Date(due).toISOString().slice(0, 10));
   });
 
-  await j.step(6, "Buka task, lalu ikuti Part of › Open page kembali ke KPI itu", async () => {
+  await j.step(6, "Buka task, lalu ikuti KPI or project › Open page kembali ke KPI itu", async () => {
     await openTaskDetail(page, title);
-    const partOf = main.getByRole("term").filter({ hasText: /^Part of$/ }).locator("xpath=following-sibling::*[1]");
+    const partOf = main.getByRole("term").filter({ hasText: /^KPI or project$/ }).locator("xpath=following-sibling::*[1]");
     await partOf.getByRole("link", { name: kpi, exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "KPI", exact: true });
     await expect(sheet.getByRole("heading", { level: 2, name: kpi })).toBeVisible();

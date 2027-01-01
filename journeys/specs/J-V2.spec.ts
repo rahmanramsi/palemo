@@ -60,8 +60,8 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     await row.getByRole("link", { name: approved, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: approved })).toBeVisible();
     await expect(picSummary(main)).toBeVisible();
-    if (parent) await expect(definitionOf(main, "Part of")).toContainText(parent);
-    else await expect(main.getByRole("term").filter({ hasText: /^Part of$/ })).toHaveCount(0);
+    if (parent) await expect(definitionOf(main, "KPI or project")).toContainText(parent);
+    else await expect(main.getByRole("term").filter({ hasText: /^KPI or project$/ })).toHaveCount(0);
     await expect(decisionSection(page).getByText(/^Submission #\d+$/)).toBeVisible();
     await expect(decisionSection(page).getByRole("time").first()).toBeVisible();
     await expect(decisionSection(page).getByRole("textbox", { name: "Notes for the PIC" })).toBeVisible();

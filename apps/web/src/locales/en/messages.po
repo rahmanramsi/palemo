@@ -2708,7 +2708,6 @@ msgstr "Division members are managed by an admin"
 
 #: src/features/objectives/components/people-sheet.tsx
 #: src/features/projects/components/project-people-sheet.tsx
-#: src/shared/tasks/create-task-dialog.tsx
 msgid "Division members only"
 msgstr "Division members only"
 
@@ -4321,6 +4320,14 @@ msgstr "KPI name exceeds {limit} characters"
 msgid "KPI not available"
 msgstr "KPI not available"
 
+#: src/features/reviews/components/reviews-page.tsx
+#: src/features/tasks/detail/task-properties.tsx
+#: src/features/tasks/inline/part-of-control.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/tasks/create-task-fields.tsx
+msgid "KPI or project"
+msgstr "KPI or project"
+
 #: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "KPI or project removed"
 msgstr "KPI or project removed"
@@ -4885,10 +4892,6 @@ msgstr "Members and reviewers saved"
 msgid "Members couldn’t be loaded"
 msgstr "Members couldn’t be loaded"
 
-#: src/shared/tasks/create-task-dialog.tsx
-msgid "Members of {assigneeDivisionName} only"
-msgstr "Members of {assigneeDivisionName} only"
-
 #: src/api/field-messages.ts
 msgid "Mention at most 20 people"
 msgstr "Mention at most 20 people"
@@ -5141,6 +5144,7 @@ msgstr "My drafts"
 #: src/features/my-kpis/components/my-kpis-page.tsx
 #: src/features/scores/components/score-page.tsx
 #: src/routes/_app/my-kpis.tsx
+#: src/shared/tasks/task-parent-popup.tsx
 msgid "My KPIs"
 msgstr "My KPIs"
 
@@ -5418,6 +5422,10 @@ msgstr "No knowledge yet"
 #: src/features/objectives/goals/goals-page.tsx
 msgid "No KPIs in {year}"
 msgstr "No KPIs in {year}"
+
+#: src/shared/tasks/task-parent-popup.tsx
+msgid "No KPIs or projects yet"
+msgstr "No KPIs or projects yet"
 
 #: src/features/objectives/goals/objective-kpis.tsx
 msgid "No KPIs yet"
@@ -6224,6 +6232,7 @@ msgid "Other documents"
 msgstr "Other documents"
 
 #: src/features/my-kpis/components/entry-list.tsx
+#: src/shared/tasks/task-parent-popup.tsx
 msgid "Other KPIs"
 msgstr "Other KPIs"
 
@@ -6309,14 +6318,6 @@ msgstr "Parent task deleted"
 #: src/api/problem-codes.ts
 msgid "Parent task, project, or KPI deleted"
 msgstr "Parent task, project, or KPI deleted"
-
-#: src/features/reviews/components/reviews-page.tsx
-#: src/features/tasks/detail/task-properties.tsx
-#: src/features/tasks/inline/part-of-control.tsx
-#: src/features/tasks/recurring/recurring-series-dialog.tsx
-#: src/shared/tasks/create-task-fields.tsx
-msgid "Part of"
-msgstr "Part of"
 
 #: src/features/dashboard/components/overview-page.tsx
 msgid "Parts of the final score"

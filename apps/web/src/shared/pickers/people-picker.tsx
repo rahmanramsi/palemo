@@ -139,7 +139,8 @@ export function PeoplePicker(props: PeoplePickerProps) {
     "aria-describedby": describedBy,
     "aria-invalid": control?.["aria-invalid"],
     "aria-required": (control?.required ?? required) || undefined,
-    placeholder: props.placeholder ?? t`Search by name`,
+    placeholder:
+      props.multiple && props.value.length > 0 ? "" : (props.placeholder ?? t`Search by name`),
     maxLength: Q_MAX,
     autoComplete: "off",
     onBlur: props.onBlur,

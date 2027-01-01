@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import type { TaskPriority } from "@/api/generated/model/taskPriority";
 import type { UserSummary } from "@/api/generated/model/userSummary";
@@ -21,7 +21,6 @@ import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { endBeforeStart } from "@/shared/forms/date-order";
 import { FormField } from "@/shared/forms/form-field";
 import { isNearLimit, LengthCounter } from "@/shared/forms/length-counter";
-import { RequiredNote } from "@/shared/forms/required";
 import { SelectControl } from "@/shared/forms/select-field";
 import { SubmitButton } from "@/shared/forms/submit-button";
 import {
@@ -29,12 +28,17 @@ import {
   useApiFormErrors,
   useUnsavedChanges,
 } from "@/shared/forms/use-api-form-errors";
+import { cn } from "@/shared/lib/utils";
 import { defaultDivisionId, divisionsWhere, useDivisionLookup } from "@/shared/lookups/divisions";
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { reviewerCandidates, reviewersOfAnyDivision } from "@/shared/pickers/reviewer-candidates";
-import { DivisionField, ParentSummary, PartOfField } from "@/shared/tasks/create-task-fields";
+import {
+  DivisionField,
+  KpiOrProjectField,
+  LinkedParentField,
+} from "@/shared/tasks/create-task-fields";
 import { useCreateRecurringSeries, useCreateTask } from "@/shared/tasks/mutations";
 import {
   DueOffsetField,
@@ -204,7 +208,11 @@ export default function CreateTaskDialog({
   const pickedDivision = useStore(form.store, (s) => s.values.division_id);
   const division = pickedDivision || fallbackDivision;
   const divisionName = !standalone ? divisions.data?.byId.get(parent.divisionId)?.name : undefined;
-  const assigneeDivisionName = division ? divisions.data?.byId.get(division)?.name : undefined;
+  const choosesDivision = divisionsAllowingTaskCreation.length !== 1;
+  const otherDivisionName =
+    standalone && !choosesDivision && division !== me?.active_division_id
+      ? divisions.data?.byId.get(division)?.name
+      : undefined;
 
   const selfAssignableInDivision =
     Boolean(division) && divisionsWhereSelfIsAssignable.has(division);
@@ -236,6 +244,16 @@ export default function CreateTaskDialog({
   const frequency = useStore(form.store, (s) => s.values.frequency);
   const ruleStart = useStore(form.store, (s) => s.values.start_date);
   const today = todayInZone(timeZone);
+  const repeats = frequency !== "none";
+  const repeatRulesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!repeats) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    repeatRulesRef.current?.scrollIntoView({
+      block: "nearest",
+      behavior: still ? "instant" : "smooth",
+    });
+  }, [repeats]);
   const onRepeatChange = (next: RepeatChoice) => {
     const start = form.getFieldValue("start_date") || today;
     if (next === "none") {
@@ -253,13 +271,14 @@ export default function CreateTaskDialog({
     standalone && divisions.isSuccess && divisionsAllowingTaskCreation.length === 0;
 
   let divisionField = null;
-  if (standalone) {
+  if (standalone && (choosesDivision || divisions.error)) {
     if (divisions.error) {
       divisionField = (
         <ErrorState error={divisions.error} onRetry={() => void divisions.refetch()} />
       );
     } else if (divisionsLoading) {
-      divisionField = <SkeletonBlock className="h-14 rounded-lg" />;
+      divisionField =
+        ownDivisionIds.length > 1 ? <SkeletonBlock className="h-16 rounded-lg" /> : null;
     } else {
       divisionField = (
         <form.Field
@@ -295,9 +314,10 @@ export default function CreateTaskDialog({
         errors.clear();
       }}
       title={t`Create task`}
+      description={otherDivisionName}
       dirty={dirty}
       {...(finalFocus ? { finalFocus } : {})}
-      className="sm:max-w-xl"
+      className="sm:max-w-2xl"
     >
       <ApiForm
         form={form}
@@ -309,12 +329,10 @@ export default function CreateTaskDialog({
           void form.handleSubmit();
         }}
       >
-        <OverlayBody>
-          {standalone ? null : <ParentSummary target={parent} divisionName={divisionName} />}
-          <RequiredNote />
+        <OverlayBody className="gap-2">
           <form.Field name="title">
             {(field) => (
-              <FormField field={field} label={t`Title`} required>
+              <FormField field={field} label={t`Title`} required className="mb-2">
                 {(control) => (
                   <Input
                     {...control}
@@ -329,129 +347,68 @@ export default function CreateTaskDialog({
               </FormField>
             )}
           </form.Field>
-          {divisionField}
-          <form.Field
-            name="assignees"
-            listeners={{
-              onChange: ({ value: pics }) =>
-                form.setFieldValue(
-                  "reviewers",
-                  form
-                    .getFieldValue("reviewers")
-                    .filter((reviewer) => !pics.some((pic) => pic.id === reviewer.id)),
-                ),
-            }}
-          >
-            {(field) => (
-              <FormField
-                choice
-                field={field}
-                label={t`PIC`}
-                description={
-                  assigneeDivisionName
-                    ? t`Members of ${assigneeDivisionName} only`
-                    : t`Division members only`
-                }
-              >
-                {(control) => (
-                  <PeoplePicker
-                    multiple
-                    control={control}
-                    value={field.state.value}
-                    onValueChange={(next) => field.handleChange(next.slice(0, PIC_MAX))}
-                    onBlur={field.handleBlur}
-                    placeholder={t`No PIC`}
-                    showOpenTasks
-                    {...(division ? { filters: { division_id: division } } : {})}
-                  />
-                )}
-              </FormField>
+          <div className={cn("grid gap-x-4 gap-y-2", divisionField && "sm:grid-cols-2")}>
+            {divisionField}
+            {standalone ? (
+              <form.Field name="part">
+                {(field) => <KpiOrProjectField field={field} divisionId={division} />}
+              </form.Field>
+            ) : (
+              <LinkedParentField target={parent} divisionName={divisionName} />
             )}
-          </form.Field>
-          <form.Field
-            name="frequency"
-            listeners={{ onChange: ({ value }) => onRepeatChange(value) }}
-          >
-            {(field) => <RepeatField field={field} options={repeatOptions} />}
-          </form.Field>
-          {frequency === "none" ? (
-            <form.Field name="due_date">
+          </div>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+            <form.Field
+              name="assignees"
+              listeners={{
+                onChange: ({ value: pics }) =>
+                  form.setFieldValue(
+                    "reviewers",
+                    form
+                      .getFieldValue("reviewers")
+                      .filter((reviewer) => !pics.some((pic) => pic.id === reviewer.id)),
+                  ),
+              }}
+            >
               {(field) => (
-                <FormField choice field={field} label={t`Due date`}>
+                <FormField choice field={field} label={t`PIC`}>
                   {(control) => (
-                    <DateField
-                      {...control}
-                      enterKeyHint="done"
+                    <PeoplePicker
+                      multiple
+                      control={control}
                       value={field.state.value}
-                      onValueChange={field.handleChange}
+                      onValueChange={(next) => field.handleChange(next.slice(0, PIC_MAX))}
                       onBlur={field.handleBlur}
+                      placeholder={t`No PIC`}
+                      showOpenTasks
+                      {...(division ? { filters: { division_id: division } } : {})}
                     />
                   )}
                 </FormField>
               )}
             </form.Field>
-          ) : (
-            <>
-              {frequency === "weekly" ? (
-                <form.Field name="weekdays">
-                  {(field) => <WeekdaysField field={field} />}
-                </form.Field>
-              ) : null}
-              {frequency === "monthly" ? (
-                <form.Field name="month_day">
-                  {(field) => <MonthDayField field={field} />}
-                </form.Field>
-              ) : null}
-              <form.Field name="skip_weekends">
-                {(field) => <SkipWeekendsField field={field} />}
-              </form.Field>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <form.Field name="start_date">
-                  {(field) => (
-                    <RuleDateField field={field} label={t`Starts`} required min={today} />
-                  )}
-                </form.Field>
-                <form.Field name="end_date">
-                  {(field) => (
-                    <RuleDateField
-                      field={field}
-                      label={t`Ends`}
-                      min={ruleStart || today}
-                      minError={ruleStart ? endBeforeStart : undefined}
-                    />
-                  )}
-                </form.Field>
-              </div>
+            {repeats ? (
               <form.Field name="due_offset_days">
                 {(field) => <DueOffsetField field={field} />}
               </form.Field>
-            </>
-          )}
-          <div className="grid gap-5 sm:grid-cols-2">
-            <form.Field name="priority">
-              {(field) => (
-                <FormField choice field={field} label={t`Priority`}>
-                  {(control) => (
-                    <SelectControl<TaskPriority>
-                      {...control}
-                      value={field.state.value}
-                      options={taskPriorityOptions.map((value) => ({
-                        value,
-                        label: i18n._(taskPriorityLabels[value]),
-                        mark: <TaskPriorityIcon priority={value} />,
-                      }))}
-                      onValueChange={(value) => field.handleChange(value ?? "normal")}
-                      onBlur={field.handleBlur}
-                    />
-                  )}
-                </FormField>
-              )}
-            </form.Field>
-            {standalone ? (
-              <form.Field name="part">
-                {(field) => <PartOfField field={field} divisionId={division} />}
+            ) : (
+              <form.Field name="due_date">
+                {(field) => (
+                  <FormField choice field={field} label={t`Due date`}>
+                    {(control) => (
+                      <DateField
+                        {...control}
+                        className="sm:w-full"
+                        enterKeyHint="done"
+                        value={field.state.value}
+                        onValueChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                    )}
+                  </FormField>
+                )}
               </form.Field>
-            ) : null}
+            )}
           </div>
           <form.Field name="description">
             {(field) => (
@@ -479,17 +436,7 @@ export default function CreateTaskDialog({
               </FormField>
             )}
           </form.Field>
-          <form.Field
-            name="review_required"
-            listeners={{
-              onChange: ({ value: required }) => {
-                if (!required) form.setFieldValue("reviewers", []);
-              },
-            }}
-          >
-            {(field) => <ReviewRequiredField field={field} />}
-          </form.Field>
-          {reviewersShown ? (
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
             <form.Field name="reviewers">
               {(field) => (
                 <FormField choice field={field} label={t`Reviewer`}>
@@ -497,9 +444,9 @@ export default function CreateTaskDialog({
                     <PeoplePicker
                       multiple
                       control={control}
-                      value={field.state.value}
+                      value={reviewersShown ? field.state.value : []}
                       onValueChange={(next) => field.handleChange(next.slice(0, REVIEWER_MAX))}
-                      disabled={!division}
+                      disabled={!division || !reviewersShown}
                       {...(division ? { filters: reviewerCandidates(division) } : {})}
                       hidden={me ? [...picIds, me.user.id] : picIds}
                       onBlur={field.handleBlur}
@@ -509,6 +456,86 @@ export default function CreateTaskDialog({
                 </FormField>
               )}
             </form.Field>
+            <div className="flex min-h-9 items-center sm:mt-7 sm:self-start pointer-coarse:min-h-11">
+              <form.Field
+                name="review_required"
+                listeners={{
+                  onChange: ({ value: required }) => {
+                    if (!required) form.setFieldValue("reviewers", []);
+                  },
+                }}
+              >
+                {(field) => <ReviewRequiredField field={field} />}
+              </form.Field>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-x-4">
+            <form.Field name="priority">
+              {(field) => (
+                <FormField choice field={field} label={t`Priority`}>
+                  {(control) => (
+                    <SelectControl<TaskPriority>
+                      {...control}
+                      value={field.state.value}
+                      options={taskPriorityOptions.map((value) => ({
+                        value,
+                        label: i18n._(taskPriorityLabels[value]),
+                        mark: <TaskPriorityIcon priority={value} />,
+                      }))}
+                      onValueChange={(value) => field.handleChange(value ?? "normal")}
+                      onBlur={field.handleBlur}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+            <form.Field
+              name="frequency"
+              listeners={{ onChange: ({ value }) => onRepeatChange(value) }}
+            >
+              {(field) => <RepeatField field={field} options={repeatOptions} />}
+            </form.Field>
+          </div>
+          {repeats ? (
+            <div ref={repeatRulesRef} className="grid gap-3" data-task-repeat-rules="">
+              {frequency === "weekly" ? (
+                <form.Field name="weekdays">
+                  {(field) => <WeekdaysField field={field} />}
+                </form.Field>
+              ) : null}
+              {frequency === "monthly" ? (
+                <form.Field name="month_day">
+                  {(field) => <MonthDayField field={field} />}
+                </form.Field>
+              ) : null}
+              <div className="grid grid-cols-2 gap-x-4">
+                <form.Field name="start_date">
+                  {(field) => (
+                    <RuleDateField
+                      className="sm:w-full"
+                      field={field}
+                      label={t`Starts`}
+                      required
+                      min={today}
+                    />
+                  )}
+                </form.Field>
+                <form.Field name="end_date">
+                  {(field) => (
+                    <RuleDateField
+                      field={field}
+                      label={t`Ends`}
+                      className="sm:w-full"
+                      min={ruleStart || today}
+                      minError={ruleStart ? endBeforeStart : undefined}
+                    />
+                  )}
+                </form.Field>
+              </div>
+              <form.Field name="skip_weekends">
+                {(field) => <SkipWeekendsField field={field} />}
+              </form.Field>
+            </div>
           ) : null}
         </OverlayBody>
         <OverlayFooter>

@@ -22,7 +22,7 @@ export function PartOfControl({ task }: { task: TaskDetail }) {
   const save = useDirectSave(task.id);
   const popup = useOpenedTask(task, saving !== "idle");
   const ref = useRef<HTMLButtonElement>(null);
-  const label = t`Part of`;
+  const label = t`KPI or project`;
   const parent = taskParentOf(task);
   const linked = parent.kind !== "standalone";
   const value = linked ? (

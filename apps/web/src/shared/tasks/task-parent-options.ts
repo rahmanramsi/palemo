@@ -39,3 +39,12 @@ export function withCurrentFirst(
     ...found.filter((option) => !isSameParent(option.parent, current)),
   ];
 }
+
+export function withoutListed(
+  options: readonly TaskParentOption[],
+  listed: readonly TaskParentOption[],
+): TaskParentOption[] {
+  return options.filter(
+    (option) => !listed.some((known) => isSameParent(known.parent, option.parent)),
+  );
+}
