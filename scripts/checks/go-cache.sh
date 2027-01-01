@@ -17,6 +17,5 @@ download() {
 
 download -test ./...
 download -modfile=tools.mod tool
-[ "${1:-}" != modules ] || exit 0
 go build -modfile=tools.mod tool
 go list -export -deps -test ./... >/dev/null

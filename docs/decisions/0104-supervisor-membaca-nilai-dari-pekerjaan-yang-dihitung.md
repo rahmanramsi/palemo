@@ -1,6 +1,6 @@
 # 0104. Supervisor membaca nilai orang dari pekerjaan yang dihitung
 
-Status: Diterima (2027-01-01)
+Status: Diganti oleh [0109](0109-supervisor-membaca-nilai-semua-anggota-divisinya.md) (2027-01-01)
 
 ## Konteks
 

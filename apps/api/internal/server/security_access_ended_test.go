@@ -6,62 +6,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/palemo/palemo/api/internal/api/gen"
 	"github.com/palemo/palemo/api/internal/api/handlers"
-	"github.com/palemo/palemo/api/internal/platform/httpx"
 	"github.com/palemo/palemo/api/internal/server"
 )
-
-func TestSupervisorCannotOpenAScoreByAddingThePersonToTheDivision(t *testing.T) {
-	t.Parallel()
-	w := newPsWorld(t)
-	h := w.at(t, "2026-01-10")
-	admin, supA, supB := w.cookie, w.login(t, w.supA), w.login(t, w.supB)
-	outsider := w.addUser(t, w.tenant, "ps-outsider@example.test", "")
-	w.addMember(t, w.tenant, w.divB, outsider, "staff")
-	w.kpi(t, w.divB, w.objB, pct(90), outsider)
-	followed := w.kpi(t, w.divA, w.objA, pct(1), outsider)
-	w.exec(t, w.tenant, `UPDATE kpis SET tracking_only = true WHERE id = $1`, followed)
-	mustStatus(t, do(h, dsIdem(http.MethodPut, "/api/v1/divisions/"+w.divA.String()+"/members/"+outsider.String(), supA, `{"role":"staff"}`)), http.StatusOK)
-
-	listed := func(cookie string) map[uuid.UUID]bool {
-		rw := do(h, req(http.MethodGet, "/api/v1/dashboard/divisions/"+w.divA.String()+"/people?year=2025", cookie, ""))
-		mustStatus(t, rw, http.StatusOK)
-		out := map[uuid.UUID]bool{}
-		for _, r := range jsonOf[gen.PersonalScoreList](t, rw.Body.Bytes()).Items {
-			out[r.Person.Id] = true
-		}
-		return out
-	}
-	stays404 := func(when string) {
-		t.Helper()
-		problemOf(t, do(h, req(http.MethodGet, psPath(outsider, "?year=2025"), supA, "")), http.StatusNotFound, httpx.CodeNotFound)
-		problemOf(t, do(h, dsIdem(http.MethodPost, psPath(outsider, "/check"), supA, `{"year":2025,"division_id":"`+w.divA.String()+`"}`)),
-			http.StatusNotFound, httpx.CodeNotFound)
-		seen := listed(supA)
-		if seen[outsider] {
-			t.Errorf("%s: the list shows the score of a person without counted work here", when)
-		}
-		if !seen[w.ann] || !seen[w.ben] || !seen[w.cyd] {
-			t.Errorf("%s: the list lost people with counted work: %v", when, seen)
-		}
-		if !listed(admin)[outsider] {
-			t.Errorf("%s: the admin no longer sees the member", when)
-		}
-		if got := psGet(t, h, supB, outsider); len(got.Kpis) != 1 {
-			t.Errorf("%s: the supervisor of the counted KPI sees %d KPIs, want 1", when, len(got.Kpis))
-		}
-	}
-	stays404("live")
-	mustStatus(t, do(h, dsIdem(http.MethodPost, psPath(outsider, "/set"), admin, psSetBody(psGet(t, h, admin, outsider), ""))), http.StatusOK)
-	stays404("set")
-	w.kpi(t, w.divA, w.objA, pct(10), outsider)
-	stays404("set, then given a KPI here")
-	mustStatus(t, do(h, dsIdem(http.MethodPost, psPath(w.ann, "/set"), admin, psSetBody(psGet(t, h, admin, w.ann), ""))), http.StatusOK)
-	if got := psGet(t, h, supA, w.ann); len(got.Kpis) != 3 || !listed(supA)[w.ann] {
-		t.Errorf("supervisor A sees %d KPIs of a set score with counted work here, want 3", len(got.Kpis))
-	}
-}
 
 func TestAnAuthorWhoLeftNoLongerReadsAPublishedItem(t *testing.T) {
 	t.Parallel()

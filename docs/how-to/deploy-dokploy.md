@@ -83,10 +83,11 @@ Langkah registrasi lengkap ada di [Hubungkan Ecopa](connect-ecopa.md).
 
 ## Perbarui
 
-1. Jalankan cadangan database.
-2. Gabungkan rilis ke branch yang dipakai Dokploy, lalu tekan **Deploy**. Aplikasi berhenti sebentar saat container
+1. Di komputer pengembang, pastikan `make check` dan `make check-image` lolos untuk commit yang dirilis.
+2. Jalankan cadangan database.
+3. Gabungkan rilis ke branch yang dipakai Dokploy, lalu tekan **Deploy**. Aplikasi berhenti sebentar saat container
    diganti.
-3. Bila `migrate` gagal, `palemo` tidak dijalankan. Baca log `migrate`, lalu ikuti
+4. Bila `migrate` gagal, `palemo` tidak dijalankan. Baca log `migrate`, lalu ikuti
    [Migrasi berhenti dengan status dirty](troubleshooting.md#migrasi-berhenti-dengan-status-dirty).
 
 ## Kembali ke versi sebelumnya

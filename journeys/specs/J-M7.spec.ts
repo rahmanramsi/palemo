@@ -8,6 +8,7 @@ import { openDivisionPerformance as openPerformanceOf } from "../lib/overview";
 
 const DIVISION = "Operations";
 const PERSON = "Dev Staff";
+const MEMBER_WITHOUT_KPI = "W2 Smoke Staff";
 const SET_BY_MANAGER = /^Dev Manager\b.*\d{1,2}:\d{2}\s?[AP]M$/;
 
 test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", async ({ j, page }) => {
@@ -55,7 +56,10 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
 
   await j.login("supervisor");
 
-  await j.step(3, `Supervisor memeriksa ${PERSON} dan memberi catatan`, async () => {
+  await j.step(3, `Supervisor membuka nilai anggota tanpa KPI, lalu memeriksa ${PERSON} dan memberi catatan`, async () => {
+    await openPerson(MEMBER_WITHOUT_KPI);
+    await expect(button("Mark as checked")).toBeVisible();
+    await expect(button("Set score")).toHaveCount(0);
     await openPerson();
     await button("Mark as checked").click();
     const dialog = overlay(`Mark ${PERSON} as checked`);
@@ -153,10 +157,10 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     await expect(divisionHeading).toBeVisible();
   }
 
-  async function openPerson() {
+  async function openPerson(name = PERSON) {
     await openDivisionPerformance();
-    await personRow(page, PERSON).getByRole("link", { name: PERSON, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: PERSON })).toBeVisible();
+    await personRow(page, name).getByRole("link", { name, exact: true }).click();
+    await expect(main.getByRole("heading", { level: 1, name })).toBeVisible();
   }
 
   async function expectNoActions() {

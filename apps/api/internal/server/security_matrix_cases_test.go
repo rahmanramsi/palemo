@@ -295,6 +295,10 @@ func mxRows() map[string]mxRow {
 			build: mxGet(func(m *mxWorld, _ mxSet) string {
 				return "/api/v1/people/" + m.scored.String() + "/score?year=" + lastYear
 			})},
+		"getPersonalScore#member without counted work": {expect: "404 ok ok ok",
+			build: mxGet(func(m *mxWorld, _ mxSet) string {
+				return "/api/v1/people/" + m.scored.String() + "/score?year=" + year
+			})},
 		"setPersonalScore":    {expect: "403 403 ok ok 403 403 403 404 404 404", build: score("set", "", false)},
 		"unlockPersonalScore": {expect: "403 403 ok ok 403 403 403 404 404 404", build: score("unlock", `{"year":`+lastYear+`,"reason":"r"}`, true)},
 		"setPersonalScore#self": {expect: "403 403 403 403 403 403 403 403 403 403", build: func(_ *mxWorld, _ mxSet, a mxActor) *http.Request {
@@ -302,6 +306,9 @@ func mxRows() map[string]mxRow {
 		}},
 		"checkPersonalScore": {expect: "403 ok 403 403", build: func(m *mxWorld, _ mxSet, a mxActor) *http.Request {
 			return dsIdem(http.MethodPost, "/api/v1/people/"+m.staffA.String()+"/score/check", a.cookie, `{"year":`+year+`,"division_id":"`+m.divA.String()+`","note":"n"}`)
+		}},
+		"checkPersonalScore#member without counted work": {expect: "403 ok 403 403", build: func(m *mxWorld, _ mxSet, a mxActor) *http.Request {
+			return dsIdem(http.MethodPost, "/api/v1/people/"+m.scored.String()+"/score/check", a.cookie, `{"year":`+year+`,"division_id":"`+m.divA.String()+`","note":"n"}`)
 		}},
 
 		"getEcopaIntegration": {expect: mxPlatformOnly, build: mxFixed("/api/v1/platform/ecopa")},

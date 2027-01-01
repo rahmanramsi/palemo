@@ -79,7 +79,7 @@
     "listDivisionActivity": {"queries": 10, "blocks": 8000},
     "listDivisionLabels": {"queries": 9, "blocks": 8000},
     "listDivisionMembers": {"queries": 10, "blocks": 8000},
-    "listDivisionPersonalScores": {"queries": 15, "blocks": 52000},
+    "listDivisionPersonalScores": {"queries": 14, "blocks": 52000},
     "listDivisions": {"queries": 13, "blocks": 8000},
     "listEcopaReconcileRuns": {"queries": 7, "blocks": 8000},
     "listKnowledge": {"queries": 10, "blocks": 8000},

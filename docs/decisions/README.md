@@ -103,16 +103,18 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0096](0096-login-dev-di-luar-migrasi.md) | Login dev di luar migrasi | Diterima |
 | [0097](0097-aturan-migrasi-production.md) | Aturan migrasi di production | Diterima |
 | [0098](0098-data-journey-dari-baseline-dan-seed.md) | Data journey dari baseline dan seed | Diterima |
-| [0099](0099-pagar-otomatis-tiga-lapis.md) | Pagar otomatis tiga lapis | Diterima |
+| [0099](0099-pagar-otomatis-tiga-lapis.md) | Pagar otomatis tiga lapis | Diterima, diganti sebagian oleh 0110 |
 | [0100](0100-percobaan-ulang-memeriksa-hak.md) | Percobaan ulang memeriksa hak saat ini | Diterima |
 | [0101](0101-uji-beban-dan-anggaran-kueri.md) | Uji beban dan anggaran kueri dari repo | Diterima |
 | [0102](0102-angka-runtime-di-log-api.md) | Angka runtime di log API | Diterima |
 | [0103](0103-kueri-direncanakan-menurut-parameter.md) | Kueri direncanakan menurut parameternya | Diterima |
-| [0104](0104-supervisor-membaca-nilai-dari-pekerjaan-yang-dihitung.md) | Supervisor membaca nilai orang dari pekerjaan yang dihitung | Diterima |
+| [0104](0104-supervisor-membaca-nilai-dari-pekerjaan-yang-dihitung.md) | Supervisor membaca nilai orang dari pekerjaan yang dihitung | Diganti oleh 0109 |
 | [0105](0105-hak-baca-dokumen-terbit-mengikuti-divisi.md) | Hak baca dokumen terbit mengikuti divisi | Diterima |
 | [0106](0106-permintaan-ditolak-cepat-saat-database-penuh.md) | Permintaan ditolak cepat saat database penuh | Diterima |
 | [0107](0107-muat-ulang-selektif-setelah-sinyal.md) | Muat ulang selektif setelah sinyal | Diterima |
 | [0108](0108-satu-permintaan-untuk-papan.md) | Satu permintaan untuk semua kolom papan | Diterima |
+| [0109](0109-supervisor-membaca-nilai-semua-anggota-divisinya.md) | Supervisor membaca nilai akhir semua anggota divisinya | Diterima |
+| [0110](0110-pagar-dijalankan-lokal-tanpa-ci.md) | Pagar dijalankan lokal, tanpa CI | Diterima |
 
 ## Tambah keputusan
 

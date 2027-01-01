@@ -30,7 +30,8 @@ bisa mengalihkan tes. Untuk menimpa URL, pakai `TEST_DB_OWNER_URL` dan `TEST_DB_
 Tes dokumen knowledge memakai server S3 tiruan di dalam proses (`internal/objectstore/objectstoretest`,
 `gofakes3` di belakang `httptest`) yang diakses dengan klien S3 yang sama dengan produksi, jadi
 protokol S3 sungguhan ikut diuji. Tes integrasi melawan SeaweedFS compose dilewati kecuali
-variabel berikut diisi (setiap run memakai prefix acak `itest/…` dan menghapus objeknya):
+variabel berikut diisi (setiap run memakai prefix acak `itest/…` dan menghapus objeknya). `make check-api` di root
+mengisinya sendiri dan gagal bila SeaweedFS tidak berjalan.
 
 ```sh
 set -a; . ./.env; set +a

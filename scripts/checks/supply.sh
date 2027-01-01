@@ -34,33 +34,9 @@ vulnerabilities_and_licences() {
 }
 
 vulnerable_go() { make --no-print-directory -C apps/api vuln; }
-workflow_commits() {
-	local pins action commit tag tags failed=0
-	pins="$(sed -nE 's/.*uses: +([^@ ]+)@([0-9a-f]{40}) +# +(v[0-9.]+)$/\1 \2 \3/p' .github/workflows/*.yml | sort -u)"
-	[ -n "$pins" ] || {
-		echo "no pinned action found"
-		return 1
-	}
-	while read -r action commit tag; do
-		tags="$(git ls-remote "https://github.com/$(cut -d/ -f1,2 <<<"$action")" "refs/tags/$tag" "refs/tags/$tag^{}" </dev/null)"
-		if ! grep -q "^$commit" <<<"$tags"; then
-			echo "$action: $commit is not the commit of $tag"
-			failed=1
-		fi
-	done <<<"$pins"
-	[ "$failed" -eq 0 ] || return 1
-	if [ -n "${GH_TOKEN:-}" ]; then
-		.bin/zizmor --no-progress .github/workflows
-	elif [ "${CI:-}" = true ]; then
-		echo "GH_TOKEN is empty; known vulnerabilities of actions cannot be checked"
-		return 1
-	else
-		echo "DILEWATI: known vulnerabilities of actions are checked in CI, or locally with GH_TOKEN"
-	fi
-}
 history_secrets() { "$bun" scripts/checks/secrets.ts history; }
 
-names=(govulncheck osv-api osv-api-tools osv-web osv-journeys secrets-history workflow-commits exceptions)
+names=(govulncheck osv-api osv-api-tools osv-web osv-journeys secrets-history exceptions)
 if [ $# -gt 0 ]; then
 	for name in "$@"; do
 		[[ " ${names[*]} " == *" $name "* ]] || {
@@ -88,7 +64,6 @@ one_download_at_a_time() {
 one_download_at_a_time &
 record govulncheck vulnerable_go &
 record secrets-history history_secrets &
-record workflow-commits workflow_commits &
 record exceptions "$bun" scripts/checks/findings.ts expiry &
 wait
 
@@ -96,7 +71,7 @@ failed=0
 for name in "${names[@]}"; do
 	if [ "$(cat "$work/$name.status" 2>/dev/null)" = 0 ]; then
 		echo "LOLOS    $name"
-		grep -E 'unreachable|DILEWATI' "$work/$name.log" | sed 's/^/  /'
+		grep 'unreachable' "$work/$name.log" | sed 's/^/  /'
 	else
 		echo "GAGAL    $name"
 		sed 's/^/  /' "$work/$name.log"

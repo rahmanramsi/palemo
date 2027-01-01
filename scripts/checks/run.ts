@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles, root } from "./files";
@@ -7,13 +7,12 @@ type Check = {
   name: string;
   cwd: string;
   command: string[];
-  skip?: () => string | undefined;
 };
 type Result = {
   check: Check;
   seconds: number;
   output: string;
-  status: "ok" | "failed" | "skipped";
+  status: "ok" | "failed";
 };
 
 const budgetSeconds = 120;
@@ -36,14 +35,7 @@ const journeys = (name: string, script: string): Check => ({
   command: [bun, "run", script],
 });
 
-function migrationBase(): string | undefined {
-  const wanted = process.env["MIGRATION_BASE"] || "origin/v2";
-  const found = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${wanted}^{commit}`], {
-    cwd: root,
-  });
-  return found.status === 0 ? wanted : undefined;
-}
-
+const migrationBase = process.env["MIGRATION_BASE"] || "origin/v2";
 const shellScripts = () => repoFiles().filter((path) => path.endsWith(".sh"));
 
 const fast: Check[] = [
@@ -57,8 +49,7 @@ const fast: Check[] = [
   {
     name: "api:migrations-unchanged",
     cwd: "apps/api",
-    command: ["make", "--no-print-directory", "migrations-unchanged", `BASE=${migrationBase()}`],
-    skip: () => (migrationBase() ? undefined : "base branch not found; set MIGRATION_BASE"),
+    command: ["make", "--no-print-directory", "migrations-unchanged", `BASE=${migrationBase}`],
   },
   make("openapi-validate"),
   make("openapi-lint"),
@@ -97,16 +88,6 @@ const fast: Check[] = [
   },
   { name: "repo:secrets", cwd: ".", command: [bun, "scripts/checks/secrets.ts", "files"] },
   {
-    name: "repo:workflows",
-    cwd: ".",
-    command: [tool("actionlint"), "-shellcheck", tool("shellcheck")],
-  },
-  {
-    name: "repo:workflow-security",
-    cwd: ".",
-    command: [tool("zizmor"), "--offline", "--no-progress", ".github/workflows"],
-  },
-  {
     name: "repo:shell",
     cwd: ".",
     command: [tool("shellcheck"), "--severity=warning", ...shellScripts()],
@@ -134,13 +115,10 @@ const fast: Check[] = [
     cwd: ".",
     command: [bun, "scripts/checks/hardening.ts", "dockerfile"],
   },
-  { name: "repo:workflow-shape", cwd: ".", command: [bun, "scripts/checks/workflow.ts"] },
   { name: "repo:exceptions", cwd: ".", command: [bun, "scripts/checks/findings.ts", "expiry"] },
 ];
 
 function run(check: Check): Promise<Result> {
-  const reason = check.skip?.();
-  if (reason) return Promise.resolve({ check, seconds: 0, output: reason, status: "skipped" });
   const started = performance.now();
   return new Promise((done) => {
     const child = spawn(check.command[0]!, check.command.slice(1), {
@@ -181,7 +159,7 @@ if (unknown.length > 0) {
   );
   process.exit(2);
 }
-if (!existsSync(tool("actionlint"))) {
+if (!existsSync(tool("shellcheck"))) {
   console.error("pinned tools are missing: run make install");
   process.exit(2);
 }
@@ -198,17 +176,13 @@ await Promise.all(
     for (let check = queue.shift(); check; check = queue.shift()) {
       const result = await run(check);
       results.push(result);
-      const label = { ok: "LOLOS", failed: "GAGAL", skipped: "DILEWATI" }[result.status];
-      const note = result.status === "skipped" ? `  ${result.output}` : "";
-      console.log(
-        `${label.padEnd(8)} ${result.seconds.toFixed(1).padStart(6)}s  ${check.name}${note}`,
-      );
+      const label = { ok: "LOLOS", failed: "GAGAL" }[result.status];
+      console.log(`${label.padEnd(8)} ${result.seconds.toFixed(1).padStart(6)}s  ${check.name}`);
     }
   }),
 );
 
 const failed = results.filter((result) => result.status === "failed");
-const skipped = results.filter((result) => result.status === "skipped");
 for (const { check, output } of failed) {
   console.log(
     `\n=== ${check.name} (${check.cwd}: ${check.command.slice(0, 4).join(" ")})\n${output.trimEnd()}`,
@@ -217,11 +191,7 @@ for (const { check, output } of failed) {
 
 const total = (performance.now() - started) / 1000;
 console.log(
-  `\n${results.length - failed.length - skipped.length} lolos, ${failed.length} gagal, ${skipped.length} dilewati, ${total.toFixed(1)}s`,
+  `\n${results.length - failed.length} lolos, ${failed.length} gagal, ${total.toFixed(1)}s`,
 );
 if (total > budgetSeconds) console.log(`PERINGATAN: melewati anggaran ${budgetSeconds}s`);
-if (skipped.length > 0 && process.env["CI"] === "true") {
-  console.log("GAGAL: di CI tidak ada pemeriksaan yang boleh dilewati");
-  process.exit(1);
-}
 process.exit(failed.length > 0 ? 1 : 0);

@@ -26,7 +26,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 | [Konfigurasi API](reference/api-config.md) | Variabel lingkungan API dan timeout role `palemo_app`. |
 | [Perilaku HTTP API](reference/api-http-behavior.md) | Rantai middleware, probe, timeout, error, cache, paginasi, dan kontrak khusus. |
 | [Kode yang dihasilkan dan toolchain API](reference/api-codegen-and-toolchain.md) | sqlc, oapi-codegen, aturan tenant, dan versi tool. |
-| [Pagar otomatis](reference/checks.md) | Isi setiap lapis pemeriksaan, perkakas yang dipin, pengecualian, dan CI. |
+| [Pagar otomatis](reference/checks.md) | Isi setiap lapis pemeriksaan, perkakas yang dipin, dan pengecualian. |
 | [Tes API](reference/api-tests.md) | Database tes, object storage tes, dan cakupan tes keamanan inti. |
 | [Uji beban dan anggaran kinerja](reference/load-tests.md) | Perintah, data sintetis, skenario, batas lulus, dan anggaran kueri. |
 | [Konvensi database](reference/db-conventions.md) | Migrasi, konvensi skema, grant, RLS, dan data append-only. |

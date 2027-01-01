@@ -52,7 +52,7 @@ Tingkat adalah dampak dikali kemungkinan sebelum ada kontrol. Setiap ancaman tin
 | Injeksi SQL | Query berparameter dari sqlc | `TestHostileQueryValuesNeverReachTheDatabaseAsSQL`, `TestHostileTextInBodiesNeverCausesAServerError` |
 | File jahat atau bom zip | Jenis file dari isi, batas ukuran, kuota | `TestUploadTypeAllowlistFromContent`, `TestCheckPackage`, `TestUploadSizeQuotaLengthAndIdempotency` |
 | Login dev aktif di production | Build tag, fungsi database di luar migrasi | `TestProductionBinaryHasNoDevLogin`, `TestRuntimeRoleIsUnprivilegedAndMigrationsHaveNoDevLogin` |
-| Dependensi atau image rentan | Versi dan digest dipin | `make check` ([ADR 0099](../decisions/0099-pagar-otomatis-tiga-lapis.md)) |
+| Dependensi atau image rentan | Versi dan digest dipin | `make check` untuk dependensi, `make check-image` untuk image ([ADR 0110](../decisions/0110-pagar-dijalankan-lokal-tanpa-ci.md)) |
 | Rahasia masuk repo publik | `.gitignore`, redaksi konfigurasi di log | Pemindaian rahasia di `make check` |
 
 ### Sedang dan rendah
@@ -60,7 +60,7 @@ Tingkat adalah dampak dikali kemungkinan sebelum ada kontrol. Setiap ancaman tin
 | Ancaman | Kontrol | Bukti |
 |---|---|---|
 | Sinyal divisi masih terkirim setelah orang dikeluarkan | Sinyal ditahan sampai hak dibaca ulang | `TestStreamStopsDivisionSignalsAtOnceAfterRemoval`, `TestHubReadsAccessAgainOnlyForTheUserWhoLostIt` |
-| Supervisor membuka nilai orang dengan memasukkannya ke divisi | Hak baca mengikuti pekerjaan yang dihitung | `TestSupervisorCannotOpenAScoreByAddingThePersonToTheDivision` |
+| Supervisor membuka nilai orang dengan memasukkannya ke divisi | Diterima sebagai risiko ([ADR 0109](../decisions/0109-supervisor-membaca-nilai-semua-anggota-divisinya.md)), tidak dicegah. Penambahan anggota tercatat di audit, pekerjaan di divisi lain hanya ringkasan, dan akses dibaca dari keanggotaan saat permintaan | `TestSupervisorReadsTheScoreOfEveryMemberOnlyWhileTheyAreAMember` |
 | Orang yang keluar tetap membaca dokumen, judul task, atau judul draf | Hak dibaca dari divisi dan pembagian saat ini | `TestAnAuthorWhoLeftNoLongerReadsAPublishedItem`, `TestLeavingADivisionStopsItsTimerAndHidesItsTaskTitles`, `TestAuditLogHidesTitlesOfDraftsFromEveryoneButTheAuthor` |
 | Hasil KPI tahun yang ditutup berubah lewat task | Perubahan yang mengubah hitungan KPI hanya untuk admin | `TestTasksOfAClosedYearKeepTheKpiResult` |
 | Jawaban lama diputar ulang setelah hak dicabut | Hak saat jawaban disimpan dibandingkan dengan hak sekarang | `TestARepeatedRequestIsRefusedAfterAccessWasTakenAway` |

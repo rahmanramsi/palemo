@@ -1,6 +1,6 @@
 # 0099. Pagar otomatis tiga lapis
 
-Status: Diterima (2027-01-01)
+Status: Diterima (2027-01-01), diganti sebagian oleh [0110](0110-pagar-dijalankan-lokal-tanpa-ci.md)
 
 ## Konteks
 

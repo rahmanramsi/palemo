@@ -42,7 +42,6 @@ class Copy {
 const bun = process.execPath;
 const fast = (...names: string[]) => [bun, "scripts/checks/run.ts", ...names];
 const findings = (...args: string[]) => [bun, "scripts/checks/findings.ts", ...args];
-const workflow = ".github/workflows/check.yml";
 const contract = "apps/api/openapi.yaml";
 const day = (offset: number) =>
   new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -431,25 +430,6 @@ const cases: Case[] = [
     },
   },
   {
-    name: "repo:workflows",
-    command: fast("repo:workflows"),
-    expect: /job-needs/,
-    break: (c) => c.replace(workflow, "needs: [static,", "needs: [absent, static,"),
-  },
-  {
-    name: "repo:workflow-trigger",
-    command: fast("repo:workflow-security"),
-    expect: /dangerous-triggers/,
-    break: (c) => c.replace(workflow, "  pull_request:\n", "  pull_request_target:\n"),
-  },
-  {
-    name: "repo:workflow-pin",
-    command: fast("repo:workflow-security"),
-    expect: /unpinned-uses/,
-    break: (c) =>
-      c.replace(workflow, /actions\/checkout@[0-9a-f]{40} # v[\d.]+/, "actions/checkout@v7"),
-  },
-  {
     name: "repo:shell",
     command: fast("repo:shell"),
     expect: /SC2164/,
@@ -520,29 +500,6 @@ const cases: Case[] = [
     },
   },
   {
-    name: "repo:workflow-required",
-    command: fast("repo:workflow-shape"),
-    expect: /required: harus memeriksa bahwa semua job berhasil/,
-    break: (c) => c.replace(workflow, /run: test "\$RESULTS".*/, "run: true"),
-  },
-  {
-    name: "repo:workflow-ignored-failure",
-    command: fast("repo:workflow-shape"),
-    expect: /static: continue-on-error dilarang/,
-    break: (c) =>
-      c.replace(
-        workflow,
-        "      - run: make check-supply\n",
-        "      - run: make check-supply\n        continue-on-error: true\n",
-      ),
-  },
-  {
-    name: "repo:code-owners",
-    command: fast("repo:workflow-shape"),
-    expect: /CODEOWNERS: \/scripts\/ tidak punya pemilik/,
-    break: (c) => c.replace(".github/CODEOWNERS", /^\/scripts\/.*\n/m, ""),
-  },
-  {
     name: "repo:exceptions-expired",
     command: fast("repo:exceptions"),
     expect: /kedaluwarsa/,
@@ -566,26 +523,6 @@ const cases: Case[] = [
       c.write("docs/red.md", "\n");
       commit(c);
     },
-  },
-  {
-    name: "supply:workflow-unknown-commit",
-    command: ["scripts/checks/supply.sh", "workflow-commits"],
-    env: { BUN: bun, CI: "", GH_TOKEN: "" },
-    expect: /GAGAL {4}workflow-commits[\s\S]*actions\/checkout: (deadbeef){5} is not the commit/,
-    break: (c) =>
-      c.replace(
-        workflow,
-        /actions\/checkout@[0-9a-f]{40}/,
-        `actions/checkout@${"deadbeef".repeat(5)}`,
-      ),
-  },
-  {
-    name: "supply:workflow-commits-unverified",
-    command: ["scripts/checks/supply.sh", "workflow-commits"],
-    env: { BUN: bun, CI: "true", GH_TOKEN: "" },
-    expect: /GAGAL {4}workflow-commits[\s\S]*GH_TOKEN is empty/,
-    control: false,
-    break: () => {},
   },
   {
     name: "supply:osv-finding",
@@ -671,17 +608,17 @@ const cases: Case[] = [
   },
   {
     name: "tools:checksum",
-    command: ["scripts/install-tools.sh", "actionlint"],
+    command: ["scripts/install-tools.sh", "shellcheck"],
     env: { TOOLS_BIN: "red-bin" },
-    expect: /checksum mismatch for actionlint/,
+    expect: /checksum mismatch for shellcheck/,
     break: (c) =>
-      c.replace("scripts/tools.lock", /^(actionlint .*) [0-9a-f]{64}$/gm, `$1 ${"0".repeat(64)}`),
+      c.replace("scripts/tools.lock", /^(shellcheck .*) [0-9a-f]{64}$/gm, `$1 ${"0".repeat(64)}`),
   },
   {
-    name: "run:skipped-in-ci",
+    name: "api:migrations-base-missing",
     command: fast("api:migrations-unchanged"),
-    env: { CI: "true", MIGRATION_BASE: "absent-red-ref" },
-    expect: /DILEWATI[\s\S]*tidak ada pemeriksaan yang boleh dilewati/,
+    env: { MIGRATION_BASE: "absent-red-ref" },
+    expect: /absent-red-ref is not a commit/,
     control: false,
     break: () => {},
   },
@@ -722,6 +659,14 @@ const cases: Case[] = [
     command: ["scripts/checks/api.sh"],
     env: { TEST_DB_SKIP_UNAVAILABLE: "1" },
     expect: /may not be skipped/,
+    control: false,
+    break: () => {},
+  },
+  {
+    name: "check-api:object-store-required",
+    command: ["scripts/checks/api.sh"],
+    env: { PALEMO_TEST_OBJECT_STORE_ENDPOINT: "http://127.0.0.1:1" },
+    expect: /no object store at/,
     control: false,
     break: () => {},
   },

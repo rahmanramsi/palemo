@@ -88,9 +88,10 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   mengubahnya. Membukanya memerlukan alasan. Tidak ada yang memeriksa atau membuka nilainya sendiri. Menetapkan nilai
   sendiri hanya boleh bagi satu-satunya admin atau manager aktif di organisasi. Ini diperiksa di transaksi yang sama
   setelah mengunci perubahan peran, diperiksa lagi oleh trigger database, dan ditandai `self_set` di halaman dan audit.
-- **Akses supervisor ke nilai orang** ([0104](../decisions/0104-supervisor-membaca-nilai-dari-pekerjaan-yang-dihitung.md)):
-  hanya bila nilai tahun itu menghitung KPI atau proyek divisinya. Untuk nilai yang sudah ditetapkan, rincian
-  tersimpan yang menentukan. Tanpa itu halaman nilainya `404`, dan orangnya tidak ada di daftar **Orang** supervisor.
+- **Akses supervisor ke nilai orang** ([0109](../decisions/0109-supervisor-membaca-nilai-semua-anggota-divisinya.md)):
+  semua anggota divisinya saat permintaan, juga bila nilainya tidak menghitung KPI atau proyek divisi itu, ditambah
+  orang yang dikeluarkan dengan hasil yang masih dihitung. Orang lain: halaman nilainya `404`, dan tidak ada di daftar
+  **Orang** supervisor. KPI dan proyek di divisi lain hanya tampil sebagai ringkasan.
 - **Catatan supervisor** di nilai dibaca oleh orang itu sendiri (dengan nama dan tanggal), supervisor divisi itu,
   manager, dan admin.
 - **Capaian per bulan** di Kinerja divisi (`internal/dashboard/months.go`): dihitung dari satu query realisasi. Nilai

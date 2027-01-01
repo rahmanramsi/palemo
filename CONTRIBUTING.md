@@ -26,15 +26,15 @@ Jalankan dari root repo:
 |---|---|---|
 | Sekali, dan setelah dependensi berubah | `make install` | Jaringan |
 | Sebelum commit | `make check-fast` | - |
-| Sebelum push | `make check` | Postgres dari `apps/api/compose.yaml`, jaringan |
-| Setelah mengubah `Dockerfile`, Compose, atau image | `make check-image` | Docker, jaringan |
-| Setelah mengubah pagar | `make check-red` | Jaringan |
+| Sebelum push | `make check` | Postgres dan SeaweedFS dari `apps/api/compose.yaml`, jaringan |
+| Sebelum rilis, dan setelah mengubah `Dockerfile`, Compose, atau image | `make check-image` | Docker, jaringan |
+| Setelah mengubah [pagar](docs/reference/checks.md#berkas-pagar) | `make check-red` | Jaringan |
 
 - `make check-fast ONLY="web:lint api:vet"` menjalankan sebagian pemeriksaan.
 - `make hooks-install` memasang hook git: `check-fast` sebelum commit dan `check` sebelum push. Hook berlaku untuk semua
   worktree repo ini. `make hooks-remove` melepasnya.
-- GitHub Actions menjalankan target yang sama untuk setiap pull request dan push ke `v2` atau `main`, termasuk
-  `check-image`.
+- Tidak ada CI ([ADR 0110](docs/decisions/0110-pagar-dijalankan-lokal-tanpa-ci.md)), jadi perintah di atas satu-satunya
+  penjaga. Semuanya memeriksa berkas kerja, bukan commit: pastikan tidak ada berkas yang lupa di-commit.
 - Pagar yang merah diperbaiki, bukan dilonggarkan. Celah dependensi yang belum punya perbaikan dicatat sebagai
   [pengecualian bertanggal](docs/reference/checks.md#pengecualian).
 - Pagar baru datang bersama cacat buatan di `scripts/checks/red.ts`.

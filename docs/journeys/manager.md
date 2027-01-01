@@ -54,12 +54,13 @@
 - **Langkah:**
   1. Supervisor membuat objective JRN di misi "Layanan andal" dan KPI bulanan (0 ke 100) dengan PIC Dev Staff; keluar.
   2. Staff mengisi realisasi 80 di Goals › My KPIs, lalu membuka "Score details"; keluar.
-  3. Supervisor membuka Performance › Operations › "Open page" › People › Dev Staff, lalu "Mark as checked" dengan catatan; keluar.
+  3. Supervisor membuka Performance › Operations › "Open page" › People › W2 Smoke Staff (anggota tanpa KPI), lalu kembali
+     ke People › Dev Staff dan "Mark as checked" dengan catatan; keluar.
   4. Manager membuka orang yang sama lewat Performance, membaca catatan, lalu "Set score".
   5. Muat ulang, lalu baca nilainya di daftar People.
   6. "Unlock score" dengan alasan, lalu "Adjust score" menjadi 91.5 dengan alasan; keluar.
   7. Staff membuka "Score details" lagi dan membaca catatan supervisor.
-- **Kriteria berhasil:** nilai akhir = capaian KPI + poin proyek; KPI JRN tampil 80%; Staff dan Supervisor tidak
+- **Kriteria berhasil:** People memuat anggota tanpa KPI untuk Supervisor, dan halaman nilainya terbuka; nilai akhir = capaian KPI + poin proyek; KPI JRN tampil 80%; Staff dan Supervisor tidak
   punya aksi untuk menetapkan; manager melihat angka yang sama dengan Staff; dialog "Set score" menghitung KPI tanpa
   realisasi dan periode kosong yang sudah berakhir (rata-rata dan nilai terakhir) sebagai 0% dan menyebut jumlahnya, dan nilai yang terkunci sama dengan "Calculated score" di dialog; setelah ditetapkan
   tanggalnya tampil di halaman orang dan di daftar People, dan tetap setelah muat ulang; setelah dibuka nilainya

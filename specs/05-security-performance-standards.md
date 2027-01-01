@@ -114,7 +114,7 @@ Use checks proportional to risk. At minimum:
 
 ## 5. Security and Performance Feature Checklist
 
-Automated gates cover part of this list; [`docs/reference/checks.md`](../docs/reference/checks.md) describes them. `make check-fast` runs before a commit, `make check` before a push, and GitHub Actions repeats both and adds `make check-image`. A green gate does not replace the items marked for a person.
+Automated gates cover part of this list; [`docs/reference/checks.md`](../docs/reference/checks.md) describes them. `make check-fast` runs before a commit, `make check` before a push, and `make check-image` before a release. Nothing runs them automatically except the optional git hooks. A green gate does not replace the items marked for a person.
 
 - **Auto**: a gate fails when the rule is broken.
 - **Partly**: a gate catches the common mistakes; a person checks the rest.

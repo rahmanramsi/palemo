@@ -11,7 +11,7 @@ Rencana ini memuat pekerjaan sebelum Palemo dipakai sungguhan. Cara memasangnya 
 
 ## Tahap
 
-1. **Versi rilis**: semua journey lolos, lalu fitur baru ditahan sampai rilis.
+1. **Versi rilis**: semua journey, `make check`, dan `make check-image` lolos, lalu fitur baru ditahan sampai rilis.
 2. **Database** (selesai): satu baseline ([0095](../decisions/0095-baseline-migrasi.md)), login dev di luar migrasi
    ([0096](../decisions/0096-login-dev-di-luar-migrasi.md)), aturan migrasi di production
    ([0097](../decisions/0097-aturan-migrasi-production.md)), dan data journey dari seed
